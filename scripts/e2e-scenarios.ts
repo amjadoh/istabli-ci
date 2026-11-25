@@ -1,0 +1,340 @@
+// تجارب على الخادم الحقيقي (محاكي Firebase): الحجز المتزامن، ثم آلاف العمليات العشوائية عبر وظيفة operate
+// الحقيقية. قبل كل عملية تُقرأ قاعدة البيانات كاملة ويُتوقع الناتج بمنطق التطبيق (applyCommand)، وبعدها
+// يُقارن ما كتبه الخادم بالمتوقع، وتُفحص نفس قواعد المحاكاة. يشغّلها npm test على محاكي معزول (24xxx):
+//   firebase emulators:exec --only auth,firestore,functions "tsx scripts/seed.ts && tsx scripts/e2e-scenarios.ts --ops=300"
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { signIn, type Client } from "./emulator-client";
+import { DEMO_ACCOUNTS } from "../src/demo-accounts";
+import { applyCommand, collections, emptyState, type Actor, type Row, type State } from "../functions/src/domain";
+import { normalizeRecord, storageCollection } from "../functions/src/records";
+import { bookingPolicy, bookingPrice, generateSlots, slotDocId, visitorBalance } from "../functions/src/services";
+import { check, type Cmd } from "../tests/sim/engine";
+
+const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=") as [string, string]));
+const OPS = Number(args.ops || 300), ROUNDS = Number(args.rounds || 10);
+const backend = createRequire(join(process.cwd(), "functions/package.json"));
+process.env.GCLOUD_PROJECT ||= "demo-stables";
+backend("firebase-admin/app").initializeApp({ projectId: "demo-stables" });
+const adminDb = backend("firebase-admin/firestore").getFirestore();
+
+const H = 3600_000;
+const riyadhDay = (ms: number) => new Date(ms + 3 * H).toISOString().slice(0, 10);
+const startMs = (date: string, time: string) => Date.parse(`${date}T${time}:00Z`) - 3 * H;
+const failures: string[] = [];
+const fail = (text: string) => { failures.push(text); console.log("  ✗ " + text); };
+let rngState = Number(args.seed || 7);
+const rand = () => ((rngState = (rngState * 1103515245 + 12345) % 2147483648) / 2147483648);
+const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
+const chance = (p: number) => rand() < p;
+
+// إسطبلي: كل التجارب داخل إسطبل العرض (stables/{STABLE}/)، ومعرّفه يأتي من الخادم (انظر الحسابات).
+let STABLE = "";
+const base = () => `stables/${STABLE}`;
+async function readState(stable = STABLE): Promise<State> {
+  const s = emptyState();
+  await Promise.all(collections.map(async (name) => {
+    const snap = await adminDb.collection(`stables/${stable}/${storageCollection(name)}`).get();
+    s[name] = snap.docs.map((d: any) => normalizeRecord(name, d.id, d.data()));
+  }));
+  return s;
+}
+async function actorOf(c: Client): Promise<Actor> {
+  const p = await adminDb.doc(`${base()}/users/${c.uid}`).get();
+  return { ...p.data(), uid: p.id } as Actor;
+}
+/** كل وثائق إسطبل (بكل مجموعاته الفرعية) نصاً واحداً مرتباً: للتحقق أن شيئاً فيه لم يتغير. */
+async function snapshotStable(stable: string) {
+  const out: Record<string, unknown> = {};
+  const visit = async (ref: any) => {
+    for (const col of await ref.listCollections()) {
+      for (const d of (await col.get()).docs) out[d.ref.path] = d.data();
+      for (const d of await col.listDocuments()) await visit(d);
+    }
+  };
+  const root = adminDb.doc(`stables/${stable}`);
+  out[root.path] = (await root.get()).data();
+  await visit(root);
+  return JSON.stringify(Object.keys(out).sort().map((k) => [k, out[k]]));
+}
+
+// ---------- الحسابات ----------
+const extra = [
+  { sub: "e2e-visitor2", email: "visitor2@demo.example", name: "زائر التجربة ٢" },
+  { sub: "e2e-visitor3", email: "visitor3@demo.example", name: "زائر التجربة ٣" },
+];
+const account = (sub: string) => DEMO_ACCOUNTS.find((a) => a.sub === sub)!;
+const founder = await signIn(account("demo-founder"));
+// معرّف إسطبل العرض: إنشاء الإسطبل بنفس معرّف طلب scripts/seed.ts يعيد الإسطبل نفسه ولا ينشئ غيره.
+STABLE = (await founder.call("createStable", { requestId: "seed-stable", name: "إسطبل الريان", city: "الرياض" })).stableId;
+if (!(await adminDb.doc(`${base()}/activities/seed-settings`).get()).exists) throw new Error("بيانات العرض غير مجهزة: شغّل scripts/seed.ts أولاً");
+founder.use(STABLE);
+const staff = (await signIn(account("demo-staff"))).use(STABLE);
+const owner = (await signIn(account("demo-owner"))).use(STABLE);
+const visitor1 = (await signIn(account("demo-visitor"))).use(STABLE);
+const visitors = [visitor1];
+for (const x of extra) {
+  const c = (await signIn(x)).use(STABLE);
+  try {
+    await founder.call("manageMember", { action: "create", data: { email: x.email, displayName: x.name, phoneNumber: "0557777777", role: "visitor" } });
+  } catch (e) { if (!/مسجل بالفعل/.test((e as Error).message)) throw e; }
+  visitors.push(c);
+}
+for (const c of [staff, owner, ...visitors]) await c.call("ensureProfile", {});
+const clients = [founder, staff, owner, ...visitors];
+const actors = new Map<string, Actor>();
+for (const c of clients) actors.set(c.uid, await actorOf(c));
+const nameOf = (c: Client) => (c === founder ? "المدير" : c === staff ? "الموظف" : c === owner ? "المالك" : "زائر");
+
+// ---------- خدمات التجربة: كل اليوم بنصف ساعة (سعة ١) وبساعة (سعة ٣) ----------
+const solo = { kind: "booking", name: "تجربة فردية", description: "", duration: 30, breakMinutes: 0, days: [0, 1, 2, 3, 4, 5, 6],
+  from: "00:00", to: "23:30", capacity: 1, visitorPrice: 100, ownerFree: false, ownerPrice: 60, policy: { freeHours: 2, noShow: "percent", percent: 50 } };
+const group = { ...solo, name: "تجربة جماعية", duration: 60, to: "23:00", capacity: 3, policy: { freeHours: 1, noShow: "full", percent: 50 } };
+await founder.call("operate", { action: "service.save", requestId: "e2e-svc-solo", data: solo });
+await founder.call("operate", { action: "service.save", requestId: "e2e-svc-group", data: group });
+const SOLO = "e2e-svc-solo", GROUP = "e2e-svc-group";
+const horseIds = (await readState()).horses.filter((h) => h.ownerId === owner.uid && h.status !== "archived").map((h) => h.id);
+
+function createData(state: State, serviceId: string, who: "visitor" | "owner", date: string, time: string, extraData: Record<string, any> = {}) {
+  const svc = state.services.find((x) => x.id === serviceId)!;
+  const price = bookingPrice(svc, who);
+  return { serviceId, date, time, acceptPolicy: true, expectedPrice: price, expectedPolicy: bookingPolicy(svc, price, who).text, ...extraData };
+}
+const settle = (ps: Promise<any>[]) => Promise.allSettled(ps);
+
+// ---------- ١) الحجز المتزامن ----------
+console.log(`━━ الحجز المتزامن: ${ROUNDS} جولات`);
+const futureSlot = (round: number, svcId: string) => {
+  const d = new Date(Date.now() + (26 + round) * H + 3 * H);
+  const date = d.toISOString().slice(0, 10);
+  const svc = svcId === SOLO ? solo : group;
+  const slots = generateSlots(svc as any);
+  return { date, time: slots[(round * 7) % slots.length] };
+};
+let concurrentCalls = 0;
+for (let round = 0; round < ROUNDS; round++) {
+  const state = await readState();
+  // أ) سعة ١: ثلاثة زوار + ثلاثة ضيوف بالهاتف في نفس اللحظة → واحد فقط ينجح.
+  const a = futureSlot(round, SOLO);
+  const tries = [
+    ...visitors.map((v, i) => v.call("operate", { action: "booking.create", requestId: `e2e-c${round}-v${i}`, data: createData(state, SOLO, "visitor", a.date, a.time) })),
+    ...[0, 1, 2].map((i) => staff.call("operate", { action: "booking.create", requestId: `e2e-c${round}-g${i}`,
+      data: createData(state, SOLO, "visitor", a.date, a.time, { who: "visitor", visitorName: `ضيف ${i}`, visitorPhone: `05400000${round % 10}${i}` }) })),
+  ];
+  concurrentCalls += tries.length;
+  const results = await settle(tries);
+  const ok = results.filter((x) => x.status === "fulfilled").length;
+  const after = await readState();
+  const holds = after.bookings.filter((b) => b.serviceId === SOLO && b.date === a.date && b.time === a.time && ["pending", "confirmed"].includes(b.status)).length;
+  const counter = Number(after.bookingSlots.find((x) => x.id === slotDocId(SOLO, a.date))?.counts?.[a.time] || 0);
+  if (ok !== 1 || holds !== 1 || counter !== 1) fail(`جولة ${round} سعة ١: نجح ${ok}، الحجوزات ${holds}، العداد ${counter}`);
+  // ب) سعة ٣: ستة في نفس اللحظة → ثلاثة فقط.
+  const g = futureSlot(round, GROUP);
+  const groupTries = [0, 1, 2, 3, 4, 5].map((i) => staff.call("operate", { action: "booking.create", requestId: `e2e-g${round}-${i}`,
+    data: createData(state, GROUP, "visitor", g.date, g.time, { who: "visitor", visitorName: `مجموعة ${i}`, visitorPhone: `05410000${round % 10}${i}` }) }));
+  concurrentCalls += groupTries.length;
+  const groupOk = (await settle(groupTries)).filter((x) => x.status === "fulfilled").length;
+  const after2 = await readState();
+  const groupHolds = after2.bookings.filter((b) => b.serviceId === GROUP && b.date === g.date && b.time === g.time && ["pending", "confirmed"].includes(b.status)).length;
+  const groupCounter = Number(after2.bookingSlots.find((x) => x.id === slotDocId(GROUP, g.date))?.counts?.[g.time] || 0);
+  if (groupOk !== 3 || groupHolds !== 3 || groupCounter !== 3) fail(`جولة ${round} سعة ٣: نجح ${groupOk}، الحجوزات ${groupHolds}، العداد ${groupCounter}`);
+  // ج) نفس الطلب مرتين بنفس اللحظة (ضغطتان) → حجز واحد.
+  const twice = futureSlot(round + 40, SOLO);
+  const same = { action: "booking.create", requestId: `e2e-twice-${round}`, data: createData(after2, SOLO, "owner", twice.date, twice.time, { horseId: horseIds[0] }) };
+  concurrentCalls += 2;
+  await settle([owner.call("operate", same), owner.call("operate", same)]);
+  const after3 = await readState();
+  if (after3.bookings.filter((b) => b.id === `e2e-twice-${round}`).length !== 1) fail(`جولة ${round}: الطلب المكرر أنشأ أكثر من حجز`);
+  const twiceCounter = Number(after3.bookingSlots.find((x) => x.id === slotDocId(SOLO, twice.date))?.counts?.[twice.time] || 0);
+  if (twiceCounter !== 1) fail(`جولة ${round}: عداد الطلب المكرر ${twiceCounter}`);
+  // د) إلغاء وتغيير موعد لنفس الحجز بنفس اللحظة → حالة واحدة سليمة والعدادات صحيحة.
+  const target = after3.bookings.find((b) => b.id === `e2e-twice-${round}`)!;
+  const moveTo = futureSlot(round + 80, SOLO);
+  concurrentCalls += 2;
+  await settle([
+    owner.call("operate", { action: "booking.cancel", requestId: `e2e-cx-${round}`, id: target.id, data: { expectedFee: 0 } }),
+    staff.call("operate", { action: "booking.move", requestId: `e2e-mv-${round}`, id: target.id, data: { date: moveTo.date, time: moveTo.time } }),
+  ]);
+  const after4 = await readState();
+  for (const rule of check(after3, after4, { action: "concurrent", actor: actors.get(staff.uid)!, data: {}, requestId: "x" } as Cmd, Date.now())
+    .filter((x) => x.startsWith("عداد") || x.includes("متداخل")))
+    fail(`جولة ${round} إلغاء+تغيير متزامن: ${rule}`);
+}
+console.log(`  ${concurrentCalls} طلب متزامن`);
+
+// ---------- ٢) عمليات عشوائية مع مقارنة الخادم بالمنطق ----------
+console.log(`━━ ${OPS} عملية عشوائية عبر الخادم الحقيقي`);
+const tally: Record<string, [number, number]> = {};
+let borderline = 0;
+const project = (s: State) => ({
+  bookings: s.bookings.map((b) => [b.id, b.status, b.date, b.time, b.charged ?? 0, b.price]).sort(),
+  slots: s.bookingSlots.flatMap((d) => Object.entries(d.counts || {}).filter(([, n]) => Number(n)).map(([t, n]) => [d.id, t, Number(n)])).sort(),
+  visitors: s.visitorAccounts.map((v) => [v.id, visitorBalance(v).charged, visitorBalance(v).paid, (v.payments || []).filter((p: Row) => p.void).length]).sort(),
+  requests: s.registrationRequests.map((r) => [r.id, r.status, r.boardingFee ?? null]).sort(),
+  horses: s.horses.map((h) => [h.id, h.status, ((h.serviceCharges || []) as Row[]).filter((c) => !c.cancelled).length]).sort(),
+  services: s.services.map((x) => [x.id, x.active !== false, x.capacity ?? null, x.visitorPrice ?? x.price ?? null]).sort(),
+});
+for (let i = 0; i < OPS; i++) {
+  const prev = await readState();
+  const nowMs = Date.now();
+  const today = riyadhDay(nowMs);
+  const open = prev.bookings.filter((b) => ["pending", "confirmed"].includes(b.status));
+  const roll = rand();
+  let client: Client, action: string, id: string | undefined, data: Record<string, any>;
+  const svcId = chance(0.6) ? SOLO : GROUP;
+  const svc = prev.services.find((x) => x.id === svcId)!;
+  const slots = generateSlots(svc as any);
+  // مواعيد قريبة جداً (تبدأ أثناء التجربة نفسها) لتصير أوامر الحضور ممكنة لاحقاً، ومواعيد أبعد.
+  const soon = slots.map((t) => ({ date: today, time: t })).filter((x) => startMs(x.date, x.time) > nowMs).slice(0, 3);
+  const when = soon.length && chance(0.45) ? pick(soon) : { date: riyadhDay(nowMs + Math.floor(rand() * 20) * 86400_000), time: pick(slots) };
+  if (roll < 0.34 || !open.length) {
+    action = "booking.create";
+    const kind = rand();
+    if (kind < 0.45) { client = pick(visitors); data = createData(prev, svcId, "visitor", when.date, when.time); }
+    else if (kind < 0.7) { client = owner; data = createData(prev, svcId, "owner", when.date, when.time, { horseId: pick(horseIds) }); }
+    else { client = pick([founder, staff]); data = createData(prev, svcId, "visitor", when.date, when.time, { who: "visitor", visitorName: "ضيف عشوائي", visitorPhone: pick(["0531111111", "+966531111111", "0532222222"]) }); }
+  } else {
+    const b = pick(open);
+    const bookerClient = b.who === "owner" ? owner : visitors.find((v) => v.uid === b.visitorId);
+    if (roll < 0.5) { action = "booking.review"; client = pick([founder, staff]); id = b.id; data = { decision: chance(0.75) ? "confirm" : "reject" }; }
+    else if (roll < 0.62) {
+      action = "booking.cancel"; client = bookerClient && chance(0.6) ? bookerClient : pick([founder, staff]); id = b.id;
+      const late = client !== founder && client !== staff && b.status === "confirmed" && (startMs(b.date, b.time) - nowMs) / H < Number(b.policy?.freeHours || 0);
+      const fee = late ? (b.policy?.noShow === "full" ? b.price : Math.round(b.price * Number(b.policy?.percent || 0)) / 100) : 0;
+      data = { expectedFee: b.price > 0 && b.policy?.noShow !== "none" ? fee : 0 };
+    } else if (roll < 0.76) {
+      action = "booking.move"; client = bookerClient && chance(0.5) ? bookerClient : pick([founder, staff]); id = b.id;
+      const s2 = prev.services.find((x) => x.id === b.serviceId)!;
+      data = { date: riyadhDay(nowMs + Math.floor(rand() * 10) * 86400_000), time: pick(generateSlots(s2 as any)) };
+    } else if (roll < 0.9) {
+      const started = prev.bookings.filter((x) => x.status === "confirmed" && startMs(x.date, x.time) <= nowMs);
+      action = "booking.attendance"; client = pick([founder, staff]); id = (started.length ? pick(started) : b).id; data = { attended: chance(0.6) };
+    } else {
+      const due = prev.visitorAccounts.filter((v) => visitorBalance(v).balance > 0);
+      if (due.length) { const v = pick(due); action = "visitor.payment"; client = pick([founder, staff]); id = v.id; data = { amount: visitorBalance(v).balance, method: pick(["cash", "transfer"]) }; }
+      else { action = "booking.review"; client = staff; id = b.id; data = { decision: "confirm" }; }
+    }
+  }
+  const requestId = `e2e-op-${i}-${Math.floor(rand() * 1e9)}`;
+  const actor = actors.get(client.uid)!;
+  const cmd = { action, actor, id, data, requestId } as Cmd;
+  let predicted: State | null = null, predictedError = "";
+  try { predicted = applyCommand(prev, actor, { action, requestId, id, data }, new Date(nowMs).toISOString()); }
+  catch (e) { predictedError = (e as Error).message; }
+  let serverError = "";
+  try { await client.call("operate", { action, requestId, id, data }); }
+  catch (e) { serverError = (e as Error).message; }
+  const next = await readState();
+  tally[action] ||= [0, 0];
+  tally[action][0]++;
+  if (!serverError) tally[action][1]++;
+  const near = (b?: Row) => !!b && Math.abs(startMs(b.date, b.time) - nowMs) < 15_000;
+  const involved = prev.bookings.find((b) => b.id === id) || { date: data.date, time: data.time };
+  if (!!predicted !== !serverError) {
+    if (near(involved as Row)) { borderline++; continue; }
+    fail(`${nameOf(client)} ${action}: المنطق ${predicted ? "قبل" : "رفض (" + predictedError + ")"} والخادم ${serverError ? "رفض (" + serverError.slice(0, 120) + ")" : "قبل"}`);
+    continue;
+  }
+  if (predicted && !isDeepStrictEqual(project(predicted), project(next)) && !near(involved as Row)) {
+    const p = project(predicted), n = project(next);
+    const diff = (Object.keys(p) as (keyof typeof p)[]).filter((k) => !isDeepStrictEqual(p[k], n[k]));
+    fail(`${nameOf(client)} ${action}: نتيجة الخادم تختلف عن المتوقع في ${diff.join("، ")}`);
+  }
+  if (!serverError) for (const rule of check(prev, next, cmd, nowMs)) fail(`${nameOf(client)} ${action}: ${rule}`);
+  if ((i + 1) % 100 === 0) console.log(`  … ${i + 1} عملية (${failures.length} مشكلة)`);
+}
+for (const [k, [n, ok]] of Object.entries(tally)) console.log(`  ${k.padEnd(20)} ${String(n).padStart(5)} محاولة، ${String(ok).padStart(5)} قُبلت`);
+if (borderline) console.log(`  (${borderline} عملية عند حد الثانية من بداية موعد: توقيت الخادم والمتوقع قد يختلفان بأجزاء ثانية؛ لم تُحسب)`);
+
+// ---------- ٣) الإشعارات: رسالة الإدارة وتنبيه المخزون ----------
+console.log("━━ الإشعارات");
+await founder.call("sendManagementMessage", { body: "رسالة تجربة من الإدارة", requestId: "e2e-message-1", recipientIds: [owner.uid, staff.uid] });
+for (const c of [owner, staff]) {
+  const inbox = await adminDb.collection(`${base()}/users/${c.uid}/staffAlerts`).where("kind", "==", "management_message").get();
+  if (!inbox.docs.some((d: any) => d.data().body === "رسالة تجربة من الإدارة")) fail(`رسالة الإدارة لم تصل إلى ${nameOf(c)}`);
+}
+try {
+  await visitor1.call("sendManagementMessage", { body: "تزوير", requestId: "e2e-message-2", recipientIds: [owner.uid] });
+  fail("زائر أرسل رسالة إدارة");
+} catch {}
+const meals = (await readState()).mealTypes;
+if (meals[0]) {
+  await founder.call("operate", { action: "meal.save", requestId: "e2e-meal-threshold", id: meals[0].id, data: { name: meals[0].name, unit: meals[0].unit, minThreshold: 100000 } });
+  let alerted = false;
+  for (let t = 0; t < 30 && !alerted; t++) {
+    const inbox = await adminDb.collection(`${base()}/users/${staff.uid}/staffAlerts`).get();
+    alerted = inbox.docs.some((d: any) => ["stock_low", "stock_empty"].includes(d.data().kind));
+    if (!alerted) await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!alerted) fail("تنبيه المخزون لم يصل للموظف بعد رفع حد التنبيه");
+}
+
+// ---------- ٤) عزل الإسطبلات عبر الطريق الحقيقي كله (دخول Google على المحاكي ← الوظائف ← القواعد) ----------
+// التغطية الكاملة لكل عملية في scripts/isolation-server-check.cjs؛ هنا نتأكد من الطريق نفسه الذي يسلكه التطبيق.
+console.log("━━ عزل الإسطبلات");
+{
+  const { doc, getDoc, getDocs, collection } = await import("firebase/firestore");
+  const outsider = await signIn({ sub: "e2e-outsider", email: "outsider@demo.example", name: "حساب خارجي" });
+  const refused = async (label: string, run: () => Promise<unknown>, pattern = /غير مسجل لدى الإسطبل/) => {
+    try { await run(); fail(`عزل: ${label} قُبل`); }
+    catch (e) { if (!pattern.test((e as Error).message)) fail(`عزل: ${label} رُفض برسالة غير متوقعة: ${(e as Error).message.slice(0, 140)}`); }
+  };
+  const denied = async (label: string, run: () => Promise<unknown>) => {
+    try { await run(); fail(`عزل: ${label} قُرئ`); }
+    catch (e) { if ((e as { code?: string }).code !== "permission-denied") fail(`عزل: ${label}: ${(e as { code?: string }).code} ${(e as Error).message.slice(0, 140)}`); }
+  };
+  // ننتظر حتى تهدأ كتابات الخادم المؤجلة (تنبيه المخزون من القسم السابق) كي تكون المقارنة على حالة ثابتة.
+  let before = await snapshotStable(STABLE);
+  for (let quiet = 0, t = 0; quiet < 2 && t < 40; t++) {
+    await new Promise((r) => setTimeout(r, 750));
+    const again = await snapshotStable(STABLE);
+    quiet = again === before ? quiet + 1 : 0;
+    before = again;
+  }
+  const horse = (await readState()).horses[0];
+  // حساب Google موثّق لكنه ليس عضواً في إسطبل العرض: كل وظيفة ترفضه بالرفض نفسه، ولا يقرأ شيئاً.
+  await refused("ensureProfile من حساب خارجي", () => outsider.call("ensureProfile", { stableId: STABLE }));
+  await refused("operate من حساب خارجي", () => outsider.call("operate", { stableId: STABLE, action: "horse.save", requestId: "e2e-iso-out-1", id: horse.id, data: { ...horse, name: "مخترق" } }));
+  await refused("manageMember من حساب خارجي", () => outsider.call("manageMember", { stableId: STABLE, action: "create", data: { email: outsider.email, displayName: "خارجي", phoneNumber: "0550000001", role: "admin" } }));
+  await refused("sendManagementMessage من حساب خارجي", () => outsider.call("sendManagementMessage", { stableId: STABLE, body: "تزوير", requestId: "e2e-iso-out-2", recipientIds: [owner.uid] }));
+  await refused("appFeedback من حساب خارجي", () => outsider.call("appFeedback", { stableId: STABLE, action: "create", id: "e2e_iso_note", text: "تزوير", version: "0.1.0", files: [] }));
+  // نفس الرفض لإسطبل غير موجود: لا يُعرف من الرد هل الإسطبل موجود.
+  await refused("operate على إسطبل غير موجود", () => outsider.call("operate", { stableId: "st000000000000000000000000", action: "horse.save", requestId: "e2e-iso-out-3", data: {} }));
+  for (const path of [`stables/${STABLE}`, `${base()}/settings/main`, `${base()}/horses/${horse.id}`, `${base()}/users/${founder.uid}`])
+    await denied(`قراءة ${path} من حساب خارجي`, () => getDoc(doc(outsider.db, path)));
+  for (const name of ["horses", "users", "owners", "incomes", "services", "bookings", "settings"])
+    await denied(`استعراض ${name} من حساب خارجي`, () => getDocs(collection(outsider.db, `${base()}/${name}`)));
+  await denied("فهرس عضويات حساب آخر", () => getDocs(collection(outsider.db, `users/${founder.uid}/memberships`)));
+  // الحساب الخارجي ينشئ إسطبله: مدير أساسي فيه، ولا يزال بلا أي صفة في إسطبل العرض.
+  const mine = (await outsider.call("createStable", { requestId: "e2e-iso-stable", name: "إسطبل خارجي", city: "جدة" })).stableId;
+  if ((await outsider.call("createStable", { requestId: "e2e-iso-stable", name: "اسم آخر", city: "جدة" })).stableId !== mine) fail("عزل: إعادة إنشاء الإسطبل بنفس الطلب أنشأت إسطبلاً آخر");
+  outsider.use(mine);
+  await outsider.call("ensureProfile", {});
+  await outsider.op("owner.save", "e2e-iso-owner", { displayName: "مالك خارجي", phoneNumber: "0550000002" });
+  await outsider.op("horse.save", "e2e-iso-horse", { name: "خيل خارجي", ownerId: "seed-e2e-iso-owner", status: "private", boardingFee: 0, entryDate: riyadhDay(Date.now()), feeding: [] });
+  // معرّف سجل من إسطبل العرض داخل إسطبله: «غير موجود»، ولا يتغير إسطبل العرض.
+  await refused("تعديل خيل إسطبل آخر بمعرّفه", () => outsider.call("operate", { action: "horse.checkout", requestId: "e2e-iso-out-4", id: horse.id, data: { exitDate: riyadhDay(Date.now()) } }), /السجل غير موجود/);
+  await refused("عضو إسطبل آخر في إدارة الأعضاء", () => outsider.call("manageMember", { action: "disable", id: staff.uid }), /العضو غير موجود/);
+  await refused("رسالة إدارة لعضو إسطبل آخر", () => outsider.call("sendManagementMessage", { body: "تزوير", requestId: "e2e-iso-out-5", recipientIds: [staff.uid] }), /غير نشط أو غير معتمد/);
+  await refused("ما زال خارج إسطبل العرض بعد إنشاء إسطبله", () => outsider.call("operate", { stableId: STABLE, action: "settings.save", requestId: "e2e-iso-out-6", data: { stableName: "مخترق" } }));
+  // زائر في إسطبل العرض ومدير أساسي في إسطبله: صفته في كل إسطبل من عضويته فيه.
+  // (حساب تجربة لا يظهر في أزرار الدخول التجريبي، فلا يتغير شيء على حسابات العرض الأربعة.)
+  const dual = visitors[1];
+  const ownStable = (await dual.call("createStable", { requestId: "e2e-iso-dual-stable", name: "مربط الفهد", city: "الدمام" })).stableId;
+  await dual.call("operate", { stableId: ownStable, action: "owner.save", requestId: "e2e-iso-own-1", data: { displayName: "مالك المربط", phoneNumber: "0550000003" } });
+  await refused("زائر يحفظ مالكاً في إسطبل العرض", () => dual.call("operate", { action: "owner.save", requestId: "e2e-iso-own-2", data: { displayName: "تزوير", phoneNumber: "0550000004" } }), /للإدارة والموظف فقط/);
+  const index = (await getDocs(collection(dual.db, `users/${dual.uid}/memberships`))).docs.map((d) => [d.id, d.data().role, d.data().stableName]).sort();
+  const expected = [[STABLE, "visitor", (await adminDb.doc(base()).get()).data().name], [ownStable, "admin", "مربط الفهد"]].sort();
+  if (!isDeepStrictEqual(index, expected)) fail(`عزل: فهرس عضويات الحساب ${JSON.stringify(index)} والمتوقع ${JSON.stringify(expected)}`);
+  if ((await getDocs(collection(dual.db, `stables/${ownStable}/owners`))).size !== 1) fail("عزل: المدير لا يقرأ ملاك إسطبله");
+  await denied("زائر يستعرض ملاك إسطبل العرض", () => getDocs(collection(dual.db, `${base()}/owners`)));
+  await denied("مدير إسطبل آخر يقرأ خيل إسطبل العرض", () => getDocs(collection(outsider.db, `${base()}/horses`)));
+  if ((await snapshotStable(STABLE)) !== before) fail("عزل: تغيّر شيء في إسطبل العرض بعد محاولات حسابات من خارجه");
+  const other = await readState(mine);
+  if (other.horses.length !== 1 || other.horses[0].name !== "خيل خارجي" || other.owners.length !== 1) fail("عزل: بيانات الإسطبل الخارجي ليست ما أنشأه صاحبه فقط");
+  console.log(`  إسطبل العرض لم يتغير بعد ${failures.length ? "محاولات فيها مشاكل" : "كل المحاولات المرفوضة"}، وكل حساب يرى إسطبله فقط`);
+}
+
+console.log(failures.length ? `\n✗ ${failures.length} مشكلة` : "\n✓ نجحت تجارب الخادم الحقيقي");
+process.exit(failures.length ? 1 : 0);

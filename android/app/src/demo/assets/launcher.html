@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>إسطبلي</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #131314; color: #dee0e2;
+    font-family: system-ui, "Noto Sans Arabic", sans-serif; }
+  main { width: min(88vw, 360px); text-align: center; display: grid; gap: 14px; }
+  img { width: 132px; height: 132px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 26px; }
+  p { margin: 0; color: #979ca2; line-height: 1.7; }
+  .problem { color: #f0a08c; }
+  form { display: none; gap: 10px; }
+  form.show { display: grid; }
+  input { font: inherit; padding: 14px 16px; border-radius: 14px; border: 1.5px solid #323437; background: #1e1f21; color: inherit; direction: ltr; text-align: left; }
+  button { font: inherit; padding: 14px 16px; border-radius: 14px; border: 0; background: #9a9fa5; color: #101112; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <img src="seal.png" alt="ختم إسطبلي">
+  <h1>إسطبلي</h1>
+  <p id="status">جارٍ فتح إسطبلي…</p>
+  <form id="form">
+    <p>الصق رابط إسطبلي (يبدأ بـ https):</p>
+    <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://…">
+    <button type="submit">فتح</button>
+  </form>
+</main>
+<script>
+  var shell = window.IstabliShell;
+  var status = document.getElementById("status");
+  var form = document.getElementById("form");
+  var input = document.getElementById("url");
+  var problem = decodeURIComponent((location.hash.match(/problem=([^&]*)/) || [])[1] || "");
+  var saved = shell ? shell.getSavedUrl() : "";
+  var fallback = shell ? shell.getDefaultUrl() : "";
+  function ask(message, isProblem) {
+    status.textContent = message;
+    status.className = isProblem ? "problem" : "";
+    input.value = saved || fallback || "";
+    form.className = "show";
+  }
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (!shell || !shell.open(input.value)) ask("الرابط غير صحيح؛ لازم يبدأ بـ https", true);
+    else status.textContent = "جارٍ الفتح…";
+  });
+  if (problem) ask(problem, true);
+  else if (saved || fallback) setTimeout(function () { shell.open(saved || fallback); }, 250);
+  else ask("أول مرة: الصق رابط إسطبلي.", false);
+</script>
+</body>
+</html>

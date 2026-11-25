@@ -1,0 +1,242 @@
+/**
+ * Stable services: horse services (stage 1) and bookings for owners and
+ * visitors (stage 2). Pure, deterministic helpers only; the server applies
+ * them inside one transaction (see service-commands.ts).
+ *
+ * Horse services live on the horse document (`services` subscriptions and
+ * `serviceCharges` records). The horse document is already part of every
+ * saved month basis and of the account revision, so a closed month keeps its
+ * figures and the account keeps the same partial payment, advance credit and
+ * arrears rules as boarding. Existing horses keep `boardingFee` untouched.
+ */
+import type { Row, State } from "./domain";
+import { businessDay } from "./dates";
+import { stayDays } from "./boarding";
+
+export const BOARDING_SERVICE_ID = "boarding";
+export type ServiceKind = "horse" | "booking";
+export type HorseBilling = "monthly" | "per_use";
+export type ServiceUnit = "session" | "time" | "day";
+export type NoShowRule = "none" | "percent" | "full";
+export type BookingStatus =
+  | "pending" | "confirmed" | "attended" | "no_show" | "cancelled" | "late_cancelled" | "rejected";
+
+export const SERVICE_UNITS: Record<ServiceUnit, { label: string; plural: string }> = {
+  session: { label: "جلسة", plural: "جلسات" },
+  time: { label: "مرة", plural: "مرات" },
+  day: { label: "يوم", plural: "أيام" },
+};
+export const SESSION_DURATIONS = [30, 60, 90] as const;
+export const DURATION_LABELS: Record<number, string> = { 30: "نصف ساعة", 60: "ساعة", 90: "ساعة ونصف" };
+export const BREAK_OPTIONS = [0, 10, 15, 30] as const;
+export const FREE_HOURS_OPTIONS = [2, 6, 12, 24, 48] as const;
+export const PERCENT_OPTIONS = [25, 50, 75] as const;
+export const DAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+/** Bookings open this many days ahead, today included. */
+export const BOOKING_WINDOW_DAYS = 30;
+export const MAX_SERVICE_CHARGES = 2000;
+export const BOOKING_STATUS: Record<BookingStatus, string> = {
+  pending: "بانتظار التأكيد",
+  confirmed: "مؤكد",
+  attended: "حضر",
+  no_show: "لم يحضر",
+  cancelled: "ملغي",
+  late_cancelled: "إلغاء متأخر",
+  rejected: "مرفوض",
+};
+/** Statuses that hold a place in the slot. */
+export const HOLDS_PLACE: BookingStatus[] = ["pending", "confirmed", "attended", "no_show"];
+export const OPEN_BOOKING: BookingStatus[] = ["pending", "confirmed"];
+
+export const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
+const fromCents = (n: number) => n / 100;
+export const servicesOf = (s: Partial<State>) => ((s as any).services || []) as Row[];
+export const bookingsOf = (s: Partial<State>) => ((s as any).bookings || []) as Row[];
+export const visitorAccountsOf = (s: Partial<State>) => ((s as any).visitorAccounts || []) as Row[];
+export const bookingSlotsOf = (s: Partial<State>) => ((s as any).bookingSlots || []) as Row[];
+
+export const unitLabel = (unit: unknown) => SERVICE_UNITS[unit as ServiceUnit]?.label || "مرة";
+export const unitPlural = (unit: unknown) => SERVICE_UNITS[unit as ServiceUnit]?.plural || "مرات";
+
+/* ---------------- Stage 1: horse services ---------------- */
+
+/** Price of a horse subscription in a month; null when the horse is not subscribed that month. */
+export function subscriptionPrice(entry: Row, month: string): number | null {
+  let price: number | null = null;
+  for (const h of [...(entry.history || [])].sort((a: Row, b: Row) => a.month.localeCompare(b.month)))
+    if (h.month <= month) price = h.price === null || h.price === undefined ? null : Number(h.price);
+  return price;
+}
+export const horseSubscription = (h: Row, serviceId: string) =>
+  ((h.services || []) as Row[]).find((x) => x.serviceId === serviceId);
+
+/** Price used for a per-use record on this horse: its own agreed price, otherwise the catalogue price. */
+export function perUsePrice(h: Row, service: Row, month: string) {
+  const own = horseSubscription(h, service.id);
+  const price = own ? subscriptionPrice(own, month) : null;
+  return price ?? Number(service.price || 0);
+}
+export const isPrivateHorse = (h: Row) =>
+  h.status === "private" || (h.status === "archived" && h.previousStatus === "private");
+
+const monthAfter = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  return new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 7);
+};
+
+export type MonthlyLine = { serviceId: string; name: string; month: string; amount: number };
+/** Monthly subscriptions charged for each month the horse stays, up to `stop`. */
+export function monthlyServiceLines(h: Row, stop: string): MonthlyLine[] {
+  if (isPrivateHorse(h)) return [];
+  const out: MonthlyLine[] = [];
+  for (const entry of (h.services || []) as Row[]) {
+    if (entry.billing !== "monthly" || !entry.history?.length) continue;
+    let month = [...entry.history].map((x: Row) => x.month).sort()[0];
+    for (let i = 0; i < 1200 && `${month}-01` <= stop; i++, month = monthAfter(month)) {
+      const price = subscriptionPrice(entry, month);
+      if (!price || price <= 0 || stayDays(h, month) <= 0) continue;
+      out.push({ serviceId: entry.serviceId, name: entry.name, month, amount: fromCents(cents(price)) });
+    }
+  }
+  return out;
+}
+export const activeCharge = (c: Row) => !c.cancelled;
+export function chargeLabel(c: Row) {
+  const q = Number(c.quantity || 1);
+  return `${c.name}${q > 1 ? ` (${q} ${unitPlural(c.unit)})` : ""}`;
+}
+/** Recorded charges (per-use services and owner bookings) dated up to `horizon`. */
+export function recordedCharges(h: Row, horizon: string) {
+  if (isPrivateHorse(h)) return [];
+  return ((h.serviceCharges || []) as Row[]).filter(
+    (c) => activeCharge(c) && businessDay(c.date) && businessDay(c.date) <= horizon,
+  );
+}
+/** Service revenue of a horse in a month, recognised like boarding: monthly on its month, per-use on its date. */
+export function serviceRevenue(h: Row, month: string) {
+  if (isPrivateHorse(h)) return 0;
+  let total = 0;
+  for (const line of monthlyServiceLines(h, `${month}-31`)) if (line.month === month) total += cents(line.amount);
+  for (const c of (h.serviceCharges || []) as Row[])
+    if (activeCharge(c) && businessDay(c.date).slice(0, 7) === month) total += cents(c.amount);
+  return fromCents(total);
+}
+export const lineTotal = (unitPrice: number, quantity: number) => fromCents(cents(unitPrice) * quantity);
+
+/* ---------------- Stage 2: bookings ---------------- */
+
+export const toMinutes = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+};
+export const fromMinutes = (m: number) =>
+  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+export const validTime = (t: unknown) => typeof t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+
+/** Start times generated from the working hours, session length and break. */
+export function generateSlots(s: { from: string; to: string; duration: number; breakMinutes?: number }) {
+  if (!validTime(s.from) || !validTime(s.to) || !(s.duration > 0)) return [];
+  const out: string[] = [];
+  const end = toMinutes(s.to);
+  for (let t = toMinutes(s.from); t + s.duration <= end && out.length < 96; t += s.duration + (s.breakMinutes || 0))
+    out.push(fromMinutes(t));
+  return out;
+}
+/** Riyadh has no daylight saving: a slot starts at a fixed +03:00 offset. */
+export const slotStart = (date: string, time: string) => Date.parse(`${date}T${time}:00+03:00`);
+export const hoursUntil = (b: { date: string; time: string }, now: string) =>
+  (slotStart(b.date, b.time) - Date.parse(now)) / 3600000;
+/**
+ * إسطبلي: نص الوقت الباقي على الموعد في تنبيه الإلغاء المتأخر. بالدقائق إن قلّ عن ساعة (كان يظهر «0 ساعة»)،
+ * وبالساعات الكاملة غير المقرّبة لأعلى (كان 11.6 يظهر «12 ساعة» وهي مهلة الإلغاء المجاني نفسها).
+ */
+export const timeLeftText = (hours: number) =>
+  hours >= 1 ? `${Math.floor(hours)} ساعة` : `${Math.max(1, Math.round(hours * 60))} دقيقة`;
+export const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+export const addDays = (date: string, n: number) =>
+  new Date(Date.parse(`${date}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+export const slotDocId = (serviceId: string, date: string) => `${serviceId}_${date}`;
+
+export type BookingPolicy = { freeHours: number; noShow: NoShowRule; percent: number; text: string };
+export function policyText(p: { freeHours: number; noShow: NoShowRule; percent?: number }) {
+  const free = `الإلغاء مجاني قبل الموعد بـ ${p.freeHours} ساعة.`;
+  if (p.noShow === "none") return `${free} لا توجد رسوم عند عدم الحضور أو الإلغاء المتأخر.`;
+  if (p.noShow === "full") return `${free} في حال عدم الحضور أو الإلغاء المتأخر تُحتسب رسوم الجلسة كاملة.`;
+  return `${free} في حال عدم الحضور أو الإلغاء المتأخر يُحتسب ${p.percent}% من رسوم الجلسة.`;
+}
+export const FREE_OWNER_TEXT =
+  "حجز مجاني لملاك الخيول. لا تترتب على هذا الحجز أي رسوم، ونرجو إلغاء الحجز عند تعذّر الحضور لإتاحة الموعد لغيرك.";
+/** إسطبلي: نص الحجز المجاني للزائر (كان يظهر له نص ملاك الخيول). */
+export const FREE_VISITOR_TEXT =
+  "حجز مجاني. لا تترتب على هذا الحجز أي رسوم، ونرجو إلغاء الحجز عند تعذّر الحضور لإتاحة الموعد لغيرك.";
+
+/** The price a booker pays: owners pay the owner price (or nothing when free for owners). */
+export function bookingPrice(service: Row, who: "owner" | "visitor") {
+  if (who === "visitor") return fromCents(cents(service.visitorPrice));
+  return service.ownerFree ? 0 : fromCents(cents(service.ownerPrice));
+}
+/** The policy saved with a booking; a free booking never carries a fee. */
+export function bookingPolicy(service: Row, price: number, who: "owner" | "visitor" = "owner"): BookingPolicy {
+  const p = service.policy || {};
+  if (!(price > 0)) return { freeHours: Number(p.freeHours || 0), noShow: "none", percent: 0, text: who === "visitor" ? FREE_VISITOR_TEXT : FREE_OWNER_TEXT };
+  const policy = { freeHours: Number(p.freeHours || 0), noShow: (p.noShow || "none") as NoShowRule, percent: Number(p.percent || 0) };
+  return { ...policy, text: policyText(policy) };
+}
+/** No-show or late-cancellation fee, from the policy saved with the booking. */
+export function bookingFee(b: Row) {
+  const price = cents(b.price), p = b.policy || {};
+  if (!(price > 0) || p.noShow === "none" || !p.noShow) return 0;
+  if (p.noShow === "full") return fromCents(price);
+  return fromCents(Math.round((price * Number(p.percent || 0)) / 100));
+}
+export const isLateCancellation = (b: Row, now: string) => hoursUntil(b as any, now) < Number(b.policy?.freeHours || 0);
+/** إسطبلي: نهاية الجلسة (بداية الموعد + مدته المحفوظة مع الحجز). */
+export const slotEnd = (b: { date: string; time: string; duration?: number }) =>
+  slotStart(b.date, b.time) + Number(b.duration || 0) * 60000;
+/** إسطبلي: هل يتداخل موعدان زمنياً (ولو بخدمتين مختلفتين)؟ */
+export const overlaps = (a: { date: string; time: string; duration?: number }, b: { date: string; time: string; duration?: number }) =>
+  slotStart(a.date, a.time) < slotEnd(b) && slotStart(b.date, b.time) < slotEnd(a);
+/**
+ * إسطبلي: صيغة واحدة لجوال الزائر، فلا يصير للرقم نفسه حسابان (05… و+966… و00966…).
+ * الأرقام السعودية تُحفظ بصيغة 9665XXXXXXXX، وغيرها بأرقامه كما هي.
+ */
+export function normalizePhone(raw: unknown) {
+  let digits = String(raw ?? "").replace(/[^\d]/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (/^05\d{8}$/.test(digits)) digits = "966" + digits.slice(1);
+  else if (/^5\d{8}$/.test(digits)) digits = "966" + digits;
+  return digits;
+}
+export function placesTaken(slots: Row[], serviceId: string, date: string, time: string) {
+  const doc = slots.find((x) => x.id === slotDocId(serviceId, date));
+  return Number(doc?.counts?.[time] || 0);
+}
+
+/**
+ * Visitor account: charges (attended sessions and fees) paid in date order.
+ * A visitor with an unpaid no-show or late-cancellation fee cannot book.
+ */
+export function visitorBalance(account: Row | undefined) {
+  const charges = ((account?.charges || []) as Row[])
+    .filter((c) => !c.void)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+  const payments = ((account?.payments || []) as Row[]).filter((p) => !p.void);
+  let left = payments.reduce((n, p) => n + cents(p.amount), 0);
+  const paidTotal = left;
+  const lines = charges.map((c) => {
+    const amount = cents(c.amount), use = Math.min(left, amount);
+    left -= use;
+    return { ...c, paid: fromCents(use), remaining: fromCents(amount - use) } as Row;
+  });
+  const unpaidFees = lines.filter((c) => c.kind !== "session").reduce((n, c) => n + cents(c.remaining), 0);
+  const charged = charges.reduce((n, c) => n + cents(c.amount), 0);
+  return {
+    lines,
+    charged: fromCents(charged),
+    paid: fromCents(paidTotal),
+    balance: fromCents(Math.max(0, charged - paidTotal)),
+    credit: fromCents(Math.max(0, paidTotal - charged)),
+    unpaidFees: fromCents(unpaidFees),
+    blocked: unpaidFees > 0,
+  };
+}

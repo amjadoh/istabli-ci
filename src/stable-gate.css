@@ -1,0 +1,100 @@
+/* بوابة الإسطبل (أنشئ إسطبلك / اختر الإسطبل): شاشة واحدة بمقاس الجوال، بألوان السمة الحالية. */
+.stable-gate {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  color: var(--ink);
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+}
+.stable-gate-card {
+  width: min(100%, 360px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+}
+.stable-gate-logo {
+  width: 84px;
+  height: 84px;
+  margin: 0 auto;
+  border-radius: 20px;
+  background: #000;
+  object-fit: contain;
+}
+.stable-gate-card h1 {
+  margin: 18px 0 6px;
+  font-size: 24px;
+  line-height: 1.6;
+  font-weight: 800;
+}
+.stable-gate-card > .muted {
+  margin: 0 0 18px;
+  line-height: 1.9;
+}
+.stable-gate-card form,
+.stable-gate-card .field {
+  text-align: right;
+}
+.stable-gate-card .notice {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.stable-gate-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.stable-gate-item {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface, #fafafb);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: right;
+}
+.stable-gate-item span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stable-gate-item small {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.stable-gate-invited {
+  margin: 18px 0 0;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.stable-gate-link {
+  margin-top: 14px;
+  padding: 8px;
+  min-height: 40px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* إسطبلي: موقع الإسطبل عند التسجيل: زر «موقعي الحالي» ثم خانة الرابط. */
+.stable-gate-locate { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 46px; margin-bottom: 8px;
+  border: 1px dashed var(--line); border-radius: 12px; background: var(--surface, #fafafb); color: var(--ink); font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.stable-gate .field textarea { width: 100%; min-height: 84px; }

@@ -1,0 +1,57 @@
+// كل فحوص المشروع بأمر واحد (npm test). الفحوص منقولة من الأثيل كما هي، وتعمل على المحاكي فقط.
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { files, root, step, toolEnv } from "./env.mjs";
+
+// npm test -- --ui : فحوص الواجهة فقط (أسرع أثناء العمل).
+const uiOnly = process.argv.includes("--ui");
+if (!uiOnly) {
+step("فحص أنواع التطبيق", "tsc", ["--noEmit"]);
+step("بناء وظائف الخادم", "npm", ["run", "build", "-w", "functions"]);
+step("رسالة الإدارة داخل التطبيق (معالج الخادم الحقيقي)", "node", ["scripts/management-message-check.cjs"]);
+step("اختبارات المنطق", "tsx", ["--test", ...files("tests", ".test.ts")]);
+step("بناء التطبيق (وضع المحاكي)", "vite", ["build", "--mode", "emulator", "--outDir", ".test-dist", "--emptyOutDir"]);
+// يشمل عزل الإسطبلات: scripts/isolation-rules-check.cjs (القواعد) و scripts/isolation-server-check.cjs (وظائف الخادم الحقيقية).
+step("قواعد قاعدة البيانات وعزل الإسطبلات على المحاكي", "firebase", [
+  "emulators:exec", "--config", "firebase.qa.json", "--project", "demo-stables", "--only", "firestore",
+  "node scripts/backend-check.cjs",
+], { env: { QA_BACKEND_MODULES: root } });
+// بيانات العرض تمر من وظائف الخادم الحقيقية: نتأكد أن كل أوامرها تُقبل على محاكي معزول (منافذ 24xxx).
+step("بيانات العرض، والحجز المتزامن، ومقارنة الخادم بالمنطق في ٢٠٠ عملية، وعزل الإسطبلات عبر الدخول الحقيقي", "firebase", [
+  "emulators:exec", "--project", "demo-stables", "--only", "auth,firestore,functions",
+  "tsx scripts/seed.ts && tsx scripts/e2e-scenarios.ts --ops=200 --rounds=4",
+], { env: { EMULATOR_CONFIG: "../firebase.json" } });
+}
+
+// خادم واجهة الاختبار (بيانات مصطنعة داخل المتصفح، بلا اتصال بأي قاعدة).
+const QA_PORT = 24174;
+const base = `http://127.0.0.1:${QA_PORT}`;
+const vite = spawn(process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "--config", "vite.qa.config.ts", "--port", String(QA_PORT), "--strictPort"], { cwd: root, env: toolEnv(), stdio: "ignore" });
+process.on("exit", () => vite.kill());
+let ready = false;
+for (let i = 0; i < 150 && !ready; i++) {
+  try { ready = (await fetch(`${base}/tests/ui/app.html`)).ok; } catch {}
+  if (!ready) await new Promise((r) => setTimeout(r, 200));
+}
+if (!ready) { console.error("✗ خادم واجهة الاختبار لم يعمل"); process.exit(1); }
+for (const check of ["ui-check", "startup-check", "auth-continuity-check", "tour-check", "help-check", "follow-up-check",
+  "feed-batches-check", "purchase-correction-check", "services-ui-check", "receipt-check", "feedback-check", "feedback-status-check",
+  // إسطبلي (المرحلة ٣): شاشات ما قبل الدخول (الترحيب، الدليل، صفحة الإسطبل، الدعوة، المشرف، الشعار).
+  "layers-ui-check",
+  // إسطبلي: شاشة الدخول الواحدة (البريد وكلمة المرور، إنشاء حساب وتأكيد البريد، نسيت كلمة المرور، Google).
+  "sign-in-ui-check",
+  // بطاقة «تحديث التطبيق» لتطبيق أندرويد المستقل (جهة أصلية مصطنعة).
+  "update-ui-check"]) {
+  step(`واجهة: ${check}`, "node", [`scripts/${check}.cjs`], { env: { QA_BASE_URL: base, QA_OUTPUT: join(root, ".qa-results") } });
+}
+vite.kill();
+// التطبيق الحقيقي (نسخة .test-dist المبنية أعلاه) على محاكي حقيقي معزول (منافذ 247xx) ببيانات العرض:
+// الحسابات الأربعة، كل الصفحات، الحجز وتغيير الموعد والإلغاء، الطلبات، رسالة الإدارة، البلاغات، دفعة الزائر.
+if (!uiOnly)
+  step("التطبيق الحقيقي على المحاكي بالحسابات الأربعة (ui-e2e)", "firebase", [
+    "emulators:exec", "--config", "firebase.ui.json", "--project", "demo-stables", "--only", "auth,firestore,functions",
+    // إسطبلي: ثم الدخول بالبريد وكلمة المرور على المحاكي نفسه (إنشاء حساب، تأكيد البريد، رفض غير المؤكَّد، زوايا الاستيلاء).
+    "tsx scripts/seed.ts && node scripts/ui-e2e.mjs && node scripts/email-password-e2e.mjs",
+  ], { env: { EMULATOR_CONFIG: "../firebase.ui.json" } });
+console.log("\n✓ نجحت كل الفحوص");
+process.exit(0);
