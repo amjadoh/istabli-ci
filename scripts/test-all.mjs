@@ -10,6 +10,7 @@ step("فحص أنواع التطبيق", "tsc", ["--noEmit"]);
 step("بناء وظائف الخادم", "npm", ["run", "build", "-w", "functions"]);
 step("رسالة الإدارة داخل التطبيق (معالج الخادم الحقيقي)", "node", ["scripts/management-message-check.cjs"]);
 step("اختبارات المنطق", "tsx", ["--test", ...files("tests", ".test.ts")]);
+step("اختبارات سكربتات تجربة الجوال", "node", ["--test", ...files("scripts/trial/phone", ".test.cjs")]);
 step("بناء التطبيق (وضع المحاكي)", "vite", ["build", "--mode", "emulator", "--outDir", ".test-dist", "--emptyOutDir"]);
 // يشمل عزل الإسطبلات: scripts/isolation-rules-check.cjs (القواعد) و scripts/isolation-server-check.cjs (وظائف الخادم الحقيقية).
 step("قواعد قاعدة البيانات وعزل الإسطبلات على المحاكي", "firebase", [
@@ -41,7 +42,9 @@ for (const check of ["ui-check", "startup-check", "auth-continuity-check", "tour
   // إسطبلي: شاشة الدخول الواحدة (البريد وكلمة المرور، إنشاء حساب وتأكيد البريد، نسيت كلمة المرور، Google).
   "sign-in-ui-check",
   // بطاقة «تحديث التطبيق» لتطبيق أندرويد المستقل (جهة أصلية مصطنعة).
-  "update-ui-check"]) {
+  "update-ui-check",
+  // تجربة الشاشات على الجوال: الخروج قبل البدء من أي حالة (البوابة، شاشة الفتح، قائمة أو نافذة مفتوحة، الجولة).
+  "trial/phone/session-check"]) {
   step(`واجهة: ${check}`, "node", [`scripts/${check}.cjs`], { env: { QA_BASE_URL: base, QA_OUTPUT: join(root, ".qa-results") } });
 }
 vite.kill();

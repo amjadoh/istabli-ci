@@ -2,8 +2,10 @@
 const { chromium } = require("playwright");
 const { execSync } = require("child_process");
 const fs = require("fs");
+const { signOutToLanding, openAccountMenu, signIn, enterStable } = require("./session.cjs");
 const T = JSON.parse(fs.readFileSync(process.env.HOME + "/work/.secrets/istabli/trial-accounts.json", "utf8"));
 const acc = T.accounts.find((a) => a.role === "manager" && a.n === Number(process.argv[2] || 2));
+if (!acc) { console.log(`CRASH ما فيه حساب مدير وهمي برقم ${process.argv[2] || 2}`); process.exit(1); }
 const OUT = process.env.HOME + `/work/notes/istabli-trial/screens/forms-manager${acc.n}`; fs.mkdirSync(OUT, { recursive: true });
 const ADB = `${process.env.HOME}/.local/android-sdk/platform-tools/adb ${process.env.DEV ? "-s " + process.env.DEV : ""}`;
 const sh = (c) => execSync(`${ADB} ${c}`, { stdio: ["ignore", "pipe", "ignore"] }).toString();
@@ -13,19 +15,17 @@ const STAMP = new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "");
   if (!/stablesplatform/.test(sh("shell dumpsys activity activities").split("\n").find((l) => l.includes("topResumedActivity")) || "")) { sh("shell monkey -p com.stablesplatform.app -c android.intent.category.LAUNCHER 1"); execSync("sleep 4"); }
   sh(`forward tcp:9444 localabstract:${[...new Set(sh("shell cat /proc/net/unix").match(/webview_devtools_remote_\d+/g))].pop()}`);
   const b = await chromium.connectOverCDP("http://127.0.0.1:9444"); const p = b.contexts().flatMap((c) => c.pages())[0];
+  p.setDefaultTimeout(15000); // زر ناقص = FAIL واضح في بنده، مو تعليق 30 ث
   const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   const shot = (x) => p.screenshot({ path: `${OUT}/${String(++n).padStart(2, "0")}-${x}.png` }).catch(() => {});
   const nav = p.getByRole("navigation", { name: "التنقل الرئيسي" });
   const clear = async () => { for (let i = 0; i < 6; i++) { await p.waitForTimeout(500); const rel = p.getByRole("dialog", { name: /^ما الجديد في/ }); if (await rel.count()) { await rel.locator("button").first().click().catch(() => {}); continue; } const skip = p.locator(".tour-skip"); if (await skip.count()) { await skip.click({ timeout: 3000 }).catch(() => {}); continue; } break; } };
   const closeAll = async () => { for (let i = 0; i < 4; i++) { const d = p.locator("dialog[open]"); if (!(await d.count())) break; await d.last().locator('button[aria-label="إغلاق"], .modal-heading .icon-button').first().click({ timeout: 2500 }).catch(async () => { await p.keyboard.press("Escape").catch(() => {}); }); await p.waitForTimeout(400); } };
-  const menu = async () => { await p.getByRole("button", { name: /حساب .*افتح المزيد/ }).click(); const m = p.getByRole("navigation", { name: "المزيد وخيارات الحساب" }); await m.waitFor(); return m; };
-  // دخول المدير
-  await p.goto("https://localhost/"); await p.waitForTimeout(3000);
-  for (let i = 0; i < 3 && !(await p.locator(".landing").count()); i++) { await clear(); await p.getByRole("button", { name: /حساب .*افتح المزيد/ }).click().catch(() => {}); await p.getByRole("button", { name: "تسجيل الخروج", exact: true }).last().click().catch(() => {}); await p.waitForTimeout(2500); }
-  await p.locator(".landing-enter").click(); const dl = p.locator("dialog[open]").last();
-  await dl.getByLabel("البريد الإلكتروني").fill(acc.email); await dl.getByLabel("كلمة المرور", { exact: true }).fill(T.password); await dl.getByRole("button", { name: "تسجيل الدخول", exact: true }).click();
-  await p.waitForFunction(() => document.querySelector("main.stable-gate") || document.querySelector('nav[aria-label="التنقل الرئيسي"]'), null, { timeout: 90000 });
-  if (await p.locator("main.stable-gate").count()) { await p.locator(".stable-gate-item").first().click(); await nav.waitFor({ timeout: 60000 }); }
+  const menu = () => openAccountMenu(p);
+  // دخول المدير: خروج من أي حالة، ثم دخول وفتح أول إسطبل (session.cjs) برسائل واضحة بدل locator.click: Timeout.
+  await signOutToLanding(p, { home: "https://localhost/" }).catch(async (e) => { await shot("preflight-fail"); throw e; });
+  await signIn(p, { email: acc.email, password: T.password }).catch(async (e) => { await shot("signin-fail"); throw e; });
+  await enterStable(p).catch(async (e) => { await shot("stable-fail"); throw e; });
   await clear(); console.log("stable:", await p.locator("header .brand b").innerText());
   // مالئ عام للنموذج
   const fill = async (d, overrides = {}) => {
