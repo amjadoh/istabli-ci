@@ -1,0 +1,21 @@
+// تطبيق أندرويد المستقل: التطبيق كله داخل الحزمة (‎.native/dist يبنيه scripts/android-native.mjs)، ومشروع أندرويد في android-native/.
+// الغلاف الخفيف القديم في android/ لا علاقة له بهذا الملف.
+import type { CapacitorConfig } from "@capacitor/cli";
+import brand from "./brand.json";
+const config: CapacitorConfig = {
+  appId: "com.stablesplatform.app",
+  appName: brand.name,
+  webDir: ".native/dist",
+  includePlugins: [
+    "@capacitor/app",
+    "@capacitor/filesystem",
+    "@capacitor/share",
+    "@capacitor-firebase/authentication",
+  ],
+  plugins: {
+    FirebaseAuthentication: { skipNativeAuth: true, providers: ["google.com"] },
+  },
+  // ISTABLI_WEBVIEW_DEBUG=1: نسخة اختبار فقط تسمح بفحص الواجهة من الحاسب عبر USB/ADB. لا تُستعمل للنسخة المنشورة.
+  android: { path: "android-native", backgroundColor: "#171819", minWebViewVersion: 108, webContentsDebuggingEnabled: process.env.ISTABLI_WEBVIEW_DEBUG === "1" },
+};
+export default config;

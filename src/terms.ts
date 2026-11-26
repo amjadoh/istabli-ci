@@ -1,0 +1,16 @@
+export const TERMS = {
+  expectedBoarding: "رسوم الإيواء",
+  expectedOwnerTotal: "رسوم الخدمات لهذا الشهر",
+  expectedOwnerAmount: "رسوم الخدمات",
+  collectedAmounts: "المبالغ المحصلة",
+  collection: "التحصيل",
+  collectionDate: "تاريخ التحصيل",
+  collectionMethod: "طريقة التحصيل",
+  ownerPayments: "دفعات المالك",
+  expensePayment: "سداد مصروف",
+  expensePaymentDate: "تاريخ سداد المصروف",
+  paymentMethod: "طريقة السداد",
+  cashDifference: "الفرق بين التحصيل والمدفوعات",
+  operatingResult: "نتيجة التشغيل المقدّرة",
+  registerItem: "تسجيل صنف",
+} as const;
