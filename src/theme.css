@@ -1,0 +1,51 @@
+/* Appearance. "dark" (default): the whole app in deep green with gold accents.
+   "light": the clear-light pages inside a dark frame (header, navigation, hero cards).
+   Literal colors of older rules are mapped in theme-dark.generated.css. */
+
+html[data-theme="dark"],html[data-theme="dark"] body{background:#171819;color-scheme:dark}
+html[data-theme="light"],html[data-theme="light"] body{background:#f1f1f2;color-scheme:light}
+html[data-theme="dark"] .startup-screen{background:#171819;color:#dee0e2}
+html[data-theme="dark"] .startup-content h1{color:#dee0e2}
+
+.app.theme-dark{
+  --paper:#171819;--surface:#1e1f21;--surface-2:#26282a;--ink:#dee0e2;--muted:#979ca2;--line:#323437;
+  --gold:#9a9fa5;--gold-soft:#2b2d2f;--teal:#6cc7b3;--teal-soft:#1c3a35;--coral:#f0a08c;--coral-soft:#3c2522;
+  --amber:#e3ae6c;--amber-soft:#3a2b1b;--blue:#8fc0da;--blue-soft:#1d2e38;
+  --hero-a:#2b2d2f;--hero-b:#1d1e20;--hero-edge:#383b3e;--tile:#26282a;--task-box:#53565b;--scheme:dark;
+  background:var(--paper);color:var(--ink);color-scheme:dark
+}
+.app.theme-dark>header,.app.theme-dark .bottom-nav{background:#131314;border-color:#27292b}
+.app.theme-dark .card,.app.theme-dark .sheet,.app.theme-dark .modal,.app.theme-dark .form-view,
+.app.theme-dark .account-card,.app.theme-dark .stat,.app.theme-dark details.card{background:var(--surface);color:var(--ink)}
+.app.theme-dark .modal header,.app.theme-dark .sheet header{background:var(--surface)}
+.app.theme-dark .notice:not(.error){background:var(--surface-2);color:var(--muted)}
+.app.theme-dark .field input,.app.theme-dark .field select,.app.theme-dark .field textarea,.app.theme-dark .period input,
+.app.theme-dark input,.app.theme-dark select,.app.theme-dark textarea{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+.app.theme-dark ::placeholder{color:#747980}
+.app.theme-dark .button.outline{background:var(--surface-2);border-color:var(--line);color:var(--ink)}
+.app.theme-dark .button.gold,.app.theme-dark .button.dark{background:var(--gold);border-color:var(--gold);color:#101112}
+.app.theme-dark .pill{background:var(--gold-soft);color:var(--gold)}
+.app.theme-dark .muted,.app.theme-dark small.muted{color:var(--muted)}
+.app.theme-dark .bottom-nav button{color:#979ca2}
+.app.theme-dark .bottom-nav button[aria-current="page"],.app.theme-dark .bottom-nav button.active{background:var(--gold-soft);color:var(--gold)}
+.app.theme-dark .task-banner{background:linear-gradient(100deg,#3c2522,#2b2d2f)}
+.app.theme-dark .hf-hero{background:linear-gradient(140deg,var(--hero-a),var(--hero-b))}
+.app.theme-dark :is(button,input,select,textarea):focus-visible{outline-color:var(--gold)}
+
+/* Light: clear pages framed in dark, like the dark theme's header and navigation. */
+.app.theme-light>header,.app.theme-light .bottom-nav{background:#212325;color:#e9eaec;border-color:#212325}
+.app.theme-light>header :is(h1,h2,strong,b,span,small,p){color:inherit}
+.app.theme-light>header .muted,.app.theme-light>header small{color:#aeb2b8}
+.app.theme-light .bottom-nav button{color:#aeb2b8}
+.app.theme-light .bottom-nav button[aria-current="page"],.app.theme-light .bottom-nav button.active{background:#373a3d;color:#bcbfc4}
+.app.theme-light>header button{color:#e9eaec}
+
+/* Appearance setting */
+.theme-choice{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.theme-choice button{display:grid;gap:8px;justify-items:center;border:2px solid var(--line);border-radius:16px;padding:12px 8px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;min-height:44px}
+.theme-choice button[aria-pressed="true"]{border-color:var(--gold)}
+.theme-choice i{display:block;width:100%;height:46px;border-radius:10px}
+.theme-choice .sw-dark{background:linear-gradient(#131314 0 22%,#1e1f21 22% 78%,#131314 78%)}
+.theme-choice .sw-light{background:linear-gradient(#212325 0 22%,#f1f1f2 22% 78%,#212325 78%)}
+/* Section headings inside cards are not app headers. */
+.app .card header.follow-up-heading{background:transparent}

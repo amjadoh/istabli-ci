@@ -1,0 +1,45 @@
+{
+  "functions": {
+    "source": "functions",
+    "predeploy": []
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "singleProjectMode": true,
+    "auth": {
+      "host": "127.0.0.1",
+      "port": 24799
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 24701
+    },
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 24780,
+      "websocketPort": 24781
+    },
+    "hub": {
+      "host": "127.0.0.1",
+      "port": 24790
+    },
+    "logging": {
+      "host": "127.0.0.1",
+      "port": 24791
+    },
+    "ui": {
+      "enabled": false
+    },
+    "eventarc": {
+      "host": "127.0.0.1",
+      "port": 24792
+    },
+    "tasks": {
+      "host": "127.0.0.1",
+      "port": 24793
+    }
+  }
+}

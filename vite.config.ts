@@ -1,0 +1,22 @@
+import { defineConfig, loadEnv } from "vite";
+import react from "@vitejs/plugin-react";
+import { webShims } from "./scripts/web-shims";
+// الوضع native: حزمة الويب داخل تطبيق أندرويد المستقل (‎.native/dist). فيه مكتبات Capacitor الحقيقية بلا بدائل الويب،
+// وإعداد Firebase نفسه الذي يستخدمه الموقع الحقيقي (‎.env.live المحلي خارج المستودع). باقي الأوضاع كما هي ببدائل الويب.
+export default defineConfig(({ mode }) => {
+  const native = mode === "native";
+  const live = native ? loadEnv("live", process.cwd(), "VITE_") : {};
+  if (native && (!live.VITE_PROJECT_ID || !live.VITE_FIREBASE_API_KEY)) throw new Error("لا يوجد .env.live (إعداد المشروع الحقيقي) لبناء تطبيق أندرويد");
+  // الروابط التي يشاركها التطبيق (الدعوة والصفحة العامة) تشير إلى الموقع لا إلى عنوان التطبيق الداخلي.
+  if (native && !live.VITE_SHARE_ORIGIN) live.VITE_SHARE_ORIGIN = `https://${live.VITE_PROJECT_ID}.web.app`;
+  // بريد المؤسس القديم في الملف المحلي لا يدخل حزمة التطبيق.
+  delete live.VITE_FOUNDER_EMAIL;
+  return {
+    plugins: [react()],
+    resolve: { alias: native ? {} : webShims },
+    envPrefix: "VITE_",
+    define: Object.fromEntries(Object.entries(live).map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)])),
+    optimizeDeps: { entries: ["index.html"] },
+    build: { target: "chrome108", chunkSizeWarningLimit: 1000, ...(native ? { outDir: ".native/dist", emptyOutDir: true } : {}) },
+  };
+});
