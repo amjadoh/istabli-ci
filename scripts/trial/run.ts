@@ -20,7 +20,10 @@ import { requestId as rid, stableOwner } from "./pure";
 import { writeReport } from "./report";
 
 // ---------- الإعداد ----------
-const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=") as [string, string]));
+const args = Object.fromEntries(process.argv.slice(2).map((arg) => {
+  const [key, value = "1"] = arg.replace(/^--/, "").split("=", 2);
+  return [key, value];
+}));
 const targetName = args.target as TargetName;
 if (targetName !== "emulator" && targetName !== "live") { console.error("حدد الهدف صراحة: --target=emulator أو --target=live"); process.exit(1); }
 const STAGES: Record<string, { stables: number; visitors: number }> = { "1": { stables: 1, visitors: 5 }, "2": { stables: 5, visitors: 40 }, "3": { stables: 50, visitors: 300 } };
