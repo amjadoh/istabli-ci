@@ -201,14 +201,18 @@ await create("e2e-fresh-price", freshQuote);
 await create("e2e-fresh-price", freshQuote);
 await rejected("الحجز خارج نافذة الخدمة لم يُرفض", /الموعد غير متاح/,
   create("e2e-outside-hours", { ...freshQuote, time: "23:30" }));
-await saveOffer("e2e-disable-service", { ...offer, visitorPrice: 175, active: false }, raceService);
+// إسطبلي (قرار أمجد 2026-11-27): إيقاف خدمة عليها حجز قائم يلغيه ويُعيد مكانه. بلا تأكيد صريح من المدير يُرفض الإيقاف.
+await rejected("الإيقاف بلا تأكيد ألغى حجوزات دون علم المدير", /أكّد الإيقاف/,
+  saveOffer("e2e-disable-unconfirmed", { ...offer, visitorPrice: 175, active: false }, raceService));
+await saveOffer("e2e-disable-service", { ...offer, visitorPrice: 175, active: false, confirmCancelBookings: true }, raceService);
 await rejected("الخدمة الموقوفة قبلت حجزاً جديداً", /الخدمة غير متاحة للحجز/,
   create("e2e-disabled-booking", { ...freshQuote, time: "14:00" }));
 const disabled = await readState();
 const retained = disabled.bookings.filter((b) => b.id === "e2e-fresh-price");
 const retainedCount = Number(disabled.bookingSlots.find((x) => x.id === slotDocId(raceService, raceDate))?.counts?.["13:00"] || 0);
-if (retained.length !== 1 || retained[0].price !== 175 || retained[0].status !== "pending" || retainedCount !== 1)
-  fail("إيقاف الخدمة أو إعادة إرسال الطلب غيّر حجزاً قائماً أو عداده");
+if (retained.length !== 1 || retained[0].status !== "cancelled" || !retained[0].cancelledByStaff || !retained[0].serviceStopped
+  || retained[0].price !== 175 || retainedCount !== 0)
+  fail("إيقاف الخدمة لم يلغِ الحجز القائم أو لم يُعِد مكانه");
 if (disabled.bookings.some((b) => ["e2e-stale-price", "e2e-outside-hours", "e2e-disabled-booking"].includes(b.id)))
   fail("طلب مرفوض خلّف حجزاً في القاعدة");
 

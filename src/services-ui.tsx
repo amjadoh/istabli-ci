@@ -116,8 +116,11 @@ export function ServiceForm({ initial, onSave, onCancel }: {
   const setPolicy = (patch: ServiceDraft) => setF((x) => ({ ...x, policy: { ...x.policy, ...patch } }));
   const slots = generateSlots({ from: f.from, to: f.to, duration: Number(f.duration), breakMinutes: Number(f.breakMinutes) });
   const policy = { freeHours: Number(f.policy.freeHours), noShow: f.policy.noShow as NoShowRule, percent: Number(f.policy.percent) };
+  const stopping = !isNew && f.kind === "booking" && initial.active !== false && f.active === false;
   const save = () => {
     const d: ServiceDraft = { kind: f.kind, name: f.name, description: f.description, active: f.active };
+    // إسطبلي: إيقاف خدمة حجز يلغي حجوزاتها القادمة؛ المدير رأى التنبيه تحت الخيار قبل الحفظ.
+    if (stopping) d.confirmCancelBookings = true;
     if (f.kind === "horse") Object.assign(d, { billing: f.billing, unit: f.unit, price: f.price, inRegistration: f.inRegistration });
     else Object.assign(d, {
       visitorPrice: f.visitorPrice, ownerFree: f.ownerFree, ownerPrice: f.ownerFree ? 0 : f.ownerPrice,
@@ -231,8 +234,11 @@ export function ServiceForm({ initial, onSave, onCancel }: {
       )}
       {!isNew && !boarding && (
         <label className="svc-check"><input type="checkbox" checked={f.active} onChange={(e) => set({ active: e.target.checked })} />
-          <span>الخدمة متاحة<small>إيقاف الخدمة يخفيها من الطلبات والحجوزات الجديدة، ولا يغيّر ما سُجّل سابقًا</small></span></label>
+          <span>الخدمة متاحة<small>{f.kind === "booking"
+            ? "إيقاف الخدمة يخفيها من الحجوزات الجديدة، ويلغي حجوزاتها القادمة ويظهر الإلغاء لأصحابها"
+            : "إيقاف الخدمة يخفيها من الطلبات والحجوزات الجديدة، ولا يغيّر ما سُجّل سابقًا"}</small></span></label>
       )}
+      {stopping && <p className="svc-line svc-coral" role="alert">عند الحفظ تُلغى كل الحجوزات القادمة لهذه الخدمة دون رسوم، ويرى أصحابها «أوقف الإسطبل هذه الخدمة».</p>}
       <button type="button" className="button gold" onClick={save}>حفظ الخدمة</button>
     </section>
   );
@@ -480,6 +486,7 @@ export function MyBookings({ state, act, markVisits = false }: { state: State; a
             <span className="svc-nm"><Bidi text={b.serviceName} /><small>{dayLabel(b.date)} · {b.price > 0 ? `${money(b.price)} ر.س` : "مجاني"}{b.horseName ? ` · ${b.horseName}` : markVisits && b.who === "visitor" ? " · زيارة" : ""}</small></span>
             <Pill tone={shown ? "" : STATUS_TONE[b.status]}>{shown || BOOKING_STATUS[b.status as BookingStatus] || b.status}</Pill>
             {b.fee > 0 && <p className="svc-line svc-coral">رسوم {money(b.fee)} ر.س</p>}
+            {b.status === "cancelled" && b.cancelledByStaff && <p className="svc-line svc-coral">ألغاه الإسطبل{b.cancelReason ? `: ${b.cancelReason}` : ""}</p>}
             <p className="svc-line muted">{b.price > 0 ? `السياسة: ${b.policy?.text}` : b.policy?.text || "حجز مجاني دون رسوم."}</p>
             {canCancel && cancelId !== b.id && moveId !== b.id && <div className="svc-acts">
               {canMove && <button type="button" className="button outline svc-small" onClick={() => setMoveId(b.id)}>تغيير الموعد</button>}

@@ -197,6 +197,17 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         });
       } else {
         Object.assign(base, validateBookingService(d));
+        // إسطبلي (قرار أمجد 2026-11-27): إيقاف خدمة حجز يلغي حجوزاتها القائمة القادمة، ويظهر الإلغاء وسببه لأصحابها،
+        // ويُعيد أماكنها. لا رسوم على إلغاء من الإسطبل. يشترط تأكيداً صريحاً من المدير حتى لا يُلغى شيء دون علمه.
+        if (old && old.active !== false && base.active === false) {
+          const open = s.bookings.filter((b) => b.serviceId === id && OPEN_BOOKING.includes(b.status) && slotStart(b.date, b.time) > Date.parse(now));
+          const n = open.length, count = n === 1 ? "حجزًا واحدًا قائمًا" : n === 2 ? "حجزين قائمين" : `${n} حجوزات قائمة`;
+          ensure(!n || d.confirmCancelBookings === true, `إيقاف الخدمة يلغي ${count}؛ أكّد الإيقاف لإلغائها وإبلاغ أصحابها`);
+          for (const b of open) {
+            setStatus(b, "cancelled", a, now, { cancelledByStaff: true, serviceStopped: true, cancelReason: "أوقف الإسطبل هذه الخدمة" });
+            changeSlot(s, b, -1, now);
+          }
+        }
         // إسطبلي: تعديل الأيام أو الساعات أو المدة لا يُيتِّم حجوزات قائمة (كانت تختفي من جدول الإدارة،
         // أو يتداخل حجز قديم مع موعد جديد رغم اكتمال السعة).
         if (old) {

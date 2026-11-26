@@ -197,3 +197,38 @@ test("move: a visitor with unpaid fees cannot move their own booking; staff stil
   s = run(s, employee, "booking.move", { date: "2026-11-11", time: "16:00" }, b.id, "2026-11-09T14:31:00Z");
   assert.equal(s.bookings.find((x) => x.id === b.id)!.date, "2026-11-11");
 });
+
+// إسطبلي (قرار أمجد 2026-11-27): إيقاف خدمة حجز يلغي حجوزاتها القائمة القادمة ويُعيد أماكنها، بتأكيد صريح.
+test("stopping a booking service cancels its upcoming open bookings, frees their places, and needs explicit confirmation", () => {
+  let s = book(fixture(), visitor, {});
+  const pending = last(s);
+  s = book(s, visitor2, { time: "18:00" });
+  const confirmed = last(s);
+  s = run(s, admin, "booking.review", { decision: "confirm" }, confirmed.id);
+  s = book(s, visitor2, { serviceId: "svc_pool", date: "2026-11-11", time: "17:30" });
+  const otherService = last(s);
+  assert.throws(() => run(s, admin, "service.save", { ...ride, active: false }, "svc_ride"), /حجزين قائمين.*أكّد الإيقاف/);
+  s = run(s, admin, "service.save", { ...ride, active: false, confirmCancelBookings: true }, "svc_ride");
+  for (const id of [pending.id, confirmed.id]) {
+    const b = s.bookings.find((x) => x.id === id)!;
+    assert.equal(b.status, "cancelled");
+    assert.equal(b.cancelledByStaff, true);
+    assert.equal(b.serviceStopped, true);
+    assert.equal(b.cancelReason, "أوقف الإسطبل هذه الخدمة");
+    assert.ok(!(b.fee > 0) && !(b.charged > 0), "إلغاء الإسطبل بلا رسوم");
+  }
+  assert.equal(count(s, "svc_ride", "2026-11-10", "17:00"), 0);
+  assert.equal(count(s, "svc_ride", "2026-11-10", "18:00"), 0);
+  assert.equal(s.bookings.find((x) => x.id === otherService.id)!.status, "pending", "حجوزات خدمة أخرى لا تتأثر");
+  assert.throws(() => book(s, visitor, { time: "19:00" }), /الخدمة غير متاحة للحجز/);
+});
+
+test("stopping a booking service with no upcoming bookings needs no confirmation; past bookings stay as they are", () => {
+  let s = book(fixture(), visitor, {});
+  const b = last(s);
+  s = run(s, admin, "booking.review", { decision: "confirm" }, b.id);
+  const after = "2026-11-10T15:30:00Z"; // بعد بداية الموعد
+  s = run(s, admin, "service.save", { ...ride, active: false }, "svc_ride", after);
+  assert.equal(s.bookings.find((x) => x.id === b.id)!.status, "confirmed", "الموعد بدأ: تُسجّل الإدارة الحضور أو عدمه");
+  assert.equal(s.services.find((x) => x.id === "svc_ride")!.active, false);
+});

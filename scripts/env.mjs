@@ -1,7 +1,7 @@
 // تجهيز بيئة التشغيل: المحاكي يحتاج Java 21. نختارها من البيئة إن وُجدت دون تثبيت شيء.
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, dirname } from "node:path";
+import { join, dirname, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -16,12 +16,14 @@ export function toolEnv(extra = {}) {
   const candidates = [
     process.env.JAVA_HOME_21_X64,
     join(homedir(), ".local/jdks/jdk21"),
-  ].filter((path) => path && existsSync(join(path, "bin/java")));
+    // إسطبلي: لابتوب ويندوز (Microsoft OpenJDK 21 من JAVA_HOME).
+    process.env.JAVA_HOME,
+  ].filter((path) => path && (existsSync(join(path, "bin/java")) || existsSync(join(path, "bin/java.exe"))));
   if (candidates.length) {
     env.JAVA_HOME = candidates[0];
-    env.PATH = `${join(candidates[0], "bin")}:${env.PATH}`;
+    env.PATH = `${join(candidates[0], "bin")}${delimiter}${env.PATH}`;
   }
-  env.PATH = `${join(root, "node_modules/.bin")}:${env.PATH}`;
+  env.PATH = `${join(root, "node_modules/.bin")}${delimiter}${env.PATH}`;
   // مكتبات المتصفح الآلي على هذا السيرفر (إن وُجدت) لفحوص الواجهة.
   // QA_CHROME_LIBS: مكانها داخل صندوق المنفّذ في Amj Studio (/srv/agents-tools/chromelibs)، وإلا مجلد المستخدم.
   const browserLibs = process.env.QA_CHROME_LIBS || join(homedir(), ".local/chromelibs/usr/lib/x86_64-linux-gnu");
@@ -46,8 +48,10 @@ export function toolEnv(extra = {}) {
 
 export function step(title, command, args, options = {}) {
   console.log(`\n━━ ${title}`);
-  const result = spawnSync(command, args, {
-    cwd: root,
+  // إسطبلي: على ويندوز أدوات npm ملفات ‎.cmd لا تعمل إلا عبر الطرفية، فتُقتبس الوسائط التي فيها مسافات.
+  const win = process.platform === "win32";
+  const result = spawnSync(command, win ? args.map((a) => (/[\s&|<>^]/.test(a) ? `"${a}"` : a)) : args, {
+    cwd: root, shell: win,
     stdio: "inherit",
     env: toolEnv(options.env),
   });

@@ -46,7 +46,8 @@ export const needs: Record<string, Collection[]> = {
   // إسطبلي (المرحلة ٣): حد الطلبات المفتوحة للزائر يُحسب من طلبات الإسطبل نفسها في نفس المعاملة.
   "request.create": ["services", "registrationRequests"],
   "request.review": ["registrationRequests", "services"],
-  "service.save": ["services", "bookings"],
+  // إسطبلي: إيقاف خدمة حجز يلغي حجوزاتها القادمة ويُنقص عدادات مواعيدها في نفس المعاملة.
+  "service.save": ["services", "bookings", "bookingSlots"],
   "horse.services.save": ["services"],
   "service.record": ["services"],
   "service.record.cancel": [],
