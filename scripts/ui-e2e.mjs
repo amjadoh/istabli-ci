@@ -485,14 +485,35 @@ if (ready) {
       const due = page.getByRole("region",{name:"المستحق حتى اليوم"});
       await due.locator("summary").click();
       const halalas = value => Math.round(Number(value.replace(/[\u2066-\u2069,]/g,"").match(/([\d.]+) ر.س/)[1])*100);
+      // إسطبلي: سطر الخيل المسدد يساهم بصفر، ويظهر القادم في الرئيسية وبطاقة التحصيل بالنص نفسه.
+      assert.deepEqual(await page.locator(".dashboard-grid .stat span").allTextContents(), ["خيلك المسجلة", "طلباتك"]);
+      assert.equal(await page.getByLabel("شهر التقرير").count(), 0);
       const horses = await due.locator(".owner-breakdown > b").allInnerTexts();
+      const expected = [];
+      for (const line of await due.locator(".owner-breakdown").all()) {
+        const [name, balance] = (await line.locator(":scope > b").innerText()).split(" · ");
+        const dates = await line.locator(".owner-dates > span").allInnerTexts();
+        assert.doesNotMatch(plain(await line.innerText()), /متأخر 0\.00/);
+        expected.push({name, balance, dates, parts: await line.locator(".amount-components li").allTextContents()});
+      }
       assert.ok(horses.length > 0);
-      assert.equal(horses.reduce((n,text) => n+halalas(text),0),halalas(await due.locator("summary strong").innerText()));
+      assert.equal(horses.reduce((n,text) => n+(text.endsWith("مسدد ✓") ? 0 : halalas(text)),0),halalas(await due.locator("summary strong").innerText()));
       await due.locator("summary").click();
       await tab(page,"التحصيل");
-      const horse = page.locator('[data-tour="collect-card"]').first();
-      await horse.getByText(/^متأخر /).waitFor();
-      await horse.getByText(/^لاحقًا /).waitFor();
+      const cards = page.locator('[data-tour="collect-card"]');
+      await cards.first().waitFor();
+      assert.equal(await cards.count(), expected.length);
+      for (const row of expected) {
+        const card = cards.filter({has:page.getByRole("heading",{name:row.name,exact:true})});
+        await card.getByText(row.balance === "مسدد ✓" ? row.balance : "المستحق حتى اليوم " + row.balance,{exact:true}).waitFor();
+        assert.deepEqual(await card.locator(".owner-dates > span").filter({hasText:/^(متأخر|القادم) /}).allInnerTexts(), row.dates);
+        assert.deepEqual(await card.locator(".amount-components li").allTextContents(), row.parts);
+        assert.doesNotMatch(plain(await card.innerText()), /متأخر 0\.00/);
+        const record = await one("horses",{name:row.name,ownerId:ids.najmahOwner});
+        assert.equal(await card.getByText(record.ownerName,{exact:true}).count(), 0);
+      }
+      assert.ok(expected.some(row => row.dates.some(text => /^القادم /.test(text))));
+      const horse = cards.first();
       await horse.getByRole("button",{name:"كشف الحساب",exact:true}).click();
       const statement = page.getByRole("dialog",{name:"كشف حساب الخيل"});
       await statement.getByRole("button",{name:"تصدير هذا الخيل"}).waitFor();

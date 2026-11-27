@@ -1,3 +1,4 @@
+import { displayUpcoming } from "./format";
 import { FINANCE } from "../functions/src/finance-terms";
 import { CheckCircle2, ChevronLeft } from "lucide-react";
 import type { FollowUpObservation, OperationalFollowUp } from "../functions/src/follow-up";
@@ -85,10 +86,10 @@ export function CashForecast({forecast}:{forecast:OperationalFollowUp["forecast"
       <dl className="follow-up-amounts"><div><dt>{TERMS.collectedAmounts}</dt><dd>{displayAmount(forecast.actual.collected)} ر.س</dd></div><div><dt>المدفوعات المسجلة</dt><dd>{displayAmount(forecast.actual.paid)} ر.س</dd></div></dl>
       <h3>المتبقي على الملاك</h3>
       <dl className="follow-up-amounts">
-        <div><dt>متأخرات من أشهر سابقة</dt><dd>{displayAmount(forecast.receivables.priorMonthArrears)} ر.س</dd></div>
-        <div><dt>{FINANCE.late} من الشهر الحالي</dt><dd>{displayAmount(forecast.receivables.overdueThisMonth)} ر.س</dd></div>
+        {forecast.receivables.priorMonthArrears > 0 && <div><dt>متأخرات من أشهر سابقة</dt><dd>{displayAmount(forecast.receivables.priorMonthArrears)} ر.س</dd></div>}
+        {forecast.receivables.overdueThisMonth > 0 && <div><dt>{FINANCE.late} من الشهر الحالي</dt><dd>{displayAmount(forecast.receivables.overdueThisMonth)} ر.س</dd></div>}
         <div><dt>{FINANCE.today}</dt><dd>{displayAmount(forecast.receivables.dueToday)} ر.س</dd></div>
-        <div><dt>{FINANCE.later} حتى نهاية الشهر</dt><dd>{displayAmount(forecast.receivables.upcoming)} ر.س</dd></div>
+        {forecast.upcomingDates.length > 0 && <div><dt>{FINANCE.next}</dt><dd>{displayUpcoming(forecast.upcomingDates)}</dd></div>}
       </dl>
       <p className="follow-up-description">المتبقي بعد احتساب الدفعات الجزئية والمقدمة، ويشمل الإيواء والمصروفات المطلوب استردادها من الملاك.</p>
       <h3>مصروفات لم تُسدّد</h3>

@@ -20,6 +20,10 @@ test("أسماء الحسابات الملغاة لا تعود إلى الشاش
   }
   function check(file:string){
     const text=normalize(readFileSync(file,"utf8"));
+    // إسطبلي: يُمنع الاسم المالي الملغى، وتبقى عبارات عامة مثل «أعد المحاولة لاحقًا» سليمة.
+    if (/finance|account-ui|owner-collection|App\.tsx|tour-steps|follow-up-ui|statement-export|alerts|push-events/.test(file))
+      assert.doesNotMatch(text, /لاحقا/u, file);
+    assert.doesNotMatch(text, /["'`]لاحقا(?:["'`]|\s*[:(·]|\s*\$\{)/u, file);
     for(const term of retired) assert.doesNotMatch(text,new RegExp(normalize(term) + "(?![\\p{L}])","u"),file+" · "+term);
   }
   for(const [key,value] of Object.entries(FINANCE)) assert.equal(TERMS[key as keyof typeof FINANCE],value);

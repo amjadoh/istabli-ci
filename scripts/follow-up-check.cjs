@@ -73,7 +73,8 @@ async function fits(page,locator,width){
       await page.screenshot({path:path.join(output,`cash-forecast-${width}.png`)});
       await forecast.evaluate(e=>{const main=document.querySelector(".app>main");main.scrollTop+=Math.max(0,e.getBoundingClientRect().bottom-main.getBoundingClientRect().bottom)+12;});
       await page.screenshot({path:path.join(output,`cash-forecast-${width}-bottom.png`)});
-      await page.getByLabel("شهر التقرير",{exact:true}).fill("2026-09");
+      // إسطبلي: منتقي الشهر ذو خيارات عربية وقيم شهرية ثابتة.
+      await page.getByLabel("شهر التقرير",{exact:true}).selectOption("2026-09");
       assert.match(clean(await forecast.locator(".follow-up-collapse>summary").textContent()),/790\.00/);
       assert.match(clean(await today.textContent()),/21\/10\/2026/);
     });

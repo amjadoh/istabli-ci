@@ -11,10 +11,11 @@ export function statementRows(state: State, ownerId: string, day: string, horseI
   for (const h of state.horses.filter(h => h.ownerId === ownerId && !isPrivateHorse(h) && (!horseId || h.id === horseId))) {
     const account = horseAccount(state,h,day);
     const summary = horseStatement(state,h,day,account);
-    rows.push([h.name,FINANCE.due,day,summary.due],[h.name,FINANCE.late,day,summary.late],
-      [h.name,FINANCE.horseBalance,day,account.outstanding]);
+    rows.push([h.name,FINANCE.due,day,summary.due]);
+    if (summary.late > 0) rows.push([h.name,FINANCE.late,day,summary.late]);
+    rows.push([h.name,FINANCE.horseBalance,day,account.outstanding]);
     if (account.credit) rows.push([h.name,FINANCE.credit,day,account.credit]);
-    if (summary.next) rows.push([h.name,FINANCE.next,summary.next.date,summary.next.amount]);
+    for (const due of summary.upcoming) rows.push([h.name,FINANCE.next,due.date,due.amount]);
     for (const item of account.items) rows.push([h.name,item.name,item.dueDate,item.amount,item.paid,item.remaining]);
     for (const receipt of state.income.filter(r => r.horseId === h.id && r.status !== "pending" && r.collectedAt && businessDay(r.collectedAt) <= day)) {
       rows.push([h.name,"سند " + receipt.id,businessDay(receipt.collectedAt),receipt.amount,"","",

@@ -110,7 +110,8 @@ if (command === "reset") {
   process.on("SIGTERM", stop);
   emulator.on("exit", (code) => process.exit(stopping ? 0 : code || 1));
 
-  await waitFor([emulators.auth.port, emulators.firestore.port, emulators.functions.port], 120);
+  // إسطبلي: على ويندوز يتأخر بدء المحاكي بعد البناء أكثر من دقيقتين أحيانًا، فالمهلة ٥ دقائق.
+  await waitFor([emulators.auth.port, emulators.firestore.port, emulators.functions.port], 300);
   await new Promise((r) => setTimeout(r, 4000));
   // كلمة العرض: عشوائية، تُحفظ محلياً فقط (خارج المستودع)، وتحمي كل ما يمر عبر الإنترنت.
   mkdirSync(join(root, ".demo"), { recursive: true });

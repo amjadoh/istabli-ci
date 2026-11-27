@@ -296,6 +296,13 @@ if(new URLSearchParams(location.search).get("scenario")==="services"){
   run("service.save",{kind:"horse",name:"المسبح",billing:"monthly",price:400,inRegistration:true},"pool");
   run("service.save",{kind:"booking",name:"ركوب الخيل",description:"جلسة ركوب في ساحة الإسطبل",visitorPrice:150,ownerFree:true,ownerPrice:0,duration:60,breakMinutes:0,days:[0,1,2,3,4,5,6],from:"16:00",to:"21:00",capacity:3,policy:{freeHours:12,noShow:"full",percent:0}},"ride");
   run("horse.services.save",{services:[{serviceId:"walker",price:250},{serviceId:"pool",price:350}]},"qa_horse");
+  if (new URLSearchParams(location.search).has("ownerLedger")) {
+    const horse = s.horses.find(h => h.id === "qa_horse")!;
+    horse.serviceCharges = [{id:"booking_no_show_sample", name:"رسوم عدم حضور", amount:16.67, date:"2026-10-12"}];
+    s.expenses.push({id:"owner_vet", name:"زيارة بيطرية", frequency:"once", incurredAt:"2026-10-10", allocations:{qa_horse:99.99}});
+    s.horses.push({id:"qa_paid",name:"خيل مسدد",ownerId:horse.ownerId,ownerName:horse.ownerName,
+      status:"boarding",dueDate:"2026-11-01",entryDate:"2026-11-01",boardingFee:212.46,feeding:[]});
+  }
   const role=new URLSearchParams(location.search).get("role");
   if(role==="owner"){a.uid="qa_owner_user";a.ownerRecordId="qa_owner";a.role="owner";a.displayName="مالك تجريبي";}
   if(role==="employee") a.role="employee";

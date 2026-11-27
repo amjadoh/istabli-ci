@@ -1,3 +1,4 @@
+import { upcomingDues } from "../functions/src/upcoming-dues";
 import { FINANCE } from "../functions/src/finance-terms";
 import { TERMS } from "./terms";
 import { useEffect, useState } from "react";
@@ -16,7 +17,7 @@ import { businessDay } from "../functions/src/dates";
 import { money } from "../functions/src/domain";
 const today = () => businessDay(new Date().toISOString());
 import {
-  displayAmount,
+  displayAmount, displayUpcoming,
   displayMonth,
   displayNumber,
   displayPrice,
@@ -115,7 +116,9 @@ export function HorseFinancialPanel({
   const end = monthEnd(month), day = [today(), end].sort()[0];
   const basis = state.financialPeriods.find(p => p.closed && p.id === month)?.basis;
   const reportState = basis ? { ...state, ...basis } : state;
-  const late = f.privateHorse ? 0 : money(horseAccount(reportState, horse, day, end).items
+  const items = f.privateHorse ? [] : horseAccount(reportState, horse, day, end).items;
+  const future = upcomingDues(items, day);
+  const late = money(items
     .filter((x) => x.remaining > 0 && x.dueDate < day).reduce((n, x) => n + x.remaining, 0));
   const [open, setOpen] = useState(false);
   const [how, setHow] = useState(false);
@@ -147,7 +150,7 @@ export function HorseFinancialPanel({
               </b>
               {f.outstanding > 0 && (
                 <small className={late > 0 ? "value-negative" : "muted"}>
-                  {late > 0 ? `${FINANCE.late} ${amount(late)} ر.س` : FINANCE.later}
+                  {late > 0 ? `${FINANCE.late} ${amount(late)} ر.س` : future.length ? FINANCE.next + " " + displayUpcoming(future) : FINANCE.today}
                 </small>
               )}
             </div>
@@ -209,7 +212,7 @@ export function HorseFinancialPanel({
       </button>
       {open && (
         <div className="hc-details">
-          {!f.privateHorse && <p className="hc-collect">التحصيل خلال الشهر {amount(f.cash)} ر.س · {FINANCE.horseBalance} <b data-figure="balance">{amount(f.outstanding)}</b> ر.س · {FINANCE.late} {amount(late)} ر.س</p>}
+          {!f.privateHorse && <p className="hc-collect">التحصيل خلال الشهر {amount(f.cash)} ر.س · {FINANCE.horseBalance} <b data-figure="balance">{amount(f.outstanding)}</b> ر.س{late > 0 && <> · {FINANCE.late} {amount(late)} ر.س</>}</p>}
           {!f.privateHorse && (
             <>
               <h3>الإيواء والخدمات</h3>

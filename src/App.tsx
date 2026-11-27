@@ -1,3 +1,6 @@
+import { MonthSelect } from "./month-select";
+import { upcomingDues } from "../functions/src/upcoming-dues";
+import { displayUpcoming } from "./format";
 import { BRAND, brandAccentStyle } from "./brand";
 import { MonthlyReports } from './monthly-dashboard';
 import { HomeFinance, CollectionHistory, IncomeStatement } from './home-finance';
@@ -1607,16 +1610,13 @@ export default function App() {
                     onRequests={() => go("requests")}
                   />
                 )}
-                {a.role !== "employee" && <label className="period">
+                {!ownerId && a.role !== "employee" && <label className="period">
                   الفترة{" "}
-                  <input
-                    type="month"
-                    aria-label="شهر التقرير"
+                  <MonthSelect
+                    label="شهر التقرير"
                     min={accountingStart(s).slice(0,7)||undefined}
                     value={month}
-                    onChange={(e) =>
-                      setMonth(e.target.value || today().slice(0, 7))
-                    }
+                    onChange={setMonth}
                   />
                 </label>}
                 {isAdmin && (
@@ -1687,7 +1687,7 @@ export default function App() {
                           عرض التفاصيل <ArrowUpLeft size={16} />
                         </small>
                       </button>
-                      <button
+                      {!ownerId && <button
                         className="stat gold"
                         onClick={() => go("income")}
                       >
@@ -1695,7 +1695,7 @@ export default function App() {
                         <span>المبالغ المحصلة</span>
                         <strong>{money(stats.collected)}</strong>
                         <small>ريال سعودي · خلال الفترة</small>
-                      </button>
+                      </button>}
                       <button className="stat" onClick={() => go("requests")}>
                         <ClipboardList />
                         <span>{isStaff ? "طلبات تحتاج مراجعة" : "طلباتك"}</span>
@@ -1706,7 +1706,7 @@ export default function App() {
                           متابعة التسجيل <ArrowUpLeft size={16} />
                         </small>
                       </button>
-                      <button
+                      {!ownerId && <button
                         className="stat"
                         onClick={() => go(isStaff ? "owners" : "income")}
                       >
@@ -1728,7 +1728,7 @@ export default function App() {
                         <small>
                           {isStaff ? "أصحاب الخيل النشطة" : "ريال سعودي"}
                         </small>
-                      </button>
+                      </button>}
                     </div>
                   </>
                 )}
@@ -1824,14 +1824,11 @@ export default function App() {
                 </div>
                 <label className="period">
                   شهر الحساب{" "}
-                  <input
-                    type="month"
-                    aria-label="شهر حساب الخيل"
+                  <MonthSelect
+                    label="شهر حساب الخيل"
                     min={accountingStart(s).slice(0,7)||undefined}
                     value={month}
-                    onChange={(e) =>
-                      setMonth(e.target.value || today().slice(0, 7))
-                    }
+                    onChange={setMonth}
                   />
                 </label>
                 {isStaff && (
@@ -1895,15 +1892,15 @@ export default function App() {
                           const day = today(), unpaid = horseAccount(s, h, day).items.filter((x) => x.remaining > 0);
                           const sum = (rows: typeof unpaid) => rows.reduce((n, x) => n + x.remaining, 0);
                           const late = sum(unpaid.filter((x) => x.dueDate < day)), dueToday = sum(unpaid.filter((x) => x.dueDate === day));
-                          const later = unpaid.filter((x) => x.dueDate > day), next = later.map((x) => x.dueDate).sort()[0];
+                          const future = upcomingDues(unpaid, day);
                           return (
                             <b className={`small ${late ? "value-negative" : dueToday ? "value-warning" : "muted"}`}>
                               {late
                                 ? `${FINANCE.late} ${money(late)} ر.س`
                                 : dueToday
                                   ? `${FINANCE.today} ${money(dueToday)} ر.س`
-                                  : next
-                                    ? `${FINANCE.next} · ${money(sum(later.filter(x => x.dueDate === next)))} ر.س في ${displayDate(next)}`
+                                  : future.length
+                                    ? FINANCE.next + " " + displayUpcoming(future)
                                     : "مسدد"}
                             </b>
                           );
@@ -2190,13 +2187,10 @@ export default function App() {
                 )}
                 <label className="period">
                   الفترة المعروضة{" "}
-                  <input
-                    type="month"
-                    aria-label="شهر المصروف"
+                  <MonthSelect
+                    label="شهر المصروف"
                     value={month}
-                    onChange={(e) =>
-                      setMonth(e.target.value || today().slice(0, 7))
-                    }
+                    onChange={setMonth}
                   />
                 </label>
                 {isAdmin && <section className="card expense-total"><span>إجمالي تكلفة الفترة</span><strong>{money(financialSummary(s,month).plannedPayments)} ر.س</strong><div className="spread small"><span>مشتريات المخزون: {money(financialSummary(s,month).purchases)} ر.س</span><span>مصروفات أخرى: {money(financialSummary(s,month).other)} ر.س</span></div></section>}
@@ -2465,7 +2459,7 @@ export default function App() {
                         )}{" "}
                         ر.س
                       </p>
-                      <p>باقي حسابات الخيل {money(balance)} ر.س · {FINANCE.late} {money(overdue)} ر.س</p>
+                      <p>باقي حسابات الخيل {money(balance)} ر.س{overdue > 0 && <> · {FINANCE.late} {money(overdue)} ر.س</>}</p>
                       {overdue > 0 && <a className="button outline" target="_blank" rel="noopener noreferrer"
                         href={whatsappShareUrl(arrearsMessage(name,o,overdue), linked?.phoneNumber || o.phoneNumber)}>إرسال تذكير بالمتأخرات عبر واتساب</a>}
                       {o.notes && <p className="muted">{o.notes}</p>}
@@ -3116,6 +3110,8 @@ function FormView({
                   </option>
                 ))}
               </select>
+            ) : f.type === "month" ? (
+              <MonthSelect label={f.label} required={f.required} clearable={!f.required} value={v[f.name] ?? ""} onChange={month => update(f.name, month)} />
             ) : f.type === "textarea" ? (
               <textarea
                 required={f.required}

@@ -177,7 +177,11 @@ a.button { text-decoration: none; }
 .trial-card .sample-data { text-align: center; }
 
 /* إسطبلي: حقل الشهر في أندرويد يعرض اسم الشهر كاملاً («November 2026»)؛ كان يُقص أوله في الشاشات الضيقة. */
-.period input[type="month"] { flex: none; min-width: 14em; max-width: none; direction: ltr; text-align: center; }
+.period .month-select {
+  flex: none; min-width: min(14em, 60vw); max-width: 100%; min-height: 44px;
+  padding: 5px 12px; direction: rtl; text-align: center; font: inherit;
+  background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 13px;
+}
 
 /* إسطبلي: في تطبيق أندرويد يمتد المحتوى تحت شريط الحالة؛ شريط «بيانات تجريبية» يأخذ هامشه، والرأس بعده لا يكرره. */
 .sample-banner { padding-top: max(7px, calc(env(safe-area-inset-top) + 4px)); }

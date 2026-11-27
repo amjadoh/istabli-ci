@@ -5,6 +5,7 @@ import { Reconciliation } from "./sim/finance-reconcile";
 import { journal } from "./sim/finance-events";
 import { localTrial, command, operator } from "./sim/finance-reconcile";
 import { applyCommand } from "../functions/src/domain";
+import { collectionStatements, ownerTotals } from "../src/owner-statement";
 import { horseAccount } from "../functions/src/accounts";
 for (const [seed, first] of [[71, "2026-01"], [79, "2024-02"], [83, "2025-12"]] as const) {
   test("إسطبلي: مطابقة يومية لثلاثة أشهر بالبذرة " + seed, () => {
@@ -37,8 +38,17 @@ test("إسطبلي: مطابقة بيانات عرض الريان والصافن
     const { audit, s } = localTrial(first, journal(first, seed, uid, rayyan, 4), through, rayyan ? "الريان" : "الصافنات", uid);
     assert.deepEqual([...audit.failures.values()], []);
     assert.equal(s.financialReports.length, 3);
-    if (rayyan)
+    if (rayyan) {
       assert.deepEqual(s.financialReports.map(r => r.summary.fundingBalance), [-1615.79, 637.09, 1013.65]);
+      // إسطبلي: المبالغ المرجعية في صور السامسونج لبيانات الأشهر الثلاثة يوم ٢٧ نوفمبر.
+      const rows = collectionStatements(s, through).filter(row => row.horse.ownerId === uid);
+      const byHorse = Object.fromEntries(rows.map(row => [row.horse.name, [row.due, row.late, row.upcoming]]));
+      assert.deepEqual(byHorse, {
+        "نجمة الصحراء": [0, 0, [{date:"2026-11-30", amount:212.46}]],
+        "ريح الشمال": [3316.66, 3316.66, [{date:"2026-11-30", amount:1600}]],
+      });
+      assert.deepEqual(ownerTotals(rows), {due:3316.66, late:3316.66, upcoming:[{date:"2026-11-30", amount:1812.46}]});
+    }
     assert.ok(s.financialReports.every(r => r.summary.collected > 0 && r.summary.purchases > 0 && r.summary.salaryPaid > 0 && r.summary.feeding > 0));
     assert.ok(s.income.some(r => r.ownerId === uid && r.paidAt.startsWith("2026-11")));
   }

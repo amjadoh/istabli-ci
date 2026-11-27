@@ -1,3 +1,4 @@
+import type { DatedDue } from "../functions/src/upcoming-dues";
 // Keep storage, calculations and input values numeric. Isolation belongs only to display text.
 const LRI = "\u2066";
 const PDI = "\u2069";
@@ -124,4 +125,12 @@ export function displayIdentifier(value: unknown): string {
 export function displayMonthName(value: unknown): string {
   const text = formatMonthName(value);
   return text.replace(/\d{4}$/, (year) => isolateNumber(year));
+}
+
+/** قيمة المواعيد المعروضة وأقرب تاريخ لها، بعد التجميع حسب اليوم. */
+export function displayUpcoming(dues: DatedDue[]): string {
+  if (!dues.length) return missing;
+  const cents = dues.reduce((sum, due) => sum + Math.round(due.amount * 100), 0);
+  const date = displayDate(dues[0].date);
+  return displayAmount(cents / 100) + " ر.س " + (dues.length === 1 ? "في " + date : "(أقربه في " + date + ")");
 }

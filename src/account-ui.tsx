@@ -10,7 +10,7 @@ import {
   isReceipt, preserveAccountCharges,
 } from "../functions/src/accounts";
 import { businessDay } from "../functions/src/dates";
-import { displayAmount, displayDate, displayMonthName, isolateNumber } from "./format";
+import { displayAmount, displayUpcoming, displayDate, displayMonthName, isolateNumber } from "./format";
 const money = displayAmount;
 const monthName = displayMonthName;
 /** Monthly service items carry their month (for example "المسبح 2026-11"); show the month by name. */
@@ -254,11 +254,10 @@ export function HorseAccount({
               {money(account.outstanding)} <small>ر.س</small>
             </div>
             {account.credit > 0 && <p>{FINANCE.credit} {money(account.credit)} ر.س</p>}
-            {schedule.next && <p>{FINANCE.nextDate}: {money(schedule.next.amount)} ر.س في {displayDate(schedule.next.date)}</p>}
             <dl className="ledger">
-              <dt>{FINANCE.late}</dt><dd>{money(schedule.late)} ر.س</dd>
+              {schedule.late > 0 && <><dt>{FINANCE.late}</dt><dd>{money(schedule.late)} ر.س</dd></>}
               <dt>{FINANCE.today}</dt><dd>{money(schedule.dueToday)} ر.س</dd>
-              <dt>{FINANCE.later}</dt><dd>{money(schedule.later)} ر.س</dd>
+              {schedule.upcoming.length > 0 && <><dt>{FINANCE.next}</dt><dd>{displayUpcoming(schedule.upcoming)}</dd></>}
             </dl>
             <small>
               البنود المحمّلة حتى نهاية {monthName(today.slice(0, 7))} · دفعات
@@ -295,7 +294,7 @@ export function HorseAccount({
                         ? x.paid ? FINANCE.late + " · مسدد جزئيًا" : FINANCE.late
                         : x.dueDate === today
                           ? x.paid ? FINANCE.today + " · مسدد جزئيًا" : FINANCE.today
-                          : x.paid ? FINANCE.later + " · مسدد جزئيًا" : FINANCE.later}
+                          : x.paid ? FINANCE.next + " · مسدد جزئيًا" : FINANCE.next}
                   </span>
                 </div>
                 <p className="small">

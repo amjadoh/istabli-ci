@@ -89,7 +89,8 @@ async function main() {
         // إسطبلي: الإصدار 0.3.2 أضاف قسم الدخول بالبريد وكلمة المرور في أول القائمة.
         // إسطبلي: الإصدار 0.3.3 أضاف قسم إصلاحات التجارب في أول القائمة.
         // إسطبلي: الإصدار 0.3.4 أضاف قسم الحجوزات بوضوح أكبر في أول القائمة.
-        assert.deepEqual(layout.headings, ["الحجوزات بوضوح أكبر", "إصلاحات من التجارب", "الدخول بالبريد وكلمة المرور", "الدخول بالبصمة والشهر الكامل", "تطبيق أندرويد مستقل", "أول نسخة من إسطبلي"]);
+        // إسطبلي: ملاحظات حساب الخيل هي أول قسم يقرؤه المستخدم في هذا الإصدار.
+        assert.deepEqual(layout.headings, ["حساب خيلك", "الحجوزات بوضوح أكبر", "إصلاحات من التجارب", "الدخول بالبريد وكلمة المرور", "الدخول بالبصمة والشهر الكامل", "تطبيق أندرويد مستقل", "أول نسخة من إسطبلي"]);
         await page.screenshot({
           path: path.join(output, `release-${width}-top.png`),
         });
@@ -202,10 +203,12 @@ async function main() {
           assert.equal(await form.getByLabel(/يخص فترة/).inputValue(),"2026-10");
           await form.getByLabel(/تاريخ الشراء والسداد/).fill("2026-11-01");
           assert.equal(await form.getByLabel(/يخص فترة/).inputValue(),"2026-11");
-          await form.getByLabel(/يخص فترة/).fill("2026-12");
+          // إسطبلي: منتقي الشهر ذو خيارات عربية وقيم شهرية ثابتة.
+          await form.getByLabel(/يخص فترة/).selectOption("2026-12");
           await form.getByLabel(/تاريخ الشراء والسداد/).fill("2026-10-16");
           assert.equal(await form.getByLabel(/يخص فترة/).inputValue(),"2026-12");
-          await form.getByLabel(/يخص فترة/).fill("2026-10");
+          // إسطبلي: منتقي الشهر ذو خيارات عربية وقيم شهرية ثابتة.
+          await form.getByLabel(/يخص فترة/).selectOption("2026-10");
           await form.getByLabel(/الكمية المشتراة/).fill("20");
           await form.getByLabel(/إجمالي المبلغ المدفوع/).fill("1800");
           await form.getByLabel(/تاريخ الشراء والسداد/).fill("2026-10-16");
@@ -424,7 +427,8 @@ async function main() {
         .getByRole("navigation", { name: "التنقل الرئيسي" })
         .getByRole("button", { name: "المصروفات", exact: true })
         .click();
-      await page.getByLabel("شهر المصروف", { exact: true }).fill("2026-09");
+      // إسطبلي: منتقي الشهر ذو خيارات عربية وقيم شهرية ثابتة.
+      await page.getByLabel("شهر المصروف", { exact: true }).selectOption("2026-09");
       const salary = page.locator("section.card").filter({
         has: page.getByRole("heading", { name: "راتب العامل", exact: true }),
       });

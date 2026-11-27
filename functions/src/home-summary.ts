@@ -1,3 +1,4 @@
+import { groupDues, type DatedDue } from "./upcoming-dues";
 import type { State } from "./domain";
 import { money, nextMonth } from "./domain";
 import { accountingView, accountingStart } from "./accounting-boundary";
@@ -9,14 +10,15 @@ import { inventoryNeeds } from "./inventory-needs";
 export function ownerReceivablesToDate(input: State, today: string) {
   const s = accountingView(input);
   const monthStart = today.slice(0, 7) + "-01";
-  let due = 0, collected = 0, priorArrears = 0, upcoming = 0;
+  let due = 0, collected = 0, priorArrears = 0;
+  const future: DatedDue[] = [];
   for (const h of s.horses.filter((h) => h.status !== "private" && h.previousStatus !== "private")) {
     for (const item of horseAccount(s, h, today).items) {
       if (item.dueDate <= today) {
         due += item.amount;
         collected += item.paid;
         if (item.dueDate < monthStart) priorArrears += item.remaining;
-      } else upcoming += item.remaining;
+      } else if (item.remaining > 0) future.push({ date: item.dueDate, amount: item.remaining });
     }
   }
   const outstanding = money(due - collected);
@@ -25,7 +27,8 @@ export function ownerReceivablesToDate(input: State, today: string) {
     collected: money(collected),
     outstanding,
     priorArrears: money(priorArrears),
-    upcoming: money(upcoming),
+    upcoming: money(future.reduce((total, due) => total + due.amount, 0)),
+    upcomingDates: groupDues(future),
     rate: due > 0 ? Math.round((collected / due) * 1000) / 10 : null,
   };
 }

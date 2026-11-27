@@ -39,3 +39,11 @@ img[src*="/brand/seal-"] { box-sizing: border-box; padding: 3px; object-fit: con
 
 html[data-theme] .startup-screen { color: var(--opening-ink); background: var(--opening-paper); }
 html[data-theme] .startup-content :is(h1,p) { color: var(--opening-ink); }
+
+.app.clear-light .button.owner-statement {
+  width: 100%; background: var(--surface-2); border: 1.5px solid var(--brand-edge);
+  color: var(--ink) !important; font-weight: 700;
+}
+.app.clear-light dialog:has(.release-notes) .modal-heading .icon-button {
+  border: 1.5px solid var(--brand-edge); outline-color: var(--brand-edge);
+}

@@ -84,7 +84,8 @@ module.exports = async function checkMobileDesign(browser, base) {
       await page.route("**/*", r => new URL(r.request().url()).origin === base ? r.continue() : r.abort());
       await page.addInitScript(({ theme, version }) => {
         localStorage.setItem("stables.theme", theme);
-        localStorage.setItem("stables.release.read." + version, "yes");
+        if (!location.search.includes("showRelease")) localStorage.setItem("stables.release.read." + version, "yes");
+        else localStorage.removeItem("stables.release.read." + version);
         for (const who of ["guest", "qa"]) localStorage.setItem("stables.tour." + who, "9999");
       }, { theme, version: require("../package.json").version });
       await page.clock.setFixedTime(new Date("2026-11-27T12:00:00Z"));
@@ -119,13 +120,43 @@ module.exports = async function checkMobileDesign(browser, base) {
       const manager = page.getByRole("region",{name:"تحصيل مستحقات الملاك"});
       assert.deepEqual(await manager.locator("dt").allTextContents(),["المستحق حتى اليوم","تم السداد","باقٍ"]);
       assert.equal(await manager.locator(".hf-ring-text").count(),1);
-      await open("services&role=owner");
+      // إسطبلي: اسم الشهر عربي حتى مع لغة المتصفح الإنجليزية، واختيار شهر يغيّر فترة التقرير.
+      const period = page.getByLabel("شهر التقرير");
+      assert.equal(await period.locator("option:checked").innerText(), "نوفمبر 2026");
+      await period.selectOption("2026-10");
+      assert.equal(await period.locator("option:checked").innerText(), "أكتوبر 2026");
+      const followingYear = await period.locator("option").filter({hasText:"السنة التالية"}).getAttribute("value");
+      await period.selectOption(followingYear);
+      assert.equal(await period.locator("option:checked").innerText(), "أكتوبر 2027");
+      await open("services&role=owner&ownerLedger");
+
       const due = page.getByRole("region", {name:"المستحق حتى اليوم"});
       await due.waitFor();
       await page.getByRole("heading",{name:"خيلك في لمحة",exact:true}).waitFor();
+      assert.deepEqual(await page.locator(".dashboard-grid .stat span").allTextContents(), ["خيلك المسجلة", "طلباتك"]);
+      assert.equal(await page.locator(".period").count(), 0);
+      const sequence = await page.locator("main .owner-due, main .dashboard-grid, main .quick-actions, main section.card:has(.chart), main section.card:has(h2:text-is('دفعاتي'))").allInnerTexts();
+      assert.equal(sequence.length, 4);
+      ["المستحق حتى اليوم","طلباتك","طلب تسجيل خيل","دفعاتي"].forEach((label,i) => assert.ok(sequence[i].includes(label)));
+      const action = due.getByRole("button",{name:"كشف الحساب والدفعات"});
+      ratios.push(await checkContrast(action, ink));
+      assert.equal(await action.evaluate(el => getComputedStyle(el).borderTopColor), rgbOf(accent));
       await due.getByText("تفصيل المبلغ").click();
+      const paid = due.locator(".owner-breakdown").filter({hasText:"خيل مسدد"});
+      await paid.getByText("مسدد ✓",{exact:true}).waitFor();
+      assert.match(await paid.innerText(), /القادم/);
+      assert.doesNotMatch(await paid.innerText(), /متأخر/);
+      const breakdown = due.locator(".owner-breakdown").filter({hasText:"نجمة"});
+      const amounts = await breakdown.locator(".amount-components li").evaluateAll(rows => rows.map(row => {
+        const [name, value] = Array.from(row.children, el => el.getBoundingClientRect());
+        return {text:row.firstElementChild.textContent, right:name.left >= value.right, left:value.left, top:value.top};
+      }));
+      assert.equal(amounts[0].text, "إيواء");
+      assert.deepEqual(amounts.slice(-2).map(row => row.text), ["زيارة بيطرية","رسوم عدم حضور"]);
+      assert.ok(amounts.every((row,i) => row.right && row.left === amounts[0].left && (!i || row.top > amounts[i-1].top)));
+      assert.match(await due.locator("summary").innerText(), /أقربه في/);
       await due.locator(".owner-breakdown").filter({hasText:"نجمة"}).waitFor();
-      assert.equal(await due.locator(".owner-dates .value-negative").evaluate(el => getComputedStyle(el).color), rgbOf(colors[theme].danger));
+      assert.equal(await due.locator("summary .owner-dates .value-negative").evaluate(el => getComputedStyle(el).color), rgbOf(colors[theme].danger));
       await page.setViewportSize({width:320,height:700});
       assert.ok(await due.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await due.getByText("تفصيل المبلغ").click();
@@ -145,13 +176,30 @@ module.exports = async function checkMobileDesign(browser, base) {
         const [pdf] = await Promise.all([page.waitForEvent("download"),statement.getByRole("button",{name:"تصدير جميع خيلي"}).click()]);
         assert.equal(require("node:fs").readFileSync(await pdf.path()).subarray(0,5).toString(),"%PDF-");
       }
-      await open("services&role=admin");
+      await statement.getByRole("button",{name:"إغلاق",exact:true}).click();
+      await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"التحصيل",exact:true}).click();
+      const ownCards = page.locator('[data-tour="collect-card"]');
+      assert.equal(await ownCards.getByText("مالك تجريبي",{exact:true}).count(), 0);
+      const paidCard = ownCards.filter({hasText:"خيل مسدد"});
+      await paidCard.getByText("مسدد ✓",{exact:true}).waitFor();
+      assert.doesNotMatch(await paidCard.innerText(), /متأخر/);
+      assert.deepEqual(await ownCards.filter({hasText:"نجمة"}).locator(".amount-components li > :first-child").allTextContents(), amounts.map(row => row.text));
+      await open("services&role=admin&showRelease");
+      const notes = page.getByRole("dialog",{name:/^ما الجديد/});
+      assert.match(await notes.innerText(), /فضي/);
+      assert.doesNotMatch(await notes.innerText(), /ذهبي/);
+      assert.deepEqual(await notes.getByLabel("إغلاق").evaluate(el => {
+        const style = getComputedStyle(el); return [style.borderTopColor, style.outlineColor];
+      }), [rgbOf(accent), rgbOf(accent)]);
+      await notes.getByLabel("إغلاق").click();
       const nav = page.getByRole("navigation",{name:"التنقل الرئيسي"});
       await nav.getByRole("button",{name:"التحصيل",exact:true}).click();
       const collection = page.locator('[data-tour="collect-card"]').filter({hasText:"خيل تجريبي"});
       const numeric = text => text.replace(/[\u2066-\u2069]/g,"");
       assert.match(numeric(await collection.innerText()),/متأخر 1,400.00 ر.س/);
-      assert.match(numeric(await collection.innerText()),/لاحقًا 700.00 ر.س/);
+      // إسطبلي: القادم في البطاقة يوضح المبلغ وموعده، واسم المالك يبقى ظاهرًا للإدارة.
+      assert.match(numeric(await collection.innerText()),/القادم 700\.00 ر\.س في 30\/11\/2026/);
+      await collection.getByText("مالك تجريبي",{exact:true}).waitFor();
       await nav.getByRole("button",{name:"الخيل",exact:true}).click();
       await page.locator(".horse-card").filter({hasText:"خيل تجريبي"}).click();
       const panel = page.locator(".horse-finance");

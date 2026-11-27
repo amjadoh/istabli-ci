@@ -1,3 +1,4 @@
+import { MonthSelect } from "./month-select";
 import { FINANCE } from "../functions/src/finance-terms";
 import { useMemo, useState } from "react";
 import type { State } from "./service";
@@ -7,7 +8,7 @@ import { collectionHistory } from "../functions/src/collection-history";
 import { incomeStatement, inventorySufficiency, ownerReceivablesToDate } from "../functions/src/home-summary";
 import { accountingStart } from "../functions/src/accounting-boundary";
 import { businessDay } from "../functions/src/dates";
-import { displayAmount as amount, displayDate, displayMonth, displayNumber } from "./format";
+import { displayAmount as amount, displayUpcoming, displayDate, displayMonth, displayNumber } from "./format";
 import "./home-finance.css";
 
 const today = () => businessDay(new Date().toISOString());
@@ -64,9 +65,9 @@ export function OwnerCollection({ state, collectedArrears }: { state: State; col
       </div>
       <p className="hf-sub">يشمل السداد أي {FINANCE.credit} غطّى استحقاقًا حلّ موعده.</p>
       <div className="hf-tiles">
-        <div><small>متأخرات من أشهر سابقة</small><b className={r.priorArrears > 0 ? "neg" : ""}><bdi>{amount(r.priorArrears)}</bdi></b></div>
+        {r.priorArrears > 0 && <div><small>متأخرات من أشهر سابقة</small><b className="neg"><bdi>{amount(r.priorArrears)}</bdi></b></div>}
         <div><small>تحصيل متأخرات هذا الشهر</small><b><bdi>{amount(collectedArrears)}</bdi></b></div>
-        <div><small>{FINANCE.later} (ضمن الكشف)</small><b><bdi>{amount(r.upcoming)}</bdi></b></div>
+        {r.upcomingDates.length > 0 && <div><small>{FINANCE.next} (ضمن الكشف)</small><b>{displayUpcoming(r.upcomingDates)}</b></div>}
       </div>
     </section>
   );
@@ -112,8 +113,8 @@ export function IncomeStatement({ state }: { state: State }) {
     <section className="hf-card" aria-label="قائمة الدخل">
       <div className="hf-head"><h2>قائمة الدخل</h2><span>على أساس الاستحقاق</span></div>
       <div className="hf-range">
-        <label>من شهر<input type="month" value={from} min={first} max={current} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label>إلى شهر<input type="month" value={to} min={first} max={current} onChange={(e) => setTo(e.target.value)} /></label>
+        <label>من شهر<MonthSelect label="من شهر" value={from} min={first} max={current} onChange={setFrom} /></label>
+        <label>إلى شهر<MonthSelect label="إلى شهر" value={to} min={first} max={current} onChange={setTo} /></label>
       </div>
       {s && (
         <table className="hf-table">

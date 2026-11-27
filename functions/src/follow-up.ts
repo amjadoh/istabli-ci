@@ -1,3 +1,4 @@
+import { groupDues, upcomingDues, type DatedDue } from "./upcoming-dues";
 import { date, money, type Row, type State } from "./domain";
 import { horseAccount, type AccountItem } from "./accounts";
 import { receiptCash, activeReceipt } from "./receipt-cash";
@@ -88,6 +89,7 @@ export function operationalFollowUp(state: State, today: string) {
     income: state.income.filter(r => !activeReceipt(r) || validAmount(r.amount) && validDay(r.collectedAt)),
     expensePayments: payments };
   const collections = { dueToday: [] as CollectionFollowUp[], overdue: [] as CollectionFollowUp[], upcoming: [] as CollectionFollowUp[] };
+  const future: DatedDue[] = [];
   const receivables = { total: 0, boarding: 0, extras: 0, priorMonthArrears: 0, overdueThisMonth: 0, dueToday: 0, upcoming: 0 };
   let receivablesComplete = !observations.some(item => ["receipt_cash_incomplete", "receipt_link_missing"].includes(item.code));
   for (const horse of state.horses) {
@@ -117,6 +119,7 @@ export function operationalFollowUp(state: State, today: string) {
     receivables.priorMonthArrears += sum(items.filter(item => item.dueDate < start).map(item => item.remaining));
     receivables.overdueThisMonth += sum(items.filter(item => item.dueDate >= start && item.dueDate < today).map(item => item.remaining));
     receivables.dueToday += sum(items.filter(item => item.dueDate === today).map(item => item.remaining));
+    future.push(...upcomingDues(items, today));
     receivables.upcoming += sum(items.filter(item => item.dueDate > today).map(item => item.remaining));
   }
   for (const key of Object.keys(receivables) as (keyof typeof receivables)[]) receivables[key] = money(receivables[key]);
@@ -236,7 +239,7 @@ export function operationalFollowUp(state: State, today: string) {
       .map(request => ({ id: request.id, horseName: request.horseName || "خيل", ownerName: request.ownerName || "", status: request.status })),
     observations,
     forecast: {
-      month, through: today, end, actual, receivables, payables,
+      month, through: today, end, actual, receivables, upcomingDates: groupDues(future), payables,
       projectedMovement: money(actual.net + receivables.total - payables.total),
       excludedFeedBudget,
       inventoryNeedsExcluded: true as const,
