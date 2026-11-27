@@ -882,6 +882,130 @@ if (ready) {
       await shot(s, "signed-out");
     });
   });
+
+  // اتصال آخر للمدير يحاكي تغيّر البيانات أثناء بقاء نموذج المستخدم مفتوحًا في المتصفح.
+  const { initializeApp, deleteApp } = await import("firebase/app");
+  const { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithCredential } = await import("firebase/auth");
+  const { getFunctions, connectFunctionsEmulator, httpsCallable } = await import("firebase/functions");
+  const peer = initializeApp({ apiKey: "demo-key", projectId: "demo-stables" }, "ui-e2e-quote");
+  const auth = getAuth(peer);
+  connectAuthEmulator(auth, `http://127.0.0.1:${emulators.auth.port}`, { disableWarnings: true });
+  const functions = getFunctions(peer);
+  connectFunctionsEmulator(functions, "127.0.0.1", emulators.functions.port);
+  const operate = httpsCallable(functions, "operate");
+  const manager = await step("quote: emulator manager is ready", null, async () => {
+    const token = GoogleAuthProvider.credential(JSON.stringify({ sub: "demo-founder", email: "founder@demo.example", email_verified: true }));
+    const { user } = await signInWithCredential(auth, token);
+    assert.equal(user.uid, ids.founder);
+  });
+
+  const date = day(3), firstTime = "09:00", secondTime = "10:00";
+  const visitFilter = { serviceId: ids.visit, visitorId: ids.visitor, date };
+  let firstBooking;
+  if (manager) await session("visitor-quote", "زائر", async (s) => {
+    const { page } = s;
+    await step("visitor: live price change requires fresh consent before booking", s, async () => {
+      const service = await docData(`services/${ids.visit}`);
+      assert.equal(service.visitorPrice, 60);
+      await tab(page, "الخدمات");
+      await page.locator("section.card", { hasText: service.name }).getByRole("button", { name: "احجز موعدًا" }).click();
+      await page.locator(".svc-days button").nth(3).click();
+      await page.locator(".svc-slots button").filter({ hasText: startsWith(firstTime) }).click();
+      const consent = page.getByLabel("اطّلعت على السياسة وأوافق عليها");
+      const submit = page.getByRole("button", { name: /^تأكيد الحجز/ });
+      await page.getByText("60 ر.س للجلسة", { exact: false }).waitFor();
+      const policy = await page.locator(".svc-policy").innerText();
+      await consent.check();
+      await eventually(async () => assert.ok(await submit.isEnabled()));
+      await operate({ stableId: STABLE, action: "service.save", id: ids.visit, requestId: "ui-r2-price",
+        data: { ...service, visitorPrice: 75 } });
+      await page.getByRole("alert").filter({ hasText: "تغيّر السعر أو سياسة الحجز" }).waitFor();
+      await page.getByText("75 ر.س للجلسة", { exact: false }).waitFor();
+      assert.equal(await page.locator(".svc-policy").innerText(), policy);
+      assert.equal(await consent.isChecked(), false);
+      assert.ok(await submit.isDisabled());
+      assert.deepEqual(await find("bookings", visitFilter), []);
+      await consent.check();
+      await submit.click();
+      await page.locator(".svc-ok").waitFor();
+      firstBooking = await one("bookings", visitFilter);
+      assert.deepEqual([firstBooking.time, firstBooking.price, firstBooking.status], [firstTime, 75, "pending"]);
+    });
+  });
+
+  await session("admin-review", "المدير", async (s) => {
+    const { page } = s;
+    await menuItem(page, "الخدمات والحجوزات");
+    if (firstBooking) await step("admin: a new booking invalidates a stop review; both places are released after re-review", s, async () => {
+      await page.locator(".svc-row", { hasText: "زيارة الإسطبل" }).getByRole("button", { name: "تعديل" }).click();
+      const form = page.locator(".svc-form");
+      await form.getByLabel(/الخدمة متاحة/).uncheck();
+      const review = form.getByRole("button", { name: "مراجعة الحجوزات قبل الإيقاف" });
+      const stop = form.getByRole("button", { name: "تأكيد إيقاف الخدمة" });
+      await review.click();
+      const details = form.locator("details");
+      await details.locator("summary").click();
+      assert.deepEqual(await details.locator("li bdi").allTextContents(), [`${date} · ${firstTime}`]);
+      const otherId = "ui-r2-second-booking";
+      await operate({ stableId: STABLE, action: "booking.create", requestId: otherId,
+        data: { who: "visitor", visitorId: ids.visitor, serviceId: ids.visit, date, time: secondTime,
+          acceptPolicy: true, expectedPrice: 75, expectedPolicy: firstBooking.policy.text } });
+      await stop.click();
+      await page.getByText(/تغيّرت الحجوزات أو لم تُراجع/).waitFor();
+      assert.ok((await docData(`services/${ids.visit}`)).active);
+      assert.deepEqual([(await docData(`bookings/${firstBooking.id}`)).status, (await docData(`bookings/${otherId}`)).status],
+        ["pending", "confirmed"]);
+      for (const time of [firstTime, secondTime]) assert.equal(await slotCount(ids.visit, date, time), 1);
+      await review.click();
+      await details.locator("summary").click();
+      assert.deepEqual((await details.locator("li bdi").allTextContents()).sort(),
+        [`${date} · ${firstTime}`, `${date} · ${secondTime}`]);
+      const before = await docData(`visitorAccounts/${ids.visitor}`);
+      await stop.click();
+      await page.locator(".svc-row", { hasText: "زيارة الإسطبل" }).getByText("موقوفة").waitFor();
+      assert.equal((await docData(`services/${ids.visit}`)).active, false);
+      for (const b of [firstBooking, { id: otherId, time: secondTime }]) {
+        const saved = await docData(`bookings/${b.id}`);
+        assert.deepEqual([saved.status, saved.serviceStopped, saved.cancelReason, saved.charged],
+          ["cancelled", true, "أوقف الإسطبل هذه الخدمة", 0]);
+        assert.equal(await slotCount(ids.visit, date, b.time), 0);
+      }
+      assert.deepEqual((await docData(`visitorAccounts/${ids.visitor}`)).charges, before.charges);
+    });
+    await step("admin: voiding only the 40-riyal visitor receipt restores that balance", s, async () => {
+      await servicesTab(page, "حسابات الزوار");
+      const card = page.locator("section.card", { hasText: "نورة الزائرة" });
+      await card.locator(".svc-acc-head").click();
+      const receipt = card.locator(".svc-line", { hasText: "دفعة 40 ر.س" });
+      const cancel = receipt.getByRole("button", { name: "إلغاء الدفعة", exact: true });
+      await cancel.click();
+      assert.ok(await cancel.isDisabled());
+      const reason = "تصحيح سند تجريبي";
+      await receipt.getByLabel("سبب إلغاء الدفعة").fill(reason);
+      await cancel.click();
+      await receipt.waitFor({ state: "detached" });
+      assert.equal(await card.getByLabel("مبلغ الدفعة").inputValue(), "40");
+      await card.getByText("ولا يمكنه الحجز حتى سدادها", { exact: false }).waitFor();
+      const account = await docData(`visitorAccounts/${ids.visitor}`);
+      assert.deepEqual(account.payments.map(p => [p.amount, !!p.void]), [[20, false], [40, true]]);
+      assert.deepEqual([account.payments[1].voidReason, account.payments[1].voidedBy], [reason, ids.founder]);
+      assert.deepEqual(account.charges.map(c => [c.amount, !!c.void]), [[60, false]]);
+    });
+  });
+  await deleteApp(peer);
+  await session("visitor-after-review", "زائر", async (s) => {
+    const { page } = s;
+    if (firstBooking) await step("visitor: both cancelled appointments appear in the stable notice", s, async () => {
+      const notices = page.getByRole("status", { name: "تغييرات حجوزاتك" });
+      for (const time of [firstTime, secondTime])
+        await notices.getByRole("listitem").filter({ hasText: `${date} · ${time}` }).filter({ hasText: "زيارة الإسطبل" }).waitFor();
+    });
+    await step("visitor: voided receipt blocks booking again with 40 riyals outstanding", s, async () => {
+      await tab(page, "الخدمات");
+      await page.locator(".svc-bad").filter({ hasText: "بقيمة 40 ر.س" }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "احجز موعدًا" }).count(), 0);
+    });
+  });
 }
 
 if (ready) {
