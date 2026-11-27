@@ -204,7 +204,9 @@ await rejected("الحجز خارج نافذة الخدمة لم يُرفض", /�
 // إسطبلي (قرار أمجد 2026-11-27): إيقاف خدمة عليها حجز قائم يلغيه ويُعيد مكانه. بلا تأكيد صريح من المدير يُرفض الإيقاف.
 await rejected("الإيقاف بلا تأكيد ألغى حجوزات دون علم المدير", /أكّد الإيقاف/,
   saveOffer("e2e-disable-unconfirmed", { ...offer, visitorPrice: 175, active: false }, raceService));
-await saveOffer("e2e-disable-service", { ...offer, visitorPrice: 175, active: false, confirmCancelBookings: true }, raceService);
+// إسطبلي: الطلب يؤكد فقط الحجوزات التي راجعها المدير.
+const expectedBookingIds = booked.status === "fulfilled" ? ["e2e-fresh-price", "e2e-raced-booking"] : ["e2e-fresh-price"];
+await saveOffer("e2e-disable-service", { ...offer, visitorPrice: 175, active: false, confirmCancelBookings: true, expectedBookingIds }, raceService);
 await rejected("الخدمة الموقوفة قبلت حجزاً جديداً", /الخدمة غير متاحة للحجز/,
   create("e2e-disabled-booking", { ...freshQuote, time: "14:00" }));
 const disabled = await readState();

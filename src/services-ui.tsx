@@ -8,12 +8,14 @@ import type { Actor, Row, State } from "../functions/src/domain";
 import { businessDay } from "../functions/src/dates";
 import {
   BOARDING_SERVICE_ID, BOOKING_STATUS, BOOKING_WINDOW_DAYS, BREAK_OPTIONS, DAY_NAMES, DURATION_LABELS,
-  FREE_HOURS_OPTIONS, FREE_OWNER_TEXT, FREE_VISITOR_TEXT, PERCENT_OPTIONS, SERVICE_UNITS, SESSION_DURATIONS, addDays,
+  FREE_HOURS_OPTIONS, PERCENT_OPTIONS, SERVICE_UNITS, SESSION_DURATIONS, addDays,
   bookingFee, bookingPolicy, bookingPrice, chargeLabel, generateSlots, hoursUntil, isLateCancellation, perUsePrice,
-  placesTaken, policyText, slotStart, subscriptionPrice, timeLeftText, unitLabel, visitorBalance, weekday,
+  placesTaken, slotStart, subscriptionPrice, upcomingServiceBookings, timeLeftText, unitLabel, visitorBalance, weekday,
   type BookingStatus, type NoShowRule,
 } from "../functions/src/services";
 import "./services.css";
+import { confirmedBookingQuote, type BookingQuote } from "./booking-quote";
+import { StopReview } from "./booking-stop";
 import { Bidi } from "./bidi";
 import { TermsConsent, NO_TERMS, type Consent } from "./terms-ui";
 
@@ -107,8 +109,8 @@ const newDraft = (kind: "horse" | "booking"): ServiceDraft => ({
   policy: { freeHours: 12, noShow: "full", percent: 50 },
 });
 
-export function ServiceForm({ initial, onSave, onCancel }: {
-  initial: ServiceDraft; onSave: (d: ServiceDraft) => Promise<boolean>; onCancel: () => void;
+export function ServiceForm({ initial, bookings, onSave, onCancel }: {
+  initial: ServiceDraft; bookings: Row[]; onSave: (d: ServiceDraft) => Promise<boolean>; onCancel: () => void;
 }) {
   const [f, setF] = useState<ServiceDraft>(() => structuredClone(initial));
   const isNew = !initial.id, boarding = initial.id === BOARDING_SERVICE_ID;
@@ -117,17 +119,24 @@ export function ServiceForm({ initial, onSave, onCancel }: {
   const slots = generateSlots({ from: f.from, to: f.to, duration: Number(f.duration), breakMinutes: Number(f.breakMinutes) });
   const policy = { freeHours: Number(f.policy.freeHours), noShow: f.policy.noShow as NoShowRule, percent: Number(f.policy.percent) };
   const stopping = !isNew && f.kind === "booking" && initial.active !== false && f.active === false;
-  const save = () => {
+  const [reviewed, setReviewed] = useState<Row[] | null>(null);
+  const save = async () => {
+    if (stopping && reviewed === null) {
+      setReviewed(upcomingServiceBookings(bookings, initial.id, Date.now()));
+      return;
+    }
     const d: ServiceDraft = { kind: f.kind, name: f.name, description: f.description, active: f.active };
-    // إسطبلي: إيقاف خدمة حجز يلغي حجوزاتها القادمة؛ المدير رأى التنبيه تحت الخيار قبل الحفظ.
-    if (stopping) d.confirmCancelBookings = true;
+    if (stopping && reviewed) {
+      d.confirmCancelBookings = true;
+      d.expectedBookingIds = reviewed.map(b => b.id);
+    }
     if (f.kind === "horse") Object.assign(d, { billing: f.billing, unit: f.unit, price: f.price, inRegistration: f.inRegistration });
     else Object.assign(d, {
       visitorPrice: f.visitorPrice, ownerFree: f.ownerFree, ownerPrice: f.ownerFree ? 0 : f.ownerPrice,
       duration: Number(f.duration), breakMinutes: Number(f.breakMinutes), days: f.days, from: f.from, to: f.to,
       capacity: Number(f.capacity), policy,
     });
-    void onSave(d);
+    if (!await onSave(d)) setReviewed(null);
   };
   return (
     <section className="card svc-form" dir="rtl">
@@ -228,18 +237,20 @@ export function ServiceForm({ initial, onSave, onCancel }: {
                 {PERCENT_OPTIONS.map((n) => <option key={n} value={n}>{n}%</option>)}
               </select></label>
           )}
-          <div className="svc-policy"><b>النص الذي يظهر للزائر قبل تأكيد الحجز</b>{policyText(policy)}</div>
-          {f.ownerFree && <div className="svc-policy"><b>النص الذي يظهر لمالك الخيل</b>{FREE_OWNER_TEXT}</div>}
+          <div className="svc-policy"><b>النص الذي يظهر للزائر قبل تأكيد الحجز</b>{bookingPolicy({ id: f.id || "", policy }, Number(f.visitorPrice), "visitor").text}</div>
+          {f.ownerFree && <div className="svc-policy"><b>النص الذي يظهر لمالك الخيل</b>{bookingPolicy({ id: f.id || "", policy }, 0, "owner").text}</div>}
         </>
       )}
       {!isNew && !boarding && (
-        <label className="svc-check"><input type="checkbox" checked={f.active} onChange={(e) => set({ active: e.target.checked })} />
+        <label className="svc-check"><input type="checkbox" checked={f.active} onChange={(e) => { setReviewed(null); set({ active: e.target.checked }); }} />
           <span>الخدمة متاحة<small>{f.kind === "booking"
             ? "إيقاف الخدمة يخفيها من الحجوزات الجديدة، ويلغي حجوزاتها القادمة ويظهر الإلغاء لأصحابها"
             : "إيقاف الخدمة يخفيها من الطلبات والحجوزات الجديدة، ولا يغيّر ما سُجّل سابقًا"}</small></span></label>
       )}
-      {stopping && <p className="svc-line svc-coral" role="alert">عند الحفظ تُلغى كل الحجوزات القادمة لهذه الخدمة دون رسوم، ويرى أصحابها «أوقف الإسطبل هذه الخدمة».</p>}
-      <button type="button" className="button gold" onClick={save}>حفظ الخدمة</button>
+      {stopping && reviewed && <StopReview bookings={reviewed} />}
+      <button type="button" className="button gold" onClick={save}>
+        {stopping ? reviewed ? "تأكيد إيقاف الخدمة" : "مراجعة الحجوزات قبل الإيقاف" : "حفظ الخدمة"}
+      </button>
     </section>
   );
 }
@@ -250,7 +261,7 @@ export function ServiceCatalogue({ state, actor, act }: { state: State; actor: A
   const horse = servicesByKind(state, "horse"), booking = servicesByKind(state, "booking");
   const hasBoarding = horse.some((x) => x.id === BOARDING_SERVICE_ID);
   if (editing)
-    return <ServiceForm initial={editing} onCancel={() => setEditing(null)}
+    return <ServiceForm initial={editing} bookings={state.bookings} onCancel={() => setEditing(null)}
       onSave={async (d) => { const ok = await act("service.save", editing.id, d); if (ok) setEditing(null); return ok; }} />;
   const edit = (s: Row) => setEditing({ ...newDraft(s.kind), ...structuredClone(s), policy: { ...newDraft("booking").policy, ...(s.policy || {}) } });
   return (
@@ -287,7 +298,7 @@ export function BookingFlow({ state, actor, act, mode }: {
   const [day, setDay] = useState("");
   const [time, setTime] = useState("");
   // إسطبلي: الموافقة مربوطة بنص السياسة نفسه؛ إن تغيّرت السياسة والنموذج مفتوح تسقط الموافقة.
-  const [agreed, setAgreed] = useState("");
+  const [agreed, setAgreed] = useState<BookingQuote | null>(null);
   const [horseId, setHorseId] = useState("");
   const [who, setWho] = useState<"visitor" | "owner">(mode === "owner" ? "owner" : "visitor");
   const [guest, setGuest] = useState({ visitorId: "", visitorName: "", visitorPhone: "" });
@@ -299,7 +310,7 @@ export function BookingFlow({ state, actor, act, mode }: {
   // إسطبلي: رسوم الزائر غير المسددة تتبع صاحبها ولو صار مالكاً، فالمنع يظهر له أيضاً (والخادم يرفض الحجز).
   const myAccount = mode !== "staff" ? (state.visitorAccounts || []).find((x) => x.visitorId === actor.uid) : undefined;
   const balance = visitorBalance(myAccount);
-  const reset = () => { setSid(""); setDay(""); setTime(""); setAgreed(""); };
+  const reset = () => { setSid(""); setDay(""); setTime(""); setAgreed(null); };
   if (mode !== "staff" && balance.blocked)
     return (
       <div dir="rtl">
@@ -329,7 +340,8 @@ export function BookingFlow({ state, actor, act, mode }: {
   const price = bookingPrice(svc, bookerType);
   const free = !(price > 0);
   const policyNow = bookingPolicy(svc, price, bookerType).text;
-  const agree = agreed === policyNow;
+  const quote = { expectedPrice: price, expectedPolicy: policyNow };
+  const agree = confirmedBookingQuote(agreed, quote);
   const slots = generateSlots(svc as any);
   const ownHorse = horseId || horses[0]?.id || "";
   // إسطبلي: الزائر يوافق على شروط الزيارة الخاصة بالإسطبل (إن كتبها) قبل تأكيد حجزه.
@@ -337,7 +349,8 @@ export function BookingFlow({ state, actor, act, mode }: {
   const canSubmit = agree && time && chosenDay && (!visitTerms || consent.ready) && (bookerType === "owner" ? !!ownHorse
     : mode !== "staff" || guest.visitorId || (guest.visitorName.trim() && guest.visitorPhone.trim()));
   const submit = async () => {
-    const data: Record<string, any> = { serviceId: svc.id, date: chosenDay, time, acceptPolicy: true, expectedPrice: price, expectedPolicy: agreed };
+    if (!agree) return;
+    const data: Record<string, any> = { serviceId: svc.id, date: chosenDay, time, acceptPolicy: true, ...agree };
     if (bookerType === "owner") data.horseId = ownHorse;
     if (mode === "staff") Object.assign(data, { who: bookerType }, bookerType === "visitor" ? (guest.visitorId ? { visitorId: guest.visitorId } : { visitorName: guest.visitorName, visitorPhone: guest.visitorPhone }) : {});
     if (visitTerms && consent.version) data.termsVersion = consent.version;
@@ -350,14 +363,14 @@ export function BookingFlow({ state, actor, act, mode }: {
         <button type="button" className="button outline svc-small" onClick={reset}>رجوع</button></div>
       {mode === "staff" && (
         <div className="field"><span>الحجز باسم</span>
-          <Seg label="الحجز باسم" value={who} onChange={(v) => { setWho(v); setAgreed(""); }} options={[["visitor", "زائر"], ["owner", "مالك خيل"]]} />
+          <Seg label="الحجز باسم" value={who} onChange={(v) => { setWho(v); setAgreed(null); }} options={[["visitor", "زائر"], ["owner", "مالك خيل"]]} />
         </div>
       )}
       <div className="field"><span>اختر اليوم</span>
         <div className="svc-days">{days.map((d) => {
           const open = svc.days.includes(weekday(d));
           return <button type="button" key={d} disabled={!open} aria-pressed={d === chosenDay}
-            onClick={() => { setDay(d); setTime(""); setAgreed(""); }}>{DAY_NAMES[weekday(d)].replace("ال", "")}<b>{Number(d.slice(8))}</b></button>;
+            onClick={() => { setDay(d); setTime(""); setAgreed(null); }}>{DAY_NAMES[weekday(d)].replace("ال", "")}<b>{Number(d.slice(8))}</b></button>;
         })}</div></div>
       <div className="field"><span>المواعيد المتاحة</span>
         <div className="svc-slots">{slots.map((t) => {
@@ -390,9 +403,9 @@ export function BookingFlow({ state, actor, act, mode }: {
               )}
             </>
           )}
-          {free ? <div className="svc-policy"><b>{bookerType === "owner" ? "حجز مجاني لملاك الخيول" : "حجز مجاني"}</b>{bookerType === "owner" ? FREE_OWNER_TEXT : FREE_VISITOR_TEXT}</div>
-            : <div className="svc-policy"><b>سياسة الحجز</b>{policyText(svc.policy)}</div>}
-          <label className="svc-check"><input type="checkbox" checked={agree} onChange={(e) => setAgreed(e.target.checked ? policyNow : "")} />
+          <div className="svc-policy"><b>{free ? bookerType === "owner" ? "حجز مجاني لملاك الخيول" : "حجز مجاني" : "سياسة الحجز"}</b>{policyNow}</div>
+          {agreed && !agree && <p role="alert">تغيّر السعر أو سياسة الحجز. راجع التفاصيل ووافق من جديد.</p>}
+          <label className="svc-check"><input type="checkbox" checked={!!agree} onChange={(e) => setAgreed(e.target.checked ? quote : null)} />
             <span>{mode === "staff" ? "أُبلغ صاحب الحجز بالسياسة ووافق عليها" : `اطّلعت على ${free ? "الشروط" : "السياسة"} وأوافق عليها`}</span></label>
           {visitTerms && <TermsConsent kind="visit" onChange={setConsent} />}
           {bookerType === "owner" && price > 0 && <p className="muted small">تُضاف الرسوم ({money(price)} ر.س) إلى حساب الخيل بعد الجلسة.</p>}

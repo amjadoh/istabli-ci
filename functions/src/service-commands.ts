@@ -12,8 +12,8 @@ import { horsePresentOn } from "./feeding";
 import {
   BOARDING_SERVICE_ID, SERVICE_UNITS, SESSION_DURATIONS, BOOKING_WINDOW_DAYS, MAX_SERVICE_CHARGES,
   OPEN_BOOKING, addDays, bookingFee, bookingPolicy, bookingPrice, cents, generateSlots,
-  isLateCancellation, isPrivateHorse, lineTotal, perUsePrice, slotDocId, slotStart,
-  subscriptionPrice, validTime, visitorBalance, weekday, normalizePhone, overlaps,
+  ownsBooking, isLateCancellation, isPrivateHorse, lineTotal, perUsePrice, slotDocId, slotStart,
+  subscriptionPrice, upcomingServiceBookings, validTime, visitorBalance, weekday, normalizePhone, overlaps,
 } from "./services";
 
 export const serviceActions = new Set([
@@ -56,13 +56,7 @@ function find(s: State, c: keyof State, id?: string) {
 }
 const ownerKey = (a: Actor) => a.ownerRecordId || a.uid;
 const isBooker = (a: Actor) => a.role === "owner" || a.role === "viewer" || a.role === "visitor";
-/**
- * إسطبلي: هل الحجز لصاحب الحساب نفسه؟ حجز الخيل لمالكه (لا للزائر)، وحجز الزائر لمن حجزه بحسابه
- * مهما صارت صفته بعدها (زائر قُبل طلب إيوائه فصار مالكاً يبقى يدير زياراته السابقة).
- */
-export const ownsBooking = (a: Actor, b: Row) => isBooker(a) && (b.who === "owner"
-  ? a.role !== "visitor" && b.ownerId === ownerKey(a)
-  : b.visitorId === a.uid);
+export { ownsBooking } from "./services";
 /** رسالة منع الحجز لمن عليه رسوم عدم حضور أو إلغاء متأخر غير مسددة في حسابه كزائر. */
 const blockedText = (mine: boolean, unpaidFees: number) =>
   `على ${mine ? "حسابك" : "حساب الزائر"} رسوم عدم حضور أو إلغاء متأخر غير مسددة بقيمة ${unpaidFees} ر.س، ويمكن الحجز بعد سدادها في الإسطبل`;
@@ -200,9 +194,14 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         // إسطبلي (قرار أمجد 2026-11-27): إيقاف خدمة حجز يلغي حجوزاتها القائمة القادمة، ويظهر الإلغاء وسببه لأصحابها،
         // ويُعيد أماكنها. لا رسوم على إلغاء من الإسطبل. يشترط تأكيداً صريحاً من المدير حتى لا يُلغى شيء دون علمه.
         if (old && old.active !== false && base.active === false) {
-          const open = s.bookings.filter((b) => b.serviceId === id && OPEN_BOOKING.includes(b.status) && slotStart(b.date, b.time) > Date.parse(now));
+          const open = upcomingServiceBookings(s.bookings, id, Date.parse(now));
           const n = open.length, count = n === 1 ? "حجزًا واحدًا قائمًا" : n === 2 ? "حجزين قائمين" : `${n} حجوزات قائمة`;
-          ensure(!n || d.confirmCancelBookings === true, `إيقاف الخدمة يلغي ${count}؛ أكّد الإيقاف لإلغائها وإبلاغ أصحابها`);
+          ensure(!n || d.confirmCancelBookings === true, `إيقاف الخدمة يلغي ${count}؛ أكّد الإيقاف لإلغائها`);
+          if (n || d.expectedBookingIds !== undefined) {
+            const reviewed = Array.isArray(d.expectedBookingIds) ? new Set(d.expectedBookingIds) : undefined;
+            ensure(reviewed && reviewed.size === n && open.every(b => reviewed.has(b.id)),
+              "تغيّرت الحجوزات أو لم تُراجع؛ راجع الحجوزات القادمة وأكّد الإيقاف مرة أخرى");
+          }
           for (const b of open) {
             setStatus(b, "cancelled", a, now, { cancelledByStaff: true, serviceStopped: true, cancelReason: "أوقف الإسطبل هذه الخدمة" });
             changeSlot(s, b, -1, now);

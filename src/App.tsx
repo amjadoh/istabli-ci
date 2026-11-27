@@ -118,6 +118,7 @@ import type { StartupDataProgress } from "./startup-data";
 import { similarItems } from "../functions/src/inventory";
 import { canPreview, previewState, PreviewSwitcher, PreviewBanner, PREVIEW_BLOCKED, type PreviewTarget } from "./user-preview"; // مؤقت: تبديل المستخدم
 import "./user-preview.css"; // مؤقت: تبديل المستخدم
+import { StoppedBookingNotices } from "./booking-stop";
 import { ServicesPage, BookingFlow, MyBookings, VisitorOwnAccount, HorseServicesPanel, RegistrationRequestForm, RequestReviewForm, RequestServicesSummary, requestServicesText, boardingDefaultPrice, type Act } from "./services-ui";
 import { stayDays } from "../functions/src/boarding";
 import {
@@ -1522,6 +1523,7 @@ export default function App() {
                 جارٍ تحميل سجلات الإسطبل…
               </section>
             )}
+            {a.dataReady !== false && !isStaff && <StoppedBookingNotices actor={a} bookings={s.bookings} />}
             {a.dataReady !== false && tab === "dashboard" && (
               <>
                 {heading("متابعة الإسطبل")}

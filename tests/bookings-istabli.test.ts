@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyCommand, emptyState, type Actor, type State } from "../functions/src/domain";
-import { bookingPolicy, hoursUntil, normalizePhone, overlaps, slotDocId, timeLeftText, FREE_VISITOR_TEXT, FREE_OWNER_TEXT } from "../functions/src/services";
+import { confirmedBookingQuote } from "../src/booking-quote";
+import { visitorBalance, bookingPolicy, hoursUntil, normalizePhone, overlaps, slotDocId, timeLeftText, FREE_VISITOR_TEXT, FREE_OWNER_TEXT } from "../functions/src/services";
 
 const NOW = "2026-11-09T11:00:00Z"; // 14:00 بتوقيت الرياض، الاثنين
 const TODAY = "2026-11-09";
@@ -132,10 +133,12 @@ test("free visitor booking shows the visitor text, not the horse-owner text", ()
   let s = fixture();
   s = run(s, admin, "service.save", { ...ride, visitorPrice: 0 }, "svc_ride");
   s = book(s, visitor, { expectedPrice: 0 });
-  assert.equal(last(s).policy.text, FREE_VISITOR_TEXT);
+  // إسطبلي: نص الحجز المجاني يبيّن مهلة تعديل الموعد أيضًا.
+  const deadline = " يمكنك تعديل الحجز المؤكد إذا بقي على الموعد 12 ساعة أو أكثر.";
+  assert.equal(last(s).policy.text, FREE_VISITOR_TEXT + deadline);
   s = run(s, admin, "service.save", { ...pool, ownerFree: true }, "svc_pool");
   s = book(s, owner, { horseId: "h1", serviceId: "svc_pool", time: "18:30", expectedPrice: 0 });
-  assert.equal(last(s).policy.text, FREE_OWNER_TEXT);
+  assert.equal(last(s).policy.text, FREE_OWNER_TEXT + deadline);
 });
 
 test("one visitor account for the same Saudi number in any format", () => {
@@ -208,7 +211,8 @@ test("stopping a booking service cancels its upcoming open bookings, frees their
   s = book(s, visitor2, { serviceId: "svc_pool", date: "2026-11-11", time: "17:30" });
   const otherService = last(s);
   assert.throws(() => run(s, admin, "service.save", { ...ride, active: false }, "svc_ride"), /حجزين قائمين.*أكّد الإيقاف/);
-  s = run(s, admin, "service.save", { ...ride, active: false, confirmCancelBookings: true }, "svc_ride");
+  // إسطبلي: التأكيد يخص الحجوزات التي راجعها المدير.
+  s = stop(s, [pending.id, confirmed.id]);
   for (const id of [pending.id, confirmed.id]) {
     const b = s.bookings.find((x) => x.id === id)!;
     assert.equal(b.status, "cancelled");
@@ -231,4 +235,104 @@ test("stopping a booking service with no upcoming bookings needs no confirmation
   s = run(s, admin, "service.save", { ...ride, active: false }, "svc_ride", after);
   assert.equal(s.bookings.find((x) => x.id === b.id)!.status, "confirmed", "الموعد بدأ: تُسجّل الإدارة الحضور أو عدمه");
   assert.equal(s.services.find((x) => x.id === "svc_ride")!.active, false);
+});
+
+const stop = (s: State, ids: string[], now = NOW, requestId = rid()) =>
+  run(s, admin, "service.save", { ...ride, active: false, confirmCancelBookings: true, expectedBookingIds: ids }, "svc_ride", now, requestId);
+
+test("stop requires the bookings the manager reviewed, even after a same-count replacement", () => {
+  let s = book(fixture(), visitor, {});
+  const first = last(s);
+  s = book(s, visitor2, { time: "18:00" });
+  const second = last(s);
+  assert.throws(() => stop(s, [first.id]), /راجع الحجوزات/);
+  s = run(s, visitor, "booking.cancel", { expectedFee: 0 }, first.id);
+  assert.throws(() => stop(s, [first.id]), /راجع الحجوزات/);
+  assert.throws(() => run(s, admin, "service.save", { ...ride, active: false, confirmCancelBookings: true }, "svc_ride"), /راجع الحجوزات/);
+  const stopped = stop(s, [second.id]);
+  assert.equal(last(stopped).status, "cancelled");
+  assert.throws(() => book(stopped, visitor, {}), /الخدمة غير متاحة/);
+});
+
+test("stop at the exact start preserves attendance, horse ledger and slot; retry is idempotent", () => {
+  let s = book(fixture(), owner, { horseId: "h1", expectedPrice: 100 });
+  const started = last(s);
+  s = run(s, admin, "booking.review", { decision: "confirm" }, started.id);
+  s = book(s, owner, { horseId: "h1", time: "18:00", expectedPrice: 100 });
+  const future = last(s);
+  s = run(s, admin, "booking.review", { decision: "confirm" }, future.id);
+  const atStart = "2026-11-10T14:00:00Z";
+  assert.throws(() => stop(s, [started.id, future.id], atStart), /راجع الحجوزات/);
+  const result = stop(s, [future.id], atStart, "stop_retry");
+  assert.equal(result.bookings.find(b => b.id === started.id)?.status, "confirmed");
+  assert.equal(last(result).status, "cancelled");
+  assert.deepEqual(result.horses, s.horses);
+  assert.deepEqual(result.income, s.income);
+  assert.equal(count(result, "svc_ride", "2026-11-10", "17:00"), 1);
+  assert.equal(count(result, "svc_ride", "2026-11-10", "18:00"), 0);
+  assert.deepEqual(stop(result, [future.id], atStart, "stop_retry"), result);
+  const attended = run(result, admin, "booking.attendance", { attended: true }, started.id, atStart);
+  assert.equal(attended.horses[0].serviceCharges.length, 1);
+  assert.equal(attended.horses[0].serviceCharges[0].amount, 100);
+});
+
+test("a live price refresh invalidates the checked quote before the client can submit", () => {
+  const s = fixture();
+  const accepted = { expectedPrice: 150, expectedPolicy: policyFor(s, visitor, { serviceId: "svc_ride", expectedPrice: 150 }) };
+  const changed = run(s, admin, "service.save", { ...ride, visitorPrice: 175 }, "svc_ride");
+  const current = { expectedPrice: 175, expectedPolicy: policyFor(changed, visitor, { serviceId: "svc_ride", expectedPrice: 175 }) };
+  assert.equal(accepted.expectedPolicy, current.expectedPolicy);
+  assert.equal(confirmedBookingQuote(accepted, current), null);
+  assert.throws(() => book(changed, visitor, accepted), /تغيّر سعر الخدمة/);
+  const acceptedAgain = confirmedBookingQuote(current, current);
+  assert.ok(acceptedAgain);
+  assert.equal(last(book(changed, visitor, acceptedAgain)).price, 175);
+});
+
+test("a changed free booking move deadline requires fresh consent, including at its exact boundary", () => {
+  let s = run(fixture(), admin, "service.save", { ...ride, visitorPrice: 0 }, "svc_ride");
+  const accepted = policyFor(s, visitor, { serviceId: "svc_ride", expectedPrice: 0 });
+  s = run(s, admin, "service.save", { ...ride, visitorPrice: 0, policy: { ...ride.policy, freeHours: 24 } }, "svc_ride");
+  assert.throws(() => book(s, visitor, { expectedPrice: 0, expectedPolicy: accepted }), /تغيّرت سياسة الحجز/);
+  s = book(s, visitor, { expectedPrice: 0 });
+  const b = last(s);
+  assert.match(b.policy.text, /24 ساعة/);
+  s = run(s, admin, "booking.review", { decision: "confirm" }, b.id);
+  const move = { date: "2026-11-11", time: "17:00" };
+  assert.equal(last(run(s, visitor, "booking.move", move, b.id, "2026-11-09T14:00:00Z")).date, move.date);
+  assert.throws(() => run(s, visitor, "booking.move", move, b.id, "2026-11-09T14:00:00.001Z"), /مهلة التعديل/);
+  const cancelled = run(s, visitor, "booking.cancel", { expectedFee: 0 }, b.id, "2026-11-09T14:00:00.001Z");
+  assert.equal(visitorBalance(cancelled.visitorAccounts[0]).balance, 0);
+});
+
+test("voiding a visitor fee receipt restores the exact debt and booking block once", () => {
+  let s = book(fixture(), visitor, {});
+  const b = last(s);
+  s = run(s, admin, "booking.review", { decision: "confirm" }, b.id);
+  const now = "2026-11-10T14:00:00Z";
+  s = run(s, employee, "booking.attendance", { attended: false }, b.id, now);
+  const account = (state: State) => visitorBalance(state.visitorAccounts.find(x => x.id === visitor.uid));
+  assert.equal(account(s).unpaidFees, 75);
+  s = run(s, employee, "visitor.payment", { amount: 75, method: "cash" }, visitor.uid, now, "fee_receipt");
+  assert.equal(account(s).blocked, false);
+  const data = { paymentId: "fee_receipt", reason: "تصحيح تسجيل تجريبي" };
+  assert.throws(() => run(s, employee, "visitor.payment.void", data, visitor.uid, now), /للمدير فقط/);
+  const voided = run(s, admin, "visitor.payment.void", data, visitor.uid, now, "void_receipt");
+  assert.deepEqual([account(voided).unpaidFees, account(voided).paid, account(voided).balance], [75, 0, 75]);
+  assert.equal(account(voided).blocked, true);
+  assert.throws(() => book(voided, visitor, { date: "2026-11-11" }, now), /بعد سدادها/);
+  assert.deepEqual(run(voided, admin, "visitor.payment.void", data, visitor.uid, now, "void_receipt"), voided);
+  assert.throws(() => run(voided, admin, "visitor.payment.void", data, visitor.uid, now), /ملغاة/);
+});
+
+test("retry of a committed stop after reopening leaves a newer reservation intact", () => {
+  let s = book(fixture(), visitor, {});
+  const reviewed = [last(s).id];
+  s = stop(s, reviewed, NOW, "original_stop");
+  s = run(s, admin, "service.save", { ...ride, active: true }, "svc_ride");
+  s = book(s, visitor2, {});
+  const retried = stop(s, reviewed, NOW, "original_stop");
+  assert.deepEqual(retried, s);
+  assert.equal(last(retried).status, "pending");
+  assert.equal(count(retried, "svc_ride", "2026-11-10", "17:00"), 1);
 });

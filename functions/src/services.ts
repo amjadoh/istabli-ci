@@ -9,7 +9,7 @@
  * figures and the account keeps the same partial payment, advance credit and
  * arrears rules as boarding. Existing horses keep `boardingFee` untouched.
  */
-import type { Row, State } from "./domain";
+import type { Actor, Row, State } from "./domain";
 import { businessDay } from "./dates";
 import { stayDays } from "./boarding";
 
@@ -144,6 +144,18 @@ export function generateSlots(s: { from: string; to: string; duration: number; b
 }
 /** Riyadh has no daylight saving: a slot starts at a fixed +03:00 offset. */
 export const slotStart = (date: string, time: string) => Date.parse(`${date}T${time}:00+03:00`);
+/**
+ * إسطبلي: هل الحجز لصاحب الحساب نفسه؟ حجز الخيل لمالكه (لا للزائر)، وحجز الزائر لمن حجزه بحسابه
+ * مهما صارت صفته بعدها (زائر قُبل طلب إيوائه فصار مالكاً يبقى يدير زياراته السابقة).
+ */
+export const ownsBooking = (a: Actor, b: Row) => ["owner", "viewer", "visitor"].includes(a.role) && (b.who === "owner"
+  ? a.role !== "visitor" && b.ownerId === (a.ownerRecordId || a.uid)
+  : b.visitorId === a.uid);
+
+export function upcomingServiceBookings(bookings: Row[], serviceId: string, now: number) {
+  return bookings.filter(b => b.serviceId === serviceId && OPEN_BOOKING.includes(b.status) && slotStart(b.date, b.time) > now);
+}
+
 export const hoursUntil = (b: { date: string; time: string }, now: string) =>
   (slotStart(b.date, b.time) - Date.parse(now)) / 3600000;
 /**
@@ -158,8 +170,12 @@ export const addDays = (date: string, n: number) =>
 export const slotDocId = (serviceId: string, date: string) => `${serviceId}_${date}`;
 
 export type BookingPolicy = { freeHours: number; noShow: NoShowRule; percent: number; text: string };
+function moveDeadlineText(hours: number) {
+  return hours === 0 ? "يمكنك تعديل الحجز المؤكد حتى بداية الموعد."
+    : "يمكنك تعديل الحجز المؤكد إذا بقي على الموعد " + hours + " ساعة أو أكثر.";
+}
 export function policyText(p: { freeHours: number; noShow: NoShowRule; percent?: number }) {
-  const free = `الإلغاء مجاني قبل الموعد بـ ${p.freeHours} ساعة.`;
+  const free = `الإلغاء مجاني قبل الموعد بـ ${p.freeHours} ساعة. ${moveDeadlineText(p.freeHours)}`;
   if (p.noShow === "none") return `${free} لا توجد رسوم عند عدم الحضور أو الإلغاء المتأخر.`;
   if (p.noShow === "full") return `${free} في حال عدم الحضور أو الإلغاء المتأخر تُحتسب رسوم الجلسة كاملة.`;
   return `${free} في حال عدم الحضور أو الإلغاء المتأخر يُحتسب ${p.percent}% من رسوم الجلسة.`;
@@ -178,7 +194,11 @@ export function bookingPrice(service: Row, who: "owner" | "visitor") {
 /** The policy saved with a booking; a free booking never carries a fee. */
 export function bookingPolicy(service: Row, price: number, who: "owner" | "visitor" = "owner"): BookingPolicy {
   const p = service.policy || {};
-  if (!(price > 0)) return { freeHours: Number(p.freeHours || 0), noShow: "none", percent: 0, text: who === "visitor" ? FREE_VISITOR_TEXT : FREE_OWNER_TEXT };
+  if (!(price > 0)) {
+    const freeHours = Number(p.freeHours || 0);
+    const terms = who === "visitor" ? FREE_VISITOR_TEXT : FREE_OWNER_TEXT;
+    return { freeHours, noShow: "none", percent: 0, text: terms + " " + moveDeadlineText(freeHours) };
+  }
   const policy = { freeHours: Number(p.freeHours || 0), noShow: (p.noShow || "none") as NoShowRule, percent: Number(p.percent || 0) };
   return { ...policy, text: policyText(policy) };
 }
