@@ -105,6 +105,8 @@ function calculateHorseFinance(s: State, h: Row, month: string) {
       .reduce((n, i) => n + Number(i.amount || 0), 0),
   );
   const expected = active && !privateHorse ? boardingAmount(h, month) : 0;
+  const projectedExpenses: Row[] = (h.accountExtras || []).filter((x: Row) =>
+    x.incurredAt && day(x.incurredAt).slice(0,7) === month && !s.expenses.some(e => e.id === x.expenseId));
   const recoveredExpected =
     active && !privateHorse
       ? money(
@@ -115,7 +117,8 @@ function calculateHorseFinance(s: State, h: Row, month: string) {
                 e.frequency === "once" &&
                 monthlyExpense(e, month) > 0,
             )
-            .reduce((sum, e) => sum + Number(e.allocations?.[h.id] || 0), 0),
+            .reduce((sum, e) => sum + Number(e.allocations?.[h.id] || 0),
+              projectedExpenses.reduce((n,x) => n + Number(x.amount), 0)),
         )
       : 0;
   const dueEnd =

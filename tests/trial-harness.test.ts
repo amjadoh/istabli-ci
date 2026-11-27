@@ -1,3 +1,4 @@
+import { assertFinanceTrialPorts } from "../scripts/trial/pure";
 // تجربة الحجم: المنطق الخالص للسكربت (معرّفات الطلبات الثابتة، التأخير، الإحصاء، تحويل قيم قاعدة البيانات).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -75,4 +76,10 @@ test("تحويل قيم قاعدة البيانات وتنظيف بيانات ا
   }), { a: "x", n: 1500, d: 0.3, b: false, z: null, t: "2026-11-22T10:00:00.123Z", list: [{ k: "v" }], empty: [] });
   assert.deepEqual(sanitize({ logo: "data:image/png;base64,AAAA", token: "secret-token", name: "إسطبل", nested: { image: "zzz" } }),
     { logo: "<logo:26>", token: "<token:12>", name: "إسطبل", nested: { image: "<image:3>" } });
+});
+
+test("إسطبلي: تجربة الأرقام ترفض منافذ العرض قبل تسجيل أي حساب", () => {
+  const ports = {auth:{port:24099},firestore:{port:24080},functions:{port:24001}};
+  assert.doesNotThrow(()=>assertFinanceTrialPorts(ports));
+  for(const name of Object.keys(ports)) assert.throws(()=>assertFinanceTrialPorts({...ports,[name]:{port:25001}}),/منافذ الاختبار/);
 });

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { State } from "./service";
 import { monthlyOverview } from "../functions/src/monthly-overview";
-import { financialSummary } from "../functions/src/finance";
+import { collectionHistory } from "../functions/src/collection-history";
 import { incomeStatement, inventorySufficiency, ownerReceivablesToDate } from "../functions/src/home-summary";
 import { accountingStart } from "../functions/src/accounting-boundary";
 import { businessDay } from "../functions/src/dates";
@@ -127,13 +127,7 @@ export function IncomeStatement({ state }: { state: State }) {
 
 /** Collections of the last six months, from recorded receipts. */
 export function CollectionHistory({ state }: { state: State }) {
-  const months = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date();
-    d.setDate(1);
-    d.setMonth(d.getMonth() - (5 - i));
-    const m = d.toISOString().slice(0, 7);
-    return { m, v: financialSummary(state, m).collected };
-  });
+  const months = collectionHistory(state, new Date().toISOString());
   const max = Math.max(1, ...months.map((x) => x.v));
   return (
     <section className="card">

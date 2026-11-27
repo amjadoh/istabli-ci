@@ -15,6 +15,7 @@ export type AccountItem = {
   paid: number;
   remaining: number;
   expenseId?: string;
+  incurredAt?: string;
   baseFee?: number;
   billingPolicy?: string;
   /** Stored cycle key (legacy anchor day). Receipts allocate by `boarding_<cycleKey>`. */
@@ -65,10 +66,13 @@ export function horseAccount(
   );
   let cursor = businessDay(h.accountAnchor || h.dueDate),
     count = 0;
+  // مفتاح دورة الإيواء اليومي قد يقع بعد الخروج في الشهر نفسه.
+  const withinStay = (key: string) => key <= stop || (key <= horizon &&
+    key.slice(0, 7) === stop.slice(0, 7) && boardingTerms(h, key.slice(0, 7)).policy === "per_day");
   while (
     !privateHorse &&
     /^\d{4}-\d{2}-\d{2}$/.test(cursor) &&
-    cursor <= stop &&
+    withinStay(cursor) &&
     count++ < 1200
   ) {
     const value = frozen.get(cursor);
@@ -97,7 +101,7 @@ export function horseAccount(
   }
   // Legacy receipts retain their original fee and expense snapshots, including historical cutoffs.
   for (const [dueDate, value] of privateHorse ? [] : frozen)
-    if (dueDate <= stop) add({
+    if (withinStay(dueDate)) add({
       id: "boarding_" + dueDate, kind: "boarding", cycleKey: dueDate, dueDate: cycleDueDate(h, dueDate),
       name: "إيواء " + dueDate.slice(0, 7),
       amount: value.billingPolicy === "per_day"
@@ -150,6 +154,7 @@ export function horseAccount(
       id: "expense_" + e.id,
       kind: "expense",
       expenseId: e.id,
+      incurredAt: dueDate,
       dueDate: chargeDueDate(h, dueDate),
       name: e.name,
       amount: money(amount),
@@ -158,8 +163,8 @@ export function horseAccount(
     });
   }
   for (const x of privateHorse ? [] : h.accountExtras || [])
-    if (x.dueDate <= horizon)
-      add({ ...x, dueDate: chargeDueDate(h, x.dueDate), kind: "expense", paid: 0, remaining: 0 });
+    if ((x.incurredAt || x.dueDate) <= horizon)
+      add({ ...x, dueDate: chargeDueDate(h, x.incurredAt || x.dueDate), kind: "expense", paid: 0, remaining: 0 });
   // Services join the same account: monthly ones fall due with the month's boarding, per-use ones like a charge.
   for (const line of monthlyServiceLines(h, stop))
     add({ id: `service_${line.serviceId}_${line.month}`, kind: "service", serviceId: line.serviceId,
@@ -280,6 +285,7 @@ export function preserveAccountCharges(s: State, h: Row, today: string) {
   }));
   h.accountExtras = account.items.filter(x => x.kind === "expense").map(x => ({
     id: x.id, ...(x.expenseId ? { expenseId: x.expenseId } : {}),
+    ...(x.incurredAt ? {incurredAt:x.incurredAt} : {}),
     dueDate: x.dueDate, name: x.name, amount: x.amount,
   }));
 }

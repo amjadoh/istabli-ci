@@ -9,7 +9,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import type { Row, State } from "./service";
-import { financialSummary, horseFinance } from "../functions/src/finance";
+import { financialSummary, horseFinance, monthEnd } from "../functions/src/finance";
 import { horseAccount } from "../functions/src/accounts";
 import { horseCost } from "../functions/src/estimates";
 import { businessDay } from "../functions/src/dates";
@@ -112,7 +112,10 @@ export function HorseFinancialPanel({
   onOpenInventory?: (itemName: string) => void;
 }) {
   const f = figures || horseFinance(state, horse, month);
-  const day = today(), late = f.privateHorse ? 0 : money(horseAccount(state, horse, day).items
+  const end = monthEnd(month), day = [today(), end].sort()[0];
+  const basis = state.financialPeriods.find(p => p.closed && p.id === month)?.basis;
+  const reportState = basis ? { ...state, ...basis } : state;
+  const late = f.privateHorse ? 0 : money(horseAccount(reportState, horse, day, end).items
     .filter((x) => x.remaining > 0 && x.dueDate < day).reduce((n, x) => n + x.remaining, 0));
   const [open, setOpen] = useState(false);
   const [how, setHow] = useState(false);

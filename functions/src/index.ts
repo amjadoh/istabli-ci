@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp, FieldValue, type DocumentSnapshot } from "firebase-admin/firestore";
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { assertOwnerLink } from "./owners";
 import { needs } from "./operate-needs";
 import { storageCollection, normalizeRecord } from "./records";
@@ -69,8 +69,8 @@ const options = {
   maxInstances: 5,
   invoker: "public" as const,
 };
-function bookingWindowStart(days: number) {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
+function bookingWindowStart(days: number, instant: string) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date(instant));
   return new Date(Date.parse(today + "T12:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 }
 /**
@@ -261,7 +261,9 @@ export const ensureProfile = onCall(options, async (request) => {
     );
   }
 });
-export const operate = onCall(options, async (request) => {
+// الوقت مصدره الخادم. التجربة المحلية تستدعي المعالج نفسه بساعة أعمال تاريخية.
+export const operate = onCall(options, request => operateRequest(request, new Date().toISOString()));
+export async function operateRequest(request: Pick<CallableRequest, "auth" | "data">, instant: string) {
   const { identity } = await verifiedAccount(request);
   const { stableId: _stable, ...command } = (request.data ?? {}) as Command & { stableId?: unknown };
   const c = command as Command;
@@ -300,14 +302,14 @@ export const operate = onCall(options, async (request) => {
       for (const name of needs[c.action]) {
         const ref = db.collection(`${base}/${storageCollection(name)}`);
         // Bookings and slot counts grow every day; a command only needs the recent window.
-        const recent = name === "bookings" ? bookingWindowStart(-60)
-          : name === "bookingSlots" ? bookingWindowStart(-2) : "";
+        const recent = name === "bookings" ? bookingWindowStart(-60, instant)
+          : name === "bookingSlots" ? bookingWindowStart(-2, instant) : "";
         let snapshot = await tx.get(
           (recent ? ref.where("date", ">=", recent) : ref).limit(4001),
         );
         // إسطبلي: نافذة الحجوزات تضيق إلى أسبوع قبل اليوم إن امتلأت (ما بعده كله يُقرأ)، فلا يتوقف الحجز كله.
         if (name === "bookings" && snapshot.size > 4000)
-          snapshot = await tx.get(ref.where("date", ">=", bookingWindowStart(-7)).limit(4001));
+          snapshot = await tx.get(ref.where("date", ">=", bookingWindowStart(-7, instant)).limit(4001));
         ensure(
           snapshot.size <= 4000,
           "حجم السجلات يتجاوز حد التشغيل الحالي؛ يلزم ترقية الاستعلامات قبل المتابعة",
@@ -337,7 +339,7 @@ export const operate = onCall(options, async (request) => {
         const slot = await tx.get(db.doc(`${base}/bookingSlots/${target.serviceId}_${target.date}`));
         if (slot.exists) state.bookingSlots.push(normalizeRecord("bookingSlots", slot.id, slot.data()!));
       }
-      const next = applyCommand(state, actor, c);
+      const next = applyCommand(state, actor, c, instant);
       // إسطبلي: اسم الإسطبل محفوظ أيضاً في وثيقة الإسطبل وفهرس عضويات الأعضاء؛ يتغير معها في نفس المعاملة.
       const savedName = (rows: typeof state.settings) => String(rows.find((x) => x.id === "main")?.stableName || "");
       const renamed = c.action === "settings.save" && savedName(next.settings) !== savedName(state.settings);
@@ -414,7 +416,7 @@ export const operate = onCall(options, async (request) => {
       e instanceof Error ? e.message : "تعذر حفظ العملية",
     );
   }
-});
+}
 type Tx = FirebaseFirestore.Transaction;
 /** دعوات مفتوحة أنشأها حساب في إسطبل (تُقرأ قبل أي كتابة في المعاملة). */
 const openInvitesOf = async (tx: Tx, stableId: string, uid: string) =>

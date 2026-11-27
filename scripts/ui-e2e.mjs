@@ -1198,7 +1198,8 @@ if (ready) {
       const [charge] = charges;
       assert.deepEqual([charge.unitPrice, charge.quantity, charge.amount, charge.createdBy], [36, 2, 72, ids.staff]);
       assert.equal(await displayedAmount(line.locator(".spread b")), charge.amount);
-      await eventually(async () => assert.equal(await displayedAmount(horse.locator(".hc-collect > b")), ids.balanceBeforeUse + charge.amount));
+      // إسطبلي: بيانات العرض صارت فيها هللات (الجولة السابعة)، فالجمع العشري يعطي 284.46000000000004؛ المقارنة بالهللة لا تخفف الفحص.
+      await eventually(async () => assert.equal(Math.round(await displayedAmount(horse.locator(".hc-collect > b")) * 100), Math.round((ids.balanceBeforeUse + charge.amount) * 100)));
       assert.equal(await button(line, "إلغاء التسجيل").count(), 0);
       ids.charge = charge.id;
     });
@@ -1344,7 +1345,8 @@ if (ready) {
       assert.deepEqual([expense.cost, expense.chargedTo, expense.horseIds, expense.allocations],
         [83.5, "owner", [ids.najmah], { [ids.najmah]: 83.5 }]);
       const detail = await openHorse(page);
-      assert.equal(await displayedAmount(detail.locator(".hc-collect > b")), before + expense.cost);
+      // إسطبلي: مقارنة بالهللة لأن بيانات العرض فيها كسور (انظر فحص الموظف أعلاه).
+      assert.equal(Math.round(await displayedAmount(detail.locator(".hc-collect > b")) * 100), Math.round((before + expense.cost) * 100));
       await button(detail, "إغلاق").click();
       await tab(page, "المصروفات");
       const card = namedCard(page, name);
@@ -1389,7 +1391,8 @@ if (ready) {
       const expense = await one("expenses", { name });
       assert.equal(expense.cost, 46.25);
       await eventually(async () => assert.equal(await displayedAmount(card.locator(".spread > b").first()), expense.cost));
-      assert.equal(await displayedAmount(total), before + expense.cost);
+      // إسطبلي: مقارنة بالهللة لأن بيانات العرض فيها كسور.
+      assert.equal(Math.round(await displayedAmount(total) * 100), Math.round((before + expense.cost) * 100));
 
       await button(card, "تعديل").click();
       await form.getByLabel(/التكرار/).selectOption("monthly");

@@ -5,6 +5,10 @@
 //   • مشرف المنصة (حسابه في functions/.env.demo-stables) يعتمد الصفحتين، وبلاغ مصطنع في وارده.
 // آمن لإعادة التشغيل: كل خطوة تُفحص حالتها أولاً، ومعرّفات الطلبات ثابتة.
 import { signIn, type Client } from "./emulator-client";
+import { doc, getDoc } from "firebase/firestore";
+import { replay } from "./trial/finance-replay";
+import { businessDay } from "../functions/src/dates";
+import { shiftMonth } from "../tests/sim/finance-events";
 import { DEMO_ACCOUNTS } from "../src/demo-accounts";
 
 // مديرا الإسطبلين الإضافيين: حسابان مصطنعان بلا زر دخول (يُدخل بهما من زر Google في العرض).
@@ -44,6 +48,15 @@ export async function seedLayers(founder: Client) {
     await platform.call("platformAdmin", { action: "badges", stableId: safinat.stableId, badges: ["شريك التجربة"] });
 
   // ٣) إسطبل النخبة: أرسل صفحته وينتظر مراجعة المشرف.
+  if (!(await getDoc(doc(safinat.db,safinat.path("activities/seed-history-complete")))).exists()){
+    const account=await signIn({sub:"seed-safinat-boarder",email:"boarder-safinat@demo.example",name:"مالك خيل الصافنات"},safinat.stableId);
+    if(!(await getDoc(doc(safinat.db,safinat.path("users/"+account.uid)))).exists())
+      await safinat.call("manageMember",{action:"create",data:{email:account.email,displayName:account.name,phoneNumber:"0550000041",role:"owner"}});
+    const today=businessDay(new Date().toISOString());
+    await replay(shiftMonth(today.slice(0,7),-3),today,79,safinat,account,false,4);
+    await safinat.op("finance.rollover","history-complete");
+  }
+
   const nukhba = await signIn(SEED_MANAGERS.nukhba);
   nukhba.use((await nukhba.call("createStable", { requestId: "seed-stable-nukhba", name: SEED_STABLES.nukhba, city: "الدمام" })).stableId);
   await nukhba.call("ensureProfile", {});

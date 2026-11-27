@@ -97,6 +97,7 @@ import { FeedbackLauncher, FeedbackPanel } from "./feedback";
 import { HelpPanel } from "./help";
 import { horseAccount, cycleDueDate, paymentTiming } from "../functions/src/accounts";
 import { receiptCash } from "../functions/src/receipt-cash";
+import { collectionHistory } from "../functions/src/collection-history";
 import { financialSummary } from "../functions/src/finance";
 import { emptyState } from "../functions/src/domain";
 import { costs, horseCost, expenseIsShared, isFeedPurchase, coveredFeedPlan } from "../functions/src/estimates";
@@ -1752,12 +1753,8 @@ export default function App() {
                 <section className="card">
                   <h2>التحصيل خلال ٦ أشهر</h2>
                   <div className="chart">
-                    {Array.from({ length: 6 }, (_, i) => {
-                      const d = new Date();
-                      d.setMonth(d.getMonth() - (5 - i));
-                      const m = d.toISOString().slice(0, 7),
-                        v = financialSummary(s, m).collected,
-                        max =
+                    {collectionHistory(s, new Date().toISOString()).map(({ m, v }) => {
+                      const max =
                           Math.max(1, ...s.income.map((x) => x.amount)) *
                           Math.max(1, s.income.length);
                       return (

@@ -176,6 +176,24 @@ export function bill(s: State, h: Row) {
     ),
   };
 }
+// حصة الخيل وحدها تُقرأ من ملفه؛ وثائق المصروفات محجوبة عن المالك.
+function syncOwnerCharge(s: State, expenseId: string) {
+  const expense = s.expenses.find(e => e.id === expenseId);
+  for (const h of s.horses) {
+    const amount = expense?.allocations?.[h.id];
+    const extras: Row[] = h.accountExtras || [];
+    if (!amount && !extras.some(x => x.expenseId === expenseId)) continue;
+    const rest = extras.filter(x => x.expenseId !== expenseId);
+    const legacySettled = !h.accountVersion && expense?.collectedHorseIds?.includes(h.id) &&
+      !s.income.some(r => r.horseId === h.id && isReceipt(r) && !r.accountVersion &&
+        r.expenseShares?.some((x: Row) => x.expenseId === expenseId));
+    if (amount && expense?.frequency === "once" && !legacySettled) rest.push({
+      id: "expense_" + expenseId, expenseId, amount, incurredAt: businessDay(expense.incurredAt || expense.createdAt), dueDate: businessDay(expense.incurredAt || expense.createdAt),
+      name: cashCategory(expense) === "salary" ? "مبلغ محمّل على حساب الخيل" : expense.name,
+    });
+    h.accountExtras = rest;
+  }
+}
 export function employeeLedger(s: State) {
   const expenses = s.expenses.filter(e => cashCategory(e) !== "salary");
   const visible = new Set(expenses.map(e => e.id));
@@ -331,6 +349,7 @@ export function applyCommand(
       break;
     }
     case "finance.rollover":
+      for (const e of s.expenses) syncOwnerCharge(s, e.id);
       break;
     case "owner.save": {
       const old = c.id ? find(s, "owners", id) : null;
@@ -1083,6 +1102,7 @@ export function applyCommand(
         createdAt: old?.createdAt ?? now,
         updatedAt: now,
       });
+      syncOwnerCharge(s, id);
       break;
     }
     case "expense.delete":
@@ -1105,6 +1125,7 @@ export function applyCommand(
         "المصروف مرتبط بتحصيل ولا يمكن حذفه",
       );
       s.expenses = s.expenses.filter((e) => e.id !== id);
+      syncOwnerCharge(s, id);
       break;
     case "expense.pay": {
       const period = required(d.period, "شهر المصروف");
@@ -1381,6 +1402,7 @@ export function applyCommand(
         .map((x) => ({
           id: x.id,
           expenseId: x.expenseId,
+          ...(x.incurredAt ? {incurredAt:x.incurredAt} : {}),
           dueDate: x.dueDate,
           name: x.name,
           amount: x.amount,

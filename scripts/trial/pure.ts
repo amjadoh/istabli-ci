@@ -96,3 +96,11 @@ export function sanitize(value: any, depth = 0): any {
   if (typeof value === "string" && value.length > 300) return value.slice(0, 300) + "…";
   return value;
 }
+
+export function assertFinanceTrialPorts(ports: Record<string, {port:number}>) {
+  for (const name of ["auth","firestore","functions"]) {
+    const port = ports[name]?.port;
+    if (!Number.isInteger(port) || port < 24000 || port >= 25000)
+      throw Error("التدقيق يحتاج منافذ الاختبار ٢٤xxx. اضبط EMULATOR_CONFIG على ../firebase.json");
+  }
+}
