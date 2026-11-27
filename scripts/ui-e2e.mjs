@@ -26,7 +26,7 @@ const BAD_CONSOLE = /permission[-_ ]denied|insufficient permissions|FirebaseErro
 // لا تحقق إلا على محاكي هذا الإعداد: firebase-admin بلا محاكي قد يصل لمشروع حقيقي.
 const emulators = JSON.parse(readFileSync(join(root, CONFIG), "utf8")).emulators;
 const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST || "";
-if (!firestoreHost.endsWith(`:${emulators.firestore.port}`)) {
+if (!["127.0.0.1", "localhost", "[::1]"].some(host => firestoreHost === `${host}:${emulators.firestore.port}`)) {
   console.error(`✗ يعمل هذا الفحص داخل emulators:exec --config ${CONFIG} فقط (FIRESTORE_EMULATOR_HOST=${firestoreHost || "غير مضبوط"})`);
   process.exit(1);
 }
@@ -88,7 +88,7 @@ async function step(name, s, fn) {
   }
 }
 
-// ---------- قاعدة البيانات (للتحقق فقط) ----------
+// ---------- قراءة سجلات المحاكي للمطابقة ----------
 // كل مسارات التحقق داخل إسطبل العرض؛ STABLE يُعرف بعد قراءة بيانات العرض.
 let STABLE = "";
 const inStable = (path) => `stables/${STABLE}/${path}`;
@@ -110,6 +110,42 @@ async function eventually(fn, timeout = 15000) {
   const end = Date.now() + timeout;
   for (;;) {
     try { return await fn(); } catch (e) { if (Date.now() > end) throw e; await sleep(300); }
+  }
+}
+
+const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+const dialog = (page, name) => page.getByRole("dialog", { name, exact: true });
+const namedCard = (page, name) => page.locator("section.card").filter({ has: page.getByRole("heading", { name, exact: true }) });
+async function submitForm(form, label = "حفظ ومتابعة") {
+  await button(form, label).click();
+  await form.waitFor({ state: "hidden" });
+}
+async function openHorse(page) {
+  await tab(page, "الخيل");
+  await page.locator(".horse-card").filter({ has: page.getByRole("heading", { name: "نجمة الصحراء", exact: true }) }).click();
+  return dialog(page, "نجمة الصحراء");
+}
+async function displayedAmount(locator) {
+  const value = plain(await locator.innerText()).trim().match(/^(-?[\d,]+(?:\.\d+)?)(?:\s|$)/);
+  assert.ok(value, "لم يظهر مبلغ رقمي");
+  return Number(value[1].replaceAll(",", ""));
+}
+// عميل مستقل بنفس الجلسة قبل التعطيل وبعده، أو بهوية الموظف لفحص الرفض الزمني.
+async function withOperator(sub, email, fn) {
+  const { initializeApp, deleteApp } = await import("firebase/app");
+  const { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithCredential } = await import("firebase/auth");
+  const { getFunctions, connectFunctionsEmulator, httpsCallable } = await import("firebase/functions");
+  const app = initializeApp({ projectId: "demo-stables", apiKey: "demo-key" }, `round-three-${sub}`);
+  try {
+    const auth = getAuth(app);
+    connectAuthEmulator(auth, `http://127.0.0.1:${emulators.auth.port}`, { disableWarnings: true });
+    const server = getFunctions(app);
+    connectFunctionsEmulator(server, "127.0.0.1", emulators.functions.port);
+    const token = GoogleAuthProvider.credential(JSON.stringify({ sub, email, email_verified: true }));
+    const { user } = await signInWithCredential(auth, token);
+    await fn(user.uid, command => httpsCallable(server, "operate")({ ...command, stableId: STABLE }));
+  } finally {
+    await deleteApp(app);
   }
 }
 
@@ -870,6 +906,89 @@ if (ready) {
       });
       await shot(s, "payment-recorded");
     });
+
+    await step("staff: books a new visitor and an owner's horse into the same slot, then cancels the owner booking", s, async () => {
+      const service = await docData(`services/${ids.visit}`);
+      const time = "12:00", dayIndex = 5, guest = "زائر فحص المواعيد", phone = "0557000041";
+      const agree = "أُبلغ صاحب الحجز بالسياسة ووافق عليها";
+      await servicesTab(page, "حجز جديد");
+      const date = await bookSlot(page, { service: service.name, time, dayIndex, agree, before: async () => {
+        await page.getByLabel("اسم الزائر").fill(guest);
+        await page.getByLabel("الجوال").fill(phone);
+        await page.getByText(`${service.visitorPrice} ر.س للجلسة`, { exact: false }).waitFor();
+      } });
+      await page.locator(".svc-ok").waitFor();
+      const account = await one("visitorAccounts", { displayName: guest });
+      const booking = await one("bookings", { visitorId: account.id, date, time });
+      assert.deepEqual([account.phone, booking.serviceId, booking.status, booking.price, booking.createdBy, booking.who],
+        ["966557000041", ids.visit, "confirmed", service.visitorPrice, ids.staff, "visitor"]);
+      ids.guestBooking = booking.id;
+      assert.equal(await slotCount(ids.visit, date, time), 1);
+      await bookSlot(page, { service: service.name, time, dayIndex, agree, before: async () => {
+        await button(page.getByRole("group", { name: "الحجز باسم" }), "مالك خيل").click();
+        await page.getByRole("combobox", { name: /^الخيل/ }).selectOption(ids.najmah);
+        await page.getByText("حجز مجاني لملاك الخيول", { exact: true }).waitFor();
+      } });
+      await page.locator(".svc-ok").waitFor();
+      const owner = await one("bookings", { horseId: ids.najmah, date, time });
+      assert.deepEqual([owner.serviceId, owner.ownerId, owner.createdBy, owner.price, owner.status, owner.who],
+        [ids.visit, ids.najmahOwner, ids.staff, 0, "confirmed", "owner"]);
+      await servicesTab(page, "الحجوزات");
+      await page.locator(".svc-days button").nth(7 + dayIndex).click();
+      const serviceGroup = page.locator(".svc-gap").filter({ has: page.locator("h3", { hasText: service.name }) });
+      const slot = serviceGroup.locator(".svc-slotline").filter({ has: page.locator(".spread > b", { hasText: exact(time) }) });
+      const capacity = async n => {
+        assert.equal(await slotCount(ids.visit, date, time), n);
+        await slot.locator(".spread > .svc-pill", { hasText: exact(`${n}/${service.capacity}`) }).waitFor();
+      };
+      await capacity(2);
+      await slot.locator(".svc-bk", { hasText: guest }).getByText("مؤكد").waitFor();
+      const row = slot.locator(".svc-bk", { hasText: owner.horseName });
+      await button(row, "إلغاء").click();
+      const reason = "إلغاء إداري تجريبي";
+      await row.getByLabel("سبب الإلغاء").fill(reason);
+      await button(row, "إلغاء الحجز").click();
+      await row.locator(".svc-pill", { hasText: exact("ملغي") }).waitFor();
+      const cancelled = await docData(`bookings/${owner.id}`);
+      assert.deepEqual([cancelled.status, cancelled.cancelledByStaff, cancelled.cancelReason, cancelled.charged],
+        ["cancelled", true, reason, 0]);
+      await capacity(1);
+    });
+
+    await step("staff: future absence is refused, a started appointment records exactly one no-show fee", s, async () => {
+      const b = await docData(`bookings/${ids.guestBooking}`);
+      const guestRow = page.locator(".svc-bk", { hasText: b.visitorName });
+      await guestRow.getByText("مؤكد").waitFor();
+      assert.equal(await button(guestRow, "لم يحضر").count(), 0);
+      await withOperator("demo-staff", "staff@demo.example", async (uid, operate) => {
+        assert.equal(uid, ids.staff);
+        await assert.rejects(operate({ action: "booking.attendance", id: ids.guestBooking, data: { attended: false }, requestId: "r3-too-early" }),
+          e => e.code === "functions/failed-precondition" && /لم يحن موعد الحجز|لم يبدأ الموعد/.test(e.message));
+      });
+      assert.equal((await docData(`bookings/${ids.guestBooking}`)).status, "confirmed");
+      assert.deepEqual((await docData(`visitorAccounts/${b.visitorId}`)).charges, []);
+      // إقامة حالة الموعد الفائت دون انتظار خمسة أيام. ننقل التاريخ وعداد المكان معاً على المحاكي فقط.
+      const past = day(-1);
+      const slotRef = date => db.doc(inStable(`bookingSlots/${b.serviceId}_${date}`));
+      assert.equal(await slotCount(b.serviceId, past, b.time), 0);
+      const batch = db.batch();
+      batch.update(db.doc(inStable(`bookings/${ids.guestBooking}`)), { date: past });
+      batch.update(slotRef(b.date), { [`counts.${b.time}`]: 0 });
+      batch.set(slotRef(past), { date: past, serviceId: b.serviceId, counts: { [b.time]: 1 } }, { merge: true });
+      await batch.commit();
+      await page.locator(".svc-days button").nth(6).click();
+      await button(guestRow, "لم يحضر").click();
+      await guestRow.locator(".svc-line").filter({ hasText: `رسوم ${b.price} ر.س` }).waitFor();
+      const saved = await docData(`bookings/${ids.guestBooking}`);
+      assert.deepEqual([saved.status, saved.fee, saved.history.at(-1).by], ["no_show", b.price, ids.staff]);
+      assert.equal(await slotCount(b.serviceId, past, b.time), 1);
+      await servicesTab(page, "حسابات الزوار");
+      const card = page.locator("section.card", { hasText: b.visitorName });
+      await card.getByText("ولا يمكنه الحجز حتى سدادها", { exact: false }).waitFor();
+      const ledger = await docData(`visitorAccounts/${b.visitorId}`);
+      assert.deepEqual(ledger.charges.map(c => [c.bookingId, c.kind, c.amount]), [[ids.guestBooking, "no_show", b.price]]);
+      assert.equal(await displayedAmount(card.locator(".svc-price")), b.price);
+    });
     await step("staff: signs out from «بيانات حسابي والإعدادات» (no «تم الحفظ بنجاح»)", s, async () => {
       await menuItem(page, "بيانات حسابي والإعدادات");
       // رسالة نجاح الدفعة السابقة تبقى ٤ ثوانٍ؛ ننتظر اختفاءها كي نفحص الخروج وحده.
@@ -972,6 +1091,7 @@ if (ready) {
       }
       assert.deepEqual((await docData(`visitorAccounts/${ids.visitor}`)).charges, before.charges);
     });
+
     await step("admin: voiding only the 40-riyal visitor receipt restores that balance", s, async () => {
       await servicesTab(page, "حسابات الزوار");
       const card = page.locator("section.card", { hasText: "نورة الزائرة" });
@@ -991,6 +1111,40 @@ if (ready) {
       assert.deepEqual([account.payments[1].voidReason, account.payments[1].voidedBy], [reason, ids.founder]);
       assert.deepEqual(account.charges.map(c => [c.amount, !!c.void]), [[60, false]]);
     });
+
+    await step("admin: saves boarding default, a per-use service and a horse-specific price", s, async () => {
+      await menuItem(page, "الخدمات والحجوزات");
+      await servicesTab(page, "الخدمات");
+      const boarding = page.locator(".svc-row").filter({ has: page.getByText("الإيواء", { exact: true }) });
+      const fee = (await docData(`horses/${ids.najmah}`)).boardingFee;
+      await boarding.getByRole("button", { name: /تحديد السعر|تعديل/ }).click();
+      const form = page.locator(".svc-form");
+      await form.getByLabel("السعر الافتراضي بالشهر").fill("1725");
+      await button(form, "حفظ الخدمة").click();
+      await boarding.locator(".svc-price", { hasText: "1,725" }).waitFor();
+      assert.equal((await docData("services/boarding")).price, 1725);
+      assert.equal((await docData(`horses/${ids.najmah}`)).boardingFee, fee);
+      const name = "عناية تجريبية بالحوافر";
+      await button(page, "+ إضافة خدمة").click();
+      await form.getByLabel("اسم الخدمة").fill(name);
+      await form.getByLabel("سعر المرة").fill("45");
+      await button(form, "حفظ الخدمة").click();
+      const row = page.locator(".svc-row", { hasText: name });
+      await row.locator(".svc-price", { hasText: "45" }).waitFor();
+      const service = await one("services", { name });
+      assert.deepEqual([service.kind, service.billing, service.price, service.active], ["horse", "per_use", 45, true]);
+      ids.hoof = service.id;
+      const horse = await openHorse(page);
+      const panel = horse.getByRole("region", { name: "خدمات الخيل" });
+      await button(panel, "تعديل الخدمات والأسعار").click();
+      await panel.getByRole("checkbox", { name: startsWith(name) }).check();
+      await panel.getByLabel(`سعر ${name}`).fill("36");
+      await button(panel, "حفظ").click();
+      await panel.locator("tr", { hasText: name }).getByText("36 ر.س").waitFor();
+      const saved = await docData(`horses/${ids.najmah}`);
+      assert.deepEqual(saved.services.find(x => x.serviceId === service.id).history.at(-1), { month: day(0).slice(0, 7), price: 36 });
+      await button(horse, "إغلاق").click();
+    });
   });
   await deleteApp(peer);
   await session("visitor-after-review", "زائر", async (s) => {
@@ -1009,6 +1163,373 @@ if (ready) {
 }
 
 if (ready) {
+
+  await session("staff-horse-service", "موظف", async s => {
+    const { page } = s;
+    await step("staff: records two uses at the horse price and the balance increases by the saved charge", s, async () => {
+      const horse = await openHorse(page);
+      const panel = horse.getByRole("region", { name: "خدمات الخيل" });
+      ids.balanceBeforeUse = await displayedAmount(horse.locator(".hc-collect > b"));
+      await button(panel, "تسجيل خدمة بالمرة").click();
+      const form = panel.locator(".svc-record");
+      await form.getByRole("combobox", { name: /^الخدمة/ }).selectOption(ids.hoof);
+      await form.getByLabel(/^الكمية/).fill("2");
+      assert.equal(await displayedAmount(form.locator("p b")), 72);
+      await button(form, "تسجيل").click();
+      const line = panel.locator(".svc-charge", { hasText: "عناية تجريبية بالحوافر" });
+      await line.waitFor();
+      const horseDoc = await docData(`horses/${ids.najmah}`);
+      const charges = horseDoc.serviceCharges.filter(c => c.serviceId === ids.hoof);
+      assert.equal(charges.length, 1);
+      const [charge] = charges;
+      assert.deepEqual([charge.unitPrice, charge.quantity, charge.amount, charge.createdBy], [36, 2, 72, ids.staff]);
+      assert.equal(await displayedAmount(line.locator(".spread b")), charge.amount);
+      await eventually(async () => assert.equal(await displayedAmount(horse.locator(".hc-collect > b")), ids.balanceBeforeUse + charge.amount));
+      assert.equal(await button(line, "إلغاء التسجيل").count(), 0);
+      ids.charge = charge.id;
+    });
+  });
+
+  await session("admin-operations", "المدير", async s => {
+    const { page } = s;
+
+    await step("admin: registers, promotes, disables and removes a member with an active session", s, async () => {
+      const name = "عضو فحص الإدارة", email = "member-round-three@demo.example";
+      await withOperator("member-round-three", email, async (uid, operate) => {
+        const member = () => docData(`users/${uid}`);
+        const index = async () => (await db.doc(`users/${uid}/memberships/${STABLE}`).get()).data();
+        const card = namedCard(page, name);
+        const check = async (role, disabled, label) => {
+          await card.locator(".pill", { hasText: exact(label) }).waitFor();
+          const stored = await member();
+          assert.deepEqual([stored.role, stored.disabled, stored.membershipApproved], [role, disabled, true]);
+          assert.deepEqual(await index(), { stableName: "إسطبل الريان", role, disabled });
+        };
+        await menuItem(page, "الأعضاء");
+        await button(page, "تسجيل عضو").click();
+        const form = dialog(page, "تسجيل عضو جديد");
+        await form.getByLabel(/الاسم الكامل/).fill(name);
+        await form.getByLabel(/رقم الجوال/).fill("0557000022");
+        await form.getByLabel(/بريد حساب العضو/).fill(email);
+        await form.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("viewer");
+        await submitForm(form);
+        await check("viewer", false, "مشاهد");
+        await button(card, "تعديل الصلاحية").click();
+        const edit = dialog(page, "تعديل عضو وصلاحيته");
+        await edit.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("employee");
+        await submitForm(edit);
+        await check("employee", false, "موظف التشغيل");
+        const command = { action: "owner.save", data: { displayName: "مالك فحص العضوية", phoneNumber: "0557000023" } };
+        await operate({ ...command, requestId: "r3-member-enabled" });
+        assert.equal((await docData("owners/r3-member-enabled")).displayName, command.data.displayName);
+        await button(card, "تعطيل").click();
+        await submitForm(dialog(page, "تعطيل العضو"), "تأكيد العملية");
+        await check("employee", true, "معطل");
+        await assert.rejects(operate({ ...command, requestId: "r3-member-disabled" }),
+          e => e.code === "functions/failed-precondition" && /الحساب معطل أو محذوف/.test(e.message));
+        assert.equal(await docData("owners/r3-member-disabled"), undefined);
+        assert.equal(await docData("activities/r3-member-disabled"), undefined);
+        await button(card, "تفعيل").click();
+        await submitForm(dialog(page, "تفعيل العضو"), "تأكيد العملية");
+        await check("employee", false, "موظف التشغيل");
+        await button(card, "تعديل الصلاحية").click();
+        await edit.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("owner");
+        await edit.getByLabel(/ربط بسجل مالك/).selectOption("r3-member-enabled");
+        await submitForm(edit);
+        await check("owner", false, "مالك خيل");
+        assert.equal((await member()).ownerRecordId, "r3-member-enabled");
+        assert.equal((await docData("owners/r3-member-enabled")).linkedUserId, uid);
+        await button(card, "حذف العضو").click();
+        await submitForm(dialog(page, "حذف العضو"), "تأكيد العملية");
+        await card.waitFor({ state: "detached" });
+        assert.deepEqual([(await member()).deleted, (await member()).disabled, await index()], [true, true, undefined]);
+        assert.equal((await docData("owners/r3-member-enabled")).linkedUserId, "");
+      });
+    });
+
+    await step("admin: voids the recorded use, restores the balance and stops the service", s, async () => {
+      const horse = await openHorse(page);
+      const line = horse.locator(".svc-charge", { hasText: "عناية تجريبية بالحوافر" });
+      await button(line, "إلغاء التسجيل").click();
+      const reason = "تصحيح استخدام تجريبي";
+      await line.getByLabel("سبب الإلغاء").fill(reason);
+      await button(line.locator(".svc-confirm"), "إلغاء التسجيل").click();
+      await line.getByText(`ملغاة: ${reason}`).waitFor();
+      const stored = (await docData(`horses/${ids.najmah}`)).serviceCharges.find(c => c.id === ids.charge);
+      assert.deepEqual([stored.cancelled, stored.cancelReason, stored.cancelledBy, stored.amount], [true, reason, ids.founder, 72]);
+      assert.equal(await displayedAmount(horse.locator(".hc-collect > b")), ids.balanceBeforeUse);
+      await button(horse, "إغلاق").click();
+      await menuItem(page, "الخدمات والحجوزات");
+      const row = page.locator(".svc-row", { hasText: "عناية تجريبية بالحوافر" });
+      await button(row, "تعديل").click();
+      const form = page.locator(".svc-form");
+      await form.getByLabel(/^الخدمة متاحة/).uncheck();
+      await button(form, "حفظ الخدمة").click();
+      await row.getByText("موقوفة").waitFor();
+      assert.equal((await docData(`services/${ids.hoof}`)).active, false);
+      const detail = await openHorse(page);
+      await button(detail, "تسجيل خدمة بالمرة").click();
+      const options = detail.locator(".svc-record select option");
+      await options.first().waitFor({ state: "attached" });
+      assert.ok(!(await options.evaluateAll(list => list.map(o => o.value))).includes(ids.hoof));
+      await button(detail, "إغلاق").click();
+    });
+
+
+    await step("admin: saves a monthly horse service and reopens the booking service with the edited schedule and price", s, async () => {
+      await menuItem(page, "الخدمات والحجوزات");
+      await servicesTab(page, "الخدمات");
+      const form = page.locator(".svc-form"), name = "رعاية شهرية تجريبية";
+      await button(page, "+ إضافة خدمة").click();
+      await button(form.getByRole("group", { name: "طريقة التحصيل" }), "شهرية ثابتة").click();
+      await form.getByLabel("اسم الخدمة").fill(name);
+      await form.getByLabel("السعر بالشهر").fill("88");
+      await button(form, "حفظ الخدمة").click();
+      const monthly = page.locator(".svc-row", { hasText: name });
+      await monthly.getByText("شهرية ثابتة", { exact: true }).waitFor();
+      const saved = await one("services", { name });
+      assert.equal(await displayedAmount(monthly.locator(".svc-price")), saved.price);
+      assert.deepEqual([saved.billing, saved.price], ["monthly", 88]);
+      await button(monthly, "تعديل").click();
+      await form.getByLabel("السعر بالشهر").fill("91");
+      await button(form, "حفظ الخدمة").click();
+      await monthly.locator(".svc-price", { hasText: "91" }).waitFor();
+      assert.equal((await docData(`services/${saved.id}`)).price, 91);
+      const row = page.locator(".svc-row", { hasText: "زيارة الإسطبل" });
+      await row.getByText("موقوفة", { exact: true }).waitFor();
+      await button(row, "تعديل").click();
+      await form.getByLabel(/^الخدمة متاحة/).check();
+      await form.getByLabel("سعر الزائر").fill("81");
+      await form.getByLabel(/^عدد الأشخاص/).fill("3");
+      await form.getByLabel("من الساعة").fill("08:30");
+      await button(form, "حفظ الخدمة").click();
+      await row.getByText("3 أشخاص في الموعد").waitFor();
+      const visit = await docData(`services/${ids.visit}`);
+      assert.deepEqual([visit.active, visit.capacity, visit.from, visit.visitorPrice], [true, 3, "08:30", 81]);
+      assert.equal(await displayedAmount(row.locator(".svc-price")), visit.visitorPrice);
+      await row.getByText(`${visit.from}–${visit.to}`, { exact: true }).waitFor();
+      assert.equal(await row.getByText("موقوفة").count(), 0);
+    });
+    await step("admin: allocates a horse expense to its owner, pays part and voids only that payment", s, async () => {
+      const horse = await openHorse(page);
+      const before = await displayedAmount(horse.locator(".hc-collect > b"));
+      await button(horse, "إضافة مصروف").click();
+      const form = dialog(page, "مصروف خاص · نجمة الصحراء"), name = "فحص خيل تجريبي";
+      await form.getByLabel(/اسم المصروف/).fill(name);
+      await form.getByLabel(/التكلفة/).fill("83.50");
+      await form.getByLabel(/من يتحمله/).selectOption("owner");
+      await submitForm(form);
+      const expense = await one("expenses", { name });
+      assert.deepEqual([expense.cost, expense.chargedTo, expense.horseIds, expense.allocations],
+        [83.5, "owner", [ids.najmah], { [ids.najmah]: 83.5 }]);
+      const detail = await openHorse(page);
+      assert.equal(await displayedAmount(detail.locator(".hc-collect > b")), before + expense.cost);
+      await button(detail, "إغلاق").click();
+      await tab(page, "المصروفات");
+      const card = namedCard(page, name);
+      await card.locator("p.muted", { hasText: "نجمة الصحراء" }).waitFor();
+      await button(card, "تسجيل سداد مصروف").click();
+      const pay = dialog(page, `سداد ${name}`);
+      await pay.getByLabel(/المبلغ المدفوع/).fill("23.50");
+      await submitForm(pay);
+      const receipt = page.locator(".payment-record", { hasText: name });
+      await receipt.waitFor();
+      const saved = await one("expensePayments", { expenseId: expense.id });
+      assert.deepEqual([saved.status, saved.amount, saved.performedBy], ["paid", 23.5, ids.founder]);
+      assert.equal(await displayedAmount(receipt.locator(".spread b").last()), saved.amount);
+      assert.match(plain(await card.locator(".payment-summary").innerText()), /متبقي\s+60\.00/);
+      await button(receipt, "إلغاء السداد").click();
+      const cancel = dialog(page, "إلغاء سداد مسجل"), reason = "تصحيح سداد تجريبي";
+      await cancel.getByLabel(/سبب الإلغاء/).fill(reason);
+      await submitForm(cancel);
+      await receipt.getByText(`سداد ملغى: ${reason}`).waitFor();
+      const voided = await docData(`expensePayments/${saved.id}`);
+      assert.deepEqual([voided.status, voided.voidReason, voided.voidedBy, voided.amount], ["void", reason, ids.founder, 23.5]);
+      assert.match(plain(await card.locator(".payment-summary").innerText()), /المسدد:\s*0\.00[\s\S]*متبقي\s+83\.50/);
+      assert.equal((await docData(`expenses/${expense.id}`)).cost, 83.5);
+    });
+    await step("admin: edits and deletes an unlinked operating expense and verifies the monthly total", s, async () => {
+      await tab(page, "المصروفات");
+      const total = page.locator(".expense-total strong");
+      const before = await displayedAmount(total);
+      const name = "مصروف مؤقت للفحص";
+      await button(page, "إضافة مصروف").click();
+      const create = dialog(page, "مصروف جديد");
+      await create.getByLabel(/اسم المصروف/).fill(name);
+      await create.getByLabel(/التكلفة/).fill("30");
+      await create.getByLabel(/التكرار/).selectOption("once");
+      await submitForm(create);
+      const card = namedCard(page, name);
+      await button(card, "تعديل").click();
+      const form = dialog(page, "تعديل مصروف");
+      assert.equal(await form.getByLabel(/التكلفة/).inputValue(), "30");
+      await form.getByLabel(/التكلفة/).fill("46.25");
+      await submitForm(form);
+      const expense = await one("expenses", { name });
+      assert.equal(expense.cost, 46.25);
+      await eventually(async () => assert.equal(await displayedAmount(card.locator(".spread > b").first()), expense.cost));
+      assert.equal(await displayedAmount(total), before + expense.cost);
+
+      await button(card, "تعديل").click();
+      await form.getByLabel(/التكرار/).selectOption("monthly");
+      await submitForm(form);
+      await button(card, "تعديل بداية الاحتساب").click();
+      const start = dialog(page, "بداية احتساب المصروف");
+      const from = day(0), reason = "بدء الاستحقاق التجريبي";
+      await start.getByLabel(/تاريخ بداية الاحتساب/).fill(from);
+      await start.getByLabel(/سبب التعديل/).fill(reason);
+      await submitForm(start);
+      const changed = await docData(`expenses/${expense.id}`);
+      assert.deepEqual([changed.frequency, changed.accrualStartDate, changed.accrualHistory.at(-1).reason], ["monthly", from, reason]);
+      await button(card, "تعديل بداية الاحتساب").click();
+      assert.equal(await start.getByLabel(/تاريخ بداية الاحتساب/).inputValue(), changed.accrualStartDate);
+      await button(start, "إغلاق").click();
+      await button(card, "حذف").click();
+      await submitForm(dialog(page, "حذف المصروف"), "تأكيد العملية");
+      await card.waitFor({ state: "detached" });
+      assert.equal(await docData(`expenses/${expense.id}`), undefined);
+      assert.equal(await displayedAmount(total), before);
+    });
+    await step("admin: saves the displayed monthly expense total as a report", s, async () => {
+      await tab(page, "المصروفات");
+      const month = await page.getByLabel("شهر المصروف").inputValue();
+      const total = await displayedAmount(page.locator(".expense-total strong"));
+      await tab(page, "الرئيسية");
+      assert.equal(await page.getByLabel("شهر التقرير").inputValue(), month);
+      await page.locator(".home-reports > summary").click();
+      const report = page.locator(".monthly-dashboard details").filter({ has: page.locator("summary", { hasText: /^تقرير / }) });
+      await report.locator("summary").click();
+      await button(report, "حفظ تقرير الشهر").click();
+      await submitForm(dialog(page, "حفظ تقرير الشهر"), "تأكيد العملية");
+      const label = report.getByText("إجمالي تكلفة الفترة في التقرير المحفوظ", { exact: false });
+      await label.waitFor();
+      const saved = await docData(`financialReports/${month}`);
+      assert.equal(Math.round((saved.summary.other + saved.summary.purchases) * 100), Math.round(total * 100));
+      assert.deepEqual([saved.month, saved.createdBy, saved.summary.plannedPayments], [month, ids.founder, total]);
+      assert.equal(await displayedAmount(label.locator("b")), saved.summary.plannedPayments);
+      assert.equal(await button(report, "حفظ تقرير الشهر").count(), 0);
+    });
+
+    await step("admin: skips one feeding, checks out the horse and restores its stay history", s, async () => {
+      let horse = await openHorse(page);
+      const before = await docData(`horses/${ids.najmah}`);
+      const mealId = before.feeding[0].mealTypeId;
+      const meal = await docData(`mealTypes/${mealId}`);
+      const title = `تخطي وجبة · ${before.name} · ${meal.name}`;
+      const reason = "استثناء وجبة تجريبي";
+      const skip = async () => {
+        await button(horse, "تخطي وجبة").first().click();
+        return dialog(page, title);
+      };
+      let form = await skip();
+      const date = day(0);
+      await form.getByLabel(/موعد الوجبة/).selectOption(date);
+      await form.getByLabel(/سبب التخطي/).fill(reason);
+      await submitForm(form);
+      const saved = await docData(`horses/${ids.najmah}`);
+      const skips = saved.feedingSkips.filter(x => x.mealTypeId === mealId && x.date === date);
+      assert.deepEqual(skips.map(x => [x.reason, x.performedBy]), [[reason, ids.founder]]);
+      horse = await openHorse(page);
+      form = await skip();
+      assert.equal(await form.locator(`option[value="${date}"]`).count(), 0);
+      await button(form, "إغلاق").click();
+      horse = await openHorse(page);
+      await button(horse, "إخراج الخيل").click();
+      form = dialog(page, "إخراج الخيل");
+      await form.getByLabel(/تاريخ الخروج/).fill(date);
+      await submitForm(form);
+      const horseCard = page.locator(".horse-card", { hasText: before.name });
+      await horseCard.waitFor({ state: "detached" });
+      await button(page, "الأرشيف").click();
+      await horseCard.locator(".pill", { hasText: exact("مؤرشف") }).waitFor();
+      const archived = await docData(`horses/${ids.najmah}`);
+      assert.deepEqual([archived.status, archived.previousStatus, archived.exitReason, archived.stayPeriods.at(-1).exitDate],
+        ["archived", before.status, "customer_request", date]);
+      await horseCard.click();
+      await button(dialog(page, before.name), "استعادة الخيل").click();
+      await horseCard.waitFor({ state: "detached" });
+      await button(page, "النشطة").click();
+      await horseCard.locator(".pill", { hasText: exact("إيواء وتشبيه") }).waitFor();
+      const restored = await docData(`horses/${ids.najmah}`);
+      assert.deepEqual([restored.status, restored.exitDate, restored.stayPeriods], [before.status, null, [...archived.stayPeriods, { entryDate: date }]]);
+    });
+    await step("admin: edits an inventory item, values opening stock, issues it and deletes the empty item", s, async () => {
+      await tab(page, "المخزون");
+      await button(page, "تسجيل صنف").click();
+      const form = dialog(page, "تسجيل صنف"), name = "ألياف فحص المخزون";
+      await form.getByLabel(/اسم الصنف/).fill(name);
+      await submitForm(form);
+      const item = await one("mealTypes", { name }), card = namedCard(page, name);
+      await button(card, "تعديل الصنف").click();
+      const edit = dialog(page, "تعديل صنف");
+      await edit.getByLabel(/حد التنبيه/).fill("3");
+      await submitForm(edit);
+      await eventually(async () => assert.match(plain(await card.innerText()), /حد التنبيه 3 ·/));
+      assert.equal((await docData(`mealTypes/${item.id}`)).minThreshold, 3);
+      // الصنف الجديد يبدأ برصيد صفر. نحاكي دفعة قديمة غير مسعّرة ليظهر مسار اعتمادها.
+      const batchId = `opening_${item.id}`;
+      await db.doc(inStable(`mealTypes/${item.id}`)).update({ currentStock: 4, feedBatches: [{
+        id: batchId, quantity: 4, remaining: 4, unvalued: true, valueCents: 0, remainingCents: 0, receivedAt: day(-5),
+      }] });
+      await button(card, "اعتماد قيمة الرصيد").click();
+      const value = dialog(page, `اعتماد قيمة رصيد قديم · ${name}`), reason = "مرجع افتتاحي تجريبي";
+      const quantity = value.getByLabel(/كمية هذه الدفعة/);
+      assert.equal(await quantity.inputValue(), "4");
+      assert.ok(await quantity.evaluate(input => input.checkValidity()), "الكمية الكاملة صالحة");
+      await quantity.fill("1.23456789");
+      assert.ok(await quantity.evaluate(input => input.checkValidity()), "يسمح بثماني منازل عشرية");
+      await quantity.fill("4");
+      await value.getByLabel(/تاريخ الدفعة الأصلية/).fill(day(-5));
+      await value.getByLabel(/قيمة الكمية/).fill("52");
+      await value.getByLabel(/مرجع القيمة/).fill(reason);
+      await submitForm(value);
+      await eventually(async () => assert.match(plain(await card.innerText()), /قيمة المخزون المسعّر المتبقي: 52\.00 ر.س/));
+      const priced = await docData(`mealTypes/${item.id}`);
+      assert.equal(priced.currentStock, 4);
+      assert.deepEqual(priced.feedBatches.map(b => [b.remaining, b.remainingCents, !!b.unvalued]), [[4, 5200, false]]);
+      const tx = await one("inventoryTransactions", { mealTypeId: item.id, movementKind: "opening_valuation" });
+      assert.deepEqual([tx.quantity, tx.total, tx.balance, tx.reason, tx.amount], [4, 52, 4, reason, 0]);
+      await button(card, "صرف استثنائي").click();
+      const issue = dialog(page, `صرف من ${name}`);
+      await issue.getByLabel(/^الكمية/).fill("4");
+      await issue.getByLabel(/سبب الحركة/).fill("صرف الرصيد التجريبي");
+      await submitForm(issue);
+      await card.getByText("نافد", { exact: true }).waitFor();
+      assert.equal((await docData(`mealTypes/${item.id}`)).currentStock, 0);
+      assert.equal((await one("inventoryTransactions", { mealTypeId: item.id, type: "remove" })).balance, 0);
+      await button(card, "حذف").click();
+      await submitForm(dialog(page, "حذف الصنف"), "تأكيد العملية");
+      await card.waitFor({ state: "detached" });
+      assert.equal(await docData(`mealTypes/${item.id}`), undefined);
+    });
+
+    await step("admin: saves and removes both kinds of terms and checks every stored version", s, async () => {
+      await menuItem(page, "بيانات حسابي والإعدادات");
+      await button(page.locator("main"), "الشروط والأحكام").click();
+      const editor = dialog(page, "الشروط والأحكام");
+      const readTerms = async () => (await db.doc(`stableTerms/${STABLE}`).get()).data() || {};
+      for (const [kind, label] of [["visit", "شروط وأحكام الزيارة والحجز"], ["boarding", "شروط وأحكام الإيواء"]]) {
+        const section = editor.getByRole("region", { name: label, exact: true });
+        const field = section.getByRole("textbox");
+        let version = (await readTerms())[kind]?.version || 0;
+        for (const text of [`${label} في التجربة تتطلب مراجعة الموعد.`, ""]) {
+          await field.fill(text);
+          await button(section, "حفظ").click();
+          await editor.getByRole("status").filter({ hasText: text ? `حُفظت ${label}` : `أُزيلت ${label}` }).waitFor();
+          const entry = (await readTerms())[kind];
+          assert.deepEqual([entry.text, entry.version], [text, ++version]);
+          const archived = await docData(`termsVersions/${kind}_${version}`);
+          assert.deepEqual([archived.text, archived.savedBy], [text, ids.founder]);
+          if (text) assert.ok(plain(await section.locator("p.muted").innerText()).includes(`النسخة ${entry.version} ·`));
+          else await section.getByText("لم تُكتب بعد.", { exact: false }).waitFor();
+          assert.equal(await field.inputValue(), entry.text);
+          assert.ok(await button(section, "حفظ").isDisabled());
+        }
+      }
+      await button(editor, "إغلاق").click();
+    });
+  });
+
   // ---------------- ٧) عزل الإسطبلات: حساب المالك التجريبي ينشئ إسطبلاً ثانياً، ثم التبديل بينهما ----------------
   const SECOND = "مربط الفهد", THIRD = "إسطبل التجربة", HORSE = "شهاب الثاني";
   const RAYYAN_HORSES = ["ريح الشمال", "نجمة الصحراء", "فارس", "وضحى", "صقر", "غيث"];
@@ -1496,6 +2017,24 @@ if (ready) {
         });
         await shot(s, "invite-created");
       });
+
+      await step("admin: withdraws WhatsApp while the approved page stays public", s, async () => {
+        const publicRef = db.doc(`publicStables/${STABLE}`);
+        const before = (await publicRef.get()).data();
+        assert.ok(before.whatsapp);
+        await menuItem(page, "بيانات حسابي والإعدادات");
+        await button(page.locator("main"), "الصفحة العامة").click();
+        const panel = dialog(page, "الصفحة العامة");
+        await button(panel, "سحب رقم واتساب من الصفحة").click();
+        await button(panel, "تأكيد السحب").click();
+        await panel.getByRole("status").filter({ hasText: "سُحب رقم واتساب من الصفحة" }).waitFor();
+        assert.equal(await panel.getByRole("checkbox", { name: /^أظهر رقم واتساب/ }).isChecked(), false);
+        assert.deepEqual((await publicRef.get()).data(), { ...before, whatsapp: "" });
+        assert.equal((await docData("page/state")).options.publishWhatsapp, false);
+        await button(panel, "افتح الصفحة العامة").click();
+        await page.getByRole("heading", { name: before.name, exact: true }).waitFor();
+        assert.equal(await page.getByRole("link", { name: /تواصل عبر واتساب/ }).count(), 0);
+      });
       await step("admin: the platform panel refuses a stable manager", s, async () => {
         await page.goto(`${BASE}/platform`);
         await page.getByText("هذه الصفحة لإدارة المنصة فقط").waitFor({ timeout: 60000 });
@@ -1619,6 +2158,26 @@ if (ready) {
         await page.goto(`${BASE}/s/${layer.safinat}`);
         await page.getByText("هذه الصفحة غير منشورة").waitFor();
         await shot(s, "directory-after-review");
+      });
+
+      await step("platform: hides a published page with a reason while its stable stays active", s, async () => {
+        await page.goto(`${BASE}/platform`);
+        await page.getByRole("tab", { name: /^الإسطبلات/ }).click();
+        const row = page.locator(`[data-stable="${layer.nukhba}"]`), reason = "مراجعة وصف الصفحة التجريبية";
+        await button(row, "إخفاء الصفحة").click();
+        const ask = dialog(page, `إخفاء صفحة ${NUKHBA}`);
+        await ask.getByLabel("سبب الإخفاء").fill(reason);
+        await button(ask, "إخفاء الصفحة").click();
+        await row.locator(".pill", { hasText: exact("مخفية") }).waitFor();
+        const state = (await db.doc(`stables/${layer.nukhba}/page/state`).get()).data();
+        assert.deepEqual([state.live, state.hidden], [null, { by: "platform", reason }]);
+        assert.equal((await db.doc(`stables/${layer.nukhba}`).get()).data().status, "active");
+        assert.equal((await db.doc(`publicStables/${layer.nukhba}`).get()).exists, false);
+        await page.goto(`${BASE}/stables`);
+        await directory(page).getByText("إسطبل الريان", { exact: true }).waitFor();
+        assert.deepEqual(await names(page), ["إسطبل الريان"]);
+        await page.goto(`${BASE}/s/${layer.nukhba}`);
+        await page.getByText("هذه الصفحة غير منشورة").waitFor();
       });
     });
   }

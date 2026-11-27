@@ -266,6 +266,7 @@ if (require.main !== module) return;
       const invites = page.getByRole("region", { name: "روابط الدعوة" });
       await invites.getByText("لا دعوات مفتوحة", { exact: false }).waitFor();
       await invites.getByLabel("نوع الدعوة").selectOption("employee");
+      assert.equal(await page.getByRole("button", { name: "تسجيل عضو", exact: true }).count(), 0, "خارج المحاكي ينضم العضو برابط الدعوة");
       await invites.getByLabel("اسم المدعو (اختياري)").fill("سالم");
       await invites.getByRole("button", { name: "إنشاء رابط دعوة", exact: true }).click();
       const fresh = invites.getByLabel("رابط الدعوة الجديد");

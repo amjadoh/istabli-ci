@@ -51,6 +51,7 @@ import { Capacitor } from "@capacitor/core";
 import {
   connect,
   loginDemo,
+  demoMode,
   logout,
   retryLoginSession,
   execute as realExecute,
@@ -135,6 +136,7 @@ type Field = {
   options?: [string, string][];
   min?: number;
   max?: number;
+  step?: number | "any";
   when?: [string, string];
 };
 type Form = {
@@ -684,6 +686,7 @@ export default function App() {
         },
         {
           name: "feedingUnitsPerPurchaseUnit",
+          step: "any",
           label: "كم وحدة تغذية في وحدة الشراء؟ (كيس 40 كجم = 40)",
           type: "number",
           min: 0.001,
@@ -795,7 +798,7 @@ export default function App() {
     const batch=m.feedBatches?.find((b:any)=>b.id===batchId);
     if(!batch)return;
     setForm({title:`اعتماد قيمة رصيد قديم · ${m.name}`,
-      fields:[{name:'quantity',label:`كمية هذه الدفعة القديمة (${m.unit})`,type:'number',min:.00000001,max:batch.remaining,required:true},
+      fields:[{name:'quantity',label:`كمية هذه الدفعة القديمة (${m.unit})`,type:'number',min:1e-8,step:1e-8,max:batch.remaining,required:true},
         {name:'receivedAt',label:'تاريخ الدفعة الأصلية',type:'date',required:true},
         {name:'total',label:'قيمة الكمية المحددة بالريال',type:'number',min:.01,required:true},
         {name:'reason',label:'مرجع القيمة أو الفاتورة الأصلية',type:'textarea',required:true}],
@@ -2503,7 +2506,7 @@ export default function App() {
                         <Button kind="outline" onClick={() => ownerForm(o)}>
                           تعديل البيانات
                         </Button>
-                        {isAdmin && !linked && (
+                        {isAdmin && demoMode && !linked && (
                           <Button
                             kind="outline"
                             onClick={() => memberForm(undefined, o)}
@@ -2546,7 +2549,7 @@ export default function App() {
               <>
                 {heading(
                   "العضوية والصلاحيات",
-                  isAdmin ? (
+                  isAdmin && demoMode ? (
                     <button
                       className="round-add"
                       aria-label="تسجيل عضو"
@@ -2867,7 +2870,7 @@ export default function App() {
           {/* إسطبلي: شاشة الدخول الواحدة (البريد وكلمة المرور، إنشاء حساب، نسيت كلمة المرور، Google، ثم البصمة). */}
           <SignInPanel
             intro="سجّل دخولك للوصول إلى لوحة المعلومات وطلبات الخيل."
-            note="عضو في إسطبل؟ ادخل بالبريد الذي أضافه مدير الإسطبل (بكلمة مرور أو بحساب Google). صاحب إسطبل جديد؟ ادخل ثم أنشئ إسطبلك."
+            note="عضو في إسطبل؟ ادخل بالحساب الذي انضممت به (بكلمة مرور أو بحساب Google). صاحب إسطبل جديد؟ ادخل ثم أنشئ إسطبلك."
             disabled={busy} notice={error} onBusy={setSignInBusy}
             biometric={deviceLogin && <BiometricLoginOption account={deviceLogin.account} busy={busy || signInBusy} onLogin={() => void fingerprintLogin()} onOther={otherAccount} />}
             onDemo={async (account) => {
@@ -3154,13 +3157,7 @@ function FormView({
                 required={f.required}
                 min={f.min}
                 max={f.max}
-                step={
-                  f.type === "number"
-                    ? f.name === "feedingUnitsPerPurchaseUnit"
-                      ? "any"
-                      : "0.01"
-                    : undefined
-                }
+                step={f.type === "number" ? f.step ?? 0.01 : undefined}
                 maxLength={f.type === "text" || !f.type ? 500 : undefined}
                 value={v[f.name] ?? ""}
                 onChange={(e) => update(f.name, e.target.value)}
