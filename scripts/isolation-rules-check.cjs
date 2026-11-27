@@ -36,11 +36,11 @@ async function main(){
   };
   // كل مسارات بيانات الإسطبل: مجموعات الخادم (domain.collections عبر storageCollection) وما حولها.
   const domainPaths=collections.map(storageCollection);
-  const extraPaths=sid=>[`users/${adminOf[sid]}/staffAlerts`,'appFeedback','appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage',
+  const extraPaths=sid=>[`users/${adminOf[sid]}/staffAlerts`,'appFeedback','appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage',
    'pushDevices','appUpdateState','memberInvitations','notifications','feedingLogs','horses/x1/meals','income','sampleData','page'];
   const allPaths=sid=>[...domainPaths,...extraPaths(sid)];
   // ما لا يقرؤه أحد من التطبيق حتى مدير الإسطبل نفسه (للخادم وحده).
-  const serverOnly=new Set(['appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage','pushDevices','appUpdateState','memberInvitations','sampleData','page']);
+  const serverOnly=new Set(['appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage','pushDevices','appUpdateState','memberInvitations','sampleData','page']);
   for(const required of ['users','settings','incomes','activities','horses','bookings','visitorAccounts'])assert.ok(domainPaths.includes(required),required);
   // وثيقتان في كل مجموعة. حقولها تطابق شروط القراءة لأعضاء «أ» داخل إسطبلهم (مالك o1، الزائر visitorA، كاتب البلاغ adminA...).
   const record=(sid,id)=>({name:'سجل '+id,horseName:'خيل',ownerId:'o1',who:id==='x1'?'owner':'visitor',visitorId:'visitorA',userId:adminOf[sid],
@@ -63,7 +63,7 @@ async function main(){
     writes.push(setDoc(doc(db,`stables/${sid}/users/${foreign}/staffAlerts/x1`),{...record(sid,'x1'),userId:foreign}));
    }
    // مسارات ما قبل العزل (إسطبل واحد لكل مشروع): لو بقيت فيها بيانات قديمة فلا يقرؤها أحد.
-   for(const p of [...domainPaths,'appFeedback','stockAlertState','staffAlertEvents','feedbackUsage'])
+   for(const p of [...domainPaths,'appFeedback','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage'])
     writes.push(setDoc(doc(db,`${p}/${p==='users'?'adminA':p==='settings'?'main':'x1'}`),p==='users'?members[A].adminA:record(A,'x1')));
    writes.push(setDoc(doc(db,'users/adminA/staffAlerts/x1'),record(A,'x1')));
    writes.push(setDoc(doc(db,`stables/${A}/services/visit_on`),{kind:'booking',active:true,visitorVisible:true,name:'زيارة'}));
@@ -297,7 +297,7 @@ async function main(){
   // ---- ٨) مسارات ما قبل العزل مغلقة تماماً (ومنها الإعدادات التي كانت مقروءة للعامة) ----
   section('المسارات القديمة خارج الإسطبلات');
   for(const db of [dbs.adminA,dbs.adminB,dbs.nobody,anonymous]){
-   for(const p of [...domainPaths,'appFeedback','stockAlertState','staffAlertEvents','feedbackUsage']){
+   for(const p of [...domainPaths,'appFeedback','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage']){
     await deny(getDoc(doc(db,`${p}/${p==='users'?'adminA':p==='settings'?'main':'x1'}`)),'قراءة المسار القديم '+p);
     await deny(getDocs(collection(db,p)),'استعراض المسار القديم '+p);
    }

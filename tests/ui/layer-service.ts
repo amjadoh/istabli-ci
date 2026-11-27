@@ -111,6 +111,10 @@ export async function platformCommand(action: string, data: Record<string, any> 
   if (action === "about") return { transparency: "", fallback: DEFAULT_TRANSPARENCY };
   return { ok: true };
 }
+export async function reportMemberships() {
+  const list = ((window as any).__reportIndex || []) as {id:string; role:string; name:string}[];
+  return {members:list.filter(m => m.id !== "qa_orphan"), pageStatus:"none" as const};
+}
 export async function reportProblem(requestId: string, text: string, path: string, kind: string, destination: string, stableId?: string) { calls.push(["report", requestId, text, path, kind, destination, stableId]); return { tracking: "QA2345BC" }; }
 
 // شروط الإسطبل: مشهد «terms» فيه شروط للنوعين، وبقية المشاهد بلا شروط.

@@ -69,7 +69,7 @@ export function resolveAccess(
   if (!profile || profile.membershipApproved !== true)
     throw new Error(NOT_A_MEMBER);
   if (!(ROLES as readonly string[]).includes(profile.role))
-    throw new Error("صلاحية العضوية غير صالحة");
+    throw new Error("صفة العضو غير معروفة. راجع مدير الإسطبل");
   return profile.role as string;
 }
 /** المدير الأساسي للإسطبل: عضو مدير يحمل primary (منشئ الإسطبل). */

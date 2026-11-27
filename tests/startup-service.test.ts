@@ -292,7 +292,8 @@ test("actual service cached-only profile has a bounded recovery while keeping du
   assert.equal(h.timers.size, 2, "Cached callbacks do not restart or multiply the profile deadline");
   profileTimeout(); await flush();
   assert.equal(h.latest().phase, "waiting"); assert.equal(h.latest().actor, null);
-  assert.match(h.latest().error, /صلاحيات الحساب/); assert.equal(h.signOuts(), 0);
+  // إسطبلي: رسالة مهلة التحقق تذكر العضوية التي تعذر تحميلها.
+  assert.match(h.latest().error, /التحقق من عضويتك في الإسطبل/); assert.equal(h.signOuts(), 0);
   await h.retry();
   h.deliverProfile(); h.deliver(fixture()); h.synchronize();
   assert.equal(h.latest().actor.dataReady, true); assert.equal(h.timers.size, 1);
@@ -350,7 +351,8 @@ test("an account with no stable waits in the create-stable gate without any serv
   const h = harness(undefined, []); await h.start();
   assert.equal(h.latest().phase, "choosing"); assert.equal(h.latest().actor, null);
   // إسطبلي (المرحلة ٣): الجلسة تحمل أيضاً معرّف الحساب واسمه لشاشات ما قبل الدخول (الدعوة، دليل الإسطبلات). لا بيانات إسطبل.
-  assert.deepEqual(h.latest().stables, { list: [], current: null, email: "admin@example.test", uid: admin.uid, name: "" });
+  // إسطبلي: حتى الحساب الخالي لا يرسل بلاغًا قبل اكتمال فهرسه.
+  assert.deepEqual(h.latest().stables, { membershipsReady: true, disabledStableIds: [], list: [], current: null, email: "admin@example.test", uid: admin.uid, name: "" });
   assert.deepEqual(h.latest().state, domain.emptyState());
   assert.equal(h.calls.length, 0);
   assert.deepEqual(activePaths(h), [`users/${admin.uid}/memberships`]);
@@ -360,6 +362,7 @@ test("an account with no stable waits in the create-stable gate without any serv
 
 test("a cached memberships index never opens a stable, and the wait for the server copy is bounded", async () => {
   const h = harness(); await h.startWithoutMemberships();
+  assert.equal(h.latest().stables.membershipsReady, false);
   h.deliverMemberships(oneStable, true); await flush();
   assert.equal(h.latest().phase, "restoring"); assert.equal(h.calls.length, 0);
   const timeout = [...h.timers.values()].at(-1)!; timeout(); await flush();
@@ -411,6 +414,8 @@ test("disabled memberships and malformed stable ids are never offered or opened"
   ]);
   h.storage.set(`stables.current.${admin.uid}`, STABLE);
   await h.start();
+  assert.equal(h.latest().stables.membershipsReady, true);
+  assert.deepEqual(h.latest().stables.disabledStableIds, [STABLE]);
   assert.deepEqual(h.latest().stables.list.map((x: any) => x.id), [OTHER]);
   assert.deepEqual(h.calls.map(c => [c.name, c.data.stableId]), [["ensureProfile", OTHER]]);
   h.dispose();

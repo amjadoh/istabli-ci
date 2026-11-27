@@ -30,7 +30,7 @@ export function actionLabel(action: string) {
         "profile.save": "تحديث الحساب",
         "settings.save": "تحديث بيانات الإسطبل",
         "member.create": "تسجيل عضو",
-        "member.update": "تحديث صلاحيات عضو",
+        "member.update": "تحديث صفة عضو",
         "member.disable": "تعطيل عضو",
         "member.enable": "تفعيل عضو",
         "member.delete": "حذف عضو",

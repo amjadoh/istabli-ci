@@ -38,6 +38,7 @@ fs.mkdirSync(output, { recursive: true });
         .fill("تم إصلاح سبب البلاغ التجريبي");
       await save.click();
       await p.getByRole("status").filter({ hasText: "تم حفظ البلاغ" }).waitFor();
+      // إسطبلي: تغيّرت تسمية «بلاغ الحل» إلى «ملاحظة الحل»؛ تظهر عند الحل وتختفي عند إعادة الفتح.
       await p.getByText("ملاحظة الحل: تم إصلاح سبب البلاغ التجريبي", { exact: true }).waitFor();
       assert.equal(await pill.textContent(), "تم حلها");
       await status.selectOption("discussion");

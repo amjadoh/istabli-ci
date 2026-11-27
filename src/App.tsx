@@ -1414,7 +1414,7 @@ export default function App() {
     return <LayerRoutes
       route={route}
       theme={theme}
-      session={{ uid: stables.uid || "", email: stables.email, signedIn: !!stables.uid && authPhase !== "signed-out", restoring: authPhase === "restoring" && !stables.uid, stables: stables.list }}
+      session={{ uid: stables.uid || "", email: stables.email, signedIn: !!stables.uid && authPhase !== "signed-out", restoring: authPhase === "restoring" && !stables.uid, stables: stables.list, membershipsReady: stables.membershipsReady === true, disabledStableIds: stables.disabledStableIds }}
       platform={<PlatformAdmin email={stables.email} uid={stables.uid || ""} />}
     />;
   if (opening) return <StartupScreen
@@ -2903,7 +2903,7 @@ export default function App() {
           </div>
         </Modal>
       )}
-      {reportOpen && a && <ReportSheet memberships={[{ id: stables.current!, name, role: a.role }]} close={() => setReportOpen(false)} />}
+      {reportOpen && a && <ReportSheet key={a.uid + ":" + stables.current} memberships={[{ id: stables.current!, name, role: a.role }]} close={() => setReportOpen(false)} />}
       {helpOpen && a && <Modal title="التعليمات" close={()=>setHelpOpen(false)}><HelpPanel primary={isPrimaryAdmin} role={a.role}/></Modal>}
       {feedbackOpen && isAdmin && a?.dataReady && <Modal title="بلاغات التطبيق" close={()=>{if(!busy)setFeedbackOpen(false);}}><FeedbackPanel primary={isAdmin} actor={a} onBusy={setBusy}/></Modal>}
       {deviceLogin?.expired && !renewDismissed && !loginOpen && (

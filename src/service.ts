@@ -68,6 +68,7 @@ export type { Actor, State, Row, Command, Role } from "../functions/src/domain";
 export type StableMembership = { id: string; name: string; role: string };
 /** إسطبلات الحساب، والإسطبل المفتوح الآن (إن وُجد)، وبريد الحساب ليعطيه العضو المدعو لمديره. */
 export type StableSession = {
+  membershipsReady?: boolean; disabledStableIds?: string[];
   list: StableMembership[]; current: string | null; email: string; uid?: string; name?: string;
   /** تطبيق أندرويد وهو خارج الحساب: الحساب المحفوظ على الجهاز للدخول بالبصمة، وهل خرج لانتهاء جلسة الأيام السبعة. */
   deviceLogin?: { account: DeviceAccount; expired: boolean };
@@ -111,6 +112,8 @@ let emit: (s: State, a: Actor | null, error?: string, phase?: AuthPhase, progres
 let subscriptions: (() => void)[] = [];
 // إسطبلي (عزل الإسطبلات): الإسطبل المفتوح الآن. كل اشتراك وكل طلب للخادم مربوط به،
 // وعند تبديل الإسطبل أو الحساب تُمسح الحالة كلها أولاً فلا يظهر شيء من إسطبل داخل آخر.
+let membershipsReady = false;
+let disabledStableIds: string[] = [];
 let memberships: StableMembership[] = [],
   currentStable: string | null = null,
   accountEmail = "",
@@ -152,7 +155,7 @@ const publish = (error?: string) =>
     error,
     authPhase,
     startupProgress,
-    { list: memberships, current: currentStable, email: accountEmail, uid: accountVerified ? accountUid : "", name: accountName, ...(biometricPlatform && deviceLogin() ? { deviceLogin: deviceLogin() } : {}) },
+    { membershipsReady, disabledStableIds, list: memberships, current: currentStable, email: accountEmail, uid: accountVerified ? accountUid : "", name: accountName, ...(biometricPlatform && deviceLogin() ? { deviceLogin: deviceLogin() } : {}) },
   );
 const stop = () => {
   subscriptions.forEach((fn) => fn());
@@ -181,6 +184,7 @@ export function connect(callback: typeof emit) {
     stop(); dataGate = undefined;
     actor = null;
     state = emptyState();
+    membershipsReady = false; disabledStableIds = [];
     memberships = []; currentStable = null;
     accountVerified = false;
     accountEmail = current?.email || "";
@@ -275,6 +279,8 @@ export function connect(callback: typeof emit) {
         if (stale()) return;
         if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
         clearTimeout(membershipTimer);
+        membershipsReady = true;
+        disabledStableIds = snap.docs.filter(d => validStableId(d.id) && d.data().disabled === true).map(d => d.id);
         memberships = snap.docs
           .filter(d => validStableId(d.id) && d.data().disabled !== true)
           .map(d => ({ id: d.id, name: String(d.data().stableName || ""), role: String(d.data().role || "") }))
@@ -304,7 +310,11 @@ export function connect(callback: typeof emit) {
         authPhase = "restoring";
         publish(authError);
         void enter(choice.id).catch(failAuthentication);
-      }, error => { if (!stale()) void failAuthentication(error); }));
+      }, error => {
+        if (stale()) return;
+        membershipsReady = false;
+        void failAuthentication(error);
+      }));
     } catch (error) { await failAuthentication(error); }
     async function enter(stableId: string) {
       // A fresh server validation is required on launch; cache never grants access.
@@ -314,7 +324,7 @@ export function connect(callback: typeof emit) {
       // screen waiting forever when the listener cannot reach the server.
       const profileTimer = setTimeout(() => {
         if (!stale()) void failAuthentication(Object.assign(
-          new Error("تعذر التحقق من صلاحيات الحساب. تحقق من اتصالك ثم أعد المحاولة"),
+          new Error("تعذر التحقق من عضويتك في الإسطبل. تحقق من اتصالك ثم أعد المحاولة"),
           { code: "startup/profile-timeout" },
         ));
       }, 15000);

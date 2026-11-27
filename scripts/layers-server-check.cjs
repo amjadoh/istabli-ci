@@ -637,6 +637,8 @@ async function main() {
     await refusedUntouched("دعوة جديدة والإسطبل موقوف", () => invite("adminA", A, { action: "create", role: "viewer" }), /موقوف مؤقتًا من إدارة المنصة/);
     await refusedUntouched("قبول دعوة قديمة والإسطبل موقوف", () => call("inviteAccept", "latecomer", { token: openInvite.token }), /موقوف مؤقتًا/);
     same(await call("invitePreview", null, { token: openInvite.token }), { valid: false });
+    const publicReport = () => call("reportProblem","latecomer",{stableId:A, destination:"stable", kind:"problem", requestId:"public-report-01", text:"بلاغ من الصفحة العامة"});
+    await refusedUntouched("بلاغ زائر والإسطبل موقوف", publicReport, /غير متاح/);
     await refusedUntouched("انضمام زائر والإسطبل موقوف", () => join("latecomer", A), /غير متاح للزيارة/);
     await refusedUntouched("إرسال الصفحة والإسطبل موقوف", () => page("adminA", A, { action: "submit" }), /موقوف مؤقتًا/);
     same((await page("adminA", A, { action: "get" })).stable.suspensionReason, "مخالفة شروط النشر", "المدير يرى سبب التعليق");
@@ -653,6 +655,7 @@ async function main() {
     // إسطبلي: الإرجاع يحذف وثيقة سبب التعليق أيضاً.
     same(await changes(), [`stables/${A}`, `stables/${A}/page/suspension`]);
     same([(await read(`stables/${A}`)).status, await exists(`publicStables/${A}`)], ["active", false]);
+    await refusedUntouched("بلاغ زائر قبل إعادة النشر", publicReport, /غير متاح/);
     await refusedUntouched("زائر جديد قبل إعادة النشر", () => join("latecomer", A), /غير متاح للزيارة/);
     const again = await page("adminA", A, { action: "submit" });
     await platform("boss", { action: "decide", stableId: A, version: again.version, approve: true });
@@ -738,7 +741,9 @@ async function main() {
     await section("بلّغ عن مشكلة (reportProblem)");
     // إسطبلي: اختبارات صندوق المنصة تخص زوارًا بلا عضويات.
     for (const uid of ["unjoined1", "unjoined2", "unjoined3"]) account(uid);
-    const report = (uid, requestId, text, p = "/s/" + A) => call("reportProblem", uid, { requestId, text, path: p });
+    // إسطبلي: يحدد العميل الجهة والنوع صراحة. العميل القديم يحصل على تعليمات التحديث.
+    const report = (uid, requestId, text, p = "/s/" + A) => call("reportProblem", uid, { requestId, text, path: p, destination:"platform", kind:"problem" });
+    await refusedUntouched("نسخة بلا جهة", () => call("reportProblem", "unjoined1", { requestId:"old-report-01", text:"وصف مشكلة قديمة" }), /حدّث التطبيق/, "invalid-argument");
     await refusedUntouched("بلا دخول", () => call("reportProblem", null, { requestId: "report-0001", text: "مشكلة في الصفحة" }), /سجل الدخول/, "unauthenticated");
     await refusedUntouched("نص قصير", () => report("unjoined1", "report-0001", "هاا"), /وصف المشكلة/, "invalid-argument");
     await refusedUntouched("نص طويل", () => report("unjoined1", "report-0001", "م".repeat(1001)), /وصف المشكلة طويل/, "invalid-argument");

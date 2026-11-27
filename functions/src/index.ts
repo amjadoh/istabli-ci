@@ -470,7 +470,7 @@ export const manageMember = onCall(options, async (request) => {
       ensure(memberCreateAllowed(process.env.GCLOUD_PROJECT), "أضف الأعضاء برابط دعوة من «الأعضاء»؛ الإضافة بالبريد غير متاحة");
       ensure(
         (ROLES as readonly string[]).includes(data.role),
-        "حدد صلاحية العضو",
+        "حدد صفة العضو",
       );
       ensure(
         typeof data.email === "string" &&
@@ -494,7 +494,7 @@ export const manageMember = onCall(options, async (request) => {
       }
       await db.runTransaction(async (tx) => {
         const callerMember = await tx.get(callerRef);
-        assertAdmin(callerMember, "لا تملك الصلاحية");
+        assertAdmin(callerMember, "هذا الإجراء لمدير الإسطبل ونائبه");
         ensure(canManageMembership(callerMember.data()!, undefined, data.role), "إدارة النواب لمالك الإسطبل فقط");
         const stable = await tx.get(db.doc(base));
         const ref = db.doc(memberPath(stableId, u.uid)),
@@ -575,7 +575,7 @@ export const manageMember = onCall(options, async (request) => {
     }
     ensure(
       typeof id === "string" && id !== caller,
-      "لا يمكنك تغيير صلاحيتك أو تعطيل وحذف حسابك من هذه الشاشة",
+      "لا يمكنك تغيير صفتك أو تعطيل حسابك أو حذفه من هذه الشاشة",
     );
     ensure(/^[^/]{1,128}$/.test(id), "العضو غير موجود");
     const ref = db.doc(memberPath(stableId, id)),
@@ -584,11 +584,11 @@ export const manageMember = onCall(options, async (request) => {
     await db.runTransaction(async (tx) => {
       const admin = await tx.get(callerRef),
         target = await tx.get(ref);
-      assertAdmin(admin, "لا تملك الصلاحية");
+      assertAdmin(admin, "هذا الإجراء لمدير الإسطبل ونائبه");
       ensure(target.exists && !target.data()?.deleted, "العضو غير موجود");
       ensure(
         target.data()?.primary !== true,
-        "لا يمكن تغيير صلاحية المدير الأساسي أو تعطيل وحذف حسابه",
+        "لا يمكن تغيير صفة المدير الأساسي أو تعطيل حسابه أو حذفه",
       );
       ensure(canManageMembership(admin.data()!, target.data()?.role, data?.role), "إدارة النواب لمالك الإسطبل فقط");
       const member = target.data()!,
@@ -620,7 +620,7 @@ export const manageMember = onCall(options, async (request) => {
       } else if (action === "update") {
         ensure(
           (ROLES as readonly string[]).includes(data.role),
-          "الصلاحية غير صحيحة",
+          "اختر صفة معروفة للعضو",
         );
         ensure(
           safeName(data.displayName) && safePhone(data.phoneNumber),

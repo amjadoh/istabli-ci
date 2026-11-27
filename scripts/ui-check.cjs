@@ -35,7 +35,8 @@ async function main() {
     const page = await context.newPage();
     page.on("pageerror", (e) => report.errors.push(e.message));
     await page.clock.install({ time: new Date("2026-10-16T12:00:00Z") });
-    await page.goto(base + "/tests/ui/app.html");
+    // إسطبلي: أول فتح يبني Vite فيه الصفحة من الصفر على ويندوز ويتجاوز ٣٠ ثانية أحياناً؛ المهلة للتحميل الأول فقط ولا تمس أي تأكيد.
+    await page.goto(base + "/tests/ui/app.html", { timeout: 120000 });
     const notes = page.getByRole("dialog", {
       name: `ما الجديد في إسطبلي ${require("../package.json").version}؟`,
       exact: true,
@@ -556,27 +557,31 @@ async function main() {
     assert.doesNotMatch(await panel.textContent(),/استحقاق التحصيل|انخفاض المخزون|نفاد المخزون|إصدار جديد للتطبيق/);
     await page.screenshot({path:path.join(output,"owner-update-alerts.png")});await context.close();
   });
-  await check("Only the primary manager sees the manual notification composer and can preview selected recipients",async()=>{
+  await check("The primary manager and deputy can preview a manual notification for selected recipients",async()=>{
     const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await context.route("**/*",route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
     const page=await context.newPage();page.on("pageerror",e=>report.errors.push(e.message));
-    await page.goto(base+"/tests/ui/app.html?scenario=primary-notifications");
-    await page.getByRole("dialog").getByRole("button",{name:"إغلاق",exact:true}).click();
-    await page.getByRole("button",{name:"التنبيهات",exact:true}).click();
-    const composer=page.locator(".management-message-composer");await composer.waitFor();
-    await composer.getByRole("button",{name:/اختر شخصًا أو أكثر/}).click();
-    // إسطبلي: لا يُعرض إلا من يقبله الخادم؛ الزائر والعضو المعطل غير معروضين.
-    assert.equal(await composer.getByRole("checkbox",{name:/زائر تجريبي/}).count(),0,"visitors are not offered as recipients");
-    assert.equal(await composer.getByRole("checkbox",{name:/عضو معطل/}).count(),0);
-    await composer.getByRole("checkbox",{name:/مالك تجريبي/}).check();
-    await composer.getByLabel("نص الرسالة",{exact:true}).fill("نرجو تحديث بيانات الخيل قبل نهاية اليوم.");
-    await composer.getByRole("button",{name:"معاينة",exact:true}).click();
-    const preview=page.getByRole("dialog",{name:"معاينة الإشعار",exact:true});await preview.waitFor();
-    assert.match(await preview.textContent(),/مالك تجريبي/);
-    assert.match(await preview.textContent(),/نرجو تحديث بيانات الخيل/);
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await page.screenshot({path:path.join(output,"primary-management-message.png")});
-    await preview.getByRole("button",{name:"إغلاق",exact:true}).click();
+    // إسطبلي: المعاينة متاحة للمدير الأساسي ونائبه.
+    for (const secondary of [0, 1]) {
+      await page.goto(base+"/tests/ui/app.html?scenario=primary-notifications&secondary="+secondary);
+      if (!secondary) await page.getByRole("dialog").getByRole("button",{name:"إغلاق",exact:true}).click();
+      await page.getByRole("button",{name:"التنبيهات",exact:true}).click();
+      assert.equal(await page.evaluate(() => window.__stablesQA().users.find(u => u.id === "qa").primary), !secondary);
+      const composer=page.locator(".management-message-composer");await composer.waitFor();
+      await composer.getByRole("button",{name:/اختر شخصًا أو أكثر/}).click();
+      // إسطبلي: لا يُعرض إلا من يقبله الخادم؛ الزائر والعضو المعطل غير معروضين.
+      assert.equal(await composer.getByRole("checkbox",{name:/زائر تجريبي/}).count(),0,"visitors are not offered as recipients");
+      assert.equal(await composer.getByRole("checkbox",{name:/عضو معطل/}).count(),0);
+      await composer.getByRole("checkbox",{name:/مالك تجريبي/}).check();
+      await composer.getByLabel("نص الرسالة",{exact:true}).fill("نرجو تحديث بيانات الخيل قبل نهاية اليوم.");
+      await composer.getByRole("button",{name:"معاينة",exact:true}).click();
+      const preview=page.getByRole("dialog",{name:"معاينة الإشعار",exact:true});await preview.waitFor();
+      assert.match(await preview.textContent(),/مالك تجريبي/);
+      assert.match(await preview.textContent(),/نرجو تحديث بيانات الخيل/);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:path.join(output,secondary ? "deputy-management-message.png" : "primary-management-message.png")});
+      await preview.getByRole("button",{name:"إغلاق",exact:true}).click();
+    }
     await context.close();
   });
   // إسطبلي (عزل الإسطبلات): بوابة الإسطبل قبل فتح أي إسطبل، والتبديل لا يُظهر في إسطبل شيئاً من آخر.

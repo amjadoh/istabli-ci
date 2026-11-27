@@ -20,6 +20,8 @@ export const LAYER_LIMITS = {
   phoneMax: 30,
   serviceNameMax: 60,
   reportsPerAccountPerDay: 10,
+  guestReportsPerStablePerDay: 20,
+  guestReportsPerSenderPerStablePerDay: 2,
   badgesPerStable: 3,
   cityMax: 40,
   districtMax: 40,

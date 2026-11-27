@@ -189,7 +189,8 @@ async function stable(idx: number, deleteStaff: boolean) {
       });
     }
   }
-  await step(K("primary-protected"), () => mgr.call("manageMember", { action: "delete", id: mgr.uid }, f("coverage", /المدير الأساسي|لا يمكنك تغيير صلاحيتك/)));
+  // إسطبلي: منع المدير من تعديل عضويته يذكر صفته.
+  await step(K("primary-protected"), () => mgr.call("manageMember", { action: "delete", id: mgr.uid }, f("coverage", /المدير الأساسي|لا يمكنك تغيير صفتك/)));
 
   // الدعوات: إنشاء، إلغاء، والرابط الملغى لا يُقبل.
   await step(K("invite-revoke"), async () => {

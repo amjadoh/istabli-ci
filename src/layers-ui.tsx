@@ -13,7 +13,7 @@ import { SignInPanel } from "./sign-in-ui";
 import { BiometricLoginOption, useBiometricStatus } from "./session-renew-ui";
 import {
   acceptInvite, aboutTransparency, getPublicStable, joinAsVisitor, listPublicCities, listPublicStables, previewInvite, publicImage,
-  reportProblem, type PublicStable,
+  reportMemberships, reportProblem, type PublicStable,
 } from "./layer-service";
 import {
   INVITE_ROLE_LABELS, isInAppBrowser, monogram, publicPageLink, safeHttps, shareOrigin, sharePageMessage, whatsappChatUrl,
@@ -25,7 +25,7 @@ import { displayAmount, displayNumber } from "./format";
 import { TermsConsent, TermsPublic, NO_TERMS, type Consent } from "./terms-ui";
 import "./layers.css";
 
-export type LayerSession = { uid: string; email: string; signedIn: boolean; restoring: boolean; stables: StableMembership[] };
+export type LayerSession = { uid: string; email: string; signedIn: boolean; restoring: boolean; membershipsReady: boolean; disabledStableIds?: string[]; stables: StableMembership[] };
 
 /** شعار الإسطبل، أو حرفه الأول إن لم يرفع شعاراً. زخرفي: اسم الإسطبل مكتوب بجانبه دائماً. */
 export function StableAvatar({ name, logo, size = "" }: { name: string; logo?: string; size?: "" | "small" | "large" }) {
@@ -275,38 +275,73 @@ function reportTargets(memberships: StableMembership[], pageId?: string): Report
   return [{ label: "إدارة المنصة", destination: "platform" },
     ...(pageId ? [{ label: "إدارة هذا الإسطبل", destination: "stable" as const, stableId: pageId }] : [])];
 }
-export function ReportSheet({ close, memberships, pageId }: { close: () => void; memberships: StableMembership[]; pageId?: string }) {
-  const targets = reportTargets(memberships, pageId);
-  const [selection, selectTarget] = useState(0);
-  const target = targets[selection] || targets[0];
+const targetKey = (t: ReportTarget) => t.destination + ":" + (t.stableId || "");
+
+export function ReportSheet({ close, memberships }: { close: () => void; memberships: StableMembership[] }) {
+  return <ReportForm targets={reportTargets(memberships)} close={close} />;
+}
+
+function PublicReportSheet({ session, pageId, close }: { session: LayerSession; pageId?: string; close: () => void }) {
+  const { stables, membershipsReady } = session;
+  const [checked, setChecked] = useState<{ index: StableMembership[]; pageId?: string; targets: ReportTarget[] }>();
+  const [issue, setIssue] = useState("");
+  useEffect(() => {
+    if (!membershipsReady) return;
+    let alive = true;
+    setIssue("");
+    // إذا ظهرت عضويات في الفهرس نتحقق من وثائق العضو نفسه قبل عرض الجهات.
+    const lookup = stables.length ? reportMemberships(pageId) : Promise.resolve({ members:stables, pageStatus:"none" as const });
+    lookup.then(({ members, pageStatus }) => {
+      if (!alive) return;
+      members = [...members].sort((x,y) => x.name.localeCompare(y.name,"ar") || x.id.localeCompare(y.id));
+      const targets = reportTargets(members, pageStatus === "blocked" ? undefined : pageId);
+      if (pageStatus === "former" && members.length && pageId) targets.push({ destination:"stable", stableId:pageId, label:"إدارة هذا الإسطبل" });
+      setChecked({index:stables, pageId, targets});
+    }).catch(e => { if (alive) setIssue(errorText(e)); });
+    return () => { alive = false; };
+  }, [membershipsReady, stables, pageId]);
+  if (!checked || issue) return <Sheet title="إرسال بلاغ أو اقتراح" close={close}>
+    {issue ? <p role="alert">{issue} أغلق النموذج وأعد المحاولة.</p> : <p role="status">جارٍ التحقق من عضوياتك…</p>}
+    <button type="button" className="button gold" disabled>أرسل البلاغ</button>
+  </Sheet>;
+  return <ReportForm targets={checked.targets} ready={membershipsReady && checked.index === stables && checked.pageId === pageId} close={close} />;
+}
+
+function ReportForm({ targets, close, ready = true }: { targets: ReportTarget[]; close: () => void; ready?: boolean }) {
+  const [selection, selectTarget] = useState(() => targets.length === 1 ? targetKey(targets[0]) : "");
+  const target = targets.find(t => targetKey(t) === selection);
   const [kind, setKind] = useState<ReportKind | "">("");
   const requestId = useRef(crypto.randomUUID());
-  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [tracking, setTracking] = useState("");
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [receipt, setReceipt] = useState<{ tracking: string; label: string } | null>(null);
   const send = async () => {
-    if (busy) return;
+    if (busy || !ready || !target) return;
     if (!kind) { setError("اختر نوع البلاغ"); return; }
     if (text.trim().length < 5) { setError("اكتب ما حدث وماذا كنت تحاول أن تفعل"); return; }
     setBusy(true); setError("");
-    try { setTracking((await reportProblem(requestId.current, text.trim(), location.pathname, kind, target.destination, target.stableId)).tracking); }
+    try {
+      const { tracking } = await reportProblem(requestId.current, text.trim(), location.pathname, kind, target.destination, target.stableId);
+      setReceipt({ tracking, label: target.label });
+    }
     catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   };
   return (
     <Sheet title="إرسال بلاغ أو اقتراح" close={() => { if (!busy) close(); }}>
-      {tracking ? (
+      {receipt ? (
         <>
           <p><b>وصل بلاغك</b></p>
-          <p className="tracking" aria-label="رقم المتابعة">{tracking}</p>
-          <p className="muted">وصل إلى {target.label}. احتفظ برقم المتابعة.</p>
+          <p className="tracking" aria-label="رقم المتابعة">{receipt.tracking}</p>
+          <p className="muted">وصل إلى {receipt.label}. احتفظ برقم المتابعة.</p>
           <button type="button" className="button gold" onClick={close}>تم</button>
         </>
       ) : (
         <>
-          <fieldset disabled={busy} className="report-fields">
+          <fieldset disabled={busy || !ready} className="report-fields">
           <ReportKindSelect value={kind} onChange={setKind} />
-          {targets.length > 1 ? <label className="field"><span>الجهة المستلمة</span>
-            <select value={selection} onChange={e => selectTarget(Number(e.target.value))}>
-              {targets.map((t, i) => <option key={i} value={i}>{t.label}</option>)}
+          {targets.length > 1 || !target ? <label className="field"><span>الجهة المستلمة</span>
+            <select value={target ? selection : ""} onChange={e => selectTarget(e.target.value)}>
+              <option value="" disabled>اختر الجهة المستلمة</option>
+              {targets.map(t => <option key={targetKey(t)} value={targetKey(t)}>{t.label}</option>)}
             </select></label> : <p className="muted">الجهة المستلمة · {target.label}</p>}
           <label className="field">
             <span>{kind === "suggestion" ? "ما اقتراحك؟" : "ماذا حدث؟"}</span>
@@ -314,7 +349,7 @@ export function ReportSheet({ close, memberships, pageId }: { close: () => void;
           </label>
           </fieldset>
           {error && <p className="notice" role="alert">{error}</p>}
-          <button type="button" className="button gold" disabled={busy} onClick={() => void send()}>{busy ? "جارٍ الإرسال…" : "أرسل البلاغ"}</button>
+          <button type="button" className="button gold" disabled={busy || !ready || !target} onClick={() => void send()}>{busy ? "جارٍ الإرسال…" : "أرسل البلاغ"}</button>
         </>
       )}
     </Sheet>
@@ -538,7 +573,7 @@ export function LayerRoutes({ route, theme, session, platform }: { route: Exclud
   return (
     <LayerShell theme={theme} session={session} onLogin={() => { pending.current = null; setLoginReason(""); }}>
       {route.name === "stables" && <Directory onReport={openReport} />}
-      {reportAt === location.pathname && session.signedIn && <ReportSheet memberships={session.stables} pageId={route.name === "stable" ? route.id : undefined} close={closeReport} />}
+      {reportAt === location.pathname && session.signedIn && <PublicReportSheet key={session.uid + ":" + reportAt} session={session} pageId={route.name === "stable" && !session.disabledStableIds?.includes(route.id) ? route.id : undefined} close={closeReport} />}
       {route.name === "stable" && <PublicStablePage onReport={openReport} key={route.id} id={route.id} session={session} requireLogin={requireLogin} />}
       {route.name === "invite" && <InviteScreen key={route.token} token={route.token} session={session} onLogin={(reason) => { pending.current = null; setLoginReason(reason); }} />}
       {route.name === "about" && <AboutPage onReport={openReport} />}

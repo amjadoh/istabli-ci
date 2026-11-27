@@ -162,6 +162,8 @@ export async function joinAsVisitor(stableId: string) {
 
 // ---------- مشرف المنصة والبلاغات ----------
 export const platformCommand = <T = any>(action: string, data: Record<string, unknown> = {}) => call<T>("platformAdmin", { ...data, action });
+export const reportMemberships = (stableId?: string) =>
+  call<{ members: import("./service").StableMembership[]; pageStatus: "none" | "former" | "blocked" }>("reportProblem", { action:"memberships", ...(stableId ? { stableId } : {}) });
 export const reportProblem = (requestId: string, text: string, path: string, kind: ReportKind, destination: "stable" | "platform", stableId?: string) =>
   call<{ tracking: string }>("reportProblem", { requestId, text, path, kind, destination, ...(stableId ? { stableId } : {}) });
 

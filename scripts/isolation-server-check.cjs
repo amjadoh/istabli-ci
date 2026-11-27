@@ -55,7 +55,7 @@ async function main() {
 
   // ---------- لقطة قاعدة البيانات كلها ----------
   const GROUPS = [...new Set([...collections.map(storageCollection), "stables", "memberships", "staffAlerts", "appFeedback", "chunks",
-    "stockAlertState", "staffAlertEvents", "pushReminders", "pushDeliveries", "operationUpdates", "pushDevices", "feedbackUsage",
+    "guestReportUsage", "stockAlertState", "staffAlertEvents", "pushReminders", "pushDeliveries", "operationUpdates", "pushDevices", "feedbackUsage",
     // إسطبلي (المرحلة ٣): مجموعات الطبقات (الصور، الصفحة العامة، الدعوات، سجلات المنصة) داخلة في اللقطة أيضاً.
     "files", "page", "invites", "publicStables", "images", "platformReviews", "platformInbox", "platformReports", "platformReportUsage", "platformPublic",
     // إسطبلي: عداد إسطبلات الحساب، وحد ملاحظات الحساب اليومي، وسجل البيانات التجريبية (للخادم وحده).
@@ -449,6 +449,7 @@ async function main() {
     assert.deepEqual(await indexOf("dual", A), { stableName: await nameOf(A), role: "employee", disabled: true });
     assert.equal(JSON.stringify(canon(await memberOf(B, "dual"))), dualInB); assert.equal(JSON.stringify(await indexOf("dual", B)), dualIndexB);
     assert.equal(accounts.get("dual").disabled, false);
+    await refusedUntouched("المعطل لا يرسل بلاغًا لإدارة أ", () => call("reportProblem","dual",{stableId:A,destination:"stable",kind:"problem",requestId:"disabled-report",text:"بلاغ تجريبي"}), /عضويتك.*موقوفة/);
     await rejected("المعطل في «أ» يعمل فيه", () => operate("dual", A, "owner.save", "x-dual-disabled-1", { data: { displayName: "x", phoneNumber: "1" } }), /معطل/);
     await operate("dual", B, "request.create", "x-dual-request-1", { data: { horseName: "مهرة المالك", age: "2", requestType: "boarding", notes: "" } });
     await onlyInside("المعطل في «أ» ما زال يعمل في «ب» بصفته مالكاً", B);
@@ -515,6 +516,12 @@ async function main() {
     const scopedReport = { requestId:"member-report-test", kind:"suggestion", destination:"stable", stableId:A, text:"اقتراح تجريبي داخل الإسطبل" };
     for (const bad of [{kind:"other"}, {destination:"platform"}, {stableId:B}, {destination:"stable",stableId:"nonexistent"}])
       await refusedUntouched("جهة أو نوع غير متاح للعضو", () => call("reportProblem","a_employee",{...scopedReport,...bad}), /اختر|غير متاح/);
+    const offered = await call("reportProblem", "a_employee", {action:"memberships", stableId:B, uid:"adminB"});
+    assert.deepEqual(offered, {members:[{id:A, role:"employee", name:"إسطبل أ الجديد"}], pageStatus:"none"});
+    const outsiderChoices = await call("reportProblem", "outsider", {action:"memberships", stableId:A});
+    assert.equal(outsiderChoices.pageStatus, "former");
+    assert.ok(!outsiderChoices.members.some(m => m.id === A));
+    assert.deepEqual(diff(last, await snapshot()), [], "التحقق من جهات البلاغ للقراءة فقط");
     const reportsBefore = await snapshot();
     const receipts = await Promise.all([1,2].map(() => call("reportProblem","a_employee",scopedReport)));
     assert.deepEqual(receipts[0],receipts[1]);
@@ -529,6 +536,40 @@ async function main() {
     assert.deepEqual(alertPaths.map(p => p.split("/")[3]).sort(), managers);
     assert.ok(writes.every(p => p === notePath || alertPaths.includes(p) || p.startsWith("platformReportUsage/a_employee_")));
     tick();
+    // إسطبلي: عند آخر مكان يتنافس طلبان مختلفان. الطلب المرفوض لا ينشئ بلاغًا أو تنبيهًا أو استهلاكًا.
+    const published = db.doc("publicStables/" + A);
+    assert.equal((await published.get()).exists, false);
+    await published.set({ name:"إسطبل الفحص" });
+    const guestReport = (uid, requestId) => call("reportProblem", uid, {...scopedReport, requestId});
+    account("quota_one");
+    await guestReport("quota_one", "guest-report-first");
+    const usage = db.collection("stables/" + A + "/guestReportUsage");
+    const counters = await usage.get();
+    assert.equal(counters.size, 2);
+    const stableCounter = counters.docs.find(d => /^\d{4}-\d{2}-\d{2}$/.test(d.id));
+    assert.ok(stableCounter);
+    const checkLastSlot = async (uids) => {
+      const before = await snapshot();
+      const results = await Promise.allSettled(uids.map((uid,i) => guestReport(uid, "guest-race-" + uid + i)));
+      assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+      assert.match(results.find(r => r.status === "rejected").reason.message, /غد/);
+      const winner = uids[results.findIndex(r => r.status === "fulfilled")];
+      const paths = diff(before, await snapshot());
+      assert.equal(paths.filter(p => p.startsWith("stables/" + A + "/appFeedback/")).length, 1);
+      assert.deepEqual(paths.filter(p => p.includes("/staffAlerts/")).map(p => p.split("/")[3]).sort(), managers);
+      const budgets = paths.filter(p => p.startsWith(usage.path + "/"));
+      assert.equal(budgets.length, 2);
+      assert.ok(budgets.includes(stableCounter.ref.path));
+      assert.ok(paths.includes("platformReportUsage/" + winner + "_" + stableCounter.id));
+      assert.equal(paths.length, 4 + managers.length);
+    };
+    await checkLastSlot(["quota_one","quota_one"]);
+    assert.equal((await stableCounter.ref.get()).get("count"), 2);
+    await stableCounter.ref.set({count:19});
+    await checkLastSlot([account("quota_two"),account("quota_three")]);
+    assert.equal((await stableCounter.ref.get()).get("count"), 20);
+    await published.delete();
+    last = await snapshot();
     // رسالة الإدارة.
     await refusedUntouched("رسالة على «ب»", () => call("sendManagementMessage", "adminA", { stableId: B, body: "x", requestId: "x-message-0001", recipientIds: [TB.employee] }), notMember);
     await refusedUntouched("رسالة لعضو «ب» من داخل «أ»", () => call("sendManagementMessage", "adminA", { stableId: A, body: "x", requestId: "x-message-0002", recipientIds: [TB.employee] }), /غير نشط أو غير معتمد/);

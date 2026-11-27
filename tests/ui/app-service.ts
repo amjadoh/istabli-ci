@@ -75,7 +75,7 @@ s.users = [
 if(new URLSearchParams(location.search).get("primary")==="1")s.users[0].primary=true;
 if (new URLSearchParams(location.search).get("scenario") === "primary-notifications") {
   s.users = [
-    { id: "qa", displayName: a.displayName, email: "qa@example.test", role: "admin", primary: true, disabled: false, membershipApproved: true },
+    { id: "qa", displayName: a.displayName, email: "qa@example.test", role: "admin", primary: new URLSearchParams(location.search).get("secondary") !== "1", disabled: false, membershipApproved: true },
     { id: "employee", displayName: "موظف تجريبي", email: "employee@example.test", role: "employee", disabled: false, membershipApproved: true },
     { id: "owner-user", displayName: "مالك تجريبي", email: "owner@example.test", role: "owner", disabled: false, membershipApproved: true },
     { id: "disabled", displayName: "عضو معطل", email: "disabled@example.test", role: "viewer", disabled: true, membershipApproved: true },
@@ -228,7 +228,7 @@ if (new URLSearchParams(location.search).get("scenario") === "follow-up") {
 }
 type StartupProgress = { stage: "session" | "access" | "data" | "maintenance" | "ready"; completed: number; total: number };
 export type StableMembership = { id: string; name: string; role: string };
-export type StableSession = { list: StableMembership[]; current: string | null; email: string; uid?: string; name?: string };
+export type StableSession = { membershipsReady?: boolean; list: StableMembership[]; current: string | null; email: string; uid?: string; name?: string };
 let emit: (s: State, a: Actor | null, error?: string, phase?: import("../../src/auth-recovery").AuthPhase, progress?: StartupProgress, stables?: StableSession) => void = () => {};
 // بوابة الإسطبل في بيانات الفحص: stable-create (حساب بلا إسطبل) و stable-pick (حساب في إسطبلين ببيانات مختلفة).
 const stableScenario = new URLSearchParams(location.search).get("scenario") || "";
@@ -237,12 +237,18 @@ const qaStables: StableMembership[] = stableScenario === "stable-pick"
   : [];
 let qaCurrentStable: string | null = null;
 const qaStableCalls: (string | null)[][] = [];
-const qaSession = (): StableSession => ({ list: [...qaStables], current: qaCurrentStable, email: "qa@example.test" });
+const qaSession = (): StableSession => ({ membershipsReady: true, list: [...qaStables], current: qaCurrentStable, email: "qa@example.test" });
 const qaStableState = (id: string): State => {
   const stable = qaStables.find(x => x.id === id)!;
-  if (id === "qa_stable_a") return { ...s, settings: [{ id: "main", stableName: stable.name }] };
+  const manager = {...s.users[0], disabled:false, membershipApproved:true};
+  const recipients = stableScenario === "stable-pick" ? [
+    { id:"active_" + id, displayName:"عضو " + stable.name, role:"owner", disabled:false, membershipApproved:true },
+    { id:"off", displayName:"عضو معطّل", role:"employee", disabled:true, membershipApproved:true },
+    { id:"pending", displayName:"عضو معلّق", role:"viewer", disabled:false, membershipApproved:false },
+  ] : [];
+  if (id === "qa_stable_a") return { ...s, users: [manager, ...recipients], settings: [{ id: "main", stableName: stable.name }] };
   return { ...emptyState(), settings: [{ id: "main", stableName: stable.name }],
-    users: [{ id: "qa", displayName: a.displayName, email: "qa@example.test", role: "admin" }],
+    users: [manager, ...recipients],
     horses: id === "qa_stable_b" ? [{ id: "other", name: "خيل المربط الآخر", ownerId: "qa", ownerName: "الإسطبل", entryDate: "2026-10-01", status: "private", boardingFee: 0, feeding: [] }] : [] };
 };
 (window as any).__stableQA = () => ({ calls: qaStableCalls.map(c => [...c]), current: qaCurrentStable, list: [...qaStables] });
@@ -336,7 +342,7 @@ export function connect(fn: typeof emit) {
       const failure = params.get("authFailure");
       if(failure === "waiting" || failure === "blocked") {
         mark("authFailure");
-        fn(emptyState(), null, failure === "waiting" ? "تعذر الاتصال التجريبي" : "تعذر التحقق من صلاحية الحساب التجريبي", failure, {stage:"access", completed:1, total:5});
+        fn(emptyState(), null, failure === "waiting" ? "تعذر الاتصال التجريبي" : "تعذر التحقق من عضوية الحساب التجريبي", failure, {stage:"access", completed:1, total:5});
         return;
       }
       mark("authReady");
@@ -361,6 +367,16 @@ export function connect(fn: typeof emit) {
     // دخل بحسابه ولم يُفتح إسطبل بعد.
     fn(emptyState(),null,undefined,"choosing",undefined,qaSession());
     return ()=>{emit=()=>{};};
+  }
+  if (scenario === "layer-memberships") {
+    const update = (list: StableMembership[], disabledStableIds: string[] = [], membershipsReady = true) => {
+      (window as any).__reportIndex = list;
+      const session = { ...qaSession(), uid:"qa", list, disabledStableIds, membershipsReady };
+      fn(emptyState(), null, undefined, "choosing", undefined, session);
+    };
+    (window as any).__reportMemberships = update;
+    update([], [], false);
+    return () => { emit = () => {}; };
   }
   if(scenario==="layer-account"){
     // إسطبلي (المرحلة ٣): دخل بحسابه ولا إسطبل له (لشاشات ما قبل الدخول التي تحتاج حساباً).
@@ -444,7 +460,7 @@ const authFailure = (code: string) => Object.assign(new Error(`Firebase: Error (
 function enterAccount(email: string) {
   qaAccount = email;
   const account = qaAccounts.get(email)!;
-  emit(emptyState(), null, undefined, account.verified ? "choosing" : "unverified", undefined, { list: [], current: null, email, uid: "qa-password", name: account.name });
+  emit(emptyState(), null, undefined, account.verified ? "choosing" : "unverified", undefined, { membershipsReady:true, list: [], current: null, email, uid: "qa-password", name: account.name });
 }
 export async function loginWithPassword(email: string, password: string) {
   qaAuthLog.push(["password", email]);

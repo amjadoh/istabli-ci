@@ -72,6 +72,10 @@ async function main() {
       assert.deepEqual(page.docs.map((d) => d.id), [A, B], "الدليل: المنشور فقط، بالمدينة ثم الاسم");
       const found = await allow(getDocs(query(collection(db, "publicStables"), where("keywords", "array-contains", "واحه"), orderBy("cityKey"), orderBy("nameKey"), limit(13))), `${who} يبحث في الدليل`);
       assert.deepEqual(found.docs.map((d) => d.id), [A]);
+      for (const [cityKey, expected] of [[publicA.cityKey, [A]], ["جده", []]]) {
+        const both = await allow(getDocs(query(collection(db, "publicStables"), where("cityKey", "==", cityKey), where("keywords", "array-contains", "واحه"), orderBy("cityKey"), orderBy("nameKey"), limit(13))), "المدينة وكلمة البحث معًا");
+        assert.deepEqual(both.docs.map(d => d.id), expected);
+      }
       await allow(getDocs(query(collection(db, "publicStables"), limit(20))), `${who} يستعرض بحد ٢٠`);
       // غير المنشور ليس في النسخة العامة: قراءته تعيد «غير موجود» لا بيانات.
       assert.equal((await allow(getDoc(doc(db, `publicStables/${HIDDEN}`)), `${who} يسأل عن صفحة غير منشورة`)).exists(), false);

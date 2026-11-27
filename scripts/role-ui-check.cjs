@@ -64,6 +64,24 @@ module.exports = async function checkRoleScreens(browser, base) {
         await openMenu(); await button(menu,"طلبات تسجيل الخيل").click(); await fits();
       }
       await openMenu(); await button(menu,"سجل العمليات").click(); await fits();
+      if (admin) {
+        // إسطبلي: نبدّل الإسطبل من البوابة ونقرأ العناصر الفعلية في قائمة المستلمين مرتين.
+        await page.goto(base + "/tests/ui/app.html?scenario=stable-pick&primary=" + Number(role === "primary"));
+        const gate = page.getByRole("main", {name:"اختيار الإسطبل"});
+        for (const name of ["إسطبل الريان", "مربط الفهد"]) {
+          await gate.getByRole("button", {name:new RegExp(name)}).click();
+          await nav.waitFor();
+          await openMenu();
+          await button(menu,"الإشعارات").click();
+          const composer = main.locator(".management-message-composer");
+          await composer.getByRole("button",{name:/اختر شخصًا أو أكثر/}).click();
+          assert.deepEqual(await composer.locator(".recipient-option:not(.all) b").allTextContents(), ["مدير تجريبي", "عضو " + name]);
+          if (name === "إسطبل الريان") {
+            await openMenu();
+            await button(menu,"تبديل الإسطبل").click();
+          }
+        }
+      }
       assert.deepEqual(errors, []);
       console.log("PASS role screens " + role);
     } finally { await page.close(); }

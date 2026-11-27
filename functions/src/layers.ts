@@ -661,50 +661,91 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
     catch (e) { refuse(e, "تعذر تنفيذ الإجراء"); }
   });
 
-  /** «بلّغ عن مشكلة»: أي حساب موثّق. يصل المشرف برقم متابعة. إعادة الإرسال نفسه لا تكرر البلاغ، وللحساب حد يومي. */
+  async function activeReportMembers(tx: Transaction, who: Verified) {
+    const uid = who.u.uid;
+    const index = await tx.get(db.collection(`users/${uid}/memberships`).where("disabled", "==", false));
+    const members = [];
+    for (const row of index.docs) {
+      const actual = (await tx.get(db.doc(memberPath(row.id, uid)))).data();
+      if (!actual || actual.disabled || actual.deleted) continue;
+      members.push({ id: row.id, role: resolveAccess(who.identity, actual), name: safeName(row.data().stableName) });
+    }
+    return members;
+  }
+
+  /** خيارات البلاغ وإرساله للحساب الموثق. تُفحص الجهة وتُحسم الحصص داخل معاملة الإرسال. */
   const reportProblem = onCall(options, async (request) => {
     const who = await verify(request);
     try {
-      const text = cleanText(request.data?.text, "وصف المشكلة", 5, 1000);
-      const data = request.data;
-      const kind = reportKind(data.kind === undefined && !data.destination ? "problem" : data.kind);
-      const requested = data.destination;
-      if (requested !== undefined && requested !== "platform" && requested !== "stable") throw new InputError("اختر جهة البلاغ");
+      const data = request.data || {};
       const context = data.stableId === undefined ? "" : stableIdOf(data);
-      const requestId = cleanRequestId(data.requestId), uid = who.u.uid, now = Date.now();
-      const usage = db.doc(`platformReportUsage/${uid}_${dayKey(now)}`);
+      if (data.action === "memberships") return await db.runTransaction(async tx => {
+        const members = await activeReportMembers(tx, who);
+        const page = context ? (await tx.get(db.doc(memberPath(context, who.u.uid)))).data() : undefined;
+        const pageStatus = page?.deleted ? "former" : page?.disabled ? "blocked" : "none";
+        return { members, pageStatus };
+      });
+      const text = cleanText(data.text, "وصف المشكلة", 5, 1000);
+      const destination = data.destination;
+      if (destination === undefined) throw new InputError("حدّث التطبيق ثم اختر جهة البلاغ وأعد الإرسال");
+      if (destination !== "platform" && destination !== "stable") throw new InputError("اختر جهة البلاغ");
+      const kind = reportKind(data.kind);
+      const requestId = cleanRequestId(data.requestId), uid = who.u.uid, now = Date.now(), day = dayKey(now);
+      const usage = db.doc(`platformReportUsage/${uid}_${day}`);
       return await db.runTransaction(async tx => {
         let sid = context;
-        const memberships = () => tx.get(db.collection(`users/${uid}/memberships`).where("disabled", "==", false).limit(2));
         if (!sid) {
-          const joined = await memberships();
-          ensure(joined.size < 2, "اختر إسطبلك لإرسال البلاغ");
-          sid = joined.docs[0]?.id || "";
+          const active = await activeReportMembers(tx, who);
+          ensure(active.length < 2, "اختر إسطبلك لإرسال البلاغ");
+          sid = active[0]?.id || "";
         }
         const member = sid ? (await tx.get(db.doc(memberPath(sid, uid)))).data() : undefined;
-        let destination: "stable" | "platform" = "platform";
-        if (member) {
-          destination = resolveAccess(who.identity, member) === "admin" ? "platform" : "stable";
-          ensure(!requested || requested === destination, "اختر جهة البلاغ الخاصة بعضويتك");
-        } else if (requested === "stable") {
-          ensure(sid && (await memberships()).empty && (await tx.get(db.doc(publicPath(sid)))).exists, "هذا الإسطبل غير متاح للبلاغ");
-          destination = "stable";
+        const guest = !member || member.deleted === true;
+        if (!guest) {
+          ensure(!member.disabled, "عضويتك في هذا الإسطبل موقوفة. تواصل مع الإدارة لمراجعتها");
+          const expected = resolveAccess(who.identity, member) === "admin" ? "platform" : "stable";
+          ensure(destination === expected, "اختر جهة البلاغ الخاصة بعضويتك");
         } else {
-          ensure(!sid, "اختر جهة البلاغ الخاصة بعضويتك");
+          // الفهرس يرشّح العضويات فقط. قد تبقى فيه إشارة لوثيقة عضو لم تعد موجودة.
+          if (sid && !(member?.deleted && destination === "stable")) {
+            const active = await activeReportMembers(tx, who);
+            ensure(active.length === 0, "اختر جهة البلاغ الخاصة بعضويتك");
+          }
+          if (destination === "stable") {
+            ensure(sid, "اختر إسطبلًا لإرسال البلاغ");
+            const live = await tx.get(db.doc(publicPath(sid)));
+            const stable = await tx.get(db.doc(stablePath(sid)));
+            ensure(live.exists && stable.exists && !isSuspended(stable.data()), "هذا الإسطبل غير متاح للبلاغ");
+          }
         }
         const id = destination === "stable" ? derivedId("stable-report", sid, uid, requestId) : derivedId("report", uid, requestId);
         const tracking = trackingCode(id);
         const ref = destination === "stable" ? db.doc(stablePath(sid) + "/appFeedback/" + id) : db.doc("platformReports/" + id);
         const existing = await tx.get(ref);
         if (existing.exists) return { ok: true, tracking };
-        const used = Number((await tx.get(usage)).data()?.count) || 0;
-        ensure(used < LAYER_LIMITS.reportsPerAccountPerDay, "وصلت حد البلاغات اليوم؛ حاول غدًا");
-        const createdAt = new Date(now).toISOString();
+        const limits: { ref: typeof usage; max: number; message: string }[] = [{
+          ref: usage, max: LAYER_LIMITS.reportsPerAccountPerDay, message: "وصلت حد البلاغات اليوم؛ حاول غدًا",
+        }];
+        if (guest && destination === "stable") {
+          const counters = db.collection(stablePath(sid) + "/guestReportUsage");
+          limits.push(
+            { ref: counters.doc(derivedId("sender", uid) + "_" + day), max: LAYER_LIMITS.guestReportsPerSenderPerStablePerDay,
+              message: "وصل بلاغاك لهذا الإسطبل اليوم. يمكنك إرسال بلاغ آخر غدًا" },
+            { ref: counters.doc(day), max: LAYER_LIMITS.guestReportsPerStablePerDay,
+              message: "اكتمل عدد بلاغات الزوار لهذا الإسطبل اليوم. حاول غدًا" },
+          );
+        }
+        const counts = await Promise.all(limits.map(async ({ ref, max, message }) => {
+          const used = Number((await tx.get(ref)).data()?.count) || 0;
+          ensure(used < max, message);
+          return { ref, count: used + 1 };
+        }));
         const managers = destination === "stable" ? await tx.get(db.collection(stablePath(sid) + "/users").where("role", "==", "admin")) : null;
-        tx.set(usage, { count: used + 1 });
+        const createdAt = new Date(now).toISOString();
+        for (const {ref, count} of counts) tx.set(ref, {count});
         if (managers) {
           tx.create(ref, { destination, kind, text, tracking, status: "new", createdAt, syncState: "queued", files: [],
-            createdBy: uid, createdByName: String(member?.displayName || who.u.displayName || "زائر"), title: text.slice(0, 80) });
+            createdBy: uid, createdByName: safeName(member?.deleted ? undefined : member?.displayName, safeName(who.u.displayName, "زائر")), title: text.slice(0, 80) });
           for (const manager of managers.docs) {
             const u = manager.data();
             if (u.disabled || u.deleted || u.membershipApproved !== true) continue;

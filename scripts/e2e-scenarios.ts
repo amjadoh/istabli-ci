@@ -420,7 +420,8 @@ const beforeRevocation = (await readState()).bookings.find((b) => b.id === "e2e-
 await founder.call("manageMember", { action: "delete", id: staff.uid });
 await rejected("جلسة الموظف نفسها استطاعت القراءة بعد سحب العضوية", /permission-denied|insufficient permissions/i,
   getDocFromServer(employeeHorse));
-await rejected("جلسة الموظف نفسها استطاعت تنفيذ أمر بعد سحب العضوية", /غير مسجل|معطل أو محذوف|الحساب غير متاح|صلاحية/,
+// إسطبلي: رسالة الصفة غير المعروفة تستخدم وصف العضوية الجديد.
+await rejected("جلسة الموظف نفسها استطاعت تنفيذ أمر بعد سحب العضوية", /غير مسجل|معطل أو محذوف|الحساب غير متاح|صفة العضو غير معروفة/,
   staff.call("operate", { action: "booking.review", requestId: "e2e-staff-revoked", id: "e2e-fresh-price", data: { decision: "confirm" } }));
 if (!isDeepStrictEqual((await readState()).bookings.find((b) => b.id === "e2e-fresh-price"), beforeRevocation))
   fail("تغير حجز قائم بعد محاولة الموظف المحذوف");
