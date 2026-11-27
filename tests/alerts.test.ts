@@ -9,6 +9,9 @@ test("collection reminders use Saudi21:00 and only the unpaid amount due today",
   // End of period (default): the October cycle keyed on the 18th is due on the month's last day.
   assert.equal(collectionDueAlerts(s,"2026-10-18").length,0);
   assert.equal(collectionDueAlerts(s,"2026-10-30").length,0);
+  // إسطبلي: تنبيه اليوم يصف ما بقي من بنود اليوم فقط.
+  assert.equal(collectionDueAlerts(s,"2026-10-31")[0].title,"تحصيل اليوم");
+  assert.match(collectionDueAlerts(s,"2026-10-31")[0].body,/مستحق اليوم/);
   assert.equal(collectionDueAlerts(s,"2026-10-31")[0].amount,700);
   s.income=[{id:"r",horseId:"h",accountVersion:1,amount:300,collectedAt:"2026-10-18",allocations:[{id:"boarding_2026-10-18",amount:300}]}];
   assert.equal(collectionDueAlerts(s,"2026-10-31")[0].amount,400);

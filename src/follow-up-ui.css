@@ -63,8 +63,8 @@
 }
 /* Today's tasks: prioritised list */
 .today-actions .follow-up-heading h2{font-size:16px}
-.task-banner{display:flex;align-items:center;gap:14px;background:linear-gradient(100deg,var(--coral-soft),var(--gold-soft));border-radius:16px;padding:12px 14px;margin-top:12px}
-.task-banner>b{font-size:30px;line-height:1;color:var(--coral);font-variant-numeric:tabular-nums}
+.task-banner{display:grid;gap:4px;background:linear-gradient(100deg,var(--coral-soft),var(--gold-soft));border-radius:16px;padding:12px 14px;margin-top:12px}
+.task-banner b{font-size:20px;line-height:1;color:var(--coral);font-variant-numeric:tabular-nums}
 .task-banner>span{font-size:12.5px;line-height:1.7}
 .task-total{color:var(--ink);font-variant-numeric:tabular-nums}
 .task-list{list-style:none;margin:8px 0 0;padding:0}

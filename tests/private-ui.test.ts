@@ -1,3 +1,4 @@
+// إسطبلي: الرأس يعرض أرقام الشهر الثلاثة للإدارة، ويبقى الباقي في التفصيل.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
@@ -34,7 +35,7 @@ test("private horse shows its cost and never shows owner balance or collection c
     }),
   );
   assert.match(html, /1,800\.00/);
-  assert.match(html, /تكلفة الخيل \(ملك الإسطبل\)/);
+  assert.match(html, /تكلفة رعايته \(ملك الإسطبل\)/);
   assert.doesNotMatch(
     html,
     /متبقي|المتبقي|التحصيل خلال الشهر|إيواء شهري متوقع/,
@@ -68,11 +69,13 @@ test("boarding horse retains expected income and owner balance in its financial 
       staff: true,
     }),
   );
-  assert.match(html, /الإيواء والخدمات/);
+  assert.match(html, /المستحق عن الخيل/);
   assert.match(html, /700\.00/);
-  assert.match(html, /المتبقي/);
+  assert.doesNotMatch(html, /باقي حساب هذا الخيل/);
+  assert.match(html, /تكلفة رعايته/);
+  assert.match(html, /النتيجة/);
   // The owner view keeps the familiar collection figures.
   const owner = renderToStaticMarkup(createElement(HorseFinancialPanel, { state: s, horse, month: "2026-10", staff: false }));
-  assert.match(owner, /متبقي حتى نهاية الشهر/);
-  assert.doesNotMatch(owner, /الفائض|العجز|التكلفة/);
+  assert.match(owner, /باقي حساب هذا الخيل · نهاية الشهر/);
+  assert.doesNotMatch(owner, /الفائض|العجز|التكلفة|تكلفة رعايته|النتيجة/);
 });

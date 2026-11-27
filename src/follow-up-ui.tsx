@@ -1,3 +1,4 @@
+import { FINANCE } from "../functions/src/finance-terms";
 import { CheckCircle2, ChevronLeft } from "lucide-react";
 import type { FollowUpObservation, OperationalFollowUp } from "../functions/src/follow-up";
 import { displayAmount, displayDate, displayMonth, displayNumber } from "./format";
@@ -39,7 +40,10 @@ export function TodayActions({followUp,showTotal=true,stockItems=[],onHorse,onIn
   return <section className="card follow-up-card today-actions" dir="rtl" aria-label="مهام اليوم">
     <header className="follow-up-heading"><h2>مهام اليوم</h2><time dateTime={today}>{displayDate(today)}</time></header>
     {!tasks.length?<p className="follow-up-empty"><CheckCircle2 size={19}/> لا توجد مهام مطلوبة اليوم حسب السجلات الحالية.</p>:<>
-      <div className="task-banner"><b>{displayNumber(tasks.length)}</b><span>{tasks.length === 1 ? "مهمة بانتظارك اليوم" : "مهام بانتظارك اليوم"}{showTotal && collect > 0 && <><br/>إجمالي مبالغ التحصيل <strong className="task-total">{displayAmount(collect)}</strong> ر.س</>}</span></div>
+      <div className="task-banner">
+        <span><b>{displayNumber(tasks.length)}</b> {tasks.length === 1 ? "مهمة بانتظارك اليوم" : "مهام بانتظارك اليوم"}</span>
+        {showTotal && <span>{FINANCE.taskCollection} <strong className="task-total">{displayAmount(collect)}</strong> ر.س</span>}
+      </div>
       <ul className="task-list">{tasks.map(task=><li key={task.key}>
         <button type="button" data-kind={task.kind} onClick={task.open}>
           <span className="task-box" aria-hidden="true"/>
@@ -82,9 +86,9 @@ export function CashForecast({forecast}:{forecast:OperationalFollowUp["forecast"
       <h3>المتبقي على الملاك</h3>
       <dl className="follow-up-amounts">
         <div><dt>متأخرات من أشهر سابقة</dt><dd>{displayAmount(forecast.receivables.priorMonthArrears)} ر.س</dd></div>
-        <div><dt>متأخر من الشهر الحالي</dt><dd>{displayAmount(forecast.receivables.overdueThisMonth)} ر.س</dd></div>
-        <div><dt>مستحق اليوم</dt><dd>{displayAmount(forecast.receivables.dueToday)} ر.س</dd></div>
-        <div><dt>استحقاقات قادمة حتى نهاية الشهر</dt><dd>{displayAmount(forecast.receivables.upcoming)} ر.س</dd></div>
+        <div><dt>{FINANCE.late} من الشهر الحالي</dt><dd>{displayAmount(forecast.receivables.overdueThisMonth)} ر.س</dd></div>
+        <div><dt>{FINANCE.today}</dt><dd>{displayAmount(forecast.receivables.dueToday)} ر.س</dd></div>
+        <div><dt>{FINANCE.later} حتى نهاية الشهر</dt><dd>{displayAmount(forecast.receivables.upcoming)} ر.س</dd></div>
       </dl>
       <p className="follow-up-description">المتبقي بعد احتساب الدفعات الجزئية والمقدمة، ويشمل الإيواء والمصروفات المطلوب استردادها من الملاك.</p>
       <h3>مصروفات لم تُسدّد</h3>

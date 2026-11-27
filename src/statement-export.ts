@@ -1,0 +1,25 @@
+import { FINANCE } from "../functions/src/finance-terms";
+import type {State} from "../functions/src/domain";
+import {businessDay} from "../functions/src/dates";
+import {horseAccount} from "../functions/src/accounts";
+import {isPrivateHorse} from "../functions/src/services";
+import {horseStatement} from "./owner-statement";
+
+/** الكشف من حساب المالك المختار، حتى حين يكون المصدر معاينة بحالة أوسع. */
+export function statementRows(state: State, ownerId: string, day: string, horseId?: string) {
+  const rows: (string | number)[][] = [];
+  for (const h of state.horses.filter(h => h.ownerId === ownerId && !isPrivateHorse(h) && (!horseId || h.id === horseId))) {
+    const account = horseAccount(state,h,day);
+    const summary = horseStatement(state,h,day,account);
+    rows.push([h.name,FINANCE.due,day,summary.due],[h.name,FINANCE.late,day,summary.late],
+      [h.name,FINANCE.horseBalance,day,account.outstanding]);
+    if (account.credit) rows.push([h.name,FINANCE.credit,day,account.credit]);
+    if (summary.next) rows.push([h.name,FINANCE.next,summary.next.date,summary.next.amount]);
+    for (const item of account.items) rows.push([h.name,item.name,item.dueDate,item.amount,item.paid,item.remaining]);
+    for (const receipt of state.income.filter(r => r.horseId === h.id && r.status !== "pending" && r.collectedAt && businessDay(r.collectedAt) <= day)) {
+      rows.push([h.name,"سند " + receipt.id,businessDay(receipt.collectedAt),receipt.amount,"","",
+        receipt.status === "void" ? "ملغاة" : receipt.status === "replaced" ? "تم تصحيحها" : "مسجلة"]);
+    }
+  }
+  return rows;
+}

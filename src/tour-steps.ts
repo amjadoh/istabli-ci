@@ -1,3 +1,4 @@
+import { FINANCE } from "../functions/src/finance-terms";
 import { BRAND } from "./brand";
 import type { Actor } from "../functions/src/domain";
 
@@ -67,7 +68,7 @@ export function tourSteps(actor: { role: string } | null): TourStep[] {
       { id: "add-horse", tab: "horses", icon: "add", targets: ['.round-add[aria-label="إضافة خيل"]', nav("horses")], title: "إضافة خيل",
         body: "من هنا تسجّل خيلًا جديدًا: مالكه، وتغذيته، ورسوم إيوائه، ومتى يدفع المالك (بداية الفترة أو نهايتها)." },
       { id: "horse", tab: "horses", action: "horse-detail", icon: "edit", targets: ["dialog[open] button|تعديل", ".horse-card", nav("horses")], title: "تعديل بيانات الخيل",
-        body: "اضغط على الخيل ليفتح ملفه: في الأعلى حسابه بثلاثة أرقام (الإيواء والخدمات، والتكلفة، والفائض)، وتحته خدماته تسجّلها من الملف نفسه. ومن «تعديل» تغيّر بياناته ورسومه وتغذيته ومتى يدفع المالك.",
+        body: `اضغط على الخيل ليفتح ملفه: في الأعلى حسابه بثلاثة أرقام (${FINANCE.horseDue}، و${FINANCE.care}، و${FINANCE.result})، وتحته خدماته تسجّلها من الملف نفسه. ومن «تعديل» تغيّر بياناته ورسومه وتغذيته ومتى يدفع المالك.`,
         empty: { targets: ['.round-add[aria-label="إضافة خيل"]', nav("horses")],
           body: "لا توجد خيل حتى الآن. بعد أن تضيف خيلًا، اضغط عليه ليفتح ملفه، ومنه «تعديل» لتغيير بياناته ورسومه ومتى يدفع المالك." } },
       { id: "stock", tab: "inventory", icon: "stock", targets: ["main button|تعديل الصنف", nav("inventory")], title: "المخزون وتعديل الأصناف",
@@ -75,12 +76,12 @@ export function tourSteps(actor: { role: string } | null): TourStep[] {
         empty: { targets: [".round-add", nav("inventory")],
           body: "لا توجد أصناف حتى الآن. أضف أول صنف من هنا، ثم عدّله من «تعديل الصنف» تحت بطاقته." } },
       { id: "income", tab: "income", icon: "wallet", targets: ['[data-tour="collect-card"]', nav("income")], title: "التحصيل",
-        body: "كل خيل بحالته: «لم يستحق بعد» أو «مستحق اليوم» أو «متأخر» بالأحمر. اضغط «كشف الحساب وتسجيل دفعة» لأي خيل.",
+        body: `كل خيل بحالته: «${FINANCE.later}» أو «${FINANCE.today}» أو «${FINANCE.late}» بالأحمر. اضغط «${FINANCE.statement}» لأي خيل.`,
         empty: { targets: [nav("income")],
-          body: "عندما تضيف خيلًا له رسوم إيواء يظهر هنا بحالته: «لم يستحق بعد» أو «مستحق اليوم» أو «متأخر»، ومنه تسجّل الدفعات." } },
+          body: `عندما تضيف خيلًا له رسوم إيواء يظهر هنا بحالته: «${FINANCE.later}» أو «${FINANCE.today}» أو «${FINANCE.late}»، ومنه تسجّل الدفعات.` } },
       { id: "statement", tab: "income", action: "account", icon: "statement",
         targets: ['dialog[aria-label="كشف حساب الخيل"] button|تسجيل دفعة', 'dialog[aria-label="كشف حساب الخيل"]', nav("income")], title: "كشف الحساب وتصحيح الدفعات",
-        body: "كل شهر بحالته وما سُدد منه. «تسجيل دفعة» لدفعة جديدة أو متأخرات. وإذا سجّلت دفعة بالخطأ فافتح سندها من الكشف نفسه واضغط «تصحيح» أو «إلغاء».",
+        body: `افتح بنود الشهر لمراجعة «${FINANCE.settled}» والباقي. اختر «تسجيل دفعة» لسداد جديد أو لمتأخرات. لتصحيح دفعة أو إلغائها افتح سندها في الكشف.`,
         empty: { targets: [nav("income")], body: "كشف حساب كل خيل يفتح من التحصيل: فيه الأشهر، وتسجيل الدفعات، وتصحيح أي دفعة سُجّلت بالخطأ." } },
       { id: "expenses", tab: "expenses", icon: "receipt", targets: ['.round-add[aria-label="إضافة مصروف"]', nav("expenses")], title: "المصروفات",
         body: "أضف راتبًا أو علاجًا أو أي مصروف، وسجّل سداده. ولتعديله اضغط «تعديل» على بطاقته قبل أن يرتبط بسداد. والمحمّل على المالك يُضاف إلى كشف حسابه." },
@@ -131,8 +132,8 @@ export function tourSteps(actor: { role: string } | null): TourStep[] {
           body: "زيارة الإسطبل أو ركوب خيلك بموعد محدد، وكثير منها مجاني لملاك الخيل. ومن «حجوزاتي» تتابع مواعيدك. وتجدها في قائمة حسابك ← «الخدمات والحجز»." } as TourStep]
       : []),
     { id: "income", tab: "income", icon: "wallet", targets: ['[data-tour="collect-card"]', nav("income")], title: "حسابك ودفعاتك",
-      body: "كشف حسابك: ما سُدد، وما «لم يستحق بعد»، وما تأخر، مع سندات دفعاتك.",
-      empty: { targets: [nav("income")], body: "بعد تسجيل خيلك يظهر هنا كشف حسابك: ما سُدد، وما «لم يستحق بعد»، وما تأخر، مع سندات دفعاتك." } },
+      body: `كشف حسابك: ما سُدد، وما «${FINANCE.later}»، وما تأخر، مع سندات دفعاتك.`,
+      empty: { targets: [nav("income")], body: `بعد تسجيل خيلك يظهر هنا كشف حسابك: ما سُدد، وما «${FINANCE.later}»، وما تأخر، مع سندات دفعاتك.` } },
     { id: "bell", icon: "bell", targets: ['header [aria-label="التنبيهات"]'], title: "التنبيهات",
       body: "هنا تصلك رسائل الإسطبل، وإشعار حل بلاغك، وتحديثات التطبيق." },
     { id: "account", action: "account-menu", icon: "account", targets: [".account-popover", ".account-menu-toggle"], title: "قائمة حسابك",

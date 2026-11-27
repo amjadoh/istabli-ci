@@ -1,3 +1,4 @@
+// إسطبلي: مدخل الكشف واحد وتبقى ضوابط تحصيل الخيل الخاص مختبرة.
 // Exercises the real app UI against the isolated in-memory test service.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -153,7 +154,7 @@ async function main() {
           await detail.waitFor();
           assert.doesNotMatch(
             await detail.textContent(),
-            /متبقي على المالك|المتبقي على المالك|تسجيل دفعة|كشف الحساب وتسجيل/,
+            /متبقي على المالك|المتبقي على المالك|تسجيل دفعة|كشف الحساب|باقي حساب هذا الخيل/,
           );
           await page.screenshot({
             path: path.join(output, "private-horse.png"),
@@ -268,7 +269,7 @@ async function main() {
             .click();
           await page
             .getByRole("button", {
-              name: "كشف الحساب وتسجيل دفعة",
+              name: "كشف الحساب",
               exact: true,
             })
             .click();
@@ -507,7 +508,7 @@ async function main() {
         .getByRole("button", { name: "التحصيل", exact: true })
         .click();
       await page
-        .getByRole("button", { name: "كشف الحساب وتسجيل دفعة", exact: true })
+        .getByRole("button", { name: "كشف الحساب", exact: true })
         .click();
       const account = page.getByRole("dialog", {
         name: "كشف حساب الخيل",

@@ -61,6 +61,18 @@ async function noActions(page) {
     assert.ok(result.timings.dashboardVisible-last<700,"Animation introduced a minimum startup wait");
     await context.close();
   });
+  // إسطبلي: لا يَظهر صفر على المالك أثناء التحميل، وتظهر حالة الخلو بلا أحمر بعده.
+  await check("المالك ينتظر اكتمال الحساب قبل عبارة الخلو",async()=>{
+    const {page,context}=await open({emptyOwner:"1",authDelay:"40",dataDelay:"160",readyDelay:"1500"});
+    await page.waitForFunction(()=>!!window.__startupQA.timings.dataArrived);
+    assert.equal(await page.getByText("ما عليك شيء الآن",{exact:true}).count(),0);
+    const card=page.getByRole("region",{name:"المستحق حتى اليوم"});
+    await card.getByText("ما عليك شيء الآن",{exact:true}).waitFor();
+    assert.equal(await card.locator(".value-negative").count(),0);
+    await page.getByText("ما سجلت دفعات في آخر ٦ أشهر",{exact:true}).waitFor();
+    assert.equal(await page.locator(".chart i").count(),0);
+    await context.close();
+  });
   await check("Horse deep links wait for complete financial data and open details stay current", async()=>{
     const {page,context}=await open({horse:"horse",earlyHorse:"1",authDelay:"60",dataDelay:"550",readyDelay:"900",updateDelay:"40"});
     await page.waitForFunction(()=>!!window.__startupQA.timings.earlyHorse);

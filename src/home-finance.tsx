@@ -1,6 +1,8 @@
+import { FINANCE } from "../functions/src/finance-terms";
 import { useMemo, useState } from "react";
 import type { State } from "./service";
 import { monthlyOverview } from "../functions/src/monthly-overview";
+import { receiptCash } from "../functions/src/receipt-cash";
 import { collectionHistory } from "../functions/src/collection-history";
 import { incomeStatement, inventorySufficiency, ownerReceivablesToDate } from "../functions/src/home-summary";
 import { accountingStart } from "../functions/src/accounting-boundary";
@@ -21,7 +23,8 @@ export function MonthResult({ state, month }: { state: State; month: string }) {
     <section className="hf-hero" aria-label="إيرادات وتكاليف الشهر">
       <h2>إيرادات وتكاليف الشهر</h2>
       <p className="hf-sub">{displayMonth(month)} · على أساس الاستحقاق</p>
-      <p className={`hf-hero-net ${net < 0 ? "neg" : "pos"}`}><bdi>{signed(net)}</bdi><small>ر.س صافي الشهر</small></p>
+      <p className={`hf-hero-net ${net < 0 ? "neg" : "pos"}`}><bdi>{signed(net)}</bdi><small>ر.س · {FINANCE.monthResult}</small></p>
+      <p className="hf-sub">{FINANCE.purchaseNote}</p>
       <div className="hf-pair">
         <div><small>الإيرادات</small><b><bdi>{amount(f.revenue)}</bdi></b></div>
         <div><small>التكاليف</small><b><bdi>{amount(f.cost)}</bdi></b></div>
@@ -31,8 +34,8 @@ export function MonthResult({ state, month }: { state: State; month: string }) {
         <dt>مشتريات المخزون</dt><dd><bdi>{amount(f.purchases)}</bdi></dd>
         <dt>مصروفات أخرى</dt><dd><bdi>{amount(f.otherPlan)}</bdi></dd>
       </dl>
-      {f.currentUnpaid > 0 && <p className="hf-hero-note"><span>منها تكاليف غير مسددة</span><b><bdi>{amount(f.currentUnpaid)}</bdi></b></p>}
-      {f.oldUnpaid > 0 && <p className="hf-hero-note late"><span>التزامات متأخرة من أشهر سابقة</span><b><bdi>{amount(f.oldUnpaid)}</bdi></b></p>}
+      {f.currentUnpaid > 0 && <p className="hf-hero-note"><span>{FINANCE.currentCosts}</span><b><bdi>{amount(f.currentUnpaid)}</bdi></b></p>}
+      {f.oldUnpaid > 0 && <p className="hf-hero-note late"><span>{FINANCE.priorCosts}</span><b><bdi>{amount(f.oldUnpaid)}</bdi></b></p>}
     </section>
   );
 }
@@ -47,22 +50,23 @@ export function OwnerCollection({ state, collectedArrears }: { state: State; col
       <h2>تحصيل مستحقات الملاك</h2>
       <p className="hf-sub">تراكمي حتى <bdi>{displayDate(day)}</bdi>، شامل المتأخرات</p>
       <div className="hf-ring">
-        <svg viewBox="0 0 124 124" role="img" aria-label={`نسبة التحصيل ${displayNumber(rate)} بالمئة`}>
+        <svg viewBox="0 0 124 124" role="img" aria-label={r.rate === null ? "نسبة التحصيل غير متاحة" : `نسبة التحصيل ${displayNumber(rate)} بالمئة`}>
           <circle cx="62" cy="62" r="50" className="hf-ring-track" />
           <circle cx="62" cy="62" r="50" className="hf-ring-value" strokeDasharray={`${(Math.min(100, rate) / 100) * circle} ${circle}`} transform="rotate(-90 62 62)" />
           <text x="62" y="62" textAnchor="middle" className="hf-ring-text">{r.rate === null ? "—" : percent(rate)}</text>
           <text x="62" y="80" textAnchor="middle" className="hf-ring-label">نسبة التحصيل</text>
         </svg>
         <dl>
-          <dt>إجمالي المستحقات</dt><dd><bdi>{amount(r.due)}</bdi></dd>
-          <dt>المحصّل</dt><dd className="pos"><bdi>{amount(r.collected)}</bdi></dd>
-          <dt>الرصيد القائم</dt><dd className={r.outstanding > 0 ? "neg" : ""}><bdi>{amount(r.outstanding)}</bdi></dd>
+          <dt>{FINANCE.due}</dt><dd><bdi>{amount(r.due)}</bdi></dd>
+          <dt>{FINANCE.settled}</dt><dd className="pos"><bdi>{amount(r.collected)}</bdi></dd>
+          <dt>{FINANCE.remaining}</dt><dd className={r.outstanding > 0 ? "neg" : ""}><bdi>{amount(r.outstanding)}</bdi></dd>
         </dl>
       </div>
+      <p className="hf-sub">يشمل السداد أي {FINANCE.credit} غطّى استحقاقًا حلّ موعده.</p>
       <div className="hf-tiles">
         <div><small>متأخرات من أشهر سابقة</small><b className={r.priorArrears > 0 ? "neg" : ""}><bdi>{amount(r.priorArrears)}</bdi></b></div>
         <div><small>تحصيل متأخرات هذا الشهر</small><b><bdi>{amount(collectedArrears)}</bdi></b></div>
-        <div><small>لم يستحق بعد (حتى نهاية الشهر)</small><b><bdi>{amount(r.upcoming)}</bdi></b></div>
+        <div><small>{FINANCE.later} (ضمن الكشف)</small><b><bdi>{amount(r.upcoming)}</bdi></b></div>
       </div>
     </section>
   );
@@ -77,19 +81,19 @@ export function InventorySufficiency({ state, onItem }: { state: State; onItem: 
   return (
     <section className="hf-card" aria-label="قائمة كفاية المخزون">
       <div className="hf-head"><h2>قائمة كفاية المخزون</h2><span>الشهر <bdi>{short(inv.cycle.start)} – {short(inv.cycle.end)}</bdi></span></div>
-      <table className="hf-table">
-        <thead><tr><th>الصنف</th><th>المتوفر</th><th>الاحتياج</th><th>التغطية</th></tr></thead>
+      {[...new Set(inv.items.map(x => x.unit))].map(unit => <table className="hf-table" key={unit}>
+        <thead><tr><th>الصنف</th><th>المتوفر ({unit})</th><th>احتياج الشهر كامل ({unit})</th><th>التغطية</th></tr></thead>
         <tbody>
-          {inv.items.map((x) => (
+          {inv.items.filter(x => x.unit === unit).map((x) => (
             <tr key={x.id} onClick={() => onItem(x.id)}>
-              <td>{x.name}<small>{x.unit}</small></td>
+              <td>{x.name}</td>
               <td><bdi>{displayNumber(x.available)}</bdi></td>
               <td><bdi>{displayNumber(x.need)}</bdi></td>
               <td><span className={`hf-cov ${(x.coverage ?? 0) >= 100 ? "ok" : "low"}`}><bdi>{x.coverage === null ? "—" : percent(x.coverage)}</bdi></span></td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>)}
     </section>
   );
 }
@@ -117,7 +121,7 @@ export function IncomeStatement({ state }: { state: State }) {
             <tr><td>إيرادات مستحقة على الملاك<small>{displayNumber(months)} {months === 1 ? "شهر" : months <= 10 ? "أشهر" : "شهراً"}</small></td><td><bdi>{amount(s.revenue)}</bdi></td></tr>
             <tr><td>مصروفات تشغيلية<small>رواتب ومصروفات أخرى</small></td><td><bdi>{paren(s.operating)}</bdi></td></tr>
             <tr><td>مشتريات المخزون</td><td><bdi>{paren(s.purchases)}</bdi></td></tr>
-            <tr className="total"><td>صافي الربح{s.margin !== null && <span className="hf-margin"> · هامش <bdi>{percent(s.margin)}</bdi></span>}</td><td className={s.net < 0 ? "neg" : "pos"}><bdi>{signed(s.net)}</bdi></td></tr>
+            <tr className="total"><td>{s.months === 1 ? FINANCE.monthResult : "نتيجة الفترة"}{s.margin !== null && <span className="hf-margin"> · هامش <bdi>{percent(s.margin)}</bdi></span>}</td><td className={s.net < 0 ? "neg" : "pos"}><bdi>{signed(s.net)}</bdi></td></tr>
           </tbody>
         </table>
       )}
@@ -126,22 +130,24 @@ export function IncomeStatement({ state }: { state: State }) {
 }
 
 /** Collections of the last six months, from recorded receipts. */
-export function CollectionHistory({ state }: { state: State }) {
+export function CollectionHistory({ state, owner = false }: { state: State; owner?: boolean }) {
   const months = collectionHistory(state, new Date().toISOString());
-  const max = Math.max(1, ...months.map((x) => x.v));
+  const max = Math.max(1, ...months.map((x) => Math.abs(x.v)));
+  const hasPayments = !owner || receiptCash(state).some(r => months.some(m => m.m === businessDay(r.collectedAt).slice(0,7)));
   return (
     <section className="card">
-      <h2>التحصيل خلال ٦ أشهر</h2>
+      <h2>{owner ? FINANCE.payments : "التحصيل خلال ٦ أشهر"}</h2>
+      {!hasPayments ? <p>ما سجلت دفعات في آخر ٦ أشهر</p> : <>
       <div className="chart">
         {months.map(({ m, v }) => (
           <div key={m}>
             <small>{amount(v)}</small>
-            <i style={{ height: Math.max(3, (v / max) * 100) + "px" }} />
+            <i style={{ height: Math.max(3, (Math.abs(v) / max) * 100) + "px" }} />
             <span>{m.slice(5)}</span>
           </div>
         ))}
       </div>
-      <p className="muted small">من سجلات التحصيل الفعلية المتاحة.</p>
+      <p className="muted small">من سجلات التحصيل الفعلية المتاحة.</p></>}
     </section>
   );
 }

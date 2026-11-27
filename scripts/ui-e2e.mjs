@@ -188,7 +188,9 @@ const mainNav = (page) => page.getByRole("navigation", { name: "التنقل ا�
 const heading = (page, text) => page.locator("main h1", { hasText: exact(text) }).first().waitFor();
 async function tab(page, label) {
   await mainNav(page).getByRole("button", { name: label, exact: true }).click();
-  if (TABS[label]) await heading(page, TABS[label][1]);
+  // إسطبلي: خريطة التنقل الفعلية تميز رئيسية المالك من رئيسية الإدارة.
+  const ownerHome = label === "الرئيسية" && await mainNav(page).getByRole("button", {name:"خيلي",exact:true}).count();
+  if (TABS[label]) await heading(page, ownerHome ? "خيلك في لمحة" : TABS[label][1]);
 }
 async function openMenu(page) {
   const menu = page.getByRole("navigation", { name: "المزيد وخيارات الحساب" });
@@ -395,6 +397,13 @@ const MESSAGE_ALL = "رسالة لكل الأعضاء: تحديث مواعيد �
 const REPORT = { title: "بطء الحفظ في شاشة المخزون", text: "عند حفظ شراء جديد تتأخر الشاشة قليلاً قبل التأكيد.", resolution: "تم تسريع حفظ الشراء." };
 // صورة PNG بحجم بكسل واحد مرفقاً بالبلاغ.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aH2kAAAAASUVORK5CYII=", "base64");
+
+// إسطبلي: الجولة الثامنة جعلت رأس الخيل للإدارة ثلاثة أرقام، ورصيد الخيل داخل «عرض التفاصيل»؛ نفتحها عند الحاجة ونقرأ الرقم نفسه بعلامته data-figure=balance.
+async function horseBalance(horse) {
+  const more = horse.locator(".hc-more");
+  if (await more.count() && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+  return displayedAmount(horse.locator("[data-figure=balance]").first());
+}
 
 if (ready) {
   // ---------------- ١) الزائر: حجزان، الترتيب، تغيير الموعد، الإلغاء ----------------
@@ -470,6 +479,25 @@ if (ready) {
   // ---------------- ٢) المالك: حجز بخيله، حجوزاتي، طلب «مهرة الريان» قيد المراجعة ----------------
   await session("owner", "مالك خيل", async (s) => {
     const { page } = s;
+    // إسطبلي: مجموع الأسطر الظاهرة في رئيسية المالك يطابق بطاقته بالهللة.
+    await step("المالك يراجع خيله ومستحقاته في الرئيسية", s, async () => {
+      await heading(page,"خيلك في لمحة");
+      const due = page.getByRole("region",{name:"المستحق حتى اليوم"});
+      await due.locator("summary").click();
+      const halalas = value => Math.round(Number(value.replace(/[\u2066-\u2069,]/g,"").match(/([\d.]+) ر.س/)[1])*100);
+      const horses = await due.locator(".owner-breakdown > b").allInnerTexts();
+      assert.ok(horses.length > 0);
+      assert.equal(horses.reduce((n,text) => n+halalas(text),0),halalas(await due.locator("summary strong").innerText()));
+      await due.locator("summary").click();
+      await tab(page,"التحصيل");
+      const horse = page.locator('[data-tour="collect-card"]').first();
+      await horse.getByText(/^متأخر /).waitFor();
+      await horse.getByText(/^لاحقًا /).waitFor();
+      await horse.getByRole("button",{name:"كشف الحساب",exact:true}).click();
+      const statement = page.getByRole("dialog",{name:"كشف حساب الخيل"});
+      await statement.getByRole("button",{name:"تصدير هذا الخيل"}).waitFor();
+      await statement.getByRole("button",{name:"إغلاق",exact:true}).click();
+    });
     await sweep(s);
     await step("owner: books «ركوب الخيل» with his horse from «الخدمات والحجز»", s, async () => {
       await menuItem(page, "الخدمات والحجز");
@@ -670,7 +698,7 @@ if (ready) {
     await sweep(s);
     await step("employee: home omits payroll and monthly reports", s, async () => {
       assert.equal(await page.locator(".home-reports, .home-finance").count(), 0);
-      assert.equal(await page.getByText("صافي الشهر", {exact:true}).count(), 0);
+      assert.equal(await page.getByText(/نتيجة الشهر/).count(), 0);
     });
     const pendingCard = () => page.locator(".svc-sec", { hasText: "بانتظار تأكيدك" }).locator("xpath=following-sibling::section[1]");
     await step("staff: «بانتظار تأكيدك» lists pending bookings oldest first", s, async () => {
@@ -1183,7 +1211,7 @@ if (ready) {
       const horse = await openHorse(page);
       const panel = horse.getByRole("region", { name: "خدمات الخيل" });
       assert.equal(await horse.locator(".hc-result, [data-figure=cost]").count(),0,"لا ملخص ربح أو تكلفة شاملة في ملف الخيل للموظف");
-      ids.balanceBeforeUse = await displayedAmount(horse.locator(".hc-collect > b"));
+      ids.balanceBeforeUse = await horseBalance(horse);
       await button(panel, "تسجيل خدمة بالمرة").click();
       const form = panel.locator(".svc-record");
       await form.getByRole("combobox", { name: /^الخدمة/ }).selectOption(ids.hoof);
@@ -1199,7 +1227,7 @@ if (ready) {
       assert.deepEqual([charge.unitPrice, charge.quantity, charge.amount, charge.createdBy], [36, 2, 72, ids.staff]);
       assert.equal(await displayedAmount(line.locator(".spread b")), charge.amount);
       // إسطبلي: بيانات العرض صارت فيها هللات (الجولة السابعة)، فالجمع العشري يعطي 284.46000000000004؛ المقارنة بالهللة لا تخفف الفحص.
-      await eventually(async () => assert.equal(Math.round(await displayedAmount(horse.locator(".hc-collect > b")) * 100), Math.round((ids.balanceBeforeUse + charge.amount) * 100)));
+      await eventually(async () => assert.equal(Math.round(await horseBalance(horse) * 100), Math.round((ids.balanceBeforeUse + charge.amount) * 100)));
       assert.equal(await button(line, "إلغاء التسجيل").count(), 0);
       ids.charge = charge.id;
     });
@@ -1279,7 +1307,7 @@ if (ready) {
       await line.getByText(`ملغاة: ${reason}`).waitFor();
       const stored = (await docData(`horses/${ids.najmah}`)).serviceCharges.find(c => c.id === ids.charge);
       assert.deepEqual([stored.cancelled, stored.cancelReason, stored.cancelledBy, stored.amount], [true, reason, ids.founder, 72]);
-      assert.equal(await displayedAmount(horse.locator(".hc-collect > b")), ids.balanceBeforeUse);
+      assert.equal(await horseBalance(horse), ids.balanceBeforeUse);
       await button(horse, "إغلاق").click();
       await menuItem(page, "الخدمات والحجوزات");
       const row = page.locator(".svc-row", { hasText: "عناية تجريبية بالحوافر" });
@@ -1334,7 +1362,7 @@ if (ready) {
     });
     await step("admin: allocates a horse expense to its owner, pays part and voids only that payment", s, async () => {
       const horse = await openHorse(page);
-      const before = await displayedAmount(horse.locator(".hc-collect > b"));
+      const before = await horseBalance(horse);
       await button(horse, "إضافة مصروف").click();
       const form = dialog(page, "مصروف خاص · نجمة الصحراء"), name = "فحص خيل تجريبي";
       await form.getByLabel(/اسم المصروف/).fill(name);
@@ -1346,7 +1374,7 @@ if (ready) {
         [83.5, "owner", [ids.najmah], { [ids.najmah]: 83.5 }]);
       const detail = await openHorse(page);
       // إسطبلي: مقارنة بالهللة لأن بيانات العرض فيها كسور (انظر فحص الموظف أعلاه).
-      assert.equal(Math.round(await displayedAmount(detail.locator(".hc-collect > b")) * 100), Math.round((before + expense.cost) * 100));
+      assert.equal(Math.round(await horseBalance(detail) * 100), Math.round((before + expense.cost) * 100));
       await button(detail, "إغلاق").click();
       await tab(page, "المصروفات");
       const card = namedCard(page, name);

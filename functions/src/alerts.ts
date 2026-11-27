@@ -1,3 +1,4 @@
+import { FINANCE } from "./finance-terms";
 import type { Row, State } from "./domain";
 import { horseAccount } from "./accounts";
 export type AlertKind =
@@ -100,8 +101,8 @@ export function collectionDueAlerts(s: State, today: string): StaffAlert[] {
       {
         key: `due_${h.id}_${today}`,
         kind: "collection_due" as const,
-        title: "استحقاق تحصيل اليوم",
-        body: `${h.name} · المتبقي ${amount(remaining)} ر.س`,
+        title: FINANCE.taskCollection,
+        body: `${h.name} · ${FINANCE.today} ${amount(remaining)} ر.س`,
         page: "income" as const,
         horseId: h.id,
         amount: Math.round(remaining * 100) / 100,
@@ -160,7 +161,7 @@ export function pushCopy(kind: AlertKind, channel?: "stable" | "beta") {
     };
   return kind === "collection_due"
     ? {
-        title: "استحقاق تحصيل اليوم",
+        title: FINANCE.taskCollection,
         body: "يوجد مبلغ مستحق. افتح إسطبلي لمراجعة كشف الحساب.",
       }
     : kind === "stock_low"

@@ -20,7 +20,12 @@ async function pageFor(width,url){
   for(const width of [320,390,430]){
    const account=await pageFor(width,'/tests/ui/account.html?correction=1');
    await check('Receipt correction, required reason, void and balances fit RTL '+width,async()=>{
-    await account.locator('.account-receipt summary').click();await account.getByRole('button',{name:'تصحيح الدفعة',exact:true}).click();
+    // إسطبلي: سطر السند يبيّن المبلغ والتاريخ والحالة، والمرجع والتوزيع تحته.
+    const summary = account.locator('.account-receipt summary');
+    assert.match(clean(await summary.innerText()),/ر.س.*مسجلة/);
+    assert.doesNotMatch(await summary.innerText(),/سند تحصيل|سبب التغيير/);
+    assert.equal(await account.locator('.account-receipt p').first().isVisible(),false);
+    await summary.click();await account.getByRole('button',{name:'تصحيح الدفعة',exact:true}).click();
     const save=account.getByRole('button',{name:'حفظ تصحيح الدفعة',exact:true});assert.equal(await save.isDisabled(),true);
     await account.getByLabel('المبلغ المستلم (ريال)',{exact:true}).fill('800');await account.getByLabel('سبب التصحيح',{exact:true}).fill('المبلغ الصحيح 800');await save.click();
     const original=await account.evaluate(()=>window.__accountQA());assert.equal(original.income.length,2);assert.equal(original.income[0].status,'replaced');assert.equal(original.income[1].amount,800);

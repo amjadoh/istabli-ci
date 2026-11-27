@@ -1,3 +1,5 @@
+import { FINANCE } from "../functions/src/finance-terms";
+import {horseStatement} from "./owner-statement";
 import { TERMS } from "./terms";
 import { useRef, useState } from "react";
 import type { State, Row } from "../functions/src/domain";
@@ -19,21 +21,18 @@ const methods: Record<string, string> = {
   card: "شبكة",
   other: "أخرى",
 };
-export function ReceiptDetails({ receipt: r, onCorrect, onVoid }: {
-  receipt: Row; onCorrect?: () => void; onVoid?: () => void;
+export function ReceiptDetails({ receipt: r, onCorrect, onVoid, children }: {
+  receipt: Row; children?: React.ReactNode; onCorrect?: () => void; onVoid?: () => void;
 }) {
   return (
     <details className="account-receipt">
       <summary>
-        {displayDate(r.collectedAt)} · {money(r.amount)} ر.س · {r.horseName}
-        {r.status === "void" ? " · ملغاة" : r.status === "replaced" ? " · تم تصحيحها" : r.cashAdjustment ? " · تسوية تصحيح" : r.correctsReceiptId ? " · نسخة مصححة" : ""}
-        {r.accountVersion && r.status !== "replaced" && r.status !== "void" && (r.allocations || []).some((x: any) => x.kind === "boarding")
-          ? " · " + [...new Set<string>((r.allocations || []).filter((x: any) => x.kind === "boarding").map((x: any) => monthName(x.dueDate.slice(0, 7))))].join("، ")
-          : ""}
+        {money(r.amount)} ر.س · {displayDate(r.collectedAt)} · {r.status === "void" ? "ملغاة" : r.status === "replaced" ? "تم تصحيحها" : r.cashAdjustment ? "تسوية تصحيح" : r.correctsReceiptId ? "نسخة مصححة" : "مسجلة"}
       </summary>
       <p className="small muted">
-        سند تحصيل {isolateNumber(String(r.id))} · {methods[r.method] || "طريقة غير مسجلة"}
+        {r.horseName} · سند تحصيل {isolateNumber(String(r.id))} · {methods[r.method] || "طريقة غير مسجلة"}
       </p>
+      {children}
       {r.accountVersion ? (
         (r.allocations || []).map((x: any) => (
           <p className="small" key={x.id}>
@@ -47,7 +46,7 @@ export function ReceiptDetails({ receipt: r, onCorrect, onVoid }: {
         </p>
       )}
       {r.advanceAmount > 0 && (
-        <p>رصيد مقدم وقت التسجيل: {money(r.advanceAmount)} ر.س</p>
+        <p>{FINANCE.credit} وقت التسجيل: {money(r.advanceAmount)} ر.س</p>
       )}
       {!r.accountVersion &&
         r.expenseShares?.map((x: any) => (
@@ -74,16 +73,18 @@ export function HorseAccount({
   canPay,
   onPay,
   canModify = false,
-  onChange,
+  onChange, onExport,
 }: {
   state: State;
   horse: Row;
   canPay: boolean;
   onPay: (data: Record<string, any>, requestId: string) => Promise<void>;
   canModify?: boolean;
+  onExport?: (format: "Excel" | "PDF", all: boolean) => void;
   onChange?: (action: "income.correct" | "income.void", receiptId: string, data: Record<string, any>, requestId: string) => Promise<void>;
 }) {
   const today = businessDay(new Date().toISOString()),
+    [format, setFormat] = useState<"Excel" | "PDF">("Excel"),
     [view, setView] = useState<"statement" | "pay">("statement"),
     [selectedType, setType] = useState("partial"),
     [paidAt, setDate] = useState(today),
@@ -108,6 +109,7 @@ export function HorseAccount({
   const account = horseAccount(paymentState, paymentHorse, today),
     month = paidAt.slice(0, 7),
     validDate = /^\d{4}-\d{2}-\d{2}$/.test(paidAt);
+  const schedule = view === "statement" ? horseStatement(state,horse,today,account) : undefined;
   // Older unpaid months must be settled first: monthly is locked and arrears takes over.
   const overdue = (before: string) => account.items.filter((x) => x.remaining > 0 && x.dueDate.slice(0, 7) < before);
   const monthlyLocked = !editing && overdue(month).length > 0;
@@ -244,24 +246,22 @@ export function HorseAccount({
           </button>
         )}
       </div>
-      {view === "statement" ? (
+      {view === "statement" && schedule ? (
         <>
           <div className="account-balance">
-            <span>المتبقي على المالك</span>
+            <span>{FINANCE.horseBalance}</span>
             <div className="big-number">
               {money(account.outstanding)} <small>ر.س</small>
             </div>
-            <p>رصيد مقدم: {money(account.credit)} ر.س</p>
+            {account.credit > 0 && <p>{FINANCE.credit} {money(account.credit)} ر.س</p>}
+            {schedule.next && <p>{FINANCE.nextDate}: {money(schedule.next.amount)} ر.س في {displayDate(schedule.next.date)}</p>}
             <dl className="ledger">
-              <dt>متأخرات الأشهر السابقة</dt>
-              <dd>{money(account.arrears)} ر.س</dd>
-              <dt>مستحق هذا الشهر حتى اليوم</dt>
-              <dd>{money(account.dueNow)} ر.س</dd>
-              <dt>يستحق لاحقًا هذا الشهر</dt>
-              <dd>{money(account.upcoming)} ر.س</dd>
+              <dt>{FINANCE.late}</dt><dd>{money(schedule.late)} ر.س</dd>
+              <dt>{FINANCE.today}</dt><dd>{money(schedule.dueToday)} ر.س</dd>
+              <dt>{FINANCE.later}</dt><dd>{money(schedule.later)} ر.س</dd>
             </dl>
             <small>
-              الاستحقاقات حتى نهاية {monthName(today.slice(0, 7))} · دفعات
+              البنود المحمّلة حتى نهاية {monthName(today.slice(0, 7))} · دفعات
               المالك حتى {displayDate(today)}
             </small>
           </div>
@@ -273,13 +273,11 @@ export function HorseAccount({
               محصل من المالك <b>{money(account.paid)}</b>
             </span>
           </div>
-          {!horse.accountVersion && (
-            <p className="notice small">
-              السجل يجمع التحصيلات السابقة والاستحقاقات من موعد الاستحقاق
-              الحالي. لا نفترض ديونًا قبل هذا الموعد بلا سجل. الدفعات المستلمة
-              خارج التطبيق تحتاج تسجيلها بتاريخها الصحيح.
-            </p>
-          )}
+          {onExport && <div className="actions">
+            <label>صيغة التصدير <select value={format} onChange={e => setFormat(e.target.value === "PDF" ? "PDF" : "Excel")}><option>Excel</option><option>PDF</option></select></label>
+            <button type="button" className="button outline" onClick={() => onExport(format,false)}>تصدير هذا الخيل</button>
+            <button type="button" className="button outline" onClick={() => onExport(format,true)}>تصدير جميع خيلي</button>
+          </div>}
           <h3>الاستحقاقات وتوزيع دفعات المالك</h3>
           {account.items.length ? (
             account.items.map((x) => (
@@ -292,12 +290,12 @@ export function HorseAccount({
                   </b>
                   <span className={`pill ${x.remaining && x.dueDate < today ? "red" : ""}`}>
                     {!x.remaining
-                      ? "مسدد"
+                      ? FINANCE.settled
                       : x.dueDate < today
-                        ? x.paid ? "متأخر · مسدد جزئيًا" : "متأخر"
+                        ? x.paid ? FINANCE.late + " · مسدد جزئيًا" : FINANCE.late
                         : x.dueDate === today
-                          ? x.paid ? "مستحق اليوم · مسدد جزئيًا" : "مستحق اليوم"
-                          : x.paid ? "لم يستحق بعد · مسدد جزئيًا" : "لم يستحق بعد"}
+                          ? x.paid ? FINANCE.today + " · مسدد جزئيًا" : FINANCE.today
+                          : x.paid ? FINANCE.later + " · مسدد جزئيًا" : FINANCE.later}
                   </span>
                 </div>
                 <p className="small">
@@ -420,7 +418,7 @@ export function HorseAccount({
             </label>
             {paymentType === "partial" && (
               <p className="small muted">
-                يوزع على الأقدم حتى شهر تاريخ التحصيل، والزيادة رصيد مقدم
+                يوزع على الأقدم حتى شهر تاريخ التحصيل، والزيادة {FINANCE.credit}
                 يُستخدم عند حلول الاستحقاقات.
               </p>
             )}
@@ -467,7 +465,7 @@ export function HorseAccount({
                   </p>
                 ))}
                 {plan.advance > 0 && (
-                  <p>رصيد مقدم: {money(plan.advance)} ر.س</p>
+                  <p>{FINANCE.credit}: {money(plan.advance)} ر.س</p>
                 )}
                 {paymentType === "arrears" && (
                   <p>
@@ -476,7 +474,7 @@ export function HorseAccount({
                     ر.س
                   </p>
                 )}
-                <p>إجمالي المتبقي على المالك: {money(plan.remaining)} ر.س</p>
+                <p>{FINANCE.horseBalance}: {money(plan.remaining)} ر.س</p>
               </div>
             )}
             {error && (

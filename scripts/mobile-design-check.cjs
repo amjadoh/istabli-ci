@@ -109,7 +109,57 @@ module.exports = async function checkMobileDesign(browser, base) {
       const rgbOf = hex => "rgb(" + hex.slice(1).match(/../g).map(d => parseInt(d, 16)).join(", ") + ")";
       assert.deepEqual(tones.bad, [rgbOf(colors[theme].danger), rgbOf(colors[theme].danger)], "المتأخر والسالب بلون الخطر");
       assert.deepEqual(tones.good, [rgbOf(colors[theme].ok), rgbOf(colors[theme].ok)], "المسدد والموجب بلون السليم");
+      // إسطبلي: مستحق المالك وتفصيله يظهران قبل البطاقات، والمتأخر بلون الحالة.
+      await open("inventory-plan");
+      const inventory = page.getByRole("region",{name:"قائمة كفاية المخزون"});
+      const quantities = await inventory.locator("thead").allTextContents();
+      assert.ok(quantities.length >= 2);
+      for (const labels of quantities) assert.match(labels,/المتوفر \(([^)]+)\)احتياج الشهر كامل \(\1\)/);
+      await page.getByText("المشتريات محسوبة كاملة في شهر شرائها",{exact:true}).waitFor();
+      const manager = page.getByRole("region",{name:"تحصيل مستحقات الملاك"});
+      assert.deepEqual(await manager.locator("dt").allTextContents(),["المستحق حتى اليوم","تم السداد","باقٍ"]);
+      assert.equal(await manager.locator(".hf-ring-text").count(),1);
+      await open("services&role=owner");
+      const due = page.getByRole("region", {name:"المستحق حتى اليوم"});
+      await due.waitFor();
+      await page.getByRole("heading",{name:"خيلك في لمحة",exact:true}).waitFor();
+      await due.getByText("تفصيل المبلغ").click();
+      await due.locator(".owner-breakdown").filter({hasText:"نجمة"}).waitFor();
+      assert.equal(await due.locator(".owner-dates .value-negative").evaluate(el => getComputedStyle(el).color), rgbOf(colors[theme].danger));
+      await page.setViewportSize({width:320,height:700});
+      assert.ok(await due.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await due.getByText("تفصيل المبلغ").click();
+      assert.equal(await due.locator("details").getAttribute("open"),null);
+      await page.setViewportSize({width:390,height:844});
+      // إسطبلي: خيارا الملف داخل الكشف ويخرجان ملفًا فعليًا من النوع المختار.
+      await due.getByRole("button",{name:"كشف الحساب والدفعات"}).click();
+      const statement = page.getByRole("dialog",{name:"كشف حساب الخيل"});
+      await statement.getByRole("button",{name:"تصدير هذا الخيل"}).waitFor();
+      assert.equal(await statement.getByRole("button",{name:"تسجيل دفعة"}).count(),0);
+      if (theme === "light") {
+        const [excel] = await Promise.all([page.waitForEvent("download"),statement.getByRole("button",{name:"تصدير هذا الخيل"}).click()]);
+        const book = new (require("exceljs").Workbook)();
+        await book.xlsx.readFile(await excel.path());
+        assert.deepEqual([...new Set(book.worksheets[0].getColumn(1).values.slice(2))],["نجمة"]);
+        await statement.getByLabel("صيغة التصدير").selectOption("PDF");
+        const [pdf] = await Promise.all([page.waitForEvent("download"),statement.getByRole("button",{name:"تصدير جميع خيلي"}).click()]);
+        assert.equal(require("node:fs").readFileSync(await pdf.path()).subarray(0,5).toString(),"%PDF-");
+      }
       await open("services&role=admin");
+      const nav = page.getByRole("navigation",{name:"التنقل الرئيسي"});
+      await nav.getByRole("button",{name:"التحصيل",exact:true}).click();
+      const collection = page.locator('[data-tour="collect-card"]').filter({hasText:"خيل تجريبي"});
+      const numeric = text => text.replace(/[\u2066-\u2069]/g,"");
+      assert.match(numeric(await collection.innerText()),/متأخر 1,400.00 ر.س/);
+      assert.match(numeric(await collection.innerText()),/لاحقًا 700.00 ر.س/);
+      await nav.getByRole("button",{name:"الخيل",exact:true}).click();
+      await page.locator(".horse-card").filter({hasText:"خيل تجريبي"}).click();
+      const panel = page.locator(".horse-finance");
+      assert.deepEqual(await panel.locator(".hc-tile small").allTextContents(),["المستحق عن الخيل","تكلفة رعايته","النتيجة"]);
+      await panel.getByRole("button",{name:"عرض التفاصيل"}).click();
+      assert.match(await panel.locator(".hc-details").innerText(),/باقي حساب هذا الخيل/);
+      assert.doesNotMatch(await panel.locator(".hc-details").innerText(),/التكلفة الكلية|المجموع/);
+      await page.getByRole("dialog").getByRole("button",{name:"إغلاق",exact:true}).first().click();
       await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
       await page.getByRole("button", { name: "الخدمات والحجوزات" }).click();
       ratios.push(await checkContrast(page.locator(".svc-tabs button[aria-pressed=true]"), ink));

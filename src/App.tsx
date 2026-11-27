@@ -97,11 +97,14 @@ import { FeedbackLauncher, FeedbackPanel } from "./feedback";
 import { HelpPanel } from "./help";
 import { horseAccount, cycleDueDate, paymentTiming } from "../functions/src/accounts";
 import { receiptCash } from "../functions/src/receipt-cash";
-import { collectionHistory } from "../functions/src/collection-history";
+import { FINANCE } from "../functions/src/finance-terms";
+import { isPrivateHorse } from "../functions/src/services";
+import { collectionStatements } from "./owner-statement";
+import { OwnerDueCard, CollectionCard } from "./owner-collection";
 import { financialSummary } from "../functions/src/finance";
 import { emptyState } from "../functions/src/domain";
 import { costs, horseCost, expenseIsShared, isFeedPurchase, coveredFeedPlan } from "../functions/src/estimates";
-import { exportExcel, exportPdf } from "./export";
+import { exportExcel, exportPdf, exportStatement } from "./export";
 import { UpdateButton,useAppUpdate } from "./updates";
 import {
   HorseFinancialPanel,
@@ -461,6 +464,12 @@ export default function App() {
       rows.filter((r) =>
         fields.some((k) => String(r[k] || "").includes(search)),
       );
+  const ownerId = a?.role === "owner" ? a.ownerRecordId || a.uid : undefined;
+  const statements = useMemo(() => {
+    if (!a?.dataReady || !(tab === "income" || (ownerId && tab === "dashboard"))) return [];
+    const scope = ownerId ? {...s, horses: s.horses.filter(h => h.ownerId === ownerId)} : s;
+    return collectionStatements(scope, inventoryDay);
+  }, [s, a?.dataReady, ownerId, tab, inventoryDay]);
   const [pushTab,setPushTab] = useState("");
   const go = (page: string) => {
     setPushTab("");
@@ -1108,7 +1117,7 @@ export default function App() {
           <p>{h.notes || "لا توجد ملاحظات"}</p>
           {h.status !== "private" && h.previousStatus !== "private" && (
             <Button kind="outline" onClick={() => collect(h)}>
-              كشف حساب الخيل ودفعات المالك
+              {FINANCE.statement}
             </Button>
           )}
           <h3>برنامج التغذية الحالي</h3>
@@ -1128,11 +1137,6 @@ export default function App() {
           </div>
           {isStaff && (
             <div className="actions">
-              {["boarding", "boarding_breeding"].includes(h.status) && (
-                <Button kind="gold" onClick={() => collect(h)}>
-                  تسجيل تحصيل
-                </Button>
-              )}
               {h.status !== "archived" && (
                 <Button
                   kind="outline"
@@ -1370,7 +1374,7 @@ export default function App() {
           ["more", "حسابي", Users],
         ];
   const titles: Record<string, string> = {
-    dashboard: "الإسطبل في لمحة.",
+    dashboard: ownerId ? "خيلك في لمحة" : "الإسطبل في لمحة.",
     horses: isStaff ? "الخيل." : "خيلي.",
     inventory: "المخزون.",
     income: "التحصيل.",
@@ -1571,7 +1575,13 @@ export default function App() {
             {a.dataReady !== false && !isStaff && <StoppedBookingNotices actor={a} bookings={s.bookings} />}
             {a.dataReady !== false && tab === "dashboard" && (
               <>
-                {heading("متابعة الإسطبل")}
+                {heading(ownerId ? "أهلًا " + a.displayName.trim().split(/\s+/)[0] : "متابعة الإسطبل")}
+                {ownerId && a.dataReady && <OwnerDueCard rows={statements} onStatement={() => {
+                  const first = statements.find(row => row.due > 0)?.horse || statements[0]?.horse || s.horses.find(h => h.ownerId === ownerId && !isPrivateHorse(h));
+                  if (first) collect(first);
+                  else { setIncomeTab("pending"); go("income"); }
+                }}/>}
+
                 {/* إسطبلي: وضع التجربة لمشرف المنصة في إسطبله (طلب أمجد): بيانات تجريبية وتبديل المستخدم في مكان ظاهر. */}
                 {canPreview(rawActor, isPlatformAdmin) && !previewing && (
                   <section className="card trial-card" aria-label="وضع التجربة">
@@ -1750,31 +1760,8 @@ export default function App() {
                     </Button>
                   )}
                 </div>
-                <section className="card">
-                  <h2>التحصيل خلال ٦ أشهر</h2>
-                  <div className="chart">
-                    {collectionHistory(s, new Date().toISOString()).map(({ m, v }) => {
-                      const max =
-                          Math.max(1, ...s.income.map((x) => x.amount)) *
-                          Math.max(1, s.income.length);
-                      return (
-                        <div key={m}>
-                          <small>{money(v)}</small>
-                          <i
-                            style={{
-                              height: Math.max(3, (v / max) * 100) + "px",
-                            }}
-                          />
-                          <span>{m.slice(5)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <p className="muted small">
-                    من سجلات التحصيل الفعلية المتاحة.
-                  </p>
-                </section>
-                <div className="actions">
+                <CollectionHistory state={s} owner={!!ownerId} />
+                {!ownerId && <div className="actions">
                   <Button
                     kind="outline"
                     onClick={() =>
@@ -1791,7 +1778,7 @@ export default function App() {
                     <Download size={17} />
                     PDF
                   </Button>
-                </div>
+                </div>}
                   </>
                 )}
               </>
@@ -1856,7 +1843,7 @@ export default function App() {
                     >
                       <option value="all">جميع الخيل</option>
                       {isAdmin && <option value="loss">تكلفته أعلى من دخله</option>}
-                      <option value="debt">متبقي على المالك</option>
+                      <option value="debt">{FINANCE.horseBalance}</option>
                       {isAdmin && <option value="incomplete">بيانات تكلفة ناقصة</option>}
                     </select>
                   </label>
@@ -1881,8 +1868,8 @@ export default function App() {
                         <p>{h.ownerName}</p>
                         {isStaff && (
                           <div className="horse-finance-line">
-                            {!f.privateHorse && <span>{TERMS.expectedOwnerAmount} {money(f.revenue)}</span>}
-                            {isAdmin && <span>التكلفة {money(f.total)}</span>}{!f.privateHorse&&<><span>تم تحصيله {money(f.cash)}</span><span>المتبقي على المالك {money(f.outstanding)}</span></>}
+                            {!f.privateHorse && <span>{FINANCE.horseDue} {money(f.revenue)}</span>}
+                            {isAdmin && <span>{FINANCE.care} {money(f.total)}</span>}{!f.privateHorse&&<><span>تم تحصيله {money(f.cash)}</span><span>{FINANCE.horseBalance} {money(f.outstanding)}</span></>}
                           </div>
                         )}
                         {isAdmin && (
@@ -1901,7 +1888,7 @@ export default function App() {
                                 ? `عجز ${money(Math.abs(f.margin))} ر.س${!f.complete ? " على الأقل · تكلفة ناقصة" : ""}`
                                 : !f.complete
                                   ? "التكلفة غير مكتملة"
-                                  : `نتيجة التشغيل المقدّرة ${money(f.margin)} ر.س`}
+                                  : `${FINANCE.result} ${money(f.margin)} ر.س`}
                           </p>
                         )}
                         {!f.privateHorse && (() => {
@@ -1912,11 +1899,11 @@ export default function App() {
                           return (
                             <b className={`small ${late ? "value-negative" : dueToday ? "value-warning" : "muted"}`}>
                               {late
-                                ? `متأخر ${money(late)} ر.س`
+                                ? `${FINANCE.late} ${money(late)} ر.س`
                                 : dueToday
-                                  ? `مستحق اليوم ${money(dueToday)} ر.س`
+                                  ? `${FINANCE.today} ${money(dueToday)} ر.س`
                                   : next
-                                    ? `لم يستحق بعد · ${money(sum(later))} ر.س في ${displayDate(next)}`
+                                    ? `${FINANCE.next} · ${money(sum(later.filter(x => x.dueDate === next)))} ر.س في ${displayDate(next)}`
                                     : "مسدد"}
                             </b>
                           );
@@ -2157,53 +2144,8 @@ export default function App() {
                   </button>
                 </div>
                 {incomeTab === "pending"
-                  ? filtered(
-                      active.filter((h) =>
-                        ["boarding", "boarding_breeding"].includes(h.status),
-                      ),
-                      ["name", "ownerName"],
-                    ).map((h) => (
-                      <section className="card" key={h.id} data-tour="collect-card">
-                        <div className="spread">
-                          <h2>{h.name}</h2>
-                          <span
-                            className={`pill ${horseAccount(s, h, today()).items.some((x) => x.remaining > 0 && x.dueDate < today()) ? "red" : ""}`}
-                          >
-                            {horseAccount(s, h, today()).outstanding === 0
-                              ? "مسدد"
-                              : horseAccount(s, h, today()).items.some(
-                                    (x) =>
-                                      x.remaining > 0 && x.dueDate < today(),
-                                  )
-                                ? "متأخر"
-                                : horseAccount(s, h, today()).items.some((x) => x.remaining > 0 && x.dueDate === today())
-                                  ? "مستحق اليوم"
-                                  : "لم يستحق بعد"}
-                          </span>
-                        </div>
-                        <p className="muted">
-                          {h.ownerName} · {h.dueDate ? displayDate(cycleDueDate(h, h.dueDate)) : "حدد تاريخ الاستحقاق"}
-                        </p>
-                        <div className="big-number">
-                          {money(horseAccount(s, h, today()).outstanding)}{" "}
-                          <small>ر.س</small>
-                        </div>
-                        {isStaff ? (
-                          <Button
-                            kind="gold"
-                            disabled={!h.dueDate}
-                            onClick={() => collect(h)}
-                          >
-                            كشف الحساب وتسجيل دفعة
-                          </Button>
-                        ) : (
-                          <p className="muted small">
-                            رسوم الإيواء؛ المصروفات الإضافية تظهر في السند بعد
-                            التحصيل.
-                          </p>
-                        )}
-                      </section>
-                    ))
+                  ? statements.filter(row => [row.horse.name,row.horse.ownerName].some(text => String(text || "").includes(search)))
+                    .map(row => <CollectionCard key={row.horse.id} row={row} owner={!!ownerId} open={() => collect(row.horse)} />)
                   : filtered(
                       receiptCash(s).filter(
                         (i) =>
@@ -2216,30 +2158,12 @@ export default function App() {
                       .slice()
                       .reverse()
                       .map((i) => (
-                        <section className="card" key={i.id}>
-                          <div className="spread">
-                            <h2>{i.horseName}</h2>
-                            <span className="pill">
-                              <Check size={12} />
-                              {i.cashAdjustment ? "تسوية تصحيح" : "محصل"}
-                            </span>
-                          </div>
-                          <p>{i.ownerName}</p>
-                          <div className="big-number">
-                            {money(i.amount)} <small>ر.س</small>
-                          </div>
-                          <p className="muted small">
-                            الاستحقاق {displayDate(i.dueDate)} · التحصيل{" "}
-                            {businessDay(i.collectedAt)}
-                          </p>
-                          <ReceiptDetails receipt={i} />
-                          {a?.role === "admin" && !i.cashAdjustment && <Button kind="outline" onClick={() => { const h = s.horses.find(h => h.id === i.horseId); if (h) collect(h); }}>كشف الحساب وتصحيح الدفعة</Button>}
-                          {i.expenseShares?.map((e: any) => (
-                            <p className="small" key={e.expenseId}>
-                              {e.name}: {money(e.amount)} ر.س
-                            </p>
-                          ))}
-                        </section>
+                        <ReceiptDetails receipt={i} key={i.id}>
+                          {a?.role === "admin" && !i.cashAdjustment && <Button kind="outline" onClick={() => {
+                            const horse = s.horses.find(h => h.id === i.horseId);
+                            if (horse) collect(horse);
+                          }}>{FINANCE.statement}</Button>}
+                        </ReceiptDetails>
                       ))}
                 {incomeTab === "collected" &&
                   !receiptCash(s).some(
@@ -2541,7 +2465,7 @@ export default function App() {
                         )}{" "}
                         ر.س
                       </p>
-                      <p>الرصيد المستحق {money(balance)} ر.س · المتأخر {money(overdue)} ر.س</p>
+                      <p>باقي حسابات الخيل {money(balance)} ر.س · {FINANCE.late} {money(overdue)} ر.س</p>
                       {overdue > 0 && <a className="button outline" target="_blank" rel="noopener noreferrer"
                         href={whatsappShareUrl(arrearsMessage(name,o,overdue), linked?.phoneNumber || o.phoneNumber)}>إرسال تذكير بالمتأخرات عبر واتساب</a>}
                       {o.notes && <p className="muted">{o.notes}</p>}
@@ -2947,7 +2871,12 @@ export default function App() {
           title="كشف حساب الخيل"
           close={() => !busy && setAccountHorseId(null)}
         >
+          {ownerId && s.horses.filter(h => h.ownerId === ownerId && !isPrivateHorse(h)).length > 1 &&
+            <label className="field">الخيل <select value={accountHorseId} onChange={e => setAccountHorseId(e.target.value)}>
+              {s.horses.filter(h => h.ownerId === ownerId && !isPrivateHorse(h)).map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+            </select></label>}
           <HorseAccount
+            onExport={ownerId ? (format, all) => void run(() => exportStatement(s,ownerId,today(),format,all ? undefined : accountHorseId),false,"") : undefined}
             key={accountHorseId}
             state={s}
             horse={s.horses.find((h) => h.id === accountHorseId)!}

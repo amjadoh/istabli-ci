@@ -1,3 +1,4 @@
+import { FINANCE } from "../functions/src/finance-terms";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   collection,
@@ -319,7 +320,7 @@ export function NotificationsPanel({
         </div>
         {n.isStaff && (
           <p className="muted small">
-            يوم استحقاق التحصيل · {displayNumber(9)} مساءً بتوقيت السعودية
+            {FINANCE.today} · {displayNumber(9)} مساءً بتوقيت السعودية
           </p>
         )}
         {androidPush && (

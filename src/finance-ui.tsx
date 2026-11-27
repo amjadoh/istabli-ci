@@ -1,3 +1,4 @@
+import { FINANCE } from "../functions/src/finance-terms";
 import { TERMS } from "./terms";
 import { useEffect, useState } from "react";
 import {
@@ -11,7 +12,6 @@ import {
 import type { Row, State } from "./service";
 import { financialSummary, horseFinance, monthEnd } from "../functions/src/finance";
 import { horseAccount } from "../functions/src/accounts";
-import { horseCost } from "../functions/src/estimates";
 import { businessDay } from "../functions/src/dates";
 import { money } from "../functions/src/domain";
 const today = () => businessDay(new Date().toISOString());
@@ -129,7 +129,7 @@ export function HorseFinancialPanel({
         <div className="finance-mini-grid">
           {!f.privateHorse && (
             <div>
-              <span>{TERMS.expectedOwnerTotal}</span>
+              <span>{FINANCE.horseDue}</span>
               <b>{amount(f.revenue)} <small>ر.س</small></b>
             </div>
           )}
@@ -141,13 +141,13 @@ export function HorseFinancialPanel({
           )}
           {!f.privateHorse && (
             <div className="hc-collect">
-              <span>متبقي حتى نهاية الشهر</span>
-              <b className={late > 0 ? "value-negative" : f.outstanding > 0 ? "" : "value-positive"}>
+              <span>{FINANCE.horseBalance} · نهاية الشهر</span>
+              <b data-figure="balance" className={late > 0 ? "value-negative" : f.outstanding > 0 ? "" : "value-positive"}>
                 {amount(f.outstanding)} <small>ر.س</small>
               </b>
               {f.outstanding > 0 && (
                 <small className={late > 0 ? "value-negative" : "muted"}>
-                  {late > 0 ? `منه متأخر ${amount(late)} ر.س` : "لم يستحق بعد"}
+                  {late > 0 ? `${FINANCE.late} ${amount(late)} ر.س` : FINANCE.later}
                 </small>
               )}
             </div>
@@ -155,7 +155,7 @@ export function HorseFinancialPanel({
         </div>
       </section>
     );
-  const cost = horseCost(state, horse, month);
+  const cost = {foodItems: f.foodItems || [], expenseItems: f.expenseItems || []};
   const warn = costWarnings(f.missing || [], month);
   const food = feedRows(cost.foodItems || []);
   const result = f.privateHorse ? f.total : f.margin;
@@ -168,28 +168,21 @@ export function HorseFinancialPanel({
       <div className={`hc-tiles ${f.privateHorse ? "single" : ""}`}>
         {!f.privateHorse && (
           <div className="hc-tile" data-figure="revenue">
-            <small>الإيواء والخدمات</small>
+            <small>{FINANCE.horseDue}</small>
             <b>{amount(f.revenue)}</b>
           </div>
         )}
         <div className={`hc-tile ${f.privateHorse ? "hc-result" : ""}`} data-figure="cost">
-          <small>{f.privateHorse ? "تكلفة الخيل (ملك الإسطبل)" : "التكلفة"}</small>
+          <small>{f.privateHorse ? FINANCE.care + " (ملك الإسطبل)" : FINANCE.care}</small>
           <b>{amount(f.total)}</b>
         </div>
         {!f.privateHorse && (
           <div className={`hc-tile hc-result ${result < 0 ? "negative" : ""}`} data-figure="result">
-            <small>{result < 0 ? "العجز" : "الفائض"}</small>
-            <b>{amount(Math.abs(result))}</b>
+            <small>{FINANCE.result}</small>
+            <b>{amount(result)}</b>
           </div>
         )}
       </div>
-      {!f.privateHorse && (
-        <p className="hc-collect">
-          المحصّل هذا الشهر {amount(f.cash)} ر.س · المتبقي{" "}
-          <b className={late > 0 ? "value-negative" : ""}>{amount(f.outstanding)} ر.س</b>
-          {late > 0 && <> (منه متأخر {amount(late)})</>}
-        </p>
-      )}
       {warn.any && (
         <div className="hc-warn" role="note">
           <div>
@@ -216,6 +209,7 @@ export function HorseFinancialPanel({
       </button>
       {open && (
         <div className="hc-details">
+          {!f.privateHorse && <p className="hc-collect">التحصيل خلال الشهر {amount(f.cash)} ر.س · {FINANCE.horseBalance} <b data-figure="balance">{amount(f.outstanding)}</b> ر.س · {FINANCE.late} {amount(late)} ر.س</p>}
           {!f.privateHorse && (
             <>
               <h3>الإيواء والخدمات</h3>
@@ -223,7 +217,6 @@ export function HorseFinancialPanel({
                 <tr><td>الإيواء</td><td>{amount(f.expected)}</td></tr>
                 {Number((f as any).serviceExpected || 0) > 0 && <tr><td>الخدمات</td><td>{amount((f as any).serviceExpected)}</td></tr>}
                 {f.recoveredExpected > 0 && <tr><td>مصروفات أخرى على المالك</td><td>{amount(f.recoveredExpected)}</td></tr>}
-                <tr className="total"><td>المجموع</td><td>{amount(f.revenue)}</td></tr>
               </tbody></table>
             </>
           )}
@@ -257,11 +250,10 @@ export function HorseFinancialPanel({
               </tr>
             ))}
             {!cost.expenseItems.length && <tr><td>لا توجد مصروفات على الخيل</td><td>{amount(0)}</td></tr>}
-            <tr className="total"><td>التكلفة الكلية</td><td>{amount(f.total)}</td></tr>
           </tbody></table>
           {!f.privateHorse && (
             <>
-              <h3>المتبقي على المالك</h3>
+              <h3>{FINANCE.horseBalance}</h3>
               <table><tbody>
                 <tr><td>الإيواء</td><td>{amount(f.boardingOutstanding)}</td></tr>
                 <tr><td>خدمات ومصروفات أخرى</td><td>{amount(f.extrasOutstanding)}</td></tr>
@@ -383,7 +375,7 @@ export function FinancialDashboard({
       <div className="dashboard-grid finance-grid">
         <button className="stat dark" onClick={() => onGo("income")}>
           <Wallet />
-          <span>{TERMS.expectedOwnerTotal}</span>
+          <span>{FINANCE.stableDue}</span>
           <strong>{amount(f.revenue)}</strong>
           <small>
             رسوم الإيواء {amount(f.expected)}

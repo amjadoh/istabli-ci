@@ -26,5 +26,6 @@ test("إسطبلي: متأخر بطاقة شهر سابق لا يجمع ديون
   const s=emptyState(),horse={id:"h",name:"خيل",ownerId:"owner",status:"boarding",paymentTiming:"start",entryDate:"2024-01-01",dueDate:"2024-01-01",boardingFee:100};
   s.horses=[horse];
   const html=renderToStaticMarkup(createElement(HorseFinancialPanel,{state:s,horse,month:"2024-01",staff:false}));
-  assert.match(html.replace(/[\u2066-\u2069]/g,""),/منه متأخر 100\.00 ر.س/);
+  // إسطبلي: اسم الموعد واحد وتظل القيمة محسوبة في الشهر المختار.
+  assert.match(html.replace(/[\u2066-\u2069]/g,""),/متأخر 100\.00 ر.س/);
 });

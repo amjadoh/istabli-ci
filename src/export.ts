@@ -1,3 +1,6 @@
+import {feedCostSummary} from "./feed-cost-summary";
+import { FINANCE } from "../functions/src/finance-terms";
+import { statementRows } from "./statement-export";
 import { BRAND } from "./brand";
 import { TERMS } from "./terms";
 import { Capacitor } from "@capacitor/core";
@@ -43,24 +46,24 @@ export async function exportExcel(
         "الخيل",
         "المالك",
         "الحالة",
-        "السند الأصلي", "سبب التغيير", "تاريخ التغيير", "بواسطة",
         "التسجيل",
         "رسوم الإيواء",
         "التحصيل خلال الشهر",
-        "متبقي حتى نهاية الشهر",
+        FINANCE.horseBalance + " · نهاية الشهر",
         ...(includeFinancials
           ? [
-              "التغذية التقديرية",
+              FINANCE.recordedFeed, FINANCE.plannedFeed, "تسوية تكلفة سابقة", "علف محفوظ بلا تفصيل",
               "مصروفات التشغيل",
-              "إجمالي التكلفة",
-              TERMS.expectedOwnerAmount,
-              TERMS.operatingResult,
+              FINANCE.care,
+              FINANCE.horseDue,
+              FINANCE.result,
               "اكتمال التكلفة",
             ]
           : []),
       ],
       s.horses.map((h) => {
         const c = horseFinance(s, h, month);
+        const costs = includeFinancials ? feedCostSummary([c]).rows : [];
         return [
           h.name,
           h.ownerName,
@@ -71,7 +74,7 @@ export async function exportExcel(
           c.outstanding,
           ...(includeFinancials
             ? [
-                c.food,
+                ...[FINANCE.recordedFeed,FINANCE.plannedFeed,"تسوية تكلفة سابقة","علف محفوظ بلا تفصيل"].map(name => costs.find(row => row.name === name)?.amount || 0),
                 c.other,
                 c.total,
                 c.revenue,
@@ -92,9 +95,9 @@ export async function exportExcel(
         TERMS.collectionDate,
         "نوع الدفعة",
         TERMS.collectionMethod,
-        "رصيد مقدم وقت التسجيل",
+        FINANCE.credit + " وقت التسجيل",
         "الملاحظة",
-        "الحالة",
+        "الحالة", "السند الأصلي", "سبب التغيير", "تاريخ التغيير", "بواسطة",
       ],
       s.income.map((i) => [
         i.horseName,
@@ -216,7 +219,7 @@ export async function exportExcel(
           f.recoveries,
           "مصروفات خاصة مستحقة على الملاك",
         ],
-        [TERMS.expectedOwnerTotal, f.revenue, "إيواء ومصروفات تُسترد من الملاك"],
+        [FINANCE.stableDue, f.revenue, "إيواء ومصروفات تُسترد من الملاك"],
         [
           "تكلفة التشغيل المقدّرة",
           f.total,
@@ -387,15 +390,38 @@ async function save(blob: Blob, name: string) {
   }
 }
 export async function exportPdf(s: State, month: string) {
-  await document.fonts.ready;
-  const { jsPDF } = await import("jspdf");
-  const pdf = new jsPDF();
+
   const rows = s.horses.map(
     (h) =>
       `${h.name} | ${h.ownerName || ""} | الرسوم: ${displayAmount(h.boardingFee || 0)} ر.س`,
   );
   if (!rows.length) rows.push("لا توجد خيل مسجلة");
-  for (let page = 0; page < Math.ceil(rows.length / 24); page++) {
+  await writePdf(rows,"تقرير الخيل",displayMonth(month),"Istabli-" + month);
+}
+export async function exportStatement(s: State, ownerId: string, day: string, format: "Excel" | "PDF", horseId?: string) {
+  const rows = statementRows(s, ownerId, day, horseId);
+  const headers = ["الخيل","البيان","التاريخ","المبلغ",FINANCE.settled,FINANCE.remaining,"الحالة"];
+  const filename = "Istabli-" + day + "-" + (horseId || "horses");
+  if (format === "PDF") {
+    return writePdf(rows.map(row => row.map((v,i) => v === "" ? "" : (i >= 4 ? headers[i] + " " : "") +
+      (typeof v === "number" ? displayAmount(v) : v)).filter(Boolean).join(" | ")),FINANCE.statement,day,filename);
+  }
+  const {default: ExcelJS} = await import("exceljs");
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet(FINANCE.statement,{views:[{rightToLeft:true,state:"frozen",ySplit:1}]});
+  sheet.addRow(headers);
+  sheet.addRows(rows);
+  sheet.columns.forEach(column => { column.width = 24; });
+  for (const column of [4,5,6]) sheet.getColumn(column).numFmt = "#,##0.00";
+  sheet.getRow(1).font = {bold:true};
+  await save(new Blob([(await book.xlsx.writeBuffer()) as ArrayBuffer],{
+    type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),filename + ".xlsx");
+}
+async function writePdf(rows: string[], title: string, period: string, filename: string) {
+  await document.fonts.ready;
+  const { jsPDF } = await import("jspdf");
+  const pdf = new jsPDF();
+  for (let page = 0; page < Math.max(1,Math.ceil(rows.length / 24)); page++) {
     if (page) pdf.addPage();
     const canvas = document.createElement("canvas");
     canvas.width = 1240;
@@ -407,14 +433,14 @@ export async function exportPdf(s: State, month: string) {
     ctx.textAlign = "right";
     ctx.fillStyle = "#1f2124";
     ctx.font = 'bold 48px "Noto Sans Arabic"';
-    ctx.fillText(`${BRAND.name} — تقرير الخيل`, 1170, 100);
+    ctx.fillText(`${BRAND.name} — ${title}`, 1170, 100);
     ctx.font = '28px "Noto Sans Arabic"';
-    ctx.fillText(displayMonth(month), 1170, 165);
+    ctx.fillText(period, 1170, 165);
     rows
       .slice(page * 24, page * 24 + 24)
       .forEach((r, i) => ctx.fillText(r, 1170, 250 + i * 55, 1100));
     ctx.fillText(`صفحة ${displayNumber(page + 1)}`, 1170, 1680);
     pdf.addImage(canvas.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, 297);
   }
-  await save(pdf.output("blob"), `Istabli-${month}.pdf`);
+  await save(pdf.output("blob"), filename + ".pdf");
 }

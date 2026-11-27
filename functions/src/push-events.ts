@@ -1,3 +1,4 @@
+import { FINANCE } from "./finance-terms";
 import type { Row } from "./domain";
 import { slotStart } from "./services";
 
@@ -10,13 +11,13 @@ export const pushCopy = {
   management_message: ["رسالة من إدارة الإسطبل", "افتح الإشعارات لقراءة الرسالة.", "notifications"],
   stock_low: ["انخفاض المخزون", "وصل أحد الأصناف إلى حد التنبيه.", "inventory"],
   stock_empty: ["نفاد المخزون", "افتح المخزون لمراجعة الصنف.", "inventory"],
-  collection_due: ["استحقاق تحصيل اليوم", "افتح التحصيل لمراجعة المستحق.", "collections"],
+  collection_due: [FINANCE.taskCollection, `افتح التحصيل لمراجعة «${FINANCE.today}».`, "collections"],
   booking_new: ["طلب حجز جديد", "افتح الحجوزات لمراجعة الطلب.", "schedule"],
   booking_confirmed: ["تأكّد حجزك", "افتح حجوزاتك للاطلاع على الموعد.", "bookings"],
   booking_rejected: ["تحديث طلب الحجز", "تعذّر قبول الطلب. افتح حجوزاتك للتفاصيل.", "bookings"],
   booking_cancelled: ["ألغى الإسطبل الحجز", "افتح حجوزاتك للاطلاع على التفاصيل.", "bookings"],
   appointment: ["تذكير بالموعد", "اقترب موعد حجزك في الإسطبل.", "bookings"],
-  arrears: ["تذكير بالمستحقات", "يمكنك مراجعة التفاصيل في كشف حسابك.", "income"],
+  arrears: ["تذكير بالمستحقات", `راجع «${FINANCE.ownerStatement}» لمعرفة المبلغ وموعده.`, "income"],
   boarding_new: ["طلب إيواء جديد", "افتح طلبات تسجيل الخيل لمراجعته.", "requests"],
   invite_new: ["دعوة من إسطبل", "افتح الدعوة للاطلاع عليها.", "invite"],
   invite_used: ["قُبلت دعوة الإسطبل", "يمكنك مراجعة العضو في قائمة الأعضاء.", "members"],

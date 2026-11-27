@@ -322,6 +322,7 @@ export function connect(fn: typeof emit) {
   const scenario=new URLSearchParams(location.search).get("scenario");
   if(scenario === "startup") {
     const params = new URLSearchParams(location.search);
+    if (params.get("emptyOwner") === "1") { a.uid = "empty"; a.role = "owner"; a.displayName = "مالك تجريبي"; s = emptyState(); }
     const qa = (window as any).__startupQA;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const after = (parameter: string, fallback: number, work: () => void) => {

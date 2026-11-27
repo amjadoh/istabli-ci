@@ -42,6 +42,8 @@ async function fits(page,locator,width){
       const due=today.locator('button[data-kind="today"]');
       const overdue=today.locator('button[data-kind="overdue"]');
       // Both start-of-period boardings were due on the 1st; the vet bill is due with the next cycle, not today.
+      // إسطبلي: العدد والسداد على سطرين مستقلين مع وحدة المبلغ.
+      assert.match(await today.locator(".task-banner > span").nth(1).innerText(),/تحصيل اليوم.*ر.س/);
       assert.match(clean(await today.locator(".task-total").textContent()),/1,550\.00/);
       assert.equal(await due.count(),0);
       assert.equal(await overdue.count(),2);
