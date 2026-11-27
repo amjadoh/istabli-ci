@@ -1,0 +1,25 @@
+/* Accent tokens are supplied by brand.json on the themed app shell. */
+.app.clear-light h1,
+.app .modal-heading h2,
+.app .today-actions h2 {
+  color: var(--gold);
+}
+
+.app.clear-light .button.gold,
+.app .account-avatar {
+  background: var(--gold);
+  color: var(--gold-ink);
+  border-color: var(--gold);
+}
+
+.app.clear-light .bottom-nav button:is(.active, [aria-current="page"]),
+.app .svc-tabs button[aria-pressed="true"],
+.app .landing-tabs button[aria-selected="true"] {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.app :is(.brand img, .landing-brand img, .login-logo, .stable-gate-logo) {
+  border: 1px solid var(--gold);
+}

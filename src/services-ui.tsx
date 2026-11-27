@@ -321,7 +321,7 @@ export function BookingFlow({ state, actor, act, mode }: {
   if (!sid)
     return (
       <div dir="rtl">
-        {done && <div className="svc-ok">{mode === "staff" ? "تم حفظ الحجز ✅" : "تم إرسال طلب الحجز ✅ وسيصلك التأكيد من الإسطبل."}</div>}
+        {done && <div className="svc-ok" role="status">{mode === "staff" ? "تم حفظ الحجز ✅" : "تم إرسال طلب الحجز ✅ وسيصلك التأكيد من الإسطبل."}</div>}
         {list.length ? list.map((s) => (
           <section className="card" key={s.id}>
             <ServiceRow s={s} manager={false} viewer={mode === "owner" ? "owner" : "visitor"} />
@@ -409,7 +409,7 @@ export function BookingFlow({ state, actor, act, mode }: {
             <span>{mode === "staff" ? "أُبلغ صاحب الحجز بالسياسة ووافق عليها" : `اطّلعت على ${free ? "الشروط" : "السياسة"} وأوافق عليها`}</span></label>
           {visitTerms && <TermsConsent kind="visit" onChange={setConsent} />}
           {bookerType === "owner" && price > 0 && <p className="muted small">تُضاف الرسوم ({money(price)} ر.س) إلى حساب الخيل بعد الجلسة.</p>}
-          {bookerType === "visitor" && <p className="muted small">يتم الدفع في الإسطبل نقدًا أو تحويلًا{mode === "staff" ? "." : "، ويُؤكَّد الحجز بعد موافقة الإدارة."}</p>}
+          {bookerType === "visitor" && <p className="small">مبلغ الحجز <strong><bdi>{money(quote.expectedPrice)}</bdi> ر.س</strong>. يتم الدفع في الإسطبل نقدًا أو تحويلًا{mode === "staff" ? "." : "، ويُؤكَّد الحجز بعد موافقة الإدارة."}</p>}
           <button type="button" className="button gold svc-full" disabled={!canSubmit} onClick={() => void submit()}>
             تأكيد الحجز · {dayLabel(chosenDay)} <bdi dir="ltr">{time}</bdi></button>
         </>

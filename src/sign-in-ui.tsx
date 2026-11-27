@@ -4,7 +4,7 @@
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { Eye, EyeOff, MailCheck } from "lucide-react";
-import { BRAND } from "./brand";
+import { BRAND, brandAccentStyle } from "./brand";
 import { DEMO_ACCOUNTS } from "./demo-accounts";
 import {
   confirmEmailVerified, demoMode, errorText, login, loginWithPassword, logout, registerWithPassword, requestPasswordReset,
@@ -183,7 +183,7 @@ export function VerifyEmailScreen({ email, theme, issue }: { email: string; them
     finally { setBusy(false); setWait(verificationWaitSeconds()); }
   };
   return (
-    <div className={`app clear-light theme-${theme}`} dir="rtl">
+    <div className={`app clear-light theme-${theme}`} style={brandAccentStyle(theme)} dir="rtl">
       <main className="stable-gate" aria-label="تأكيد البريد الإلكتروني">
         <section className="stable-gate-card verify-email">
           <MailCheck className="verify-email-icon" size={56} aria-hidden="true" />

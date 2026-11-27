@@ -1,7 +1,7 @@
 {
   "name": "stables-platform",
-  "version": "0.3.3",
-  "nativeVersionCode": 6,
+  "version": "0.3.4",
+  "nativeVersionCode": 7,
   "private": true,
   "type": "module",
   "workspaces": [

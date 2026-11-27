@@ -4,7 +4,7 @@
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, CalendarCheck, ChevronLeft, Copy, ImagePlus, MapPin, MessageCircle, Package, ReceiptText, Search, ShieldCheck, Smartphone, Store, Trash2, UsersRound, X } from "lucide-react";
-import { BRAND } from "./brand";
+import { BRAND, brandAccentStyle } from "./brand";
 import { DEMO_ACCOUNTS } from "./demo-accounts";
 import { biometricLogin, deviceLoginAccount, errorText, forgetDeviceLogin, loginDemo, logout, selectStable, type StableMembership } from "./service";
 import { SignInPanel } from "./sign-in-ui";
@@ -108,7 +108,7 @@ export function LoginDialog({ close, reason }: { close: (signedIn: boolean) => v
 /** إطار شاشات ما قبل الدخول: رأس بهوية إسطبلي وزر الدخول أو الحساب. */
 function LayerShell({ theme, session, onLogin, children }: { theme: string; session: LayerSession; onLogin: () => void; children: ReactNode }) {
   return (
-    <div className={`app clear-light theme-${theme}`} dir="rtl">
+    <div className={`app clear-light theme-${theme}`} style={brandAccentStyle(theme)} dir="rtl">
       <header>
         <button type="button" className="brand layer-brand" onClick={() => navigate("/")} aria-label={`${BRAND.name}، الصفحة الرئيسية`}>
           <img src="/brand/seal-256.png" alt="" />

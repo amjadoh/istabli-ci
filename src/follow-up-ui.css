@@ -73,11 +73,11 @@
 .task-list button{width:100%;display:grid;grid-template-columns:20px 1fr auto;gap:11px;align-items:center;padding:11px 0;min-height:56px;border:0;background:none;color:inherit;font:inherit;text-align:right;cursor:pointer}
 .task-box{width:18px;height:18px;border-radius:6px;border:2px solid var(--task-box,#c7c9cc)}
 .task-text{min-width:0}
-.task-text b{display:block;font-size:13px;font-weight:700;line-height:1.7;overflow-wrap:anywhere}
+.task-text b{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font-size:13px;font-weight:700;line-height:1.7;overflow-wrap:anywhere}
 .task-text small{display:block;color:var(--muted);font-size:11px;line-height:1.6;overflow-wrap:anywhere}
 .task-list strong{font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .task-list button>svg{color:var(--muted)}
-.task-tag{font-style:normal;font-size:10px;font-weight:600;border-radius:8px;padding:1px 7px;margin-inline-start:6px;vertical-align:1px;white-space:nowrap}
+.task-tag{font-style:normal;font-size:10px;font-weight:600;border-radius:8px;padding:1px 7px;flex:none;white-space:nowrap}
 .task-tag.urgent{background:var(--coral-soft);color:var(--coral)}
 .task-tag.high,.task-tag.stock{background:var(--gold-soft);color:var(--gold)}
 .task-tag.today{background:var(--teal-soft);color:var(--teal)}

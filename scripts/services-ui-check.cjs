@@ -64,8 +64,11 @@ const shots = process.env.QA_SCREENSHOTS || "";
     await visitor.getByLabel("اطّلعت على السياسة وأوافق عليها").check();
     await shot(visitor, "visitor-booking");
     await noOverflow(visitor, "visitor booking");
+    // إسطبلي: يعرض التأكيد مبلغ الحجز المحفوظ وتظهر رسالة نجاح واحدة عند إرساله.
+    const priceShown = await visitor.getByText(/^مبلغ الحجز/).locator("strong").innerText();
     await confirmButton.click();
-    await visitor.locator(".svc-ok").waitFor();
+    await visitor.getByRole("status").filter({ hasText: "تم إرسال طلب الحجز" }).waitFor();
+    assert.equal(await visitor.getByText("تم الحفظ بنجاح", { exact: true }).count(), 0);
     assert.deepEqual(await visitor.evaluate(() => window.__termsQA.at(-1)), ["booking.create", null], "إسطبل بلا شروط: لا موافقة إضافية");
     // إسطبلي: إسطبل كتب شروط الزيارة: النص ظاهر، والمربع غير مؤشَّر، ولا يتفعل «تأكيد الحجز» إلا بالتأشير عليه مع سياسة الخدمة.
     {
@@ -92,6 +95,7 @@ const shots = process.env.QA_SCREENSHOTS || "";
     }
     const afterVisitor = await visitor.evaluate(() => window.__stablesQA());
     assert.equal(afterVisitor.bookings.length, 1);
+    assert.equal(priceShown, `${afterVisitor.bookings[0].price} ر.س`, "مبلغ التأكيد يطابق الحجز المحفوظ");
     assert.equal(afterVisitor.bookings[0].status, "pending");
     assert.equal(afterVisitor.bookings[0].policy.noShow, "full");
     await visitor.getByRole("button", { name: "حجوزاتي" }).click();

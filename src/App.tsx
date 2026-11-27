@@ -1,4 +1,4 @@
-import { BRAND } from "./brand";
+import { BRAND, brandAccentStyle } from "./brand";
 import { MonthlyReports } from './monthly-dashboard';
 import { HomeFinance, CollectionHistory, IncomeStatement } from './home-finance';
 import { accountingStart } from '../functions/src/accounting-boundary';
@@ -6,6 +6,7 @@ import { batchStockValue } from '../functions/src/feed-valuation';
 import './clear-light.css';
 import './theme.css';
 import './theme-dark.generated.css';
+import './brand.css';
 import { readTheme, saveTheme, type Theme } from './theme';
 import { TERMS } from "./terms";
 import { NotificationsPanel,useStaffNotifications } from "./notifications";
@@ -521,7 +522,7 @@ export default function App() {
   // Services screens keep their own state open; they only need to know the outcome.
   const act: Act = async (action, id, data) => {
     let ok = false;
-    await run(async () => { await execute({ action, id, data }); ok = true; }, false);
+    await run(async () => { await execute({ action, id, data }); ok = true; }, false, action === "booking.create" ? "" : undefined);
     return ok;
   };
   const confirm = (
@@ -1403,7 +1404,7 @@ export default function App() {
     onLogout={() => { startIntent.set(""); void logout(); }}
   />;
   return (
-    <div className={`app clear-light theme-${theme}`} dir="rtl">
+    <div className={`app clear-light theme-${theme}`} style={brandAccentStyle(theme)} dir="rtl">
       {!online && (
         <div className="offline" role="status">
           لا يوجد اتصال. تتطلب العمليات اتصالًا؛ أعد المحاولة بعد عودته.

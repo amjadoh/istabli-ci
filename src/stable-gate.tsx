@@ -3,7 +3,7 @@
 // بأكثر من إسطبل: «اختر الإسطبل». لا تُعرض هنا أي بيانات إسطبل؛ القائمة من فهرس عضويات الحساب (الاسم والصفة) وشعار كل إسطبل.
 import { useEffect, useState } from "react";
 import { MapPin } from "lucide-react";
-import { BRAND } from "./brand";
+import { BRAND, brandAccentStyle } from "./brand";
 import { errorText, type StableSession } from "./service";
 import { memberLogo } from "./layer-service";
 import { tokenFromInviteText } from "./layer-links";
@@ -113,7 +113,7 @@ export function StableGate({
     </p>
   );
   return (
-    <div className={`app clear-light theme-${theme}`} dir="rtl">
+    <div className={`app clear-light theme-${theme}`} style={brandAccentStyle(theme)} dir="rtl">
       <main className="stable-gate" aria-label={shown === "pick" ? "اختيار الإسطبل" : shown === "owner" ? "مالك خيل" : "إنشاء إسطبل"}>
         <section className="stable-gate-card">
           <img className="stable-gate-logo" src="/brand/seal-256.png" alt={`ختم ${BRAND.name}`} width="84" height="84" />

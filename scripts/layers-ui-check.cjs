@@ -428,6 +428,7 @@ if (require.main !== module) return;
       await context.close();
       passed.push(width);
     }
+    await require("./mobile-design-check.cjs")(browser, base);
     console.log(`PASS pre-entry layers UI at widths ${passed.join(", ")}: welcome choices, directory + search, public page, invite, about, report, platform, logo resize, invites and page panels`);
   } finally {
     if (browser) await browser.close();
