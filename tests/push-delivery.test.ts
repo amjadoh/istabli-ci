@@ -193,3 +193,18 @@ test("a delayed first attempt retains its original two-hour window across retrie
   await f.services.bookingPush.run(event);
   assert.equal(attempts,2);
 });
+
+test("a report notification reaches its addressed manager and rechecks membership on delivery", async () => {
+  const f = fixture();
+  await f.update(f.uid,{deviceId,token:"synthetic-report-device"});
+  const path = f.base + "/users/" + f.uid + "/staffAlerts/report-1";
+  f.records.set(path,{kind:"app_feedback",userId:f.uid});
+  const event = {id:"report-test",time:new Date().toISOString(),params:{sid:f.sid,uid:f.uid,id:"report-1"},data:await f.db.doc(path).get()} as any;
+  await f.services.staffAlertPush.run(event);
+  await f.services.staffAlertPush.run(event);
+  assert.deepEqual(f.sent,["synthetic-report-device"]);
+  f.records.get(f.base+"/users/"+f.uid).role="employee";
+  await f.services.staffAlertPush.run({...event,id:"new-report"});
+  await f.services.staffAlertPush.run({...event,id:"other-stable",params:{...event.params,sid:"other-stable"}});
+  assert.equal(f.sent.length,1);
+});

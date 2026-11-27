@@ -26,8 +26,8 @@ async function measurement(page, label) {
 }
 async function noActions(page) {
   assert.equal(await page.getByRole("button",{name:"إضافة خيل",exact:true}).count(),0);
-  // إسطبلي: زر الترحيب صار «تسجيل دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
-  assert.equal(await page.getByRole("button",{name:"تسجيل دخول الأعضاء",exact:false}).count(),0);
+  // إسطبلي: زر الترحيب صار «دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
+  assert.equal(await page.getByRole("button",{name:"دخول الأعضاء",exact:false}).count(),0);
   assert.equal(await page.locator(".quick-actions:visible, .home-finance:visible").count(),0);
 }
 (async()=>{

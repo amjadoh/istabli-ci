@@ -27,9 +27,9 @@ const plain = (text) => text.replace(/[⁦-⁩‎‏]/g, "");
       const start = async () => {
         await page.goto(`${base}/tests/ui/app.html?scenario=tour-guest`);
         const skip = page.locator(".tour-skip");
-        await page.getByRole("button", { name: /^تسجيل دخول الأعضاء/ }).waitFor();
+        await page.getByRole("button", { name: /^دخول الأعضاء/ }).waitFor();
         if (await skip.count()) await skip.click();
-        await page.getByRole("button", { name: /^تسجيل دخول الأعضاء/ }).click();
+        await page.getByRole("button", { name: /^دخول الأعضاء/ }).click();
         return page.getByRole("dialog");
       };
       const forbidden = async (scope, label) => { for (const word of ["دور", "صلاحية", "قريباً", "قريبًا"]) assert.ok(!new RegExp(`(^|\\s)${word}(\\s|$|[.،])`).test(plain(await scope.innerText())), `${label}: كلمة «${word}» في الواجهة`); };
@@ -92,7 +92,7 @@ const plain = (text) => text.replace(/[⁦-⁩‎‏]/g, "");
       await verify.getByRole("heading", { name: "أكّد بريدك الإلكتروني", exact: true }).waitFor();
       await page.evaluate(() => { history.pushState({}, "", "/"); dispatchEvent(new PopStateEvent("popstate")); });
       await verify.getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
-      await page.getByRole("button", { name: /^تسجيل دخول الأعضاء/ }).waitFor();
+      await page.getByRole("button", { name: /^دخول الأعضاء/ }).waitFor();
 
       // ---- إنشاء حساب ← شاشة التأكيد ← «تحققت من بريدي» ----
       dialog = await start();
@@ -171,7 +171,7 @@ const plain = (text) => text.replace(/[⁦-⁩‎‏]/g, "");
       await page.goto(`${base}/tests/ui/app.html?scenario=tour-guest`);
       await page.locator(".app").first().waitFor();
       await page.evaluate(() => { history.pushState({}, "", "/s/qa_public_a"); dispatchEvent(new PopStateEvent("popstate")); });
-      await page.getByRole("button", { name: "انضم كزائر واحجز زيارتك", exact: true }).click();
+      await page.getByRole("button", { name: "احجز زيارتك", exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "تسجيل الدخول", exact: true });
       for (const label of ["البريد الإلكتروني", "كلمة المرور"]) await sheet.getByLabel(label, { exact: true }).waitFor();
       for (const button of ["تسجيل الدخول", "إنشاء حساب جديد", "نسيت كلمة المرور؟", "تسجيل الدخول باستخدام Google"]) await sheet.getByRole("button", { name: button, exact: true }).waitFor();

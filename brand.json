@@ -10,9 +10,9 @@
       "ink": "#1F2124",
       "muted": "#6A6D72",
       "line": "#DFDDD9",
-      "accent": "#78551F",
+      "accent": "#7D8187",
       "accentInk": "#FFFFFF",
-      "accentSoft": "#F2E8D6",
+      "accentSoft": "#ECEBE8",
       "ok": "#3B7355",
       "danger": "#AE3B29"
     },
@@ -20,12 +20,12 @@
       "paper": "#111214",
       "surface": "#1A1B1E",
       "surface2": "#232528",
-      "ink": "#ECEDEE",
+      "ink": "#FFFFFF",
       "muted": "#A3A6AB",
       "line": "#2E3034",
-      "accent": "#E1BB78",
-      "accentInk": "#111214",
-      "accentSoft": "#382E20",
+      "accent": "#C9CDD2",
+      "accentInk": "#FFFFFF",
+      "accentSoft": "#232528",
       "ok": "#7FC79F",
       "danger": "#F08F7C"
     }

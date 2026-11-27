@@ -17,6 +17,8 @@ test("a tap waits for the correct account, stable and screen access before openi
     assert.equal(pushDestination({...target,page}, {...session, role}).action, "open");
     assert.equal(pushDestination({...target,page}, {...session, role:"visitor"}).action, "discard");
   }
+  assert.equal(pushDestination({...target,page:"feedback"}, {...session,role:"admin"}).action,"feedback");
+  assert.equal(pushDestination({...target,page:"feedback"}, {...session,role:"employee"}).action,"discard");
   const inviteToken = "a".repeat(43);
   assert.deepEqual(pushDestination({...target,page:"invite",inviteToken}, {...session,memberships:[]}), {action:"invite",path:"/i/"+inviteToken});
   assert.equal(pushDestination({...target,page:"invite",inviteToken:"../bad"},session).action,"discard");

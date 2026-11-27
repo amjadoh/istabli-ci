@@ -1,3 +1,5 @@
+import { ReportKindSelect } from "./report-kind";
+import { REPORT_KINDS, type ReportKind } from "../functions/src/layer-text";
 // إسطبلي (المرحلة ٣): لوحة مشرف المنصة (/platform).
 // المشرف يعمل عبر وظيفة خادم واحدة تعيد حقولاً تشغيلية محددة: الاسم والمدينة وتاريخ التسجيل وأعداد إجمالية.
 // لا تُقرأ هنا قاعدة البيانات مباشرة، ولا يظهر خيل ولا ملاك ولا حسابات.
@@ -19,7 +21,7 @@ type StableRow = {
 type ReviewRow = { stableId: string; version: number; name: string; city: string; submittedAtMs: number | null };
 type Shown = { name: string; city: string; district: string; description: string; whatsapp: string; website: string };
 type Review = { stableId: string; version: number; content: Shown; logo: string; cover: string; live: (Shown & { version: number }) | null };
-type Report = { id: string; tracking: string; text: string; path: string; email: string; status: string; resolution: string; createdAtMs: number | null };
+type Report = { kind?: ReportKind; id: string; tracking: string; text: string; path: string; email: string; status: string; resolution: string; createdAtMs: number | null };
 
 const PAGE_STATE: Record<string, string> = { draft: "لم تُنشر", pending: "بانتظار المراجعة", published: "منشورة", hidden: "مخفية" };
 const EVENT: Record<string, string> = { stable: "إسطبل جديد", page: "صفحة بانتظار المراجعة", report: "بلاغ" };
@@ -81,7 +83,9 @@ export function PlatformAdmin({ email, uid }: { email: string; uid: string }) {
   const [stables, setStables] = useState<{ items: StableRow[]; more: boolean; before: string } | null>(null);
   const stablesShown = useRef(0);
   stablesShown.current = stables?.items.length || 0;
+  const [kindFilter,setKindFilter] = useState<ReportKind | "">("");
   const [reports, setReports] = useState<Report[] | null>(null);
+  const visibleReports = reports?.filter(r => !kindFilter || (r.kind || "problem") === kindFilter);
   const [review, setReview] = useState<Review | null>(null);
   const [ask, setAsk] = useState<{ title: string; label: string; action: string; run: (reason: string) => Promise<void> } | null>(null);
   const [about, setAbout] = useState<{ transparency: string; fallback: string } | null>(null), [line, setLine] = useState("");
@@ -266,15 +270,16 @@ export function PlatformAdmin({ email, uid }: { email: string; uid: string }) {
 
       {tab === "reports" && (
         <>
+          <ReportKindSelect filter value={kindFilter} onChange={setKindFilter}/>
           {reports === null && <p className="empty-state" role="status">جارٍ التحميل…</p>}
-          {reports && reports.length === 0 && <p className="empty-state"><b>لا بلاغات</b>ما يرسله المستخدمون من «بلّغ عن مشكلة» يظهر هنا.</p>}
-          {reports?.map((report) => (
+          {visibleReports?.length === 0 && <p className="empty-state"><b>لا بلاغات</b>لا توجد بلاغات معروضة لهذا الاختيار.</p>}
+          {visibleReports?.map((report) => (
             <section className="card" key={report.id}>
               <div className="spread">
                 <h2 dir="ltr">{report.tracking}</h2>
                 <span className={`pill ${report.status === "new" ? "red" : ""}`}>{report.status === "new" ? "جديد" : "حُلّ"}</span>
               </div>
-              <p className="public-description">{report.text}</p>
+              <small>{REPORT_KINDS[report.kind || "problem"]}</small><p className="public-description">{report.text}</p>
               <Facts rows={[
                 ["من", <bdi dir="ltr">{report.email}</bdi>], ["الصفحة", report.path ? <bdi dir="ltr">{report.path}</bdi> : ""],
                 ["التاريخ", report.createdAtMs ? displayDateTime(new Date(report.createdAtMs).toISOString()) : ""], ["ملاحظة الحل", report.resolution],

@@ -23,6 +23,8 @@ async function main(){
     // إسطبلي: المدير الأساسي يُعرف بحقل primary في عضويته (كان بريد حساب العرض).
     setDoc(doc(db,S+'users/founder'),{...staff,email:'founder@example.test',primary:true}),
     setDoc(doc(db,S+'users/admin2'),{...staff,email:'admin2@example.test'}),
+    setDoc(doc(db,S+'users/other/staffAlerts/former-manager'),{read:false,kind:'app_feedback',createdAt:'2026-10-18T12:00:00Z'}),
+    setDoc(doc(db,S+'users/other/staffAlerts/stock'),{read:false,kind:'stock_low',createdAt:'2026-10-18T12:00:00Z'}),
     setDoc(doc(db,S+'users/staff/staffAlerts/event'),{read:false,title:'test'}),
     setDoc(doc(db,S+'users/other/staffAlerts/event'),{read:false,title:'other'}),
     setDoc(doc(db,S+'users/owner/staffAlerts/update'),{read:false,title:'new app',kind:'app_update'}),
@@ -82,6 +84,12 @@ async function main(){
     await assertFails(getDoc(doc(db,S+'appFeedback/sample/files/0/chunks/0')));
     await assertFails(setDoc(doc(db,S+'feedbackUsage/forged'),{count:0}));
   }
+  // إسطبلي: بعد انتقال المدير للتشغيل لا يقرأ تنبيه بلاغ إداري سابق.
+  await assertFails(getDoc(doc(otherDB,S+'users/other/staffAlerts/former-manager')));
+  const employeeInbox = collection(otherDB,S+'users/other/staffAlerts');
+  const employeeRows = await assertSucceeds(getDocs(query(employeeInbox,where('kind','in',['app_update','management_message','feedback_resolved','stock_low','stock_empty','collection_due']),orderBy('createdAt','desc'),limit(100))));
+  assert.deepEqual(employeeRows.docs.map(row=>row.id),['stock']);
+  await assertFails(getDocs(query(employeeInbox,where('kind','==','app_feedback'))));
   await assertSucceeds(getDoc(doc(staffDB,S+'users/staff/staffAlerts/event')));
   await assertSucceeds(updateDoc(doc(staffDB,S+'users/staff/staffAlerts/event'),{read:true}));
   await assertFails(updateDoc(doc(staffDB,S+'users/staff/staffAlerts/event'),{title:'changed'}));

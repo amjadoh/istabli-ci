@@ -6,6 +6,7 @@ export const pushCopy = {
   boarding_offer: ["عرض إيواء بانتظارك", "افتح طلباتك لمراجعة العرض.", "my_requests"],
   boarding_approved: ["قُبل طلب الإيواء", "افتح طلباتك للاطلاع على التفاصيل.", "my_requests"],
   boarding_rejected: ["تعذّر قبول طلب الإيواء", "افتح طلباتك للاطلاع على التفاصيل.", "my_requests"],
+  app_feedback: ["بلاغ جديد", "افتح صندوق البلاغات للاطلاع عليه.", "feedback"],
   management_message: ["رسالة من إدارة الإسطبل", "افتح الإشعارات لقراءة الرسالة.", "notifications"],
   stock_low: ["انخفاض المخزون", "وصل أحد الأصناف إلى حد التنبيه.", "inventory"],
   stock_empty: ["نفاد المخزون", "افتح المخزون لمراجعة الصنف.", "inventory"],
@@ -43,6 +44,7 @@ export function pushRecipients(event: PushEvent, members: Row[]) {
     if (["boarding_new","booking_new"].includes(event.kind)) return ["admin","employee"].includes(u.role);
     if (event.recipientId && u.id !== event.recipientId) return false;
     if (["stock_empty","stock_low","collection_due"].includes(event.kind)) return !!event.recipientId && ["admin","employee"].includes(u.role);
+    if (event.kind === "app_feedback") return !!event.recipientId && u.role === "admin";
     if (event.kind === "management_message") return !!event.recipientId && ["admin","employee","owner","viewer"].includes(u.role);
     if (["boarding_offer","boarding_rejected","boarding_approved"].includes(event.kind))
       return ["owner","viewer","visitor"].includes(u.role) && (u.ownerRecordId || u.id) === event.ownerId &&

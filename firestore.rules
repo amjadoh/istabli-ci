@@ -203,8 +203,12 @@ service cloud.firestore {
           && incoming().tourVersion is int && incoming().tourVersion >= 0 && incoming().tourVersion <= 1000;
       }
       match /users/{userId}/staffAlerts/{alertId} {
-        allow read: if isSignedIn(sid) && request.auth.uid == userId && (isEmployee(sid) || resource.data.kind in ['app_update', 'management_message', 'feedback_resolved']);
-        allow update: if isSignedIn(sid) && request.auth.uid == userId && (isEmployee(sid) || existing().kind in ['app_update', 'management_message', 'feedback_resolved']) && incoming().diff(existing()).affectedKeys().hasOnly(['read']) && incoming().read is bool;
+        allow get: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && resource.data.get('kind', '') != 'app_feedback') || resource.data.kind in ['app_update', 'management_message', 'feedback_resolved']);
+        // استعلام الموظف يحدد الأنواع المسموحة، فلا يقرأ تنبيه إدارة قديم بعد تغيّر عضويته.
+        allow list: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid)
+          || (isEmployee(sid) && resource.data.kind in ['stock_low', 'stock_empty', 'collection_due', 'app_update', 'management_message', 'feedback_resolved'])
+          || resource.data.kind in ['app_update', 'management_message', 'feedback_resolved']);
+        allow update: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && existing().get('kind', '') != 'app_feedback') || existing().kind in ['app_update', 'management_message', 'feedback_resolved']) && incoming().diff(existing()).affectedKeys().hasOnly(['read']) && incoming().read is bool;
         allow create, delete: if false;
       }
       // إسطبلي (المرحلة ٣): صور الإسطبل وثائق يكتبها الخادم بعد فحصها. الشعار لأعضاء الإسطبل،

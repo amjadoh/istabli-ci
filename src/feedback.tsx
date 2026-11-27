@@ -1,3 +1,5 @@
+import { ReportKindSelect } from "./report-kind";
+import { REPORT_KINDS, type ReportKind } from "../functions/src/layer-text";
 import { useEffect, useRef, useState } from "react";
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { MessageSquareText, Plus, ImagePlus, Paperclip, X, FileText, Send, Copy, ArrowRight } from "lucide-react";
@@ -11,9 +13,8 @@ import "./feedback.css";
 import { displayDate, displayNumber } from "./format";
 // بلاغات التطبيق للمديرين. إسطبلي: البلاغ ومرفقاته يُحفظان داخل التطبيق ويصل تنبيه للمدير الأساسي،
 // وهو وحده يغيّر حالة البلاغ. لا رفع إلى GitHub ولا نسخة بالبريد.
-type Note = { id: string; title?:string; resolution?:string; text: string; files: any[]; version: string; createdAt: string; createdByName: string; syncState: string; status: string };
+type Note = { kind?: ReportKind; destination?: string; id: string; title?:string; resolution?:string; text: string; files: any[]; version: string; createdAt: string; createdByName: string; syncState: string; status: string };
 const statusNames: Record<string,string> = { new: "جديدة", discussion: "قيد المعالجة", resolved: "تم حلها" };
-const syncNames: Record<string,string> = { queued: "محفوظة · وصلت إلى المدير الأساسي" };
 const chunkSize = 384 * 1024;
 function AttachmentPreview({file}:{file:File}) {
   const [url,setUrl]=useState("");
@@ -38,8 +39,10 @@ export function FeedbackLauncher({ visible, onOpen }: { visible: boolean; onOpen
   return <div className="feedback-launcher-lane">{!editing&&<button className="feedback-launcher" aria-label="بلاغات التطبيق" onClick={onOpen}><MessageSquareText size={27}/><span aria-hidden="true" /></button>}</div>;
 }
 export function FeedbackPanel({ actor, onBusy, primary=false }: { actor: Actor; onBusy: (value:boolean)=>void; primary?:boolean }) {
+  const [kind,setKind] = useState<ReportKind | "">(""), [kindFilter,setKindFilter] = useState<ReportKind | "">("");
   const [title,setTitle]=useState(""),[resolving,setResolving]=useState(""),[resolution,setResolution]=useState(""),[sharing,setSharing]=useState(""),[shareFiles,setShareFiles]=useState<number[]>([]),[preview,setPreview]=useState<Record<string,string>>({});
   const [notes,setNotes]=useState<Note[]>([]),[compose,setCompose]=useState(false),[text,setText]=useState(""),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState(""),[progress,setProgress]=useState("");
+  const visibleNotes = notes.filter(n => !kindFilter || (n.kind || "problem") === kindFilter);
   const imageInput=useRef<HTMLInputElement>(null),fileInput=useRef<HTMLInputElement>(null),lock=useRef(false),request=useRef({id:"",fingerprint:""});
   const services=getNotificationServices();
   // مشاركة المرفقات نفسها تحتاج تطبيق الجوال؛ في المتصفح يُنسخ نص البلاغ وتُنزَّل المرفقات من البلاغ.
@@ -62,11 +65,12 @@ export function FeedbackPanel({ actor, onBusy, primary=false }: { actor: Actor; 
   async function submit(e:React.FormEvent) {
     e.preventDefault();
     await work(async()=>{
+      if (!kind) throw new Error("اختر نوع البلاغ");
       fileValidation(files);if(!text.trim()&&!files.length)throw new Error("اكتب بلاغ أو أرفق ملفًا");
       setProgress("تجهيز المرفقات…");
       const buffers=await Promise.all(files.map(f=>f.arrayBuffer()));
       const metadata=await Promise.all(files.map(async(f,i)=>({name:f.name,size:f.size,mime:f.type,sha256:Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffers[i]))).map(x=>x.toString(16).padStart(2,"0")).join("")})));
-      const manifest={title:title.trim(),text:text.trim(),files:metadata,version:RELEASE_VERSION},fingerprint=JSON.stringify(manifest);
+      const manifest={kind,title:title.trim(),text:text.trim(),files:metadata,version:RELEASE_VERSION},fingerprint=JSON.stringify(manifest);
       if(request.current.fingerprint!==fingerprint)request.current={id:crypto.randomUUID(),fingerprint};
       const id=request.current.id;
       const created=await feedbackCommand({action:"create",id,...manifest});
@@ -77,8 +81,8 @@ export function FeedbackPanel({ actor, onBusy, primary=false }: { actor: Actor; 
         sent+=bytes.length;setProgress(`رفع المرفقات ${displayNumber(Math.round(sent/total*100))}%`);
       }
       setProgress("حفظ البلاغ…");await feedbackCommand({action:"submit",id});
-      setCompose(false);setText("");setTitle("");setFiles([]);request.current={id:"",fingerprint:""};
-      setNotice("تم حفظ البلاغ، ووصل تنبيه إلى المدير الأساسي");
+      setCompose(false);setKind("");setText("");setTitle("");setFiles([]);request.current={id:"",fingerprint:""};
+      setNotice("أُرسل البلاغ إلى إدارة المنصة");
     });
   }
   async function download(note:Note,index:number) {
@@ -96,7 +100,7 @@ export function FeedbackPanel({ actor, onBusy, primary=false }: { actor: Actor; 
     });
   }
   async function copy(note:Note,selected:number[]=[]){await work(async()=>{
-    const value=`بلاغ تطبيق ${BRAND.name}\n${note.title||""}\n${note.text||"مرفقات فقط"}\nالحالة: ${statusNames[note.status]||note.status}\nالإصدار ${note.version}`;
+    const value=`${REPORT_KINDS[note.kind || "problem"]} · ${note.destination === "stable" ? "إدارة الإسطبل" : "إدارة المنصة"}\n${note.title||""}\n${note.text||"مرفقات فقط"}\nالحالة: ${statusNames[note.status]||note.status}${note.version ? "\nالإصدار " + note.version : ""}`;
     if(native){
       const uris:string[]=[];
       for(const index of selected){const file=await feedbackCommand({action:"download",id:note.id,file:index});const saved=await Filesystem.writeFile({directory:Directory.Cache,path:"feedback-share-"+note.id+"-"+index+"-"+file.name.replace(/[^\p{L}\p{N}._-]/gu,"_"),data:file.base64});uris.push(saved.uri);}
@@ -109,26 +113,30 @@ export function FeedbackPanel({ actor, onBusy, primary=false }: { actor: Actor; 
     {error&&<p className="notice error" role="alert">{error}</p>}
     {compose ? <form onSubmit={e=>void submit(e)} aria-label="فتح بلاغ"><fieldset disabled={busy}>
       <button className="text-link" type="button" onClick={()=>setCompose(false)}><ArrowRight size={16}/>العودة إلى البلاغات</button>
+      <ReportKindSelect value={kind} onChange={setKind}/>
+      <p className="muted">الجهة المستلمة · إدارة المنصة</p>
       <label className="field"><span>عنوان البلاغ</span><input maxLength={160} value={title} onChange={e=>setTitle(e.target.value)}/></label>
       <label className="field"><span>تفاصيل البلاغ</span><textarea maxLength={6000} rows={5} value={text} onChange={e=>setText(e.target.value)} placeholder="اكتب ما لاحظته على التطبيق…"/></label>
       <input ref={imageInput} hidden aria-label="اختيار صور البلاغ" type="file" accept="image/*" multiple onChange={e=>{select(e.target.files);e.target.value="";}}/>
       <input ref={fileInput} hidden aria-label="اختيار مرفقات البلاغ" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.mp4,.mp3,.m4a,.wav" onChange={e=>{select(e.target.files);e.target.value="";}}/>
       <div className="actions"><button className="button outline" type="button" onClick={()=>imageInput.current?.click()}><ImagePlus size={18}/>إضافة صورة</button><button className="button outline" type="button" onClick={()=>fileInput.current?.click()}><Paperclip size={18}/>إضافة ملف</button></div>
       {files.map((f,i)=><div className="feedback-file" key={f.name+f.size+i}><AttachmentPreview file={f}/><span><bdi>{f.name}</bdi><small>{displayNumber(Math.ceil(f.size/1024))} كيلوبايت</small></span><button type="button" aria-label={`حذف المرفق ${f.name}`} onClick={()=>setFiles(files.filter((_,index)=>index!==i))}><X size={18}/></button></div>)}
-      <p className="small muted">حتى 5 مرفقات · 10 ميجابايت للملف · 20 ميجابايت إجماليًا. يُحفظ البلاغ ومرفقاته داخل التطبيق، ويصل تنبيه إلى المدير الأساسي ليتابعه.</p>
+      <p className="small muted">حتى 5 مرفقات · 10 ميجابايت للملف · 20 ميجابايت إجماليًا.</p>
       {progress&&<p role="status">{progress}</p>}
-      <button className="button gold" type="submit" disabled={busy||(!text.trim()&&!files.length)}><Send size={17}/>{busy?"جارٍ الإرسال…":"إرسال البلاغ"}</button>
+      <button className="button gold" type="submit" disabled={busy||!kind||(!text.trim()&&!files.length)}><Send size={17}/>{busy?"جارٍ الإرسال…":"إرسال البلاغ"}</button>
     </fieldset></form> : <>
       <button className="button gold" disabled={busy} onClick={()=>{setCompose(true);setError("");setNotice("");}}><Plus size={18}/>فتح بلاغ</button>
-      {!notes.length&&<p className="muted">لا توجد ملاحظات مرسلة بعد.</p>}
-      {notes.map(note=><section className="feedback-note" key={note.id}>
+      <ReportKindSelect filter value={kindFilter} onChange={setKindFilter}/>
+      {!visibleNotes.length&&<p className="muted">لا توجد ملاحظات مرسلة بعد.</p>}
+      {visibleNotes.map(note=><section className="feedback-note" key={note.id}>
         <div className="spread"><b>{note.createdByName}</b><span className="pill">{statusNames[note.status]||"جديدة"}</span></div>
-        <p className="small muted">{displayDate(note.createdAt)} · الإصدار <bdi>{note.version}</bdi></p>
-        <h3>{note.title||"بلاغ التطبيق"}</h3><p className="feedback-note-text">{note.text||"مرفقات فقط"}</p>
+        <p className="small muted">{displayDate(note.createdAt)}{note.version && <> · الإصدار <bdi>{note.version}</bdi></>}</p>
+        <small>{REPORT_KINDS[note.kind || "problem"]} · {note.destination === "stable" ? "إدارة الإسطبل" : "إدارة المنصة"}</small>
+        <h3>{note.title||"بلاغ"}</h3><p className="feedback-note-text">{note.text||"مرفقات فقط"}</p>
         {(note.files||[]).map((file,index)=><button className="feedback-file" key={index} disabled={busy} onClick={()=>void download(note,index)}><Paperclip size={18}/><span><bdi>{file.name}</bdi><small>{displayNumber(Math.ceil(file.size/1024))} كيلوبايت</small></span></button>)}
         {(note.files||[]).map((file,index)=>preview[note.id+"_"+index]&&<img className="feedback-full-image" key={index} src={preview[note.id+"_"+index]} alt={file.name}/>)}
-        <p className="small muted" role="status">{syncNames[note.syncState]||"محفوظة"}</p>
-        {note.resolution&&<p className="notice">بلاغ الحل: {note.resolution}</p>}
+        <p className="small muted" role="status">محفوظة</p>
+        {note.resolution&&<p className="notice">ملاحظة الحل: {note.resolution}</p>}
         {primary&&<label className="field"><span>حالة البلاغ</span><select disabled={busy} value={resolving===note.id?"resolved":note.status} onChange={e=>{const value=e.target.value;if(value==="resolved"){if(note.status!=="resolved"||resolving!==note.id){setResolving(note.id);setResolution(note.resolution||"");}}else{setResolving("");void work(async()=>{await feedbackCommand({action:"status",id:note.id,status:value});});}}}>{Object.entries(statusNames).map(([key,value])=><option value={key} key={key}>{value}</option>)}</select></label>}
         {resolving===note.id&&<div><label className="field"><span>ملاحظة الحل (اختياري)</span><textarea value={resolution} onChange={e=>setResolution(e.target.value)} maxLength={2000} placeholder="تم حل البلاغ"/></label><div className="actions"><button className="button gold" disabled={busy} onClick={()=>void work(async()=>{await feedbackCommand({action:"status",id:note.id,status:"resolved",resolution:resolution.trim()||"تم حل البلاغ"});setResolving("");setNotice("تم حفظ البلاغ كـ«تم حلها»");})}>حفظ</button><button className="button outline" type="button" disabled={busy} onClick={()=>setResolving("")}>إلغاء</button></div></div>}
         <div className="actions"><button className="button outline" disabled={busy} onClick={()=>{setSharing(note.id);setShareFiles([]);}}><Copy size={16}/>مشاركة هذا البلاغ</button></div>

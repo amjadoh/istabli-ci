@@ -24,6 +24,10 @@ fs.mkdirSync(output, { recursive: true });
         { waitUntil: "networkidle", timeout: 60000 },
       );
       const status = p.getByRole("combobox", { name: "حالة البلاغ", exact: true });
+      const filter = p.getByLabel("تصفية حسب النوع");
+      await filter.selectOption("suggestion");
+      assert.equal(await p.locator(".feedback-note").count(),0);
+      await filter.selectOption("problem");
       const pill = p.locator(".feedback-note .pill");
       await status.selectOption("resolved");
       assert.equal(await status.inputValue(), "resolved");
@@ -34,11 +38,11 @@ fs.mkdirSync(output, { recursive: true });
         .fill("تم إصلاح سبب البلاغ التجريبي");
       await save.click();
       await p.getByRole("status").filter({ hasText: "تم حفظ البلاغ" }).waitFor();
-      await p.getByText("بلاغ الحل: تم إصلاح سبب البلاغ التجريبي", { exact: true }).waitFor();
+      await p.getByText("ملاحظة الحل: تم إصلاح سبب البلاغ التجريبي", { exact: true }).waitFor();
       assert.equal(await pill.textContent(), "تم حلها");
       await status.selectOption("discussion");
       await pill.filter({ hasText: "قيد المعالجة" }).waitFor();
-      assert.equal(await p.getByText(/بلاغ الحل/).count(), 0);
+      assert.equal(await p.getByText(/ملاحظة الحل:/).count(), 0);
       // البلاغ محفوظ داخل التطبيق: لا ذكر لمستودع أو GitHub أو بريد، ولا زر مزامنة.
       assert.doesNotMatch(await p.locator(".feedback-panel").textContent(), /GitHub|المستودع|البريد|مزامنة/);
       assert.ok(

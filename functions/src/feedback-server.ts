@@ -43,7 +43,13 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
       const fingerprint = digest(JSON.stringify(manifest));
       await db.runTransaction(async tx => {
         const old = await tx.get(ref);
-        if (old.exists) { check(old.data()?.fingerprint === fingerprint && old.data()?.createdBy === request.auth!.uid, "معرف ملاحظة مستخدم"); return; }
+        if (old.exists) {
+          const saved = old.data()!;
+          const { kind, ...legacy } = manifest;
+          const same = saved.fingerprint === fingerprint || (!saved.kind && kind === "problem" && saved.fingerprint === digest(JSON.stringify(legacy)));
+          check(same && saved.createdBy === request.auth!.uid, "معرف ملاحظة مستخدم");
+          return;
+        }
         const usage = db.doc(base + "/feedbackUsage/" + request.auth!.uid + "_" + businessDay(now));
         // إسطبلي: حد يومي للحساب عبر كل إسطبلاته (عدد الملاحظات وحجم مرفقاتها)، لا لكل إسطبل وحده.
         const accountUsage = db.doc("feedbackAccountUsage/" + request.auth!.uid + "_" + businessDay(now));
@@ -90,7 +96,7 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
           const reportId = digest("feedback\u0000" + stableId + "\u0000" + id).slice(0, 24), tracking = trackingCode(reportId);
           const attachments = (note.files || []).length;
           tx.set(db.doc("platformReports/" + reportId), {
-            uid: request.auth!.uid, email: String(user.data()?.email || ""),
+            uid: request.auth!.uid, email: String(user.data()?.email || ""), kind: note.kind || "problem",
             text: (`[بلاغ من مدير إسطبل: ${note.createdByName}] ` + String(note.text || note.title || "") + (attachments ? ` (مرفقات: ${attachments}، تُفتح من الإسطبل)` : "")).slice(0, 1000),
             path: "/", tracking, status: "new", createdAt: now, stableId, feedbackId: id,
           });

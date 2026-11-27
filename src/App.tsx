@@ -1021,7 +1021,7 @@ export default function App() {
   };
   const memberForm = (u?: Row, o?: Row) =>
     setForm({
-      title: u ? "تعديل عضو وصلاحيته" : "تسجيل عضو جديد",
+      title: u ? "بيانات العضوية" : "تسجيل عضو جديد",
       fields: [
         { name: "displayName", label: "الاسم الكامل", required: true },
         {
@@ -1042,7 +1042,7 @@ export default function App() {
           : []),
         {
           name: "role",
-          label: "الصلاحية",
+          label: "نوع العضوية",
           options: Object.entries({ ...roles, admin: "نائب المدير" }).filter(([key]) => key !== "admin" || isPrimaryAdmin) as [string, string][],
         },
         {
@@ -1063,7 +1063,7 @@ export default function App() {
         phoneNumber: o?.phoneNumber || "",
         email: o?.email || "",
       },
-      note: "هذه الشاشة تمنح صاحب هذا البريد صلاحية الدخول (بكلمة مرور أو بحساب Google)؛ أبلغ العضو بنفسك أن يدخل ببريده هذا. الربط بسجل المالك يتيح له رؤية خيله والتحصيلات السابقة. لتسجيل بياناته فقط استخدم قسم الملاك.",
+      note: "يدخل العضو بهذا البريد. اربطه بسجل المالك ليطّلع على خيله وتحصيلاته السابقة.",
       submit: (d) => member(u ? "update" : "create", u?.id, d),
     });
   // Keep only the horse identity; financial content is derived from the latest
@@ -1249,14 +1249,16 @@ export default function App() {
   }, [a?.uid, a?.dataReady, s.horses.length]);
   // إسطبلي (المرحلة ٣): من جاء من «اطلب إيواء خيلك» في صفحة إسطبل يُفتح له نموذج طلب التسجيل بعد دخوله.
   useEffect(() => {
-    if (!a?.dataReady || afterEnter.get(stables.current) !== "request") return;
+    const intent = afterEnter.get(stables.current);
+    if (!a?.dataReady || !intent || route.name !== "home") return;
     // ينتظر «ما الجديد» وجولة التعريف (لعضو جديد) كي لا تتراكم النوافذ فوق بعضها.
     if (releaseOpen || tourOpen || needsReleaseNotes(localStorage) || (!previewing && needsTour(a, localStorage))) return;
     afterEnter.set("");
     if (staff(a) || previewing) return;
+    if (intent === "book") { setPushTab("book"); setTab("services"); return; }
     setTab("requests");
     newRequest();
-  }, [a?.uid, a?.dataReady, stables.current, releaseOpen, tourOpen]);
+  }, [a?.uid, a?.dataReady, stables.current, releaseOpen, tourOpen, route.name]);
   const collect = (h: Row) => {
     setDetail(null);
     setAccountHorseId(h.id);
@@ -1313,6 +1315,7 @@ export default function App() {
       if (destination.action === "discard") return;
       if (destination.action === "invite") { navigate(destination.path); return; }
       navigate("/"); setPreview(null); setDetail(null); setForm(null); setAccountHorseId(null);
+      if (destination.action === "feedback") { setFeedbackOpen(true); return; }
       go(destination.page);
       if (destination.page === "services") setPushTab(destination.tab);
     };
@@ -1322,7 +1325,11 @@ export default function App() {
   const notifications = useStaffNotifications(rawActor, target => {
     setDetail(null);setAccountMenuOpen(false);
     if(target.page === "notifications"){go("notifications");return;}
-    if(target.page === "feedback"){setFeedbackOpen(true);return;}
+    if(target.page === "feedback"){
+      if (rawActor?.role === "admin") setFeedbackOpen(true);
+      else go("notifications");
+      return;
+    }
     if(target.page === "update"){
       const channel=target.channel === "beta" ? "beta" : "stable";
       if(appUpdates.channel === channel)appUpdates.check();else appUpdates.setChannel(channel);
@@ -1382,7 +1389,7 @@ export default function App() {
   const heading = (subtitle: string, button?: ReactNode) => (
     <div className="section-heading">
       <div>
-        <p className="eyebrow">{subtitle}</p>
+        {subtitle !== titles[tab]?.replace(/\.$/, "") && <p className="eyebrow">{subtitle}</p>}
         <h1>{titles[tab]}</h1>
       </div>
       {button}
@@ -1453,7 +1460,7 @@ export default function App() {
       <header>
         <div className="brand">
           {a && card?.logo
-            ? <img src={card.logo} alt={`شعار ${name}`} style={{ background: "#fff", objectFit: "cover" }} />
+            ? <img src={card.logo} alt={`شعار ${name}`} style={{ background: "#fff", objectFit: "contain" }} />
             : <img src="/brand/seal-256.png" alt={`ختم ${BRAND.name}`} />}
           <div>
             <b>{name}</b>
@@ -1546,7 +1553,6 @@ export default function App() {
         ) : !a ? (
           <>
             <Landing
-              onLogin={() => { startIntent.set(""); setLoginOpen(true); }}
               onStart={(audience) => {
                 if (audience === "visitor") return navigate("/stables");
                 startIntent.set(audience); setLoginOpen(true);
@@ -1590,7 +1596,7 @@ export default function App() {
                     onRequests={() => go("requests")}
                   />
                 )}
-                <label className="period">
+                {a.role !== "employee" && <label className="period">
                   الفترة{" "}
                   <input
                     type="month"
@@ -1601,7 +1607,7 @@ export default function App() {
                       setMonth(e.target.value || today().slice(0, 7))
                     }
                   />
-                </label>
+                </label>}
                 {isAdmin && (
                   <>
                     <HomeFinance
@@ -1719,7 +1725,6 @@ export default function App() {
                   <>
                 <div className="section-heading compact">
                   <h2>إجراء سريع</h2>
-                  <span className="muted">من هنا تبدأ</span>
                 </div>
                 <div className="quick-actions">
                   {isStaff ? (
@@ -2017,7 +2022,7 @@ export default function App() {
               ? <>{heading("احجز موعدك في الإسطبل")}<BookingFlow state={s} actor={a} act={act} mode="visitor" /></>
               : <>{heading(isStaff ? "الخدمات وحجوزات الملاك والزوار" : "احجز موعدًا لك ولخيلك")}<ServicesPage key={pushTab} initialTab={pushTab} stableName={name} state={s} actor={a} act={act} /></>)}
             {tab === "bookings" && a?.role === "visitor" && <>{heading("مواعيدك في الإسطبل")}<MyBookings state={s} act={act} /></>}
-            {tab === "notifications" && <NotificationsPanel notifications={notifications} primaryAdmin={isAdmin} users={s.users}/>}
+            {tab === "notifications" && <NotificationsPanel notifications={notifications} canCompose={isAdmin && !previewing} users={s.users}/>}
             {tab === "inventory" && isStaff && (
               <>
                 {heading(
@@ -2586,10 +2591,10 @@ export default function App() {
                 )}
               </>
             )}
-            {tab === "members" && isStaff && (
+            {tab === "members" && isAdmin && (
               <>
                 {heading(
-                  "العضوية والصلاحيات",
+                  "الأعضاء",
                   isAdmin && demoMode ? (
                     <button
                       className="round-add"
@@ -2633,8 +2638,8 @@ export default function App() {
                               onClick={() => memberForm(u)}
                             >
                               {u.membershipApproved
-                                ? "تعديل الصلاحية"
-                                : "اعتماد العضوية والصلاحية"}
+                                ? "تغيير نوع العضوية"
+                                : "اعتماد العضوية"}
                             </Button>
                             <Button
                               kind="outline"
@@ -2660,7 +2665,7 @@ export default function App() {
                             onClick={() =>
                               confirm(
                                 "حذف العضو",
-                                "يحذف حساب الدخول ويُحفظ أثره في السجلات المالية. لا يسمح بالحذف عند وجود خيل نشطة مرتبطة به.",
+                                "تُحذف عضويته في هذا الإسطبل وتبقى سجلاته المالية. لا يسمح بالحذف عند وجود خيل نشطة مرتبطة به.",
                                 () => member("delete", u.id),
                               )
                             }
@@ -2817,8 +2822,8 @@ export default function App() {
                     )} />
                   )}
                   <MenuLink icon={<Search />} label="دليل الإسطبلات" onClick={() => navigate("/stables")} />
-                  {isPlatformAdmin && <MenuLink icon={<ShieldCheck />} label="إدارة المنصة" onClick={() => navigate("/platform")} />}
-                  {!previewing && <MenuLink icon={<MessageSquareText />} label="بلّغ عن مشكلة" onClick={() => setReportOpen(true)} />}
+                  {isPlatformAdmin && !previewing && <MenuLink icon={<ShieldCheck />} label="إدارة المنصة" onClick={() => navigate("/platform")} />}
+                  {!previewing && <MenuLink icon={<MessageSquareText />} label="إرسال بلاغ أو اقتراح" onClick={() => setReportOpen(true)} />}
                   <MenuLink icon={<BookOpen />} label={`عن ${BRAND.name}`} onClick={() => navigate("/about")} />
                 </section>
                 <Button kind="outline" onClick={() => void run(logout, true, "")}>
@@ -2898,7 +2903,7 @@ export default function App() {
           </div>
         </Modal>
       )}
-      {reportOpen && a && <ReportSheet close={() => setReportOpen(false)} />}
+      {reportOpen && a && <ReportSheet memberships={[{ id: stables.current!, name, role: a.role }]} close={() => setReportOpen(false)} />}
       {helpOpen && a && <Modal title="التعليمات" close={()=>setHelpOpen(false)}><HelpPanel primary={isPrimaryAdmin} role={a.role}/></Modal>}
       {feedbackOpen && isAdmin && a?.dataReady && <Modal title="بلاغات التطبيق" close={()=>{if(!busy)setFeedbackOpen(false);}}><FeedbackPanel primary={isAdmin} actor={a} onBusy={setBusy}/></Modal>}
       {deviceLogin?.expired && !renewDismissed && !loginOpen && (

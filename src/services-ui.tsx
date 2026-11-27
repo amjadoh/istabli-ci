@@ -268,12 +268,12 @@ export function ServiceCatalogue({ state, actor, act }: { state: State; actor: A
   return (
     <div dir="rtl">
       <div className="svc-sec"><span>خدمات الخيل</span><small>تُضاف إلى حساب الخيل</small></div>
-      <div className="svc-tip">أضف الخدمات التي يقدمها إسطبلك، مثل: الإيواء، والتمشية الآلية (<bdi dir="ltr">Walker</bdi>)، والمسبح، والحذوة، وغيرها.</div>
+      {admin && <div className="svc-tip">حدّد أسعار الإيواء والتمشية الآلية (<bdi dir="ltr">Walker</bdi>) وغيرها من خدمات الخيل.</div>}
       <section className="card">
         {!hasBoarding && (
           <div className="svc-row">
             <b>الإيواء</b><span className="svc-price muted">لم يُحدد</span>
-            <p>الخدمة الأساسية لكل خيل. حدّد السعر الافتراضي، ويبقى سعر الإيواء الحالي لكل خيل كما هو.</p>
+            <p>{admin ? "حدّد سعر الإيواء الافتراضي للخيل الجديدة." : "لم يُحدّد سعر الإيواء الافتراضي بعد."}</p>
             {admin && <button type="button" className="button outline svc-edit" onClick={() => setEditing({ ...newDraft("horse"), id: BOARDING_SERVICE_ID, name: "الإيواء", billing: "monthly" })}>تحديد السعر</button>}
           </div>
         )}

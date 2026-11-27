@@ -662,8 +662,8 @@ async function main() {
     const page=await context.newPage();page.on("pageerror",e=>report.errors.push(e.message));
     await page.addInitScript(v=>localStorage.setItem("stables.release.read."+v,"yes"),require("../package.json").version);
     await page.goto(base+"/tests/ui/app.html?scenario=tour-guest");
-    // إسطبلي: زر الترحيب صار «تسجيل دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
-    await page.getByRole("button",{name:/^تسجيل دخول الأعضاء/}).click();
+    // إسطبلي: زر الترحيب صار «دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
+    await page.getByRole("button",{name:/^دخول الأعضاء/}).click();
     await page.getByRole("button",{name:"تسجيل الدخول باستخدام Google",exact:true}).click();
     await page.getByRole("navigation",{name:"التنقل الرئيسي"}).waitFor();
     await page.waitForTimeout(500);
@@ -672,7 +672,7 @@ async function main() {
     await page.getByRole("button",{name:/حساب .*افتح المزيد/}).click();
     await page.getByRole("button",{name:"بيانات حسابي والإعدادات",exact:true}).click();
     await page.locator("main").getByRole("button",{name:"تسجيل الخروج",exact:true}).click();
-    await page.getByRole("button",{name:/^تسجيل دخول الأعضاء/}).waitFor();
+    await page.getByRole("button",{name:/^دخول الأعضاء/}).waitFor();
     await page.waitForTimeout(500);
     assert.equal(await page.locator(".toast").count(),0,"no «saved» message after signing out");
     await context.close();

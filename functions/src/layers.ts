@@ -16,7 +16,7 @@ import {
 import {
   InputError, LAYER_LIMITS, INVITE_ROLES, cleanText, safeName, safePhone, inviteExpiry, optionalText, cleanHttpsUrl, cleanMapUrl, readTermsDoc, cleanRequestId, decodeImage,
   derivedId, newInviteToken, isInviteToken, inviteTokenHash, inviteState, publicDocument, publicServices,
-  readPage, pageSummary, isPlatformAdmin, trackingCode, dayKey, reportPath, DEFAULT_TRANSPARENCY,
+  readPage, pageSummary, isPlatformAdmin, trackingCode, dayKey, reportKind, reportPath, DEFAULT_TRANSPARENCY,
   type PageState, type PageContent, type InviteRole,
 } from "./layer-rules";
 
@@ -618,7 +618,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       const snapshot = await db.collection("platformReports").orderBy("createdAt", "desc").limit(PAGE).get();
       return {
         items: snapshot.docs.map((doc) => ({
-          id: doc.id, tracking: String(doc.data().tracking), text: String(doc.data().text), path: String(doc.data().path || ""),
+          id: doc.id, kind: doc.data().kind || "problem", tracking: String(doc.data().tracking), text: String(doc.data().text), path: String(doc.data().path || ""),
           email: String(doc.data().email || ""), status: String(doc.data().status), resolution: String(doc.data().resolution || ""),
           createdAtMs: ms(doc.data().createdAt),
         })),
@@ -666,17 +666,56 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
     const who = await verify(request);
     try {
       const text = cleanText(request.data?.text, "وصف المشكلة", 5, 1000);
-      const id = derivedId("report", who.u.uid, cleanRequestId(request.data?.requestId)), tracking = trackingCode(id);
-      const now = Date.now(), usage = db.doc(`platformReportUsage/${who.u.uid}_${dayKey(now)}`);
-      return await db.runTransaction(async (tx) => {
-        const existing = await tx.get(db.doc(`platformReports/${id}`)), quota = await tx.get(usage);
+      const data = request.data;
+      const kind = reportKind(data.kind === undefined && !data.destination ? "problem" : data.kind);
+      const requested = data.destination;
+      if (requested !== undefined && requested !== "platform" && requested !== "stable") throw new InputError("اختر جهة البلاغ");
+      const context = data.stableId === undefined ? "" : stableIdOf(data);
+      const requestId = cleanRequestId(data.requestId), uid = who.u.uid, now = Date.now();
+      const usage = db.doc(`platformReportUsage/${uid}_${dayKey(now)}`);
+      return await db.runTransaction(async tx => {
+        let sid = context;
+        const memberships = () => tx.get(db.collection(`users/${uid}/memberships`).where("disabled", "==", false).limit(2));
+        if (!sid) {
+          const joined = await memberships();
+          ensure(joined.size < 2, "اختر إسطبلك لإرسال البلاغ");
+          sid = joined.docs[0]?.id || "";
+        }
+        const member = sid ? (await tx.get(db.doc(memberPath(sid, uid)))).data() : undefined;
+        let destination: "stable" | "platform" = "platform";
+        if (member) {
+          destination = resolveAccess(who.identity, member) === "admin" ? "platform" : "stable";
+          ensure(!requested || requested === destination, "اختر جهة البلاغ الخاصة بعضويتك");
+        } else if (requested === "stable") {
+          ensure(sid && (await memberships()).empty && (await tx.get(db.doc(publicPath(sid)))).exists, "هذا الإسطبل غير متاح للبلاغ");
+          destination = "stable";
+        } else {
+          ensure(!sid, "اختر جهة البلاغ الخاصة بعضويتك");
+        }
+        const id = destination === "stable" ? derivedId("stable-report", sid, uid, requestId) : derivedId("report", uid, requestId);
+        const tracking = trackingCode(id);
+        const ref = destination === "stable" ? db.doc(stablePath(sid) + "/appFeedback/" + id) : db.doc("platformReports/" + id);
+        const existing = await tx.get(ref);
         if (existing.exists) return { ok: true, tracking };
-        const used = Number(quota.data()?.count) || 0;
+        const used = Number((await tx.get(usage)).data()?.count) || 0;
         ensure(used < LAYER_LIMITS.reportsPerAccountPerDay, "وصلت حد البلاغات اليوم؛ حاول غدًا");
         const createdAt = new Date(now).toISOString();
+        const managers = destination === "stable" ? await tx.get(db.collection(stablePath(sid) + "/users").where("role", "==", "admin")) : null;
         tx.set(usage, { count: used + 1 });
-        tx.create(existing.ref, { uid: who.u.uid, email: who.u.email, text, path: reportPath(request.data?.path), tracking, status: "new", createdAt });
-        tx.create(db.doc(inboxPath(`report_${id}`)), { type: "report", tracking, read: false, createdAt });
+        if (managers) {
+          tx.create(ref, { destination, kind, text, tracking, status: "new", createdAt, syncState: "queued", files: [],
+            createdBy: uid, createdByName: String(member?.displayName || who.u.displayName || "زائر"), title: text.slice(0, 80) });
+          for (const manager of managers.docs) {
+            const u = manager.data();
+            if (u.disabled || u.deleted || u.membershipApproved !== true) continue;
+            tx.create(manager.ref.collection("staffAlerts").doc("report_" + id), { kind: "app_feedback", key: "report_" + id,
+              userId: manager.id, page: "feedback", feedbackId: id, title: "بلاغ لإدارة الإسطبل", body: "افتح صندوق البلاغات للاطلاع عليه.",
+              read: false, createdAt, deliveryState: "pending" });
+          }
+        } else {
+          tx.create(ref, { uid, email: who.u.email, kind, text, path: reportPath(data.path), tracking, status: "new", createdAt });
+          tx.create(db.doc(inboxPath("report_" + id)), { type: "report", tracking, read: false, createdAt });
+        }
         return { ok: true, tracking };
       });
     } catch (e) { refuse(e, "تعذر إرسال البلاغ"); }

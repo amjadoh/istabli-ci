@@ -78,3 +78,9 @@ test("resolved report thanks the reporter by title, without the manager's resolu
  // Devices that chose specific kinds before this kind existed still receive it.
  assert.ok(deviceWantsAlert({id:"d",enabled:true,sessionExpiresAt:Date.now()+1e6,kinds:["stock_low"]},a as any));
 });
+
+test("stable report alerts are delivered only to active managers", () => {
+  const alert = { kind:"app_feedback", key:"report-1", title:"بلاغ", body:"", page:"feedback" } as const;
+  for (const role of ["admin","employee","owner","viewer","visitor"])
+    assert.equal(eligibleAlertRecipient(alert,{id:"member",role,membershipApproved:true,disabled:false}), role === "admin");
+});

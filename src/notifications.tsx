@@ -76,7 +76,7 @@ export function useStaffNotifications(
     const unsub = onSnapshot(
       query(
         collection(services.db, ...services.path("users", uid, "staffAlerts")),
-        ...(isStaff ? [] : [where("kind", "in", ["app_update", "management_message", "feedback_resolved"])]),
+        ...(actor?.role === "admin" ? [] : [where("kind", "in", ["app_update", "management_message", "feedback_resolved", ...(isStaff ? ["stock_low", "stock_empty", "collection_due"] : [])])]),
         orderBy("createdAt", "desc"),
         limit(100),
       ),
@@ -91,7 +91,7 @@ export function useStaffNotifications(
       },
     );
     return () => { alive=false; unsub(); };
-  }, [uid,isStaff,services?.db,services?.stableId]);
+  }, [uid,isStaff,actor?.role,services?.db,services?.stableId]);
 
   const activeRegistration=useRef(0);
   useEffect(()=>{
@@ -302,16 +302,16 @@ function ManagementMessageComposer({ users }: { users: Row[] }) {
 }
 export function NotificationsPanel({
   notifications: n,
-  primaryAdmin = false,
+  canCompose = false,
   users = [],
 }: {
   notifications: ReturnType<typeof useStaffNotifications>;
-  primaryAdmin?: boolean;
+  canCompose?: boolean;
   users?: Row[];
 }) {
   return (
     <section className="notification-page" dir="rtl">
-      {primaryAdmin && <ManagementMessageComposer users={users}/>}
+      {canCompose && <ManagementMessageComposer users={users}/>}
       <div className="card">
         <div className="spread">
           <h2>تنبيهاتك</h2>

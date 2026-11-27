@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig, loadEnv } from "vite";
+import brand from "./brand.json";
 import react from "@vitejs/plugin-react";
 import { webShims } from "./scripts/web-shims";
 // الوضع native: حزمة الويب داخل تطبيق أندرويد المستقل (‎.native/dist). فيه مكتبات Capacitor الحقيقية بلا بدائل الويب،
@@ -14,7 +15,12 @@ export default defineConfig(({ mode }) => {
   delete live.VITE_FOUNDER_EMAIL;
   live.VITE_HAS_FCM = native && existsSync("android-native/app/google-services.json") ? "1" : "0";
   return {
-    plugins: [react()],
+    plugins: [react(), {
+      name: "opening-brand-colors",
+      transformIndexHtml(html) {
+        return html.replace(/__OPENING_(dark|light)_(ink|paper|line)__/g, (_, theme: "dark" | "light", token: "ink" | "paper" | "line") => brand.colors[theme][token]);
+      },
+    }],
     resolve: { alias: native ? {} : webShims },
     envPrefix: "VITE_",
     define: Object.fromEntries(Object.entries(live).map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)])),

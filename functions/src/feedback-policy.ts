@@ -1,3 +1,4 @@
+import { reportKind } from "./layer-text";
 // حدود بلاغات التطبيق والتحقق من بياناتها قبل الحفظ.
 // إسطبلي: البلاغ ومرفقاته يبقون داخل التطبيق؛ لا جسر إلى GitHub ولا مفاتيح توقيع ولا بريد.
 /** إسطبلي: حد الحساب الواحد في اليوم عبر كل إسطبلاته: عدد الملاحظات وإجمالي حجم مرفقاتها. */
@@ -21,5 +22,5 @@ export function feedbackManifest(input: any) {
   check(text || files.length, "اكتب ملاحظة أو أرفق ملفًا");
   check(files.reduce((n: number, f: any) => n + f.size, 0) <= FEEDBACK_LIMITS.totalBytes, "إجمالي المرفقات يجب ألا يتجاوز 20 ميجابايت");
   check(/^\d+\.\d+\.\d+$/.test(String(input.version)), "إصدار التطبيق غير صحيح");
-  return { title:String(input.title||text.split("\n")[0]||"بلاغ مرفقات").trim().slice(0,160),text, files, version: String(input.version) };
+  return { kind: reportKind(input.kind === undefined ? "problem" : input.kind), title:String(input.title||text.split("\n")[0]||"بلاغ مرفقات").trim().slice(0,160),text, files, version: String(input.version) };
 }

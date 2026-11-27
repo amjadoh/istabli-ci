@@ -48,9 +48,11 @@ async function main() {
   try { const trail = await signOutToLanding(p, { home: "https://localhost/", log: (a, s) => console.log("قبل البدء:", a, "·", s) }); console.log(`قبل البدء: الصفحة الرئيسية بلا حساب (${trail.length} فعل)`); }
   catch (e) { await shot("preflight-fail"); throw e; }
   await step("الصفحة الرئيسية قبل الدخول", async () => { await p.locator(".landing").waitFor({ timeout: 20000 }); await shot("landing"); const sc = await p.evaluate(() => { const m = document.querySelector("main"); return m.scrollHeight - m.clientHeight; }); return sc > 1 ? `تمرير عمودي ${sc}px` : "شاشة واحدة"; });
-  for (const [key, label] of [["stable", "مالك الإسطبل"], ["owner", "مالك الخيل"], ["visitor", "الزوّار"]]) {
+  for (const [key, label] of [["stable", "مالك الإسطبل"], ["owner", "مالك الخيل"]]) {
     await step(`مزايا «${label}» بالصور`, async () => { await p.locator(`[data-choice="${key}"]`).click(); const d = p.locator("dialog.landing-sheet"); await d.waitFor(); const dots = await d.locator(".landing-dots button").count(); for (let i = 0; i < dots - 1; i++) await d.getByRole("button", { name: "التالي", exact: true }).click(); await shot(`features-${key}`); await closeAll(); return `${dots} شرائح`; });
   }
+  // إسطبلي: دائرة الزوار تفتح الدليل مباشرة.
+  await step("دليل الزوار", async () => { await p.locator('[data-choice="visitor"]').click(); await p.locator(".directory-search").waitFor(); await shot("visitor-directory"); await p.goBack(); });
   // الدخول: لو فشل يوقف السكربت (ما فيه شي نتصفحه بعده) برسالة فيها السبب (كلمة مرور، بريد غير مؤكَّد، مهلة).
   let landed = null;
   await step("الدخول بالبريد وكلمة المرور", async () => {

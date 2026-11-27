@@ -204,6 +204,9 @@ async function main(){
   }
   await deny(list(dbs.dual,B,'appFeedback'),'موظف «ب» ليس مديراً: لا بلاغات');
   // المدير الأساسي في «أ» يقرأ كل بلاغات «أ» فقط؛ صفته لا تنتقل إلى «ب».
+  // إسطبلي: صندوق الاقتراحات والبلاغات خاص بالإدارة حتى إن كان العضو هو المرسل.
+  for (const uid of ['employeeA','ownerA','viewerA','visitorA','adminB','nobody'])
+    await deny(getDoc(doc(dbs[uid],`stables/${A}/appFeedback/x1`)),'لا يصل بلاغ إسطبل أ إلى '+uid);
   await allow(getDocs(query(collection(dbs.adminA,`stables/${A}/appFeedback`),limit(100))),'المدير الأساسي لـ«أ» يستعرض كل بلاغات إسطبله');
   await deny(getDocs(query(collection(dbs.adminA,`stables/${B}/appFeedback`),where('createdBy','==','adminA'))),'المدير الأساسي لـ«أ» يستعلم بلاغات «ب» باسمه');
 

@@ -763,9 +763,11 @@ async function visitorFlow(v: number) {
   // «بلّغ عن مشكلة» من بعض الزوار.
   if (v % 20 === 1)
     await soft(K("report"), async () => {
-      const sent = await me.call("reportProblem", { requestId: rid(me.tag, "report"), text: `تجربة الحجم: زر الحجز تأخر عندي في صفحة ${s.name}.`, path: "/stables" }, f("reports"));
-      const again = await me.call("reportProblem", { requestId: rid(me.tag, "report"), text: "نص آخر بنفس المعرّف", path: "/stables" }, f("reports"));
+      const sent = await me.call("reportProblem", { stableId: s.id, kind: "problem", destination:"stable", requestId: rid(me.tag, "report"), text: `تجربة الحجم: زر الحجز تأخر عندي في صفحة ${s.name}.`, path: "/stables" }, f("reports"));
+      const again = await me.call("reportProblem", { stableId: s.id, kind: "problem", destination:"stable", requestId: rid(me.tag, "report"), text: "نص آخر بنفس المعرّف", path: "/stables" }, f("reports"));
       h.check("reports", "إعادة البلاغ نفسه تعيد رقم المتابعة نفسه", /^[A-Z2-9]{8}$/.test(sent.tracking) && again.tracking === sent.tracking, JSON.stringify([sent, again]));
+      const inbox = await mgr.query(base, "appFeedback", { where: [["tracking", "==", sent.tracking]] }, f("reports"));
+      h.check("reports", "صندوق الإدارة يحتوي بلاغ العضو مرة واحدة", inbox.length === 1 && inbox[0].destination === "stable" && inbox[0].createdBy === me.uid, "", s.id);
       (state.trackings[stageLabel] ||= []).push(sent.tracking); touch();
     });
 
@@ -899,15 +901,15 @@ async function reportsPhase() {
   }
   const list = await platform.call("platformAdmin", { action: "reports" }, R);
   const mineTrackings = state.trackings[stageLabel] || [];
-  h.check("reports", "بلاغات الزوار تظهر عند مشرف المنصة برقم المتابعة", mineTrackings.every((t) => list.items.some((x: any) => x.tracking === t)) || mineTrackings.length > 25,
-    `ناقص: ${mineTrackings.filter((t) => !list.items.some((x: any) => x.tracking === t)).join(",")}`);
+  // إسطبلي: بلاغات الزائر المنضم تقتصر على إسطبله.
+  h.check("reports", "وارد المنصة معزول عن بلاغات الأعضاء", !list.items.some((x: any) => mineTrackings.includes(x.tracking)), "");
   for (const text of texts) {
     const found = list.items.find((x: any) => String(x.text).includes(text));
     h.check("reports", "بلاغ المدير يظهر عند مشرف المنصة", !!found && /^\[بلاغ من مدير إسطبل/.test(found.text), text.slice(0, 40));
   }
   for (const idx of stableIdxs.filter((i) => st(i) && i % 6 === 0)) if (`s${idx}:feedback` in state.done) { state.done[`s${idx}:feedback-listed`] = true; touch(); }
   // حل بلاغ واحد من بلاغات التجربة.
-  const target = list.items.find((x: any) => mineTrackings.includes(x.tracking) && x.status === "new");
+  const target = list.items.find((x: any) => texts.some(text => String(x.text).includes(text)) && x.status === "new");
   if (target) await soft(`reports:${stageLabel}:resolve`, async () => {
     await platform.call("platformAdmin", { action: "resolveReport", reportId: target.id, resolution: "بلاغ تجربة الحجم؛ أُغلق." }, R);
     const after = await platform.call("platformAdmin", { action: "reports" }, R);

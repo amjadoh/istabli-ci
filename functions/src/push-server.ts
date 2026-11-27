@@ -182,7 +182,7 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
   const staffAlertPush = onDocumentCreated({...opt,document:"stables/{sid}/users/{uid}/staffAlerts/{id}"},async event=>{
     const row = event.data?.data();
     if (!row || row.userId !== event.params.uid ||
-        !["management_message","stock_low","stock_empty","collection_due"].includes(row.kind)) return;
+        !["app_feedback","management_message","stock_low","stock_empty","collection_due"].includes(row.kind)) return;
     await notify({kind:row.kind,stableId:event.params.sid,recipientId:event.params.uid,entityId:event.params.id},
       event.id,Infinity,event.time);
   });

@@ -23,12 +23,12 @@ export function useRoute(): Route {
 const read = (key: string) => { try { return sessionStorage.getItem(key) || ""; } catch { return ""; } };
 const write = (key: string, value: string) => { try { if (value) sessionStorage.setItem(key, value); else sessionStorage.removeItem(key); } catch {} };
 export const startIntent = { get: () => read("stables.intent"), set: (value: "" | "stable" | "owner") => write("stables.intent", value) };
-/** بعد فتح الإسطبل: افتح نموذج طلب الإيواء (جاء من «اطلب إيواء خيلك» في صفحة إسطبل). */
+/** بعد فتح الإسطبل: افتح الحجز أو طلب الإيواء وفق الزر الذي اختاره الزائر. */
 // إسطبلي: مربوط بمعرّف الإسطبل الذي طُلب منه، فلا يُفتح النموذج في إسطبل آخر إن تعذر الدخول أو بُدّل الإسطبل.
 export const afterEnter = {
   get: (stableId?: string | null) => {
     const [what, sid] = read("stables.after").split(":");
-    return what === "request" && sid && sid === stableId ? "request" : "";
+    return (what === "request" || what === "book") && sid && sid === stableId ? what : "";
   },
-  set: (value: "" | "request", stableId = "") => write("stables.after", value && stableId ? `${value}:${stableId}` : ""),
+  set: (value: "" | "request" | "book", stableId = "") => write("stables.after", value && stableId ? `${value}:${stableId}` : ""),
 };

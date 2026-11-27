@@ -73,9 +73,7 @@ function Slides({ label, features }: { label: string; features: Feature[] }) {
   );
 }
 
-export function Landing({ onLogin, onStart, onAbout }: {
-  /** لمن له حساب: تسجيل دخول بلا اختيار مسبق. */
-  onLogin: () => void;
+export function Landing({ onStart, onAbout }: {
   /** زر البدء في نهاية مزايا الفئة: التطبيق يقرر ما يفتحه لكل فئة. */
   onStart: (audience: Audience) => void;
   onAbout: () => void;
@@ -97,13 +95,13 @@ export function Landing({ onLogin, onStart, onAbout }: {
       <section className="welcome" aria-label="اختر فئتك">
         <div className="choices">
           {ORDER.map((key) => (
-            <button type="button" key={key} className="choice-card" data-choice={key} aria-haspopup="dialog" aria-expanded={open === key} onClick={() => setOpen(key)}>
+            <button type="button" key={key} className="choice-card" data-choice={key} aria-haspopup={key === "visitor" ? undefined : "dialog"} aria-expanded={key === "visitor" ? undefined : open === key} onClick={() => key === "visitor" ? onStart(key) : setOpen(key)}>
               <span className="choice-art"><img src={`/brand/tiles/${key === "owner" ? "horse" : key === "visitor" ? "rider" : "stable"}.jpg`} alt={TILE_ALT[key]} width="360" height="360" /></span>
               <b>{GROUPS[key].label}</b>
             </button>
           ))}
         </div>
-        <button type="button" className="button outline landing-enter" onClick={onLogin}>تسجيل دخول الأعضاء <ArrowUpLeft size={18} aria-hidden="true" /></button>
+        <button type="button" className="button outline landing-enter" onClick={() => onStart("visitor")}>تصفح الإسطبلات <ArrowUpLeft size={18} aria-hidden="true" /></button>
         <p className="welcome-links"><button type="button" className="text-link" onClick={onAbout}>عن {BRAND.name}</button></p>
         {group && open && (
           <FeatureSheet audience={open} onPick={setOpen} onClose={() => setOpen(null)} onStart={() => { const audience = open; setOpen(null); onStart(audience); }} />

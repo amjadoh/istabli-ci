@@ -23,14 +23,14 @@ const shots = process.env.QA_SCREENSHOTS || "";
     };
     const shot = async (page, name) => { if (shots) await page.screenshot({ path: path.join(shots, name + ".png"), fullPage: true }); };
 
-    // Manager: catalogue with the exact help text and Walker isolated in RTL.
+    // إسطبلي: تلميح موجز للمدير عن تسعير الخدمات مع عزل اسم Walker.
     for (const width of [320, 390]) {
       const page = await open("admin", width);
       await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
       await page.getByRole("button", { name: "الخدمات والحجوزات" }).click();
       const tip = page.locator(".svc-tip").first();
       assert.equal((await tip.innerText()).replace(/\s+/g, " ").trim(),
-        "أضف الخدمات التي يقدمها إسطبلك، مثل: الإيواء، والتمشية الآلية (Walker)، والمسبح، والحذوة، وغيرها.");
+        "حدّد أسعار الإيواء والتمشية الآلية (Walker) وغيرها من خدمات الخيل.");
       assert.equal(await tip.locator("bdi").innerText(), "Walker");
       assert.equal(await page.locator('.svc-row bdi', { hasText: "Walker" }).count(), 1);
       assert.equal(await page.locator('[dir="rtl"]').first().getAttribute("dir"), "rtl");

@@ -273,8 +273,8 @@ async function session(role, label, body, { stable, watch = [] } = {}) {
   try {
     const signedIn = await step(`${role}: signs in with «${label}»`, s, async () => {
       await page.goto(BASE + "/");
-      // إسطبلي: زر الترحيب صار «تسجيل دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
-      const enter = page.getByRole("button", { name: /^تسجيل دخول الأعضاء/ });
+      // إسطبلي: زر الترحيب صار «دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
+      const enter = page.getByRole("button", { name: /^دخول الأعضاء/ });
       await enter.waitFor({ timeout: 60000 });
       await dismissIntro(page); // جولة الضيف أول مرة
       await enter.click();
@@ -588,17 +588,20 @@ if (ready) {
       await menuItem(page, "بلاغات التطبيق");
       const dialog = page.getByRole("dialog", { name: "بلاغات التطبيق", exact: true });
       await dialog.getByRole("button", { name: "فتح بلاغ", exact: true }).click();
+      // إسطبلي: تُحفظ جهة البلاغ ونوعه قبل رفع المرفق.
+      await dialog.getByLabel("نوع البلاغ").selectOption("suggestion");
       await dialog.getByLabel("عنوان البلاغ", { exact: true }).fill(REPORT.title);
       await dialog.getByLabel("تفاصيل البلاغ", { exact: true }).fill(REPORT.text);
       await dialog.getByLabel("اختيار صور البلاغ", { exact: true }).setInputFiles({ name: "screen.png", mimeType: "image/png", buffer: PNG });
       await dialog.locator(".feedback-file", { hasText: "screen.png" }).waitFor();
       await shot(s, "report-compose");
       await dialog.getByRole("button", { name: "إرسال البلاغ", exact: true }).click();
-      await dialog.getByRole("status").filter({ hasText: "تم حفظ البلاغ، ووصل تنبيه إلى المدير الأساسي" }).waitFor({ timeout: 60000 });
+      await dialog.getByRole("status").filter({ hasText: "أُرسل البلاغ إلى إدارة المنصة" }).waitFor({ timeout: 60000 });
       const noteCard = dialog.locator(".feedback-note", { hasText: REPORT.title });
       await noteCard.waitFor();
       await eventually(async () => {
         const saved = await one("appFeedback", { createdBy: ids.founder });
+        assert.equal(saved.kind, "suggestion");
         assert.deepEqual([saved.title, saved.text, saved.syncState, saved.status], [REPORT.title, REPORT.text, "queued", "new"]);
         assert.deepEqual(saved.files.map((f) => [f.name, f.size]), [["screen.png", PNG.length]]);
         const chunk = await docData(`appFeedback/${saved.id}/files/0/chunks/0`);
@@ -620,7 +623,7 @@ if (ready) {
       await noteCard.getByRole("button", { name: "حفظ", exact: true }).click();
       await dialog.getByRole("status").filter({ hasText: "تم حفظ البلاغ كـ«تم حلها»" }).waitFor();
       await noteCard.locator(".pill", { hasText: "تم حلها" }).waitFor();
-      await noteCard.getByText(`بلاغ الحل: ${REPORT.resolution}`).waitFor();
+      await noteCard.getByText(`ملاحظة الحل: ${REPORT.resolution}`).waitFor();
       await eventually(async () => {
         const saved = await docData(`appFeedback/${ids.report}`);
         assert.deepEqual([saved.status, saved.resolution], ["resolved", REPORT.resolution]);
@@ -701,7 +704,8 @@ if (ready) {
       const confirmation = new URL(await row.getByRole("link", {name:"إرسال عبر واتساب",exact:true}).getAttribute("href"));
       assert.equal(confirmation.hostname,"wa.me");
       assert.ok(confirmation.searchParams.get("text").includes("تأكّد حجزك"));
-      assert.ok(confirmation.searchParams.get("text").includes("20:00"));
+      // إسطبلي (قرار أمجد 2026-11-27): رسائل واتساب تكتب الوقت بنظام ١٢ ساعة «8:00 م» لا «20:00».
+      assert.ok(confirmation.searchParams.get("text").includes("8:00 م"));
       assert.ok((await row.getByRole("link",{name:"إرسال تذكير عبر واتساب"}).getAttribute("href")).startsWith("https://wa.me/"));
       await row.getByRole("button", { name: "تغيير الموعد", exact: true }).click();
       const box = row.locator('.svc-confirm[aria-label="تغيير الموعد"]');
@@ -1003,7 +1007,7 @@ if (ready) {
       // رسالة نجاح الدفعة السابقة تبقى ٤ ثوانٍ؛ ننتظر اختفاءها كي نفحص الخروج وحده.
       await page.locator(".toast").waitFor({ state: "detached", timeout: 10000 });
       await page.locator("main").getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
-      await page.getByRole("button", { name: /^تسجيل دخول الأعضاء/ }).waitFor();
+      await page.getByRole("button", { name: /^دخول الأعضاء/ }).waitFor();
       await sleep(500);
       assert.equal(await page.locator(".toast", { hasText: "تم الحفظ بنجاح" }).count(), 0, "ظهرت «تم الحفظ بنجاح» بعد الخروج");
       assert.equal(await mainNav(page).count(), 0);
@@ -1221,18 +1225,18 @@ if (ready) {
         await form.getByLabel(/الاسم الكامل/).fill(name);
         await form.getByLabel(/رقم الجوال/).fill("0557000022");
         await form.getByLabel(/بريد حساب العضو/).fill(email);
-        await form.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("viewer");
+        await form.getByRole("combobox", { name: /^نوع العضوية/ }).selectOption("viewer");
         await submitForm(form);
         await check("viewer", false, "مشاهد");
-        await button(card, "تعديل الصلاحية").click();
-        const edit = dialog(page, "تعديل عضو وصلاحيته");
-        await edit.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("admin");
+        await button(card, "تغيير نوع العضوية").click();
+        const edit = dialog(page, "بيانات العضوية");
+        await edit.getByRole("combobox", { name: /^نوع العضوية/ }).selectOption("admin");
         await submitForm(edit);
         await check("admin", false, "نائب المدير");
         await assert.rejects(call("stableInvites", { action:"create", role:"admin" }), /لمالك الإسطبل/);
         await assert.rejects(call("manageMember", { action:"disable", id:ids.founder }), /المدير الأساسي|لمالك الإسطبل/);
-        await button(card, "تعديل الصلاحية").click();
-        await edit.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("employee");
+        await button(card, "تغيير نوع العضوية").click();
+        await edit.getByRole("combobox", { name: /^نوع العضوية/ }).selectOption("employee");
         await submitForm(edit);
         await check("employee", false, "موظف التشغيل");
         await assert.rejects(operate({ action:"finance.snapshot", requestId:"round5-no-report" }), /للمدير/);
@@ -1249,8 +1253,8 @@ if (ready) {
         await button(card, "تفعيل").click();
         await submitForm(dialog(page, "تفعيل العضو"), "تأكيد العملية");
         await check("employee", false, "موظف التشغيل");
-        await button(card, "تعديل الصلاحية").click();
-        await edit.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("owner");
+        await button(card, "تغيير نوع العضوية").click();
+        await edit.getByRole("combobox", { name: /^نوع العضوية/ }).selectOption("owner");
         await edit.getByLabel(/ربط بسجل مالك/).selectOption("r3-member-enabled");
         await submitForm(edit);
         await check("owner", false, "مالك خيل");
@@ -1802,10 +1806,9 @@ if (ready) {
         assert.equal(await welcome.locator(".choice-card").count(), 3);
         for (const name of ["مالك الإسطبل", "مالك الخيل"]) await tile(name).waitFor();
         await settled(s, "welcome");
-        // إسطبلي: الأيقونة توسّع مزايا الفئة بالصور، وزر البدء في آخرها يفتح الدليل بلا تسجيل دخول.
+        // إسطبلي: الزر والدائرة يفتحان الدليل مباشرة بلا دخول.
+        await welcome.getByRole("button", { name: "تصفح الإسطبلات", exact: true }).waitFor();
         await tile("الزوّار").click();
-        await settled(s, "welcome-visitor");
-        await welcome.locator('[data-panel="visitor"]').getByRole("button", { name: /^تصفّح الإسطبلات/ }).click();
         await page.getByRole("heading", { name: "الإسطبلات", exact: true }).waitFor();
         await directory(page).getByRole("listitem").nth(1).waitFor();
         // المنشور فقط (الريان في الرياض ثم الصافنات في جدة)؛ لا إسطبل بانتظار المراجعة ولا إسطبلات لم تُنشر.
@@ -1847,7 +1850,7 @@ if (ready) {
       // ---- ٨-٢) الانضمام كزائر من صفحة الإسطبل ثم حجز زيارة ----
       await step("visitor: joins «مربط الصافنات» from its public page after signing in, and the stable opens", s, async () => {
         await page.goto(`${BASE}/s/${layer.safinat}`);
-        await page.getByRole("button", { name: "انضم كزائر واحجز زيارتك", exact: true }).click();
+        await page.getByRole("button", { name: "احجز زيارتك", exact: true }).click();
         assert.equal((await db.doc(`stables/${layer.safinat}/users/${ids.visitor}`).get()).exists, false, "لا انضمام قبل الدخول");
         await layerLogin(page, "زائر");
         // حسابه عضو في إسطبل العرض أيضاً: ننتظر أن يُفتح الإسطبل المقصود نفسه.
@@ -1866,7 +1869,8 @@ if (ready) {
         await settled(s, "joined-as-visitor");
       });
       await step("visitor: books a visit in the stable he just joined (the existing booking flow)", s, async () => {
-        await tab(page, "الخدمات");
+        // إسطبلي: يفتح «احجز زيارتك» الخدمات مباشرة بعد الدخول للإسطبل الصحيح.
+        await page.locator("main section.card", { hasText: "زيارة المربط" }).getByRole("button", { name: "احجز موعدًا", exact: true }).waitFor();
         const date = await bookSlot(page, { service: "زيارة المربط", dayIndex: 2, time: "17:00", agree: "اطّلعت على الشروط وأوافق عليها" });
         await page.locator(".svc-ok", { hasText: "تم إرسال طلب الحجز" }).waitFor();
         await eventually(async () => {

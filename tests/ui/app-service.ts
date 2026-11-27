@@ -198,7 +198,7 @@ if (new URLSearchParams(location.search).get("scenario") === "follow-up") {
   const common = {ownerId:"owner", ownerName:"مالك تجريبي", status:"boarding", entryDate:"2026-10-01", feeding:[{mealTypeId:"rhodes",quantity:.2,frequency:"daily"}]};
   s.horses = [
     // Start-of-period owners: October was due on the 1st, so both are overdue by the 21st.
-    {id:"overdue",name:"خيل دفعة جزئية",...common,boardingFee:1000,dueDate:"2026-10-20",paymentTiming:"start"},
+    {id:"overdue",name:new URLSearchParams(location.search).has("taskWidth") ? "ريح الشمال" : "خيل دفعة جزئية",...common,boardingFee:1000,dueDate:"2026-10-20",paymentTiming:"start"},
     {id:"due-today",name:"خيل استحقاق اليوم",...common,boardingFee:800,dueDate:"2026-10-21",paymentTiming:"start"},
     {id:"prepaid",name:"خيل دفع مقدم",...common,boardingFee:600,dueDate:"2026-10-26"},
     {id:"private",name:"خيل ملك خاص بلا تغذية",ownerId:"qa",ownerName:"الإسطبل",status:"private",entryDate:"2026-10-01",boardingFee:0,feeding:[]},
@@ -292,6 +292,8 @@ if(new URLSearchParams(location.search).get("scenario")==="services"){
   run("horse.services.save",{services:[{serviceId:"walker",price:250},{serviceId:"pool",price:350}]},"qa_horse");
   const role=new URLSearchParams(location.search).get("role");
   if(role==="owner"){a.uid="qa_owner_user";a.ownerRecordId="qa_owner";a.role="owner";a.displayName="مالك تجريبي";}
+  if(role==="employee") a.role="employee";
+  if(role==="viewer"){a.role="viewer"; a.ownerRecordId="qa_owner";}
   if(role==="visitor"){a.uid="qa_visitor";a.role="visitor";a.displayName="سارة";}
   // إسطبلي: مالك كان زائراً — له زيارة قائمة حجزها كزائر، وحساب زائر عليه رسوم إلغاء متأخر غير مسددة.
   if(role==="promoted"){
@@ -375,6 +377,13 @@ export function connect(fn: typeof emit) {
     return ()=>{emit=()=>{};};
   }
   // إسطبلي: page-live-whatsapp: مدير داخل إسطبل مختار (لوحة «الصفحة العامة» تحتاج إسطبلاً مفتوحاً).
+  if (scenario === "services" && new URLSearchParams(location.search).get("audit") === "1") {
+    qaCurrentStable = "qa_stable_a";
+    s.settings[0].stableName = "إسطبل الفحص";
+    qaStables.push({id:qaCurrentStable, name:s.settings[0].stableName, role:a.role});
+    fn(s,a,undefined,"ready",undefined,{...qaSession(),uid:a.uid});
+    return () => { emit = () => {}; };
+  }
   if (scenario === "page-live-whatsapp") { qaStables.push({ id: "qa_stable_a", name: "إسطبل الريان", role: "admin" }); qaCurrentStable = "qa_stable_a"; fn(s, a, undefined, "ready", undefined, qaSession()); return () => { emit = () => {}; }; }
   fn(s, a);
   return () => {

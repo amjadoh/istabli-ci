@@ -23,6 +23,9 @@ export function pushDestination(target: PushOpen, session: {
     case "income":
       if (session.role === "owner") return { action: "open", page: "income" } as const;
       break;
+    case "feedback":
+      if (session.role === "admin") return { action: "feedback" } as const;
+      break;
     case "notifications":
       return { action: "open", page: "notifications" } as const;
     case "collections":

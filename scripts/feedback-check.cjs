@@ -29,6 +29,8 @@ async function pageFor(width,url){
    });
    await launch.click();const modal=page.getByRole('dialog',{name:'بلاغات التطبيق',exact:true});
    await modal.getByRole('button',{name:'فتح بلاغ',exact:true}).click();
+   // إسطبلي: نوع البلاغ مطلوب قبل إرساله إلى إدارة المنصة.
+   await modal.getByLabel('نوع البلاغ').selectOption('suggestion');
    await check('Attachments preview/remove and ambiguous submit retry are safe '+width,async()=>{
     assert.doesNotMatch(await modal.textContent(),external);
     await modal.getByLabel('تفاصيل البلاغ',{exact:true}).fill('ملاحظة محلية للتحقق من الصور والمرفقات');
@@ -42,7 +44,7 @@ async function pageFor(width,url){
     await modal.getByRole('button',{name:'إرسال البلاغ',exact:true}).click();
     await modal.getByRole('alert').filter({hasText:'انقطع تأكيد الشبكة'}).waitFor();
     await modal.getByRole('button',{name:'إرسال البلاغ',exact:true}).click();
-    await modal.getByRole('status').filter({hasText:'تم حفظ البلاغ'}).waitFor();
+    await modal.getByRole('status').filter({hasText:'أُرسل البلاغ إلى إدارة المنصة'}).waitFor();
     assert.doesNotMatch(await modal.textContent(),external);
     const saved=await page.evaluate(()=>window.__feedbackQA());assert.equal(saved.notes.length,1);assert.equal(saved.notes[0].syncState,'queued');
     assert.equal(saved.calls.filter(c=>c.action==='upload').length,2,'Retry must not reupload submitted files');

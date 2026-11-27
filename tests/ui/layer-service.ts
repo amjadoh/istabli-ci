@@ -20,19 +20,22 @@ const platformDenied = new URLSearchParams(location.search).get("platform") === 
 const calls: unknown[][] = [];
 (window as any).__layerQA = () => calls.map((c) => [...c]);
 const PUBLIC: PublicStable[] = [
-  { id: "qa_public_a", name: "إسطبل الواحة", city: "الرياض", district: "الثمامة", description: "إيواء ودروس ركوب للمبتدئين.", whatsapp: "966500000001", website: "", logo: 0, cover: 0, badges: ["شريك التجربة"],
+  { id: "qa_public_a", name: "إسطبل الواحة", city: "الرياض", district: "الثمامة", description: "إيواء ودروس ركوب للمبتدئين.", mapUrl: "https://maps.app.goo.gl/QAstable1", whatsapp: "966500000001", website: "", logo: 0, cover: 0, badges: ["شريك التجربة"],
     services: [{ name: "ركوب الخيل", duration: 60, visitorPrice: 150 }, { name: "زيارة الإسطبل", duration: 30, visitorPrice: 0 }] },
   { id: "qa_public_b", name: "مربط الصافنات", city: "جدة", district: "", description: "مربط خيل عربية أصيلة.", whatsapp: "", website: "https://example.org", logo: 0, cover: 0, badges: [], services: [] },
   { id: "qa_public_c", name: "إسطبل البادية", city: "الرياض", district: "العمارية", description: "إيواء وتدريب.", whatsapp: "", website: "", logo: 0, cover: 0, badges: [], services: [] },
 ].sort((x, y) => x.city.localeCompare(y.city, "ar") || x.name.localeCompare(y.name, "ar"));
 
-export async function listPublicStables(search: string) {
+export const listPublicCities = async () => scenario === "directory-empty" ? [] : [...new Set(PUBLIC.map(s => s.city))];
+export async function listPublicStables(search: string, after?: unknown, city = "") {
   calls.push(["list", search]);
   if (scenario === "directory-empty") return { items: [], next: null };
   const token = searchToken(search);
   if (search.trim() && !token) return { items: [], next: null };
   // إسطبلي: نفس منطق الخدمة الحقيقية: أطول كلمة غير عامة، وبقية الكلمات تُطابق.
-  return { items: PUBLIC.filter((x) => (!token || searchKeywords(x.name, x.city, x.district).includes(token)) && matchesSearch(search, x.name, x.city, x.district)), next: null };
+  const hits = PUBLIC.filter(x => !city || x.city === city).filter((x) => (!token || searchKeywords(x.name, x.city, x.district).includes(token)) && matchesSearch(search, x.name, x.city, x.district));
+  const start = Number(after || 0), size = scenario === "directory-paged" ? 1 : 24;
+  return { items: hits.slice(start, start + size), next: hits.length > start + size ? start + size : null };
 }
 export const getPublicStable = async (id: string) => PUBLIC.find((x) => x.id === id) || null;
 export const publicImage = async () => "";
@@ -100,11 +103,15 @@ export async function platformCommand(action: string, data: Record<string, any> 
   if (action === "overview") return { stables: 2, pages: 1, reports: 1 };
   if (action === "inbox") return { items: [{ id: "stable_x", type: "stable", stableId: "qa_public_a", name: "إسطبل الواحة", city: "الرياض", tracking: "", version: 0, read: false, createdAtMs: Date.now() }] };
   if (action === "stables") return { items: [{ id: "qa_public_a", name: "إسطبل الواحة", city: "الرياض", district: "الثمامة", createdAt: new Date().toISOString(), suspended: false, suspensionReason: "", page: "published", pagePending: false, badges: ["شريك التجربة"], horses: 6, members: 4 }], more: false, before: "" };
-  if (action === "reviews" || action === "reports") return { items: [] };
+  if (action === "reports") return {items:[
+    {id:"qa_problem",kind:"problem",tracking:"PROBLEM01",text:"مشكلة تجريبية في الصفحة",status:"new"},
+    {id:"qa_idea",kind:"suggestion",tracking:"IDEA0001",text:"اقتراح تجريبي للمنصة",status:"new"}
+  ]};
+  if (action === "reviews") return { items: [] };
   if (action === "about") return { transparency: "", fallback: DEFAULT_TRANSPARENCY };
   return { ok: true };
 }
-export async function reportProblem(requestId: string, text: string) { calls.push(["report", requestId, text]); return { tracking: "QA2345BC" }; }
+export async function reportProblem(requestId: string, text: string, path: string, kind: string, destination: string, stableId?: string) { calls.push(["report", requestId, text, path, kind, destination, stableId]); return { tracking: "QA2345BC" }; }
 
 // شروط الإسطبل: مشهد «terms» فيه شروط للنوعين، وبقية المشاهد بلا شروط.
 const withTerms = new URLSearchParams(location.search).get("terms") === "1";

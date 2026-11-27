@@ -297,3 +297,10 @@ export const DEFAULT_TRANSPARENCY =
 /** مسار الصفحة المرفق بالبلاغ: بلا رموز دعوات ولا معرّفات. */
 export const reportPath = (value: unknown) =>
   typeof value === "string" ? value.slice(0, 60).replace(/\/(i|s)\/[^/]+/g, "/$1/…") : "";
+
+export const REPORT_KINDS = { problem: "مشكلة", suggestion: "اقتراح" } as const;
+export type ReportKind = keyof typeof REPORT_KINDS;
+export function reportKind(value: unknown): ReportKind {
+  if (value !== "problem" && value !== "suggestion") throw new InputError("اختر نوع البلاغ");
+  return value;
+}

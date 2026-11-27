@@ -21,16 +21,19 @@
     <link rel="apple-touch-icon" href="/icons/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preload" as="image" href="/brand/seal-512.png" />
+    <script>try { document.documentElement.dataset.theme = localStorage.getItem("stables.theme") === "light" ? "light" : "dark"; } catch {}</script>
     <style>
-      html,body{margin:0;background:#f5f1e7}
-      #initial-opening{min-height:100dvh;display:grid;place-items:center;background:#f5f1e7;color:#171916;font-family:Tahoma,sans-serif}
+      :root{--opening-paper:__OPENING_dark_paper__;--opening-ink:__OPENING_dark_ink__;--opening-line:__OPENING_dark_line__}
+      :root[data-theme="light"]{--opening-paper:__OPENING_light_paper__;--opening-ink:__OPENING_light_ink__;--opening-line:__OPENING_light_line__}
+      html,body{margin:0;background:var(--opening-paper)}
+      #initial-opening{min-height:100dvh;display:grid;place-items:center;background:var(--opening-paper);color:var(--opening-ink);font-family:Tahoma,sans-serif}
       #initial-opening section{display:flex;flex-direction:column;align-items:center;padding:24px;text-align:center}
-      #initial-opening img{width:150px;height:150px}
+      #initial-opening img{box-sizing:border-box;width:150px;height:150px;padding:4px;object-fit:contain}
       #initial-opening h1{font-size:24px;line-height:1.65;margin:22px 0 0}
-      #initial-opening .initial-name{font:400 10px/1.5 Arial,sans-serif;letter-spacing:3.2px;color:#706f64;margin:2px 0 32px}
-      #initial-opening .initial-track{width:188px;height:5px;border-radius:8px;background:#e6dfcd;overflow:hidden}
-      #initial-opening .initial-track span{display:block;width:10%;height:100%;background:#b29742;border-radius:8px}
-      #initial-opening .initial-caption{font-size:12px;line-height:1.8;color:#706f64;margin:14px 0 0}
+      #initial-opening .initial-name{font:400 10px/1.5 Arial,sans-serif;letter-spacing:3.2px;color:inherit;margin:2px 0 32px}
+      #initial-opening .initial-track{width:188px;height:5px;border-radius:8px;background:var(--opening-line);overflow:hidden}
+      #initial-opening .initial-track span{display:block;width:10%;height:100%;background:var(--opening-ink);border-radius:8px}
+      #initial-opening .initial-caption{font-size:12px;line-height:1.8;color:inherit;margin:14px 0 0}
     </style>
     <title>إسطبلي | إدارة الإسطبل</title>
   </head>

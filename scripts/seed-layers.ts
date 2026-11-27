@@ -54,8 +54,7 @@ export async function seedLayers(founder: Client) {
   }
 
   // ٤) بلاغ مصطنع في وارد المشرف (معرّفه ثابت فلا يتكرر).
-  const visitor = await signIn(DEMO_ACCOUNTS.find((a) => a.sub === "demo-visitor")!);
-  await visitor.call("reportProblem", { requestId: "seed-report-1", text: "صورة الغلاف لا تظهر عندي في صفحة أحد الإسطبلات.", path: "/stables" });
+  await founder.call("reportProblem", { kind: "problem", destination: "platform", stableId: founder.stableId, requestId: "seed-report-1", text: "صورة الغلاف لا تظهر عندي في صفحة أحد الإسطبلات.", path: "/stables" });
   console.log(`✓ الطبقات: «إسطبل الريان» و«${SEED_STABLES.safinat}» منشوران، «${SEED_STABLES.nukhba}» بانتظار المراجعة، وبلاغ في وارد مشرف المنصة`);
   return { safinat: safinat.stableId, nukhba: nukhba.stableId };
 }

@@ -50,7 +50,7 @@ export const eligiblePrimaryAdmin = (u: Row) =>
   u.role === "admin" &&
   u.primary === true;
 export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
-  alert.kind === "app_update"
+  alert.kind === "app_feedback" ? eligibleStaff(u) && u.role === "admin" : alert.kind === "app_update"
     ? alert.channel === "beta"
       ? eligiblePrimaryAdmin(u)
       : eligiblePushUser(u)

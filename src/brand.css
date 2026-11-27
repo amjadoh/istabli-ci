@@ -1,25 +1,41 @@
-/* Accent tokens are supplied by brand.json on the themed app shell. */
-.app.clear-light h1,
-.app .modal-heading h2,
-.app .today-actions h2 {
-  color: var(--gold);
+/* ألوان النص والأسطح من brand.json. الفضي (لون الختم) للحدود المحددة فقط. */
+.app.clear-light { --text-color: var(--ink); }
+.app.clear-light, .app.clear-light :where(*) { color: var(--text-color) !important; }
+/* إسطبلي (قرار أمجد 2026-11-27): النص أبيض، لكن ألوان الحالة تبقى لأنها معنى لا زينة: المتأخر والسالب والخطأ أحمر، والمسدد والموجب أخضر. */
+.app.clear-light :is(.pill.red,.notice.error,.negative,.value-negative,.neg,.hc-warn,.danger-text,.hf-cov.low,.hf-hero-note.late,.inventory-runway.short,.inventory-shortage.short,.task-tag.urgent),
+.app.clear-light :is(.pill.red,.notice.error,.negative,.value-negative,.neg,.hc-warn,.danger-text,.hf-cov.low,.hf-hero-note.late,.inventory-runway.short,.inventory-shortage.short,.task-tag.urgent) * { color: var(--status-bad) !important; }
+.app.clear-light :is(.pill.green,.positive,.value-positive,.pos,.hf-cov.ok),
+.app.clear-light :is(.pill.green,.positive,.value-positive,.pos,.hf-cov.ok) * { color: var(--status-good) !important; }
+.app.clear-light :is(input,textarea)::placeholder { color: var(--ink); opacity: .78; }
+.app.clear-light :is(button, a.button, .action-link) { min-height: 48px !important; }
+.app.clear-light :is(.button.gold, .button.dark, .round-add, .account-avatar) {
+  background: var(--surface-2); border: 1px solid var(--brand-edge);
 }
+.app.clear-light :is(.bottom-nav button.active, .bottom-nav button[aria-current="page"],
+  .svc-tabs button[aria-pressed="true"], .landing-tabs button[aria-selected="true"], .city-chips button[aria-pressed="true"]) {
+  background: var(--surface-2); border: 1.5px solid var(--brand-edge);
+}
+.app.clear-light :is(.brand img, .landing-brand img, .login-logo, .stable-gate-logo) {
+  border: 1px solid var(--brand-edge); object-fit: contain; box-sizing: border-box;
+}
+.app.clear-light .choice-card[data-choice="visitor"] .choice-art { outline-color: var(--brand-edge); }
+.app.clear-light.theme-light :is(header,.bottom-nav,.stable-avatar,.directory-search button,.header-login,
+  .income-summary,.profile-icon,button.selected,.hf-hero,.svc-hero,.hero,.account-profile-avatar,.task-tag,.account-menu-badge,.stat,.task-banner) {
+  background: var(--surface-2); border-color: var(--line);
+}
+.app.clear-light .city-chips {
+  display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px; max-width: 100%; scrollbar-width: thin;
+}
+.city-chips button { flex: none; padding: 4px 16px; font: inherit; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.public-actions { display: grid; gap: 8px; }
+.public-actions .button { margin: 0; }
+.action-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: .85rem; }
 
-.app.clear-light .button.gold,
-.app .account-avatar {
-  background: var(--gold);
-  color: var(--gold-ink);
-  border-color: var(--gold);
-}
+img[src*="/brand/seal-"] { box-sizing: border-box; padding: 3px; object-fit: contain; }
+.app .tour-logo img { object-fit: contain; }
 
-.app.clear-light .bottom-nav button:is(.active, [aria-current="page"]),
-.app .svc-tabs button[aria-pressed="true"],
-.app .landing-tabs button[aria-selected="true"] {
-  background: var(--gold-soft);
-  border-color: var(--gold);
-  color: var(--gold);
-}
+.app.clear-light.theme-light button.selected, .app.clear-light button.selected { border: 1.5px solid var(--brand-edge); }
+.app.clear-light :is(.directory-search button,.stable-avatar,.profile-icon,.income-summary,.svc-hero,.svc-n,.round-add) { background: var(--surface-2); }
 
-.app :is(.brand img, .landing-brand img, .login-logo, .stable-gate-logo) {
-  border: 1px solid var(--gold);
-}
+html[data-theme] .startup-screen { color: var(--opening-ink); background: var(--opening-paper); }
+html[data-theme] .startup-content :is(h1,p) { color: var(--opening-ink); }

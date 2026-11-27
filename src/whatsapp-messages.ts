@@ -2,9 +2,19 @@ import type { Row, State } from "../functions/src/domain";
 import { bookingFee } from "../functions/src/services";
 import { cleanWhatsapp } from "../functions/src/layer-text";
 import { BRAND } from "./brand";
+import { formatDate } from "./format";
 
-const dateFormat = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" });
-export const formatDay = (ms: number) => dateFormat.format(new Date(ms));
+const weekday = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { weekday: "long", timeZone: "Asia/Riyadh" });
+export function formatDay(ms: number) {
+  if (!Number.isFinite(ms)) return "—";
+  const date = new Date(ms);
+  return weekday.format(date) + " " + formatDate(date.toISOString());
+}
+function clockTime(value: string) {
+  const [hours, minutes] = value.split(":");
+  const hour = Number(hours);
+  return (hour % 12 || 12) + ":" + minutes + (hour < 12 ? " ص" : " م");
+}
 
 export const withStableWord = (name: string) =>
   // إسطبلي: أسماء تبدأ بنوعها («الإسطبل الملكي»، «أكاديمية الفرسان»...) لا يُضاف قبلها «إسطبل».
@@ -29,7 +39,7 @@ export function bookingPhone(s: State, b: Row) {
 }
 export function bookingMessage(kind: "confirmed" | "cancelled" | "rejected" | "reminder", stable: string, b: Row) {
   const hello = greet(b.who === "owner" ? b.ownerName : b.visitorName);
-  const appointment = b.serviceName + " في " + withStableWord(stable) + " يوم " + b.date + " الساعة " + b.time;
+  const appointment = b.serviceName + " في " + withStableWord(stable) + " يوم " + formatDay(Date.parse(b.date + "T12:00:00Z")) + " الساعة " + clockTime(b.time);
   switch (kind) {
     case "confirmed": return hello + " تأكّد حجزك لخدمة " + appointment + "." +
       (Number(b.price) > 0 ? " المبلغ " + b.price + " ر.س." : "") +

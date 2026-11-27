@@ -1,5 +1,7 @@
+import { ReportKindSelect } from "./report-kind";
+import type { ReportKind } from "../functions/src/layer-text";
 // إسطبلي (المرحلة ٣): شاشات ما قبل الدخول للإسطبل.
-// اختيارات الترحيب، دليل الإسطبلات (بلا تسجيل دخول)، صفحة الإسطبل العامة، قبول الدعوة، «عن إسطبلي»، و«بلّغ عن مشكلة».
+// اختيارات الترحيب، دليل الإسطبلات (بلا تسجيل دخول)، صفحة الإسطبل العامة، قبول الدعوة، «عن إسطبلي»، و«إرسال بلاغ أو اقتراح».
 // لا تُعرض هنا أي بيانات داخلية لإسطبل: كل ما يُقرأ من النسخة العامة التي يكتبها الخادم عند اعتماد المشرف.
 import { Capacitor } from "@capacitor/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -10,7 +12,7 @@ import { biometricLogin, deviceLoginAccount, errorText, forgetDeviceLogin, login
 import { SignInPanel } from "./sign-in-ui";
 import { BiometricLoginOption, useBiometricStatus } from "./session-renew-ui";
 import {
-  acceptInvite, aboutTransparency, getPublicStable, joinAsVisitor, listPublicStables, previewInvite, publicImage,
+  acceptInvite, aboutTransparency, getPublicStable, joinAsVisitor, listPublicCities, listPublicStables, previewInvite, publicImage,
   reportProblem, type PublicStable,
 } from "./layer-service";
 import {
@@ -158,20 +160,34 @@ export const WhatsappShare = ({ text, phone, label = "مشاركة واتساب"
 );
 
 // إسطبلي: حالة الدليل (كلمة البحث، ما حُمّل، موضع التمرير) تبقى عند الرجوع من صفحة إسطبل. في الذاكرة فقط.
-const directoryMemory: { typed: string; search: string; items: PublicStable[] | null; next: unknown | null; scroll: number } =
-  { typed: "", search: "", items: null, next: null, scroll: 0 };
+const directoryMemory: { city: string; typed: string; search: string; items: PublicStable[] | null; next: unknown | null; scroll: number } =
+  { city: "", typed: "", search: "", items: null, next: null, scroll: 0 };
 /** دليل الإسطبلات: الصفحة المشتركة بين الإسطبلات. تُتصفح بلا تسجيل دخول، وبصفحات محدودة. */
-function Directory() {
+function Directory({ onReport }: { onReport: () => void }) {
   const restored = useRef(directoryMemory.items !== null);
   const [typed, setTyped] = useState(directoryMemory.typed), [search, setSearch] = useState(directoryMemory.search);
   const [items, setItems] = useState<PublicStable[] | null>(directoryMemory.items), [next, setNext] = useState<unknown | null>(directoryMemory.next);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [city, setCity] = useState(directoryMemory.city);
+  const [cities, setCities] = useState<string[]>([]), [cityError, setCityError] = useState(false);
+  const [attempt, retryCities] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setCityError(false);
+    listPublicCities().then(names => {
+      if (!active) return;
+      setCities(names);
+      if (directoryMemory.city && !names.includes(directoryMemory.city)) setCity("");
+    }).catch(() => { if (active) setCityError(true); });
+    return () => { active = false; };
+  }, [attempt]);
+  const formRef = useRef<HTMLFormElement>(null);
   const turn = useRef(0);
   const load = async (term: string, after?: unknown) => {
     const mine = ++turn.current;
     setBusy(true); setError("");
     try {
-      const page = await listPublicStables(term, after);
+      const page = await listPublicStables(term, after, city);
       if (mine !== turn.current) return;
       setItems((old) => (after && old ? [...old, ...page.items] : page.items));
       setNext(page.next);
@@ -181,11 +197,16 @@ function Directory() {
   };
   useEffect(() => {
     // العودة للدليل: ما حُمّل يُعرض كما كان دون تحميل جديد، ثم يعود موضع التمرير.
-    if (restored.current) { restored.current = false; const y = directoryMemory.scroll; requestAnimationFrame(() => window.scrollTo(0, y)); return; }
+    if (restored.current) { restored.current = false; const y = directoryMemory.scroll; requestAnimationFrame(() => formRef.current?.closest("main")?.scrollTo(0, y)); return; }
     void load(search);
-  }, [search]);
-  useEffect(() => { Object.assign(directoryMemory, { typed, search, items, next }); }, [typed, search, items, next]);
-  useEffect(() => () => { directoryMemory.scroll = window.scrollY; }, []);
+  }, [search, city]);
+  useEffect(() => { Object.assign(directoryMemory, { typed, search, city, items, next }); }, [typed, search, city, items, next]);
+  useEffect(() => {
+    const main = formRef.current?.closest("main");
+    const remember = () => { if (main) directoryMemory.scroll = main.scrollTop; };
+    main?.addEventListener("scroll", remember, { passive: true });
+    return () => main?.removeEventListener("scroll", remember);
+  }, []);
   // إسطبلي: البحث بنفس الكلمة (أو بخانة فارغة) يعيد التحميل؛ كان يمسح القائمة ويبقى «جارٍ التحميل…» للأبد.
   const submit = () => {
     const term = typed.trim();
@@ -197,16 +218,20 @@ function Directory() {
       <BackLink to="/" label="الرئيسية" />
       <p className="eyebrow">{BRAND.name}</p>
       <h1>الإسطبلات</h1>
-      <p className="muted">تصفح الإسطبلات وخدماتها، وتواصل معها مباشرة.</p>
-      <form className="directory-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+      <form ref={formRef} className="directory-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <input type="search" aria-label="ابحث باسم الإسطبل أو المدينة" placeholder="ابحث باسم الإسطبل أو المدينة" value={typed} maxLength={40}
           onChange={(event) => { setTyped(event.target.value); if (!event.target.value.trim() && search) { setItems(null); setSearch(""); } }} />
         <button type="submit" aria-label="بحث"><Search size={18} /></button>
       </form>
+      <div className="city-chips" role="group" aria-label="المدينة">
+        {["", ...cities].map(name => <button type="button" key={name} aria-pressed={name === city}
+          onClick={() => { if (name !== city) { setItems(null); setNext(null); setCity(name); } }}>{name || "الكل"}</button>)}
+      </div>
+      {cityError && <button className="text-link" onClick={() => retryCities(n => n + 1)}>تعذر تحميل المدن. أعد المحاولة</button>}
       <p className="muted small">مرتبة حسب المدينة ثم الاسم.</p>
       {error && <p className="notice" role="alert">{error} <button type="button" className="text-link" onClick={() => void load(search)}>إعادة المحاولة</button></p>}
       {items === null && !error && <p className="empty-state" role="status">جارٍ التحميل…</p>}
-      {items && items.length === 0 && (search ? (
+      {items && items.length === 0 && !next && (search || city ? (
         <p className="empty-state"><b>لا نتائج</b>جرّب اسمًا آخر أو اسم المدينة.</p>
       ) : (
         <div className="empty-state">
@@ -234,38 +259,60 @@ function Directory() {
       {items && next != null && (
         <button type="button" className="button outline" disabled={busy} onClick={() => void load(search, next)}>{busy ? "جارٍ التحميل…" : "عرض المزيد"}</button>
       )}
+      <button className="text-link" onClick={onReport}>إرسال بلاغ أو اقتراح</button>
     </>
   );
 }
 
-/** «بلّغ عن مشكلة»: يصل لإدارة المنصة برقم متابعة. معرّف البلاغ يولّده المتصفح مرة واحدة فلا يتكرر عند إعادة المحاولة. */
-export function ReportSheet({ close }: { close: () => void }) {
+/** «إرسال بلاغ أو اقتراح»: يصل لإدارة المنصة برقم متابعة. معرّف البلاغ يولّده المتصفح مرة واحدة فلا يتكرر عند إعادة المحاولة. */
+type ReportTarget = { label: string; destination: "platform" | "stable"; stableId?: string };
+function reportTargets(memberships: StableMembership[], pageId?: string): ReportTarget[] {
+  const current = memberships.find(m => m.id === pageId);
+  if (memberships.length) return (current ? [current] : memberships).map(m => ({
+    label: m.role === "admin" ? (memberships.length > 1 && !current ? "إدارة المنصة · " + m.name : "إدارة المنصة") : "إدارة " + m.name,
+    destination: m.role === "admin" ? "platform" : "stable", stableId: m.id,
+  }));
+  return [{ label: "إدارة المنصة", destination: "platform" },
+    ...(pageId ? [{ label: "إدارة هذا الإسطبل", destination: "stable" as const, stableId: pageId }] : [])];
+}
+export function ReportSheet({ close, memberships, pageId }: { close: () => void; memberships: StableMembership[]; pageId?: string }) {
+  const targets = reportTargets(memberships, pageId);
+  const [selection, selectTarget] = useState(0);
+  const target = targets[selection] || targets[0];
+  const [kind, setKind] = useState<ReportKind | "">("");
   const requestId = useRef(crypto.randomUUID());
   const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [tracking, setTracking] = useState("");
   const send = async () => {
     if (busy) return;
+    if (!kind) { setError("اختر نوع البلاغ"); return; }
     if (text.trim().length < 5) { setError("اكتب ما حدث وماذا كنت تحاول أن تفعل"); return; }
     setBusy(true); setError("");
-    try { setTracking((await reportProblem(requestId.current, text.trim(), location.pathname)).tracking); }
+    try { setTracking((await reportProblem(requestId.current, text.trim(), location.pathname, kind, target.destination, target.stableId)).tracking); }
     catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   };
   return (
-    <Sheet title="بلّغ عن مشكلة" close={() => { if (!busy) close(); }}>
+    <Sheet title="إرسال بلاغ أو اقتراح" close={() => { if (!busy) close(); }}>
       {tracking ? (
         <>
           <p><b>وصل بلاغك</b></p>
           <p className="tracking" aria-label="رقم المتابعة">{tracking}</p>
-          <p className="muted">شكرًا لك. تراجعه إدارة {BRAND.name} وتصلح المشكلة. هذا رقمه إن احتجت أن تذكره في بلاغ لاحق.</p>
+          <p className="muted">وصل إلى {target.label}. احتفظ برقم المتابعة.</p>
           <button type="button" className="button gold" onClick={close}>تم</button>
         </>
       ) : (
         <>
-          <p className="muted">يصل البلاغ لإدارة {BRAND.name} مع بريد حسابك للمتابعة.</p>
+          <fieldset disabled={busy} className="report-fields">
+          <ReportKindSelect value={kind} onChange={setKind} />
+          {targets.length > 1 ? <label className="field"><span>الجهة المستلمة</span>
+            <select value={selection} onChange={e => selectTarget(Number(e.target.value))}>
+              {targets.map((t, i) => <option key={i} value={i}>{t.label}</option>)}
+            </select></label> : <p className="muted">الجهة المستلمة · {target.label}</p>}
           <label className="field">
-            <span>ماذا حدث؟</span>
-            <textarea value={text} maxLength={1000} placeholder="اكتب ما حدث وماذا كنت تحاول أن تفعل" onChange={(event) => setText(event.target.value)} />
+            <span>{kind === "suggestion" ? "ما اقتراحك؟" : "ماذا حدث؟"}</span>
+            <textarea value={text} maxLength={1000} placeholder={kind === "suggestion" ? "اكتب اقتراحك" : "صف المشكلة باختصار"} onChange={(event) => setText(event.target.value)} />
           </label>
+          </fieldset>
           {error && <p className="notice" role="alert">{error}</p>}
           <button type="button" className="button gold" disabled={busy} onClick={() => void send()}>{busy ? "جارٍ الإرسال…" : "أرسل البلاغ"}</button>
         </>
@@ -275,9 +322,9 @@ export function ReportSheet({ close }: { close: () => void }) {
 }
 
 /** صفحة الإسطبل العامة: معلوماته المعتمدة، خدمات الحجز للاطلاع، وأزرار الزيارة وطلب الإيواء والتواصل. */
-function PublicStablePage({ id, session, requireLogin }: { id: string; session: LayerSession; requireLogin: (reason: string, then: () => void) => void }) {
+function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: () => void; id: string; session: LayerSession; requireLogin: (reason: string, then: () => void) => void }) {
   const [stable, setStable] = useState<PublicStable | null | undefined>(undefined);
-  const [cover, setCover] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [report, setReport] = useState(false);
+  const [cover, setCover] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   useEffect(() => {
     let alive = true;
     setStable(undefined); setCover(""); setError("");
@@ -300,7 +347,7 @@ function PublicStablePage({ id, session, requireLogin }: { id: string; session: 
   const membership = session.stables.find((x) => x.id === id);
   const link = publicPageLink(shareOrigin(), id), website = safeHttps(stable.website), mapUrl = safeHttps(stable.mapUrl || "");
   // الدخول للإسطبل: من له عضوية يفتحه كما هو؛ وغيره ينضم زائراً (بعد تسجيل الدخول) ثم يُفتح له.
-  const enter = (then: "" | "request") => {
+  const enter = (then: "" | "request" | "book") => {
     const run = async () => {
       if (busy) return;
       setBusy(true); setError("");
@@ -314,6 +361,7 @@ function PublicStablePage({ id, session, requireLogin }: { id: string; session: 
     if (session.signedIn) void run();
     else requireLogin(then === "request" ? "سجّل دخولك لترسل طلب إيواء خيلك لهذا الإسطبل." : "سجّل دخولك لتحجز زيارتك في هذا الإسطبل.", () => void run());
   };
+  const canBook = stable.services.length > 0 && (!membership || ["visitor", "owner", "viewer"].includes(membership.role));
   const canRequest = !membership || membership.role === "visitor";
   return (
     <>
@@ -330,16 +378,6 @@ function PublicStablePage({ id, session, requireLogin }: { id: string; session: 
       {cover && <BackLink to="/stables" label="الإسطبلات" />}
       <p className="public-description">{stable.description}</p>
       {error && <p className="notice" role="alert">{error}</p>}
-      <button type="button" className="button gold" disabled={busy} onClick={() => enter("")}>
-        {/* إسطبلي: الزر لا يعد بحجز حين لا خدمات حجز. */}
-        {busy ? "لحظة…" : membership ? "ادخل الإسطبل" : stable.services.length ? "انضم كزائر واحجز زيارتك" : "انضم كزائر"}
-      </button>
-      {canRequest && <button type="button" className="button outline" disabled={busy} onClick={() => enter("request")}>اطلب إيواء خيلك</button>}
-      {stable.whatsapp && (
-        <a className="button outline" href={whatsappChatUrl(stable.whatsapp)} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> تواصل عبر واتساب</a>
-      )}
-      {mapUrl && <a className="button outline" href={mapUrl} target="_blank" rel="noopener noreferrer"><MapPin size={16} /> الموقع على الخريطة</a>}
-      {website && <a className="button outline" href={website} target="_blank" rel="noopener noreferrer">موقع الإسطبل</a>}
       <section className="card" aria-label="خدمات الحجز">
         <h2>الخدمات</h2>
         {stable.services.length ? (
@@ -354,16 +392,27 @@ function PublicStablePage({ id, session, requireLogin }: { id: string; session: 
         ) : <p className="muted">لم يضف الإسطبل خدمات حجز بعد.{stable.whatsapp || website ? " تواصل معه مباشرة." : ""}</p>}
         {stable.services.length > 0 && <p className="muted small">الأسعار للاطلاع، والحجز بعد الانضمام كزائر.</p>}
       </section>
-      <TermsPublic stableId={id} />
+      <section className="card public-actions" aria-label="زيارة الإسطبل والتواصل">
+        <button type="button" className="button gold" disabled={busy} onClick={() => enter(canBook ? "book" : "")}>
+          {/* إسطبلي: الزر لا يعد بحجز حين لا خدمات حجز. */}
+          {busy ? "لحظة…" : canBook ? "احجز زيارتك" : membership ? "ادخل الإسطبل" : "انضم كزائر"}
+        </button>
+        {canRequest && <button type="button" className="button outline" disabled={busy} onClick={() => enter("request")}>اطلب إيواء خيلك</button>}
+        {stable.whatsapp && (
+          <a className="button outline" href={whatsappChatUrl(stable.whatsapp)} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> تواصل عبر واتساب</a>
+        )}
+        {mapUrl && <a className="action-link" href={mapUrl} target="_blank" rel="noopener noreferrer"><MapPin size={16} /> الموقع على الخريطة</a>}
+        {website && <a className="action-link" href={website} target="_blank" rel="noopener noreferrer">موقع الإسطبل</a>}
+      </section>
       <section className="card" aria-label="مشاركة الصفحة">
         <h2>شارك الصفحة</h2>
         <CopyButton text={link} />
         <WhatsappShare text={sharePageMessage(stable.name, link)} />
       </section>
       <p className="center">
-        <button type="button" className="text-link" onClick={() => (session.signedIn ? setReport(true) : requireLogin("سجّل دخولك لإرسال البلاغ.", () => setReport(true)))}>بلّغ عن مشكلة</button>
+        <button type="button" className="text-link" onClick={onReport}>إرسال بلاغ أو اقتراح</button>
       </p>
-      {report && <ReportSheet close={() => setReport(false)} />}
+      <TermsPublic stableId={id} />
     </>
   );
 }
@@ -438,8 +487,8 @@ function InviteScreen({ token, session, onLogin }: { token: string; session: Lay
   );
 }
 
-function AboutPage({ session, requireLogin }: { session: LayerSession; requireLogin: (reason: string, then: () => void) => void }) {
-  const [line, setLine] = useState(""), [report, setReport] = useState(false);
+function AboutPage({ onReport }: { onReport: () => void }) {
+  const [line, setLine] = useState("");
   useEffect(() => { let alive = true; void aboutTransparency().then((text) => { if (alive) setLine(text); }); return () => { alive = false; }; }, []);
   return (
     <>
@@ -456,15 +505,15 @@ function AboutPage({ session, requireLogin }: { session: LayerSession; requireLo
         <h2>الشفافية</h2>
         <p className="public-description">{line || "…"}</p>
       </section>
-      <button type="button" className="button outline" onClick={() => (session.signedIn ? setReport(true) : requireLogin("سجّل دخولك لإرسال البلاغ.", () => setReport(true)))}>بلّغ عن مشكلة</button>
+      <button type="button" className="button outline" onClick={onReport}>إرسال بلاغ أو اقتراح</button>
       <p className="muted small center">الصور من ويكيميديا كومنز (ملك عام و CC0)، ومنها صور للمصوّر OliverSeitz.</p>
-      {report && <ReportSheet close={() => setReport(false)} />}
     </>
   );
 }
 
 /** كل مسارات ما قبل الدخول. platform تُمرَّر من التطبيق كي لا تُحمَّل لوحة المشرف إلا لمن يفتحها. */
 export function LayerRoutes({ route, theme, session, platform }: { route: Exclude<Route, { name: "home" }>; theme: string; session: LayerSession; platform: ReactNode }) {
+  const [reportAt, setReportAt] = useState<string>(() => history.state?.reportAt || "");
   const [loginReason, setLoginReason] = useState<string | null>(null);
   // ما طلبه الزائر قبل تسجيل الدخول يُنفَّذ مرة واحدة بعد أن يدخل (في نفس الصفحة).
   const pending = useRef<(() => void) | null>(null);
@@ -473,13 +522,26 @@ export function LayerRoutes({ route, theme, session, platform }: { route: Exclud
   }, [session.signedIn]);
   const requireLogin = (reason: string, then: () => void) => { pending.current = then; setLoginReason(reason); };
   // من أغلق نافذة الدخول بلا دخول يُنسى ما طلبه، فلا يُنفَّذ لاحقاً من غير قصد.
-  const close = (signedIn: boolean) => { setLoginReason(null); if (!signedIn) pending.current = null; };
+  const closeReport = () => {
+    history.replaceState({ ...history.state, reportAt: "" }, "");
+    setReportAt("");
+  };
+  const openReport = () => {
+    history.replaceState({ ...history.state, reportAt: location.pathname }, "");
+    setReportAt(location.pathname);
+    if (!session.signedIn) setLoginReason("سجّل دخولك لإرسال البلاغ.");
+  };
+  const close = (signedIn: boolean) => {
+    setLoginReason(null);
+    if (!signedIn) { pending.current = null; closeReport(); }
+  };
   return (
     <LayerShell theme={theme} session={session} onLogin={() => { pending.current = null; setLoginReason(""); }}>
-      {route.name === "stables" && <Directory />}
-      {route.name === "stable" && <PublicStablePage key={route.id} id={route.id} session={session} requireLogin={requireLogin} />}
+      {route.name === "stables" && <Directory onReport={openReport} />}
+      {reportAt === location.pathname && session.signedIn && <ReportSheet memberships={session.stables} pageId={route.name === "stable" ? route.id : undefined} close={closeReport} />}
+      {route.name === "stable" && <PublicStablePage onReport={openReport} key={route.id} id={route.id} session={session} requireLogin={requireLogin} />}
       {route.name === "invite" && <InviteScreen key={route.token} token={route.token} session={session} onLogin={(reason) => { pending.current = null; setLoginReason(reason); }} />}
-      {route.name === "about" && <AboutPage session={session} requireLogin={requireLogin} />}
+      {route.name === "about" && <AboutPage onReport={openReport} />}
       {route.name === "platform" && (session.signedIn ? platform : (
         <div className="invite-hero">
           <img className="welcome-seal" src="/brand/seal-512.png" alt={`ختم ${BRAND.name}`} />

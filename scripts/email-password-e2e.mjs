@@ -133,7 +133,7 @@ const dismissIntro = async () => {
 };
 const openSignIn = async () => {
   await page.goto(BASE + "/");
-  const enter = page.getByRole("button", { name: /^تسجيل دخول الأعضاء/ });
+  const enter = page.getByRole("button", { name: /^دخول الأعضاء/ });
   await enter.waitFor({ timeout: 60000 });
   await dismissIntro();
   await enter.click();
@@ -255,7 +255,7 @@ try {
   if (entered) await step("signs out, a wrong password is refused in Arabic, and the right one opens the stable without the verify screen", async () => {
     await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
     await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
-    await page.getByRole("button", { name: /^تسجيل دخول الأعضاء/ }).waitFor({ timeout: 60000 });
+    await page.getByRole("button", { name: /^دخول الأعضاء/ }).waitFor({ timeout: 60000 });
     const dialog = await openSignIn();
     await dialog.getByLabel("البريد الإلكتروني", { exact: true }).fill(EMAIL);
     await dialog.getByLabel("كلمة المرور", { exact: true }).fill("not-the-password");
@@ -268,7 +268,7 @@ try {
     await dismissIntro();
     await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
     await page.getByRole("button", { name: "تسجيل الخروج", exact: true }).click();
-    await page.getByRole("button", { name: /^تسجيل دخول الأعضاء/ }).waitFor({ timeout: 60000 });
+    await page.getByRole("button", { name: /^دخول الأعضاء/ }).waitFor({ timeout: 60000 });
   });
 
   await step("forgot password: one neutral answer; a link is issued only for a registered address; the new password replaces the old one", async () => {

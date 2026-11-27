@@ -188,12 +188,12 @@ test("routes, links and WhatsApp texts: the app prepares the text and opens the 
   // إسطبلي: أسماء تبدأ بنوعها لا تُسبق بـ«إسطبل».
   for (const name of ["الإسطبل الملكي", "إصطبل النخبة", "أكاديمية الفرسان", "مدرسة الخيالة", "منتجع الخيل"])
     assert.match(inviteMessage(name, "owner", "L", Date.parse("2026-11-25T10:00:00Z")), new RegExp(`^السلام عليكم\\. يدعوك ${name} للانضمام بصفة مالك خيل`), name);
-  // اليوم المكتوب بتوقيت الرياض: نهاية الدعوة 23:59 بالرياض تبقى في يومها.
-  assert.match(inviteMessage("الريان", "owner", "L", Date.parse("2026-11-25T20:59:59Z")), /25 نوفمبر/);
+  // إسطبلي: التاريخ الرقمي ويوم الأسبوع بتوقيت الرياض: نهاية الدعوة 23:59 بالرياض تبقى في يومها.
+  assert.match(inviteMessage("الريان", "owner", "L", Date.parse("2026-11-25T20:59:59Z")), /الأربعاء 25\/11\/2026/);
   const until = Date.parse("2026-11-25T10:00:00Z");
   const owner = inviteMessage("الريان", "owner", "LINK", until);
   // إسطبلي: تبدأ الدعوة بالتحية وتذكر الصفة. رسالة الدعوة تقول «سجّل الدخول» فقط (كانت «بحساب Google») بعد إضافة الدخول بالبريد وكلمة المرور.
-  assert.match(owner, /^السلام عليكم\. يدعوك إسطبل الريان للانضمام بصفة مالك خيل عبر إسطبلي\. افتح الرابط وسجّل الدخول\. الرابط خاص بك وصالح حتى 25 نوفمبر 2026\.\nLINK$/);
+  assert.match(owner, /^السلام عليكم\. يدعوك إسطبل الريان للانضمام بصفة مالك خيل عبر إسطبلي\. افتح الرابط وسجّل الدخول\. الرابط خاص بك وصالح حتى الأربعاء 25\/11\/2026\.\nLINK$/);
   assert.match(inviteMessage("مربط الفهد", "employee", "L", until), /^السلام عليكم\. يدعوك مربط الفهد للانضمام بصفة موظف التشغيل/);
   assert.match(inviteMessage("إسطبل الريان", "viewer", "L", until), /^السلام عليكم\. يدعوك إسطبل الريان للانضمام بصفة مشاهد/);
   assert.equal(sharePageMessage("الريان", "L"), "إسطبل الريان على إسطبلي:\nL");
@@ -448,4 +448,26 @@ test("إسطبلي: تطبيق أندرويد نفسه لا يُعامل كمت�
   assert.equal(isInAppBrowser(webView), true, "WebView لتطبيق آخر");
   assert.equal(isInAppBrowser(webView, true), false, "تطبيق إسطبلي نفسه");
   assert.equal(isInAppBrowser("Mozilla/5.0 (Linux; Android 16) Chrome/140 Mobile Safari/537.36 WhatsApp/2.24"), true);
+});
+
+// إسطبلي: طلب الحجز والإيواء عند العودة من الدخول مقيدان بالإسطبل الذي اختاره المستخدم.
+test("public booking and boarding intents apply only to the selected stable", async () => {
+  const { afterEnter } = await import("../src/router");
+  const values = new Map<string,string>();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", { configurable:true, value:{
+    getItem:(key:string) => values.get(key), setItem:(key:string,value:string) => values.set(key,value), removeItem:(key:string) => values.delete(key),
+  } });
+  try {
+    for (const action of ["book", "request"] as const) {
+      afterEnter.set(action,"stable-a");
+      assert.equal(afterEnter.get("stable-b"),"");
+      assert.equal(afterEnter.get("stable-a"),action);
+      afterEnter.set("");
+      assert.equal(afterEnter.get("stable-a"),"");
+    }
+  } finally {
+    if (previous) Object.defineProperty(globalThis,"sessionStorage",previous);
+    else Reflect.deleteProperty(globalThis,"sessionStorage");
+  }
 });

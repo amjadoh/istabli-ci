@@ -48,18 +48,33 @@ if (require.main !== module) return;
         if (await skip.count()) await skip.click();
         if (route) await page.evaluate((to) => { history.pushState({}, "", to); dispatchEvent(new PopStateEvent("popstate")); }, route);
       };
+      // إسطبلي: اختر المدينة قبل تحميل صفحة أخرى، ثم ابحث وعد من صفحة النتيجة.
+      await open("directory-paged", "/stables");
+      await page.getByRole("button", { name: "الرياض", exact: true }).click();
+      await page.getByRole("button", { name: "عرض المزيد" }).click();
+      await page.locator(".directory-card").nth(1).waitFor();
+      assert.ok((await page.locator(".directory-card").allTextContents()).every(text => text.includes("الرياض")));
+      await page.getByRole("searchbox").fill("الواحة");
+      await page.getByRole("button", { name: "بحث", exact: true }).click();
+      await page.locator(".directory-card", { hasText: "الواحة" }).click();
+      await page.goBack();
+      assert.equal(await page.getByRole("searchbox").inputValue(), "الواحة");
+      assert.equal(await page.getByRole("button", { name: "الرياض", exact: true }).getAttribute("aria-pressed"), "true");
       const layerCalls = () => page.evaluate(() => window.__layerQA());
 
       // ---- الترحيب: ثلاثة اختيارات واضحة، والاختيار لا يفتح شيئاً قبل الدخول ----
       await open("tour-guest");
+      await page.getByRole("button", {name:"تصفح الإسطبلات",exact:true}).click();
+      await page.locator(".directory-search").waitFor();
+      await page.goBack();
       const welcome = page.locator(".welcome");
       // إسطبلي: ثلاث أيقونات (مالك الإسطبل، مالك الخيل، الزوّار). الضغط يوسّع مزايا الفئة بالصور، وزر البدء في آخرها.
       const tile = (name) => welcome.locator(".choice-card", { hasText: name });
       for (const name of ["مالك الإسطبل", "مالك الخيل", "الزوّار"]) await tile(name).waitFor();
       assert.equal(await welcome.locator(".choice-card").count(), 3);
       assert.equal(await welcome.locator(".choice-card[aria-expanded=true]").count(), 0, "لا فئة مفتوحة قبل الاختيار");
-      // إسطبلي: زر الترحيب صار «تسجيل دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
-      await welcome.getByRole("button", { name: /^تسجيل دخول الأعضاء/ }).waitFor();
+      // إسطبلي: زر الترحيب صار «دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
+      await welcome.getByRole("button", { name: "تصفح الإسطبلات", exact: true }).waitFor();
       await fits("الترحيب"); await shot("welcome");
       // إسطبلي: الصفحة الرئيسية شاشة واحدة بلا تمرير، وكل عناصرها داخل الشاشة.
       const fold = await page.evaluate(() => {
@@ -119,6 +134,15 @@ if (require.main !== module) return;
       // الترتيب بالمدينة ثم الاسم، ومعيار الترتيب مذكور في الشاشة.
       assert.deepEqual(await list.locator("b").allInnerTexts(), ["إسطبل البادية", "إسطبل الواحة", "مربط الصافنات"], "الرياض (البادية ثم الواحة) ثم جدة");
       await page.getByText("مرتبة حسب المدينة ثم الاسم.").waitFor();
+      const city = page.getByRole("group", { name: "المدينة" });
+      assert.deepEqual(await city.locator("button").allTextContents(), ["الكل", "الرياض", "جدة"]);
+      await city.getByText("جدة").click();
+      await page.waitForFunction(() => document.querySelectorAll(".directory-card").length === 1);
+      await list.getByRole("button", { name: /الصافنات/ }).click();
+      await page.goBack();
+      assert.equal(await city.getByText("جدة").getAttribute("aria-pressed"), "true");
+      await city.getByText("الكل").click();
+      await list.getByRole("listitem").nth(2).waitFor();
       await fits("الدليل"); await shot("directory");
       // البحث يوحّد الهمزات والتاء المربوطة و«ال».
       const search = page.getByRole("searchbox", { name: "ابحث باسم الإسطبل أو المدينة" });
@@ -159,6 +183,8 @@ if (require.main !== module) return;
       // ---- صفحة الإسطبل العامة: معلوماته، خدماته للاطلاع، زر رئيسي واحد، وواتساب لمن نشر رقمه فقط ----
       await list.getByRole("button", { name: /إسطبل الواحة/ }).click();
       await page.getByRole("heading", { name: "إسطبل الواحة", exact: true }).waitFor();
+      assert.ok(await page.locator(".service-list").evaluate(el => !!(el.compareDocumentPosition(document.querySelector(".public-actions")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+      await page.getByRole("link",{name:"الموقع على الخريطة"}).waitFor();
       assert.equal(new URL(page.url()).pathname, "/s/qa_public_a");
       assert.equal(await page.locator("main .button.gold").count(), 1, "زر رئيسي واحد في صفحة الإسطبل");
       const services = page.getByRole("region", { name: "خدمات الحجز" });
@@ -168,7 +194,7 @@ if (require.main !== module) return;
       await page.getByText("شريك التجربة").waitFor();
       await fits("صفحة الإسطبل"); await shot("public-page");
       // بلا تسجيل دخول: «انضم كزائر» يطلب الدخول أولاً ولا ينضم.
-      await page.getByRole("button", { name: "انضم كزائر واحجز زيارتك", exact: true }).click();
+      await page.getByRole("button", { name: "احجز زيارتك", exact: true }).click();
       await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).waitFor();
       assert.deepEqual((await layerCalls()).filter((c) => c[0] === "join"), []);
       await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).getByRole("button", { name: "إغلاق" }).click();
@@ -209,14 +235,29 @@ if (require.main !== module) return;
       await open("layer-account", "/i/" + "QAgone".padEnd(43, "f"));
       await page.getByText("هذا الرابط لم يعد صالحًا").waitFor();
 
-      // ---- «عن إسطبلي» بسطر الشفافية، و«بلّغ عن مشكلة» برقم متابعة بلا تكرار ----
+      // إسطبلي: تسجيل الدخول من صفحة الإسطبل يعيد النموذج لنفس الصفحة والجهتين المتاحتين للزائر.
+      await open("tour-guest", "/s/qa_public_a");
+      await page.getByRole("button",{name:"إرسال بلاغ أو اقتراح"}).click();
+      const login = page.getByRole("dialog",{name:"تسجيل الدخول",exact:true});
+      await login.getByLabel("البريد الإلكتروني",{exact:true}).fill("member@example.test");
+      await login.getByLabel("كلمة المرور",{exact:true}).fill("correct-horse-1");
+      await login.getByRole("button",{name:"تسجيل الدخول",exact:true}).click();
+      const returned = page.getByRole("dialog",{name:"إرسال بلاغ أو اقتراح"});
+      await returned.getByLabel("نوع البلاغ").selectOption("suggestion");
+      await returned.getByLabel("الجهة المستلمة").selectOption({label:"إدارة هذا الإسطبل"});
+      await returned.getByLabel("ما اقتراحك؟").fill("اقتراح تجريبي للإسطبل");
+      await returned.getByRole("button",{name:"أرسل البلاغ"}).click();
+      await returned.getByLabel("رقم المتابعة").waitFor();
+      assert.deepEqual((await layerCalls()).find(c=>c[0]==="report").slice(3),["/s/qa_public_a","suggestion","stable","qa_public_a"]);
+      // ---- «عن إسطبلي» بسطر الشفافية، و«إرسال بلاغ أو اقتراح» برقم متابعة بلا تكرار ----
       await open("layer-account", "/about");
       await page.getByRole("heading", { name: "عن إسطبلي", exact: true }).waitFor();
       assert.match(await page.getByRole("region", { name: "الشفافية" }).innerText(), /مشرف المنصة يرى اسم الإسطبل/);
-      await page.getByRole("button", { name: "بلّغ عن مشكلة", exact: true }).click();
-      const report = page.getByRole("dialog", { name: "بلّغ عن مشكلة", exact: true });
+      await page.getByRole("button", { name: "إرسال بلاغ أو اقتراح", exact: true }).click();
+      const report = page.getByRole("dialog", { name: "إرسال بلاغ أو اقتراح", exact: true });
       await report.getByRole("button", { name: "أرسل البلاغ", exact: true }).click();
       await report.getByRole("alert").waitFor();
+      await report.getByLabel("نوع البلاغ").selectOption("problem");
       await report.getByLabel("ماذا حدث؟").fill("الصفحة لا تفتح عند الضغط على الزر");
       await report.getByRole("button", { name: "أرسل البلاغ", exact: true }).click();
       await report.getByLabel("رقم المتابعة").waitFor();
@@ -228,6 +269,10 @@ if (require.main !== module) return;
       await page.getByRole("heading", { name: "إدارة المنصة", exact: true }).waitFor();
       assert.match(plain(await page.getByLabel("عدادات الوارد").innerText()), /2[\s\S]*إسطبلات جديدة[\s\S]*1[\s\S]*صفحات للمراجعة[\s\S]*1[\s\S]*بلاغات جديدة/);
       await fits("لوحة المشرف"); await shot("platform-inbox");
+      await page.getByRole("tab",{name:/^البلاغات/}).click();
+      await page.getByLabel("تصفية حسب النوع").selectOption("suggestion");
+      await page.getByText("اقتراح تجريبي للمنصة").waitFor();
+      assert.equal(await page.getByText("مشكلة تجريبية في الصفحة").count(),0);
       await page.getByRole("tab", { name: /^الإسطبلات/ }).click();
       const row = page.locator('[data-stable="qa_public_a"]');
       await row.waitFor();
@@ -428,6 +473,7 @@ if (require.main !== module) return;
       await context.close();
       passed.push(width);
     }
+    await require("./role-ui-check.cjs")(browser, base);
     await require("./mobile-design-check.cjs")(browser, base);
     console.log(`PASS pre-entry layers UI at widths ${passed.join(", ")}: welcome choices, directory + search, public page, invite, about, report, platform, logo resize, invites and page panels`);
   } finally {

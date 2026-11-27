@@ -64,9 +64,10 @@ const STAMP = new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "");
     return `شروط الزيارة ظاهرة: ${hasTerms ? "نعم" : "لا (مالك)"} · التأكيد معطّل قبل الموافقة: ${disabled} · ${cancelled}`;
   });
   // بلاغ مشكلة
-  await step("بلّغ عن مشكلة", plan.report, async () => {
+  await step("إرسال بلاغ أو اقتراح", plan.report, async () => {
     await menuItem(plan.report.menu); await p.waitForTimeout(800);
-    await press(p.locator("main").getByRole("button", { name: /بلّغ عن مشكلة/ }), "«بلّغ عن مشكلة» في صفحة المزيد"); const d = p.locator("dialog[open]").last(); await d.waitFor();
+    await press(p.locator("main").getByRole("button", { name: /إرسال بلاغ أو اقتراح/ }), "«إرسال بلاغ أو اقتراح» في صفحة المزيد"); const d = p.locator("dialog[open]").last(); await d.waitFor();
+    await d.getByLabel("نوع البلاغ").selectOption("problem");
     await d.getByLabel("ماذا حدث؟").fill(`تجربة الشاشات ${STAMP}: بلاغ تجريبي من ${role}`); await d.getByRole("button", { name: "أرسل البلاغ", exact: true }).click();
     await d.getByLabel("رقم المتابعة").waitFor({ timeout: 30000 }); const code = await d.getByLabel("رقم المتابعة").innerText(); await shot("report"); return `رقم المتابعة ${code}`;
   });

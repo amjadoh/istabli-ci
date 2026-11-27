@@ -3,7 +3,7 @@
 // وكل ما عداه عبر وظائف الخادم: صور الإسطبل، الدعوات، الصفحة العامة، الانضمام كزائر، مشرف المنصة، البلاغات.
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { LAYER_LIMITS, searchToken, matchesSearch, DEFAULT_TRANSPARENCY, readTermsDoc, type PageState, type PublicService, type TermsKind, type TermsEntry } from "../functions/src/layer-text";
+import { LAYER_LIMITS, searchKey, searchToken, matchesSearch, DEFAULT_TRANSPARENCY, readTermsDoc, type ReportKind, type PageState, type PublicService, type TermsKind, type TermsEntry } from "../functions/src/layer-text";
 import { layerHandles } from "./service";
 
 export type PublicStable = {
@@ -42,14 +42,31 @@ const publicStable = (id: string, data: Record<string, any>): PublicStable => ({
 });
 
 // ---------- دليل الإسطبلات (بلا تسجيل دخول) ----------
+/** نقفز بعد قيمة المدينة كاملة باستخدام فهرس cityKey، فنقرأ وثيقة واحدة لكل مدينة. */
+export async function listPublicCities(): Promise<string[]> {
+  const { db } = layerHandles();
+  if (!db) throw new Error(NOT_READY);
+  const cities: string[] = [];
+  let last: string | undefined;
+  for (;;) {
+    const snapshot = await getDocs(query(collection(db, "publicStables"), orderBy("cityKey"),
+      ...(last === undefined ? [] : [startAfter(last)]), limit(1)));
+    if (snapshot.empty) return cities;
+    const { city, cityKey } = snapshot.docs[0].data();
+    if (typeof cityKey !== "string" || cityKey === last) throw new Error(NOT_READY);
+    if (city) cities.push(String(city));
+    last = cityKey;
+  }
+}
 /** صفحة من الإسطبلات المنشورة، مرتبة بالمدينة ثم الاسم. البحث ببداية كلمة من الاسم أو المدينة أو الحي. */
-export async function listPublicStables(search: string, after?: unknown): Promise<{ items: PublicStable[]; next: unknown | null }> {
+export async function listPublicStables(search: string, after?: unknown, city = ""): Promise<{ items: PublicStable[]; next: unknown | null }> {
   const { db } = layerHandles();
   if (!db) throw new Error(NOT_READY);
   const token = searchToken(search), size = LAYER_LIMITS.directoryPage;
   if (search.trim() && !token) return { items: [], next: null };
   const snapshot = await getDocs(query(
     collection(db, "publicStables"),
+    ...(city ? [where("cityKey", "==", searchKey(city))] : []),
     ...(token ? [where("keywords", "array-contains", token)] : []),
     orderBy("cityKey"), orderBy("nameKey"),
     ...(after ? [startAfter(after)] : []),
@@ -145,7 +162,8 @@ export async function joinAsVisitor(stableId: string) {
 
 // ---------- مشرف المنصة والبلاغات ----------
 export const platformCommand = <T = any>(action: string, data: Record<string, unknown> = {}) => call<T>("platformAdmin", { ...data, action });
-export const reportProblem = (requestId: string, text: string, path: string) => call<{ tracking: string }>("reportProblem", { requestId, text, path });
+export const reportProblem = (requestId: string, text: string, path: string, kind: ReportKind, destination: "stable" | "platform", stableId?: string) =>
+  call<{ tracking: string }>("reportProblem", { requestId, text, path, kind, destination, ...(stableId ? { stableId } : {}) });
 
 // ---------- شروط وأحكام الإسطبل ----------
 export type StableTerms = Record<TermsKind, TermsEntry>;

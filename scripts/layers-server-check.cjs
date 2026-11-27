@@ -736,41 +736,43 @@ async function main() {
 
     // ================= ٩) «بلّغ عن مشكلة» =================
     await section("بلّغ عن مشكلة (reportProblem)");
+    // إسطبلي: اختبارات صندوق المنصة تخص زوارًا بلا عضويات.
+    for (const uid of ["unjoined1", "unjoined2", "unjoined3"]) account(uid);
     const report = (uid, requestId, text, p = "/s/" + A) => call("reportProblem", uid, { requestId, text, path: p });
     await refusedUntouched("بلا دخول", () => call("reportProblem", null, { requestId: "report-0001", text: "مشكلة في الصفحة" }), /سجل الدخول/, "unauthenticated");
-    await refusedUntouched("نص قصير", () => report("guest1", "report-0001", "هاا"), /وصف المشكلة/, "invalid-argument");
-    await refusedUntouched("نص طويل", () => report("guest1", "report-0001", "م".repeat(1001)), /وصف المشكلة طويل/, "invalid-argument");
-    for (const requestId of [undefined, "", "short", "a/b/c/d/e/f"]) await refusedUntouched("معرف بلاغ مرفوض " + JSON.stringify(requestId), () => report("guest1", requestId, "مشكلة في الصفحة"), /معرف الطلب/, "invalid-argument");
-    const sent = await report("guest1", "report-0001", "  زر الحجز\nلا يعمل  ", "/i/" + "t".repeat(43));
+    await refusedUntouched("نص قصير", () => report("unjoined1", "report-0001", "هاا"), /وصف المشكلة/, "invalid-argument");
+    await refusedUntouched("نص طويل", () => report("unjoined1", "report-0001", "م".repeat(1001)), /وصف المشكلة طويل/, "invalid-argument");
+    for (const requestId of [undefined, "", "short", "a/b/c/d/e/f"]) await refusedUntouched("معرف بلاغ مرفوض " + JSON.stringify(requestId), () => report("unjoined1", requestId, "مشكلة في الصفحة"), /معرف الطلب/, "invalid-argument");
+    const sent = await report("unjoined1", "report-0001", "  زر الحجز\nلا يعمل  ", "/i/" + "t".repeat(43));
     assert.match(sent.tracking, /^[A-Z2-9]{8}$/); tick();
     const created = await changes();
     same(created.length, 3);
     const reportPath = created.find((p) => p.startsWith("platformReports/")), stored1 = await read(reportPath);
-    same([stored1.uid, stored1.email, stored1.text, stored1.path, stored1.status, stored1.tracking], ["guest1", "guest1@example.test", "زر الحجز لا يعمل", "/i/…", "new", sent.tracking], "رمز الدعوة لا يُحفظ في مسار البلاغ");
-    ok(created.includes(`platformInbox/report_${reportPath.split("/")[1]}`) && created.some((p) => p.startsWith("platformReportUsage/guest1_")));
+    same([stored1.uid, stored1.email, stored1.text, stored1.path, stored1.status, stored1.tracking], ["unjoined1", "unjoined1@example.test", "زر الحجز لا يعمل", "/i/…", "new", sent.tracking], "رمز الدعوة لا يُحفظ في مسار البلاغ");
+    ok(created.includes(`platformInbox/report_${reportPath.split("/")[1]}`) && created.some((p) => p.startsWith("platformReportUsage/unjoined1_")));
     // نفس المعرّف مرة ثانية (ولو بنص آخر): نفس رقم المتابعة، ولا بلاغ ثانٍ.
-    same(await report("guest1", "report-0001", "نص آخر تماماً"), { ok: true, tracking: sent.tracking });
+    same(await report("unjoined1", "report-0001", "نص آخر تماماً"), { ok: true, tracking: sent.tracking });
     same(await changes(), [], "إعادة الإرسال لا تكرر البلاغ");
     // حساب آخر بنفس المعرّف: بلاغ مستقل برقم مختلف.
-    const otherReport = await report("guest2", "report-0001", "مشكلة أخرى في التطبيق");
+    const otherReport = await report("unjoined2", "report-0001", "مشكلة أخرى في التطبيق");
     assert.notEqual(otherReport.tracking, sent.tracking); tick();
     // الحد اليومي لكل حساب.
-    for (let i = 2; i <= LAYER_LIMITS.reportsPerAccountPerDay; i++) await report("guest1", "report-" + String(i).padStart(4, "0"), "بلاغ رقم " + i);
+    for (let i = 2; i <= LAYER_LIMITS.reportsPerAccountPerDay; i++) await report("unjoined1", "report-" + String(i).padStart(4, "0"), "بلاغ رقم " + i);
     last = await snapshot();
-    await refusedUntouched("فوق الحد اليومي", () => report("guest1", "report-9999", "بلاغ زائد عن الحد"), /حد البلاغات اليوم/);
-    same(await report("guest1", "report-0001", "إعادة بعد الحد"), { ok: true, tracking: sent.tracking }, "إعادة بلاغ قديم تبقى مقبولة بعد الحد");
-    same((await report("guest3", "report-0001", "حساب آخر لم يبلغ حده")).ok, true);
+    await refusedUntouched("فوق الحد اليومي", () => report("unjoined1", "report-9999", "بلاغ زائد عن الحد"), /حد البلاغات اليوم/);
+    same(await report("unjoined1", "report-0001", "إعادة بعد الحد"), { ok: true, tracking: sent.tracking }, "إعادة بلاغ قديم تبقى مقبولة بعد الحد");
+    same((await report("unjoined3", "report-0001", "حساب آخر لم يبلغ حده")).ok, true);
     // المشرف يرى البلاغات ويقفلها بملاحظة؛ وصاحب البلاغ لا يصل لهذه القائمة.
     const reports = (await platform("boss", { action: "reports" })).items;
     same(reports.length, LAYER_LIMITS.reportsPerAccountPerDay + 2);
-    same(Object.keys(reports[0]).sort(), ["createdAtMs", "email", "id", "path", "resolution", "status", "text", "tracking"]);
+    same(Object.keys(reports[0]).sort(), ["createdAtMs", "email", "id", "kind", "path", "resolution", "status", "text", "tracking"]);
     same((await platform("boss", { action: "overview" })).reports, reports.length);
     const target = reports.find((x) => x.tracking === sent.tracking);
     last = await snapshot();
     await refusedUntouched("حل بلا ملاحظة", () => platform("boss", { action: "resolveReport", reportId: target.id, resolution: "" }), /ملاحظة الحل/, "invalid-argument");
     await refusedUntouched("حل بلاغ غير موجود", () => platform("boss", { action: "resolveReport", reportId: "f".repeat(24), resolution: "تم" }), /البلاغ غير موجود/);
     await refusedUntouched("حل بمعرف ملتوٍ", () => platform("boss", { action: "resolveReport", reportId: "../invites/x", resolution: "تم" }), /البلاغ غير موجود/, "invalid-argument");
-    await refusedUntouched("صاحب البلاغ يقفله", () => platform("guest1", { action: "resolveReport", reportId: target.id, resolution: "تم" }), /لإدارة المنصة فقط/, "permission-denied");
+    await refusedUntouched("صاحب البلاغ يقفله", () => platform("unjoined1", { action: "resolveReport", reportId: target.id, resolution: "تم" }), /لإدارة المنصة فقط/, "permission-denied");
     await platform("boss", { action: "resolveReport", reportId: target.id, resolution: "أُصلح زر الحجز" });
     same([(await read(`platformReports/${target.id}`)).status, (await read(`platformReports/${target.id}`)).resolution], ["resolved", "أُصلح زر الحجز"]);
     same((await platform("boss", { action: "overview" })).reports, reports.length - 1);

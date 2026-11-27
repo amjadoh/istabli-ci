@@ -6,7 +6,8 @@ const booking = {id:"b",who:"visitor",visitorId:"v",visitorName:"سالم",servi
 for (const [kind, expected] of [["confirmed","75.5 ر.س"],["cancelled","توقف الخدمة"],["rejected","تعذّر قبول"],["reminder","نذكّرك"]] as const)
   test("saved booking WhatsApp "+kind, () => {
     const text=bookingMessage(kind,"الواحة",booking);
-    for(const part of ["السلام عليكم، سالم", "الركوب", "الواحة", booking.date,booking.time,expected]) assert.ok(text.includes(part));
+    // إسطبلي: يقرأ المستلم يوم الموعد ووقته بتنسيق الرسائل العربية.
+    for(const part of ["السلام عليكم، سالم", "الركوب", "الواحة", "الاثنين 30/11/2026","5:30 م",expected]) assert.ok(text.includes(part));
     if(kind==="confirmed") assert.match(text,/6 ساعة/);
   });
 test("arrears and invitation address the named saved recipient",()=>{

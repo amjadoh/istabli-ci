@@ -29,7 +29,7 @@ new MutationObserver(() => {
   if(logo && !qa.timings.logoVisible) qa.timings.logoVisible = performance.now();
   const dashboard = [...document.querySelectorAll(".quick-actions, .home-finance")].find(visible);
   if(dashboard && !qa.timings.dashboardVisible) qa.timings.dashboardVisible = performance.now();
-  const googleEntry = [...document.querySelectorAll("button")].find((b) => visible(b) && b.textContent?.includes("تسجيل دخول الأعضاء"));
+  const googleEntry = [...document.querySelectorAll("button")].find((b) => visible(b) && b.textContent?.includes("دخول الأعضاء"));
   if(googleEntry && !qa.timings.googleEntryVisible) qa.timings.googleEntryVisible = performance.now();
 }).observe(document.getElementById("root")!, {subtree:true, childList:true, attributes:true});
 

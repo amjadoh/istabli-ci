@@ -511,6 +511,24 @@ async function main() {
     await onlyInside("حالة بلاغ", A);
     for (const uid of ["a_employee", "a_owner", "a_visitor"])
       await refusedUntouched(`${uid} بلاغ`, () => call("appFeedback", uid, { stableId: A, action: "create", id: "x_role_note", text: "x", version: "0.1.0", files: [] }), /للمدير فقط/);
+    // إسطبلي: رقم المتابعة لا يكشف نص البلاغ للمنصة ولا ينشئ إشعارًا خارج الإدارة المعنية.
+    const scopedReport = { requestId:"member-report-test", kind:"suggestion", destination:"stable", stableId:A, text:"اقتراح تجريبي داخل الإسطبل" };
+    for (const bad of [{kind:"other"}, {destination:"platform"}, {stableId:B}, {destination:"stable",stableId:"nonexistent"}])
+      await refusedUntouched("جهة أو نوع غير متاح للعضو", () => call("reportProblem","a_employee",{...scopedReport,...bad}), /اختر|غير متاح/);
+    const reportsBefore = await snapshot();
+    const receipts = await Promise.all([1,2].map(() => call("reportProblem","a_employee",scopedReport)));
+    assert.deepEqual(receipts[0],receipts[1]);
+    last = await snapshot();
+    const writes = diff(reportsBefore,last);
+    const managers = (await db.collection("stables/"+A+"/users").where("role","==","admin").get()).docs
+      .filter(d => d.data().membershipApproved === true && !d.data().disabled && !d.data().deleted).map(d=>d.id).sort();
+    const notePath = writes.find(p => p.startsWith("stables/"+A+"/appFeedback/"));
+    assert.ok(notePath);
+    assert.equal((await db.doc(notePath).get()).get("kind"), "suggestion");
+    const alertPaths = writes.filter(p => p.includes("/staffAlerts/"));
+    assert.deepEqual(alertPaths.map(p => p.split("/")[3]).sort(), managers);
+    assert.ok(writes.every(p => p === notePath || alertPaths.includes(p) || p.startsWith("platformReportUsage/a_employee_")));
+    tick();
     // رسالة الإدارة.
     await refusedUntouched("رسالة على «ب»", () => call("sendManagementMessage", "adminA", { stableId: B, body: "x", requestId: "x-message-0001", recipientIds: [TB.employee] }), notMember);
     await refusedUntouched("رسالة لعضو «ب» من داخل «أ»", () => call("sendManagementMessage", "adminA", { stableId: A, body: "x", requestId: "x-message-0002", recipientIds: [TB.employee] }), /غير نشط أو غير معتمد/);
@@ -650,9 +668,11 @@ async function main() {
     const stray = everything.filter((p) => !/^stables\/[A-Za-z0-9_-]{6,64}(\/|$)/.test(p) && !/^users\/[^/]+\/memberships\/[A-Za-z0-9_-]{6,64}$/.test(p) && !/^platformInbox\/stable_st[a-f0-9]{24}$/.test(p)
       && !/^accountLimits\/[^/]+$/.test(p) && !/^feedbackAccountUsage\/[^/_]+_\d{4}-\d{2}-\d{2}$/.test(p)
       // إسطبلي (قرار أمجد 2026-11-19): بلاغ المدير التقني يصل أيضاً لمشرف المنصة: بلاغ وحدث وارد بمعرّف مشتق منه.
-      && !/^platformReports\/[a-f0-9]{24}$/.test(p) && !/^platformInbox\/report_[a-f0-9]{24}$/.test(p));
-    for (const p of everything.filter((x) => /^(accountLimits|feedbackAccountUsage)\//.test(x)))
-      assert.deepEqual(Object.keys(JSON.parse((await snapshot())[p])).sort(), p.startsWith("accountLimits/") ? ["stablesCreated", "updatedAt"] : ["bytes", "count"], p);
+      && !/^platformReports\/[a-f0-9]{24}$/.test(p) && !/^platformInbox\/report_[a-f0-9]{24}$/.test(p)
+      // إسطبلي (قرار أمجد 2026-11-27): حد البلاغات اليومي للحساب عبر كل الإسطبلات: عدد فقط باسم الحساب، بلا بيانات إسطبل.
+      && !/^platformReportUsage\/[^/]+_\d{4}-\d{2}-\d{2}$/.test(p));
+    for (const p of everything.filter((x) => /^(accountLimits|feedbackAccountUsage|platformReportUsage)\//.test(x)))
+      assert.deepEqual(Object.keys(JSON.parse((await snapshot())[p])).sort(), p.startsWith("accountLimits/") ? ["stablesCreated", "updatedAt"] : p.startsWith("platformReportUsage/") ? ["count"] : ["bytes", "count"], p);
     assert.deepEqual(stray, [], "وثائق خارج stables/ وفهارس العضويات");
     // حدث واحد لكل إسطبل أُنشئ عبر الخادم (createStable)؛ الإسطبلات المصطنعة المكتوبة مباشرة في هذا الفحص بلا أحداث.
     const made = (await db.collection("stables").get()).docs.map((d) => d.id).filter((id) => /^st[a-f0-9]{24}$/.test(id));

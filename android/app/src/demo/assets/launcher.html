@@ -6,13 +6,13 @@
 <title>إسطبلي</title>
 <style>
   :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #131314; color: #dee0e2;
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #131314; color: #fff;
     font-family: system-ui, "Noto Sans Arabic", sans-serif; }
   main { width: min(88vw, 360px); text-align: center; display: grid; gap: 14px; }
-  img { width: 132px; height: 132px; margin: 0 auto; }
+  img { width: 132px; height: 132px; margin: 0 auto; box-sizing: border-box; padding: 4px; object-fit: contain; }
   h1 { margin: 0; font-size: 26px; }
-  p { margin: 0; color: #979ca2; line-height: 1.7; }
-  .problem { color: #f0a08c; }
+  p { margin: 0; color: inherit; line-height: 1.7; }
+  .problem { color: inherit; }
   form { display: none; gap: 10px; }
   form.show { display: grid; }
   input { font: inherit; padding: 14px 16px; border-radius: 14px; border: 1.5px solid #323437; background: #1e1f21; color: inherit; direction: ltr; text-align: left; }

@@ -13,13 +13,13 @@
 .landing .welcome { flex: none; padding: clamp(10px, 2.2vh, 22px) 18px max(12px, env(safe-area-inset-bottom)); }
 .landing .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .landing .choice-card {
-  min-height: 0; display: grid; justify-items: center; gap: clamp(6px, 1.2vh, 12px); padding: 4px 2px; text-align: center;
+  min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: clamp(6px, 1.2vh, 12px); padding: 4px 2px; text-align: center;
   border: 0; border-radius: 22px; background: none; color: var(--ink); font: inherit; cursor: pointer;
   transition: transform 0.2s ease;
 }
 /* شارة دائرية بصورة حقيقية: هادئة بالأبيض والأسود، وتعود ألوانها وتكبر بحلقة عند الاختيار. */
 .landing .choice-art {
-  position: relative; width: clamp(64px, 12.5vh, 104px); max-width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+  position: relative; box-sizing: border-box; width: clamp(64px, 12.5vh, 104px); max-width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
   border: 2px solid var(--paper); outline: 1.5px solid var(--line); outline-offset: 3px;
   box-shadow: 0 12px 28px #00000038;
   transition: transform 0.25s ease, outline-color 0.25s ease, box-shadow 0.25s ease;

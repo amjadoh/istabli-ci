@@ -153,7 +153,7 @@ async function press(locator, what, timeout = 10000) {
  */
 async function signIn(p, { email, password, timeout = 90000 }) {
   if (!email || !password) throw new Error("الحساب الوهمي أو كلمة المرور ناقصة في trial-accounts.json");
-  await press(p.locator(".landing-enter"), "زر «تسجيل دخول الأعضاء» في الصفحة الرئيسية");
+  await press(p.locator("header .header-login"), "زر «دخول الأعضاء» في الصفحة الرئيسية");
   const form = p.locator('dialog[open] form[aria-label="تسجيل الدخول بالبريد وكلمة المرور"]').last();
   await form.waitFor({ timeout: 10000 }).catch(() => { throw new Error("نافذة الدخول بالبريد ما ظهرت"); });
   await form.getByLabel("البريد الإلكتروني").fill(email);
