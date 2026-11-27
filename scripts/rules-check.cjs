@@ -69,10 +69,12 @@ async function main(){
   // بلاغات التطبيق: كاتب البلاغ (مدير) يقرؤه، والمدير الأساسي للإسطبل (primary) يقرأ كل بلاغاته، وغيرهما لا.
   await assertSucceeds(getDoc(doc(staffDB,S+'appFeedback/sample')));
   await assertSucceeds(getDoc(doc(founderDB,S+'appFeedback/sample')));
-  for(const db of [otherDB,ownerDB,disabledDB,admin2DB]) await assertFails(getDoc(doc(db,S+'appFeedback/sample')));
+  for(const db of [otherDB,ownerDB,disabledDB]) await assertFails(getDoc(doc(db,S+'appFeedback/sample')));
   // استعلامات شاشة البلاغات نفسها: المدير يستعرض بلاغاته فقط، والمدير الأساسي يستعرض الكل.
   await assertSucceeds(getDocs(query(collection(staffDB,S+'appFeedback'),where('createdBy','==','staff'),orderBy('createdAt','desc'),limit(100))));
-  await assertFails(getDocs(query(collection(admin2DB,S+'appFeedback'),orderBy('createdAt','desc'),limit(100))));
+  // إسطبلي: النائب يقرأ بلاغات إسطبله، والموظف لا يستطيع الاستعلام عنها.
+  await assertFails(getDocs(collection(otherDB,S+'appFeedback')));
+  await assertSucceeds(getDocs(query(collection(admin2DB,S+'appFeedback'),orderBy('createdAt','desc'),limit(100))));
   await assertSucceeds(getDocs(query(collection(founderDB,S+'appFeedback'),orderBy('createdAt','desc'),limit(100))));
   for(const db of [staffDB,otherDB,ownerDB,founderDB]){
     await assertFails(setDoc(doc(db,S+'appFeedback/forged'),{text:'forged'}));

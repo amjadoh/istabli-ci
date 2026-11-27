@@ -55,7 +55,8 @@ async function main(){
   // إسطبلي: لا رفع لمستودع خارجي، فلا عملية «إعادة الرفع».
   await assert.rejects(()=>call({action:'retry',id:create.id}),/عملية ملاحظة غير معروفة/);
   await assert.rejects(()=>call({action:'status',id:create.id,status:'resolved'},'feedback-manager'));
-  await assert.rejects(()=>call({action:'download',id:create.id,file:0},'feedback-manager'));
+  // إسطبلي (الجولة ٥): النائب يعالج بلاغات الإسطبل، فيقرأ مرفقاتها مثل المدير. الموظف يبقى ممنوعًا (أعلاه).
+  assert.equal((await call({action:'download',id:create.id,file:0},'feedback-manager')).base64,bytes.toString('base64'));
   await assert.rejects(()=>call({action:'status',id:create.id,status:'resolved'}));
   await call({action:'status',id:create.id,status:'resolved',resolution:'تم إصلاح سبب البلاغ'});
   const solved=await read(create.id);assert.equal(solved.status,'resolved');assert.equal(solved.statusHistory.length,2);
@@ -72,8 +73,8 @@ async function main(){
   // The submitted report stays in the app: no repository, sync or email state.
   const kept=await read(create.id);assert.equal(kept.syncState,'queued');
   for(const field of ['emailState','syncRequestId','statusSyncState','statusRequestId','issueUrl','issueNumber'])assert.equal(kept[field],undefined,field);
-  assert.equal((await db.collection(S+'users/feedback-admin/staffAlerts').where('kind','==','app_feedback').get()).size,1);assert.equal((await db.collection(S+'users/feedback-manager/staffAlerts').get()).size,0);
-  // Another administrator: reports reach the primary manager, and only the primary manager changes their status.
+  assert.equal((await db.collection(S+'users/feedback-admin/staffAlerts').where('kind','==','app_feedback').get()).size,1);assert.equal((await db.collection(S+'users/feedback-manager/staffAlerts').get()).size,1);
+  // إسطبلي: تصل بلاغات الإسطبل إلى المدير ونائبه.
   const note={action:'create',id:'feedback_manager',title:'ملاحظة مدير ثانٍ',text:'نص البلاغ',version:'0.1.0',files:[]};
   await assert.rejects(()=>call({...note,id:'feedback_invalid',text:'',files:[]},'feedback-manager'),/اكتب ملاحظة أو أرفق/);
   assert.equal((await call(note,'feedback-manager')).syncState,'draft');
@@ -81,8 +82,9 @@ async function main(){
   await call({action:'submit',id:note.id},'feedback-manager');
   const alerts=(await db.collection(S+'users/feedback-admin/staffAlerts').where('kind','==','app_feedback').get()).docs.map(d=>d.data());
   assert.equal(alerts.length,2);assert.ok(alerts.some(a=>a.feedbackId===note.id&&a.page==='feedback'&&a.body.includes('مدير ثانٍ')&&a.body.includes(note.title)));
-  await assert.rejects(()=>call({action:'status',id:note.id,status:'resolved',resolution:'لا'},'feedback-manager'),/للمدير الأساسي فقط/);
-  await assert.rejects(()=>call({action:'status',id:create.id,status:'new'},'feedback-manager'),/هذا البلاغ يخص مدير/);
+  // إسطبلي: النائب يعالج بلاغه وبلاغ مدير آخر في الإسطبل نفسه.
+  await call({action:'status',id:note.id,status:'discussion'},'feedback-manager');
+  await call({action:'status',id:create.id,status:'new'},'feedback-manager');
   await call({action:'status',id:note.id,status:'resolved',resolution:'تمت المعالجة'});
   assert.equal((await thanks('feedback-manager')).length,1);assert.equal((await thanks('feedback-manager'))[0].feedbackId,note.id);
   await db.doc(S+'feedbackUsage/feedback-manager_'+businessDay(new Date().toISOString())).set({count:15});

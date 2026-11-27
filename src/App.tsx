@@ -79,6 +79,8 @@ import { offerBiometricLogin } from "./session-renewal";
 import { biometricPlatform } from "./session-renew-native";
 import { StableGate } from "./stable-gate";
 // إسطبلي (المرحلة ٣): طبقات ما قبل الدخول — الترحيب، دليل الإسطبلات، الدعوات، الصفحة العامة، لوحة المشرف.
+import { pushDestination } from "./push-navigation";
+import { androidPush, pendingPush, consumePush, watchPushOpen } from "./native-push";
 import { useRoute, navigate, startIntent, afterEnter } from "./router";
 import { LayerRoutes, ReportSheet } from "./layers-ui";
 import { Landing } from "./landing";
@@ -121,6 +123,7 @@ import { similarItems } from "../functions/src/inventory";
 import { canPreview, previewState, PreviewSwitcher, PreviewBanner, PREVIEW_BLOCKED, type PreviewTarget } from "./user-preview"; // مؤقت: تبديل المستخدم
 import "./user-preview.css"; // مؤقت: تبديل المستخدم
 import { StoppedBookingNotices } from "./booking-stop";
+import { whatsappShareUrl, arrearsMessage } from "./whatsapp-messages";
 import { ServicesPage, BookingFlow, MyBookings, VisitorOwnAccount, HorseServicesPanel, RegistrationRequestForm, RequestReviewForm, RequestServicesSummary, requestServicesText, boardingDefaultPrice, type Act } from "./services-ui";
 import { stayDays } from "../functions/src/boarding";
 import {
@@ -457,7 +460,9 @@ export default function App() {
       rows.filter((r) =>
         fields.some((k) => String(r[k] || "").includes(search)),
       );
+  const [pushTab,setPushTab] = useState("");
   const go = (page: string) => {
+    setPushTab("");
     setAccountMenuOpen(false);
     setTab(page);
     setSearch("");
@@ -470,7 +475,7 @@ export default function App() {
     ["name", "ownerName"],
   ).filter((h) => {
     if(isStaff && horseOwner!=="all" && (horseOwner==="private" ? h.status!=="private" : h.ownerName!==horseOwner))return false;
-    if (!isStaff || horseFilter === "all") return true;
+    if (!isStaff || horseFilter === "all" || (!isAdmin && horseFilter !== "debt")) return true;
     const f = horseFinance(s, h, month);
     return horseFilter === "loss"
       ? !f.privateHorse && f.margin < 0
@@ -561,7 +566,7 @@ export default function App() {
       extra: (
         <>
           <StableLogoControl name={name} logo={card?.logo || ""} onSaved={() => setCardVersion((n) => n + 1)} />
-          {isPrimaryAdmin && !previewing && <SampleDataControl active={s.settings.some((x) => x.sampleData === true)} onChanged={() => setForm(null)} />}
+          {isAdmin && !previewing && <SampleDataControl active={s.settings.some((x) => x.sampleData === true)} onChanged={() => setForm(null)} />}
         </>
       ),
       note: "رقم واتساب لا يظهر للناس إلا إذا اخترت إظهاره في «الصفحة العامة». تغييره أو مسحه هنا يسحب الرقم القديم من الصفحة المنشورة فورًا.",
@@ -880,7 +885,7 @@ export default function App() {
           name: "expenseKind",
           label: "نوع المصروف",
           options: [
-            ["operating", "تشغيل (راتب، خدمات، وغيرها)"],
+            ["operating", isAdmin ? "تشغيل (راتب، خدمات، وغيرها)" : "تشغيل"],
             ...(e
               ? [["feed_purchase", "خطة شراء علف قديمة"] as [string, string]]
               : []),
@@ -909,7 +914,7 @@ export default function App() {
           label: "تصنيف المصروف",
           when: ["expenseKind", "operating"],
           options: [
-            ["salary", "رواتب العمال"],
+            ...(isAdmin ? [["salary", "رواتب العمال"] as [string, string]] : []),
             ["other", "مصروفات أخرى"],
           ],
         },
@@ -1038,7 +1043,7 @@ export default function App() {
         {
           name: "role",
           label: "الصلاحية",
-          options: Object.entries(roles) as [string, string][],
+          options: Object.entries({ ...roles, admin: "نائب المدير" }).filter(([key]) => key !== "admin" || isPrimaryAdmin) as [string, string][],
         },
         {
           name: "ownerRecordId",
@@ -1073,7 +1078,7 @@ export default function App() {
             state={s}
             horse={h}
             month={month}
-            staff={isStaff}
+            staff={isAdmin}
             onOpenInventory={(name) => { setDetail(null); go("inventory"); setSearch(name); }}
           />
           <dl>
@@ -1286,6 +1291,34 @@ export default function App() {
     // No account or financial data enters the diagnostic startup marker.
     console.info("IstabliStartup", JSON.stringify({ event: "screen-ready", elapsedMs: Math.round(performance.now()), screen: a ? "account" : "sign-in" }));
   }, [opening, a?.uid]);
+  const switchingForPush = useRef("");
+  useEffect(() => {
+    const handle = () => {
+      const target = pendingPush();
+      if (!target) return;
+      const destination = pushDestination(target, {
+        uid: stables.uid || "", current: stables.current, memberships: stables.list,
+        ready: !!rawActor?.dataReady, role: rawActor?.role,
+      });
+      if (destination.action === "wait") return;
+      if (destination.action === "switch") {
+        if (switchingForPush.current !== target.stableId) {
+          switchingForPush.current = target.stableId;
+          selectStable(target.stableId);
+        }
+        return;
+      }
+      consumePush();
+      switchingForPush.current = "";
+      if (destination.action === "discard") return;
+      if (destination.action === "invite") { navigate(destination.path); return; }
+      navigate("/"); setPreview(null); setDetail(null); setForm(null); setAccountHorseId(null);
+      go(destination.page);
+      if (destination.page === "services") setPushTab(destination.tab);
+    };
+    handle();
+    return watchPushOpen(handle);
+  }, [stables.uid,stables.current,stables.list,rawActor?.dataReady,rawActor?.role]);
   const notifications = useStaffNotifications(rawActor, target => {
     setDetail(null);setAccountMenuOpen(false);
     if(target.page === "notifications"){go("notifications");return;}
@@ -1297,7 +1330,7 @@ export default function App() {
     }
     if(target.page === "income" && target.horseId){const horse=s.horses.find(h=>h.id===target.horseId);if(horse){go("income");collect(horse);}}
     else {go("inventory");if(target.mealTypeId)setSearch(s.mealTypes.find(m=>m.id===target.mealTypeId)?.name || "");}
-  });
+  }, stables.uid);
   const nav = isStaff
     ? [
         ["dashboard", "الرئيسية", LayoutDashboard],
@@ -1392,6 +1425,7 @@ export default function App() {
     onSwitch={!a && authPhase === "blocked" && stables.list.length > 1 ? () => selectStable(null) : undefined}
   />;
   if (choosing) return <StableGate
+    deviceAlerts={androidPush ? <><button className="stable-gate-link" disabled={notifications.busy} onClick={() => void (notifications.enabled ? notifications.disable() : notifications.enable())}>{notifications.enabled ? "إيقاف إشعارات هذا الجهاز" : "تفعيل إشعارات الدعوات على هذا الجهاز"}</button>{notifications.error && <p role="alert">{notifications.error}</p>}</> : undefined}
     stables={stables}
     issue={authIssue || undefined}
     theme={theme}
@@ -1413,7 +1447,7 @@ export default function App() {
       {/* إسطبلي: ما دامت البيانات التجريبية موجودة يظهر هذا الشريط لكل من يرى الإسطبل من الإدارة والملاك. */}
       {a?.dataReady && s.settings.some((x) => x.sampleData === true) && (
         <div className="sample-banner" role="status">
-          بيانات تجريبية: السجلات الموسومة «تجريبي» للتجربة فقط.{isPrimaryAdmin ? " امسحها من «بيانات الإسطبل»." : ""}
+          بيانات تجريبية: السجلات الموسومة «تجريبي» للتجربة فقط.{isAdmin ? " امسحها من «بيانات الإسطبل»." : ""}
         </div>
       )}
       <header>
@@ -1476,7 +1510,7 @@ export default function App() {
             onClick={() => setAccountMenuOpen(false)}
           />
           <nav className="account-popover" aria-label="المزيد وخيارات الحساب" onKeyDown={e=>{if(e.key==="Escape")setAccountMenuOpen(false);}}>
-            <div className="account-menu-profile"><span className="account-profile-avatar">{a.photoURL ? <img src={a.photoURL} alt="" referrerPolicy="no-referrer"/> : a.displayName.charAt(0)}</span><div><strong><bdi dir="auto">{a.displayName}</bdi></strong><small>{roles[a.role]}</small></div><button className="account-close" aria-label="إغلاق القائمة" onClick={()=>setAccountMenuOpen(false)}><X size={18}/></button></div>
+            <div className="account-menu-profile"><span className="account-profile-avatar">{a.photoURL ? <img src={a.photoURL} alt="" referrerPolicy="no-referrer"/> : a.displayName.charAt(0)}</span><div><strong><bdi dir="auto">{a.displayName}</bdi></strong><small>{a.role === "admin" && !isPrimaryAdmin ? "نائب المدير" : roles[a.role]}</small></div><button className="account-close" aria-label="إغلاق القائمة" onClick={()=>setAccountMenuOpen(false)}><X size={18}/></button></div>
             {canPreview(rawActor, isPlatformAdmin) && (previewing /* مؤقت: تبديل المستخدم */
               ? <button onClick={()=>switchUser(null)}><Users size={18}/><span>رجوع لحسابي</span><ChevronLeft size={16}/></button>
               : <button onClick={()=>{setAccountMenuOpen(false);setDetail({title:"تبديل المستخدم",content:<PreviewSwitcher state={rawState} current={preview} onPick={switchUser} onBack={()=>switchUser(null)}/>});}}><Users size={18}/><span>تبديل المستخدم (مؤقت)</span><ChevronLeft size={16}/></button>)}
@@ -1539,7 +1573,7 @@ export default function App() {
                     <button type="button" className="button outline" onClick={() => setDetail({ title: "تبديل المستخدم", content: <PreviewSwitcher state={rawState} current={preview} onPick={switchUser} onBack={() => switchUser(null)} /> })}>
                       <Users size={18} /> شاهد التطبيق كمالك خيل أو زائر
                     </button>
-                    {isPrimaryAdmin && <SampleDataControl active={s.settings.some((x) => x.sampleData === true)} onChanged={() => {}} />}
+                    {isAdmin && <SampleDataControl active={s.settings.some((x) => x.sampleData === true)} onChanged={() => {}} />}
                   </section>
                 )}
                 {isAdmin && card?.suspended && (
@@ -1549,7 +1583,7 @@ export default function App() {
                   </p>
                 )}
                 {isStaff && followUp && (
-                  <TodayActions followUp={followUp}
+                  <TodayActions showTotal={isAdmin} followUp={followUp}
                     stockItems={s.mealTypes.filter(m => Number(m.currentStock) <= Number(m.minThreshold || 0) || (stockRunway?.items.some(i => i.id === m.id && !!i.needsProvidingDate && i.needsProvidingDate <= inventoryDay))).map(m => ({ id: m.id, name: m.name, message: Number(m.currentStock) <= 0 ? "الصنف نافد" : stockRunway?.items.some(i => i.id === m.id && i.needsProvidingDate === inventoryDay) ? "الكمية لا تكفي وجبات اليوم" : "وصل إلى حد التنبيه" }))}
                     onHorse={id => { const h = s.horses.find(h => h.id === id); if (h) { go("income"); collect(h); } }}
                     onInventory={id => { go("inventory"); setSearch(s.mealTypes.find(m => m.id === id)?.name || ""); }}
@@ -1568,7 +1602,7 @@ export default function App() {
                     }
                   />
                 </label>
-                {isStaff && (
+                {isAdmin && (
                   <>
                     <HomeFinance
                       state={s}
@@ -1819,9 +1853,9 @@ export default function App() {
                       onChange={(e) => setHorseFilter(e.target.value)}
                     >
                       <option value="all">جميع الخيل</option>
-                      <option value="loss">تكلفته أعلى من دخله</option>
+                      {isAdmin && <option value="loss">تكلفته أعلى من دخله</option>}
                       <option value="debt">متبقي على المالك</option>
-                      <option value="incomplete">بيانات تكلفة ناقصة</option>
+                      {isAdmin && <option value="incomplete">بيانات تكلفة ناقصة</option>}
                     </select>
                   </label>
                 )}
@@ -1846,10 +1880,10 @@ export default function App() {
                         {isStaff && (
                           <div className="horse-finance-line">
                             {!f.privateHorse && <span>{TERMS.expectedOwnerAmount} {money(f.revenue)}</span>}
-                            <span>التكلفة {money(f.total)}</span>{!f.privateHorse&&<><span>تم تحصيله {money(f.cash)}</span><span>المتبقي على المالك {money(f.outstanding)}</span></>}
+                            {isAdmin && <span>التكلفة {money(f.total)}</span>}{!f.privateHorse&&<><span>تم تحصيله {money(f.cash)}</span><span>المتبقي على المالك {money(f.outstanding)}</span></>}
                           </div>
                         )}
-                        {isStaff && (
+                        {isAdmin && (
                           <p
                             className={
                               !f.privateHorse && f.margin < 0
@@ -1981,9 +2015,9 @@ export default function App() {
             )}
             {tab === "services" && a && (a.role === "visitor"
               ? <>{heading("احجز موعدك في الإسطبل")}<BookingFlow state={s} actor={a} act={act} mode="visitor" /></>
-              : <>{heading(isStaff ? "الخدمات وحجوزات الملاك والزوار" : "احجز موعدًا لك ولخيلك")}<ServicesPage state={s} actor={a} act={act} /></>)}
+              : <>{heading(isStaff ? "الخدمات وحجوزات الملاك والزوار" : "احجز موعدًا لك ولخيلك")}<ServicesPage key={pushTab} initialTab={pushTab} stableName={name} state={s} actor={a} act={act} /></>)}
             {tab === "bookings" && a?.role === "visitor" && <>{heading("مواعيدك في الإسطبل")}<MyBookings state={s} act={act} /></>}
-            {tab === "notifications" && <NotificationsPanel notifications={notifications} primaryAdmin={isPrimaryAdmin} users={s.users}/>}
+            {tab === "notifications" && <NotificationsPanel notifications={notifications} primaryAdmin={isAdmin} users={s.users}/>}
             {tab === "inventory" && isStaff && (
               <>
                 {heading(
@@ -2099,12 +2133,12 @@ export default function App() {
                 {heading(
                   isStaff ? "استحقاق واضح. تحصيل موثق." : "سجل إيواء خيلك",
                 )}
-                <div className="income-summary">
+                {a.role !== "employee" && <div className="income-summary">
                   <span>التحصيل في {displayMonth(month)}</span>
                   <strong>
                     {money(stats.collected)} <small>ر.س</small>
                   </strong>
-                </div>
+                </div>}
                 {searchBox}
                 <div className="tabs">
                   <button
@@ -2239,7 +2273,7 @@ export default function App() {
                     }
                   />
                 </label>
-                <section className="card expense-total"><span>إجمالي تكلفة الفترة</span><strong>{money(financialSummary(s,month).plannedPayments)} ر.س</strong><div className="spread small"><span>مشتريات المخزون: {money(financialSummary(s,month).purchases)} ر.س</span><span>مصروفات أخرى: {money(financialSummary(s,month).other)} ر.س</span></div></section>
+                {isAdmin && <section className="card expense-total"><span>إجمالي تكلفة الفترة</span><strong>{money(financialSummary(s,month).plannedPayments)} ر.س</strong><div className="spread small"><span>مشتريات المخزون: {money(financialSummary(s,month).purchases)} ر.س</span><span>مصروفات أخرى: {money(financialSummary(s,month).other)} ر.س</span></div></section>}
                 <div className="expense-tabs" role="tablist" aria-label="أنواع المصروفات">
                   <button id="expenses-other" role="tab" aria-selected={expenseTab === "other"} aria-controls="expenses-other-panel" onClick={()=>setExpenseTab("other")}>المصروفات الأخرى</button>
                   <button id="expenses-stock" role="tab" aria-selected={expenseTab === "stock"} aria-controls="expenses-stock-panel" onClick={()=>setExpenseTab("stock")}>مشتريات المخزون</button>
@@ -2270,7 +2304,7 @@ export default function App() {
                     المغلق.
                   </p>
                 )}
-                {expenseState.expenses.filter(e=>!isFeedPurchase(expenseState,e)).map((e) => (
+                {expenseState.expenses.filter(e=>!e.accountChargeOnly && !isFeedPurchase(expenseState,e)).map((e) => (
                   <section className="card" key={e.id}>
                     <div className="spread">
                       <h2>{e.name}</h2>
@@ -2470,6 +2504,9 @@ export default function App() {
                   "email",
                 ]).map((o) => {
                   const horses = s.horses.filter((h) => h.ownerId === o.id);
+                  const accounts = horses.map(h => horseAccount(s, h, today()));
+                  const balance = accounts.reduce((sum, account) => sum + account.outstanding, 0);
+                  const overdue = accounts.flatMap(account => account.items).filter(item => item.dueDate < today()).reduce((sum,item) => sum + item.remaining, 0);
                   const linked = s.users.find(
                     (u) => u.id === o.linkedUserId && !u.deleted,
                   );
@@ -2502,6 +2539,9 @@ export default function App() {
                         )}{" "}
                         ر.س
                       </p>
+                      <p>الرصيد المستحق {money(balance)} ر.س · المتأخر {money(overdue)} ر.س</p>
+                      {overdue > 0 && <a className="button outline" target="_blank" rel="noopener noreferrer"
+                        href={whatsappShareUrl(arrearsMessage(name,o,overdue), linked?.phoneNumber || o.phoneNumber)}>إرسال تذكير بالمتأخرات عبر واتساب</a>}
                       {o.notes && <p className="muted">{o.notes}</p>}
                       <div className="actions">
                         <Button kind="outline" onClick={() => ownerForm(o)}>
@@ -2518,7 +2558,7 @@ export default function App() {
                         {isAdmin &&
                           linked &&
                           linked.id !== a.uid &&
-                          linked.primary !== true && (
+                          linked.primary !== true && (isPrimaryAdmin || linked.role !== "admin") && (
                             <Button
                               kind="outline"
                               onClick={() => memberForm(linked)}
@@ -2569,7 +2609,7 @@ export default function App() {
                     <div className="spread">
                       <h2>{u.displayName}</h2>
                       <span className={`pill ${u.disabled ? "red" : ""}`}>
-                        {u.disabled ? "معطل" : roles[u.role]}
+                        {u.disabled ? "معطل" : u.role === "admin" && !u.primary ? "نائب المدير" : roles[u.role]}
                       </span>
                     </div>
                     <p className="muted ltr">{u.email}</p>
@@ -2585,7 +2625,7 @@ export default function App() {
                     )}
                     {isAdmin &&
                       u.id !== a.uid &&
-                      u.primary !== true && (
+                      u.primary !== true && (isPrimaryAdmin || u.role !== "admin") && (
                         <>
                           <div className="actions">
                             <Button
@@ -2631,7 +2671,7 @@ export default function App() {
                       )}
                   </section>
                 ))}
-                {isAdmin && !previewing && <InvitesPanel stableName={name} owners={s.owners} />}
+                {isAdmin && !previewing && <InvitesPanel primary={isPrimaryAdmin} stableName={name} owners={s.owners} />}
               </>
             )}
             {tab === "activity" && (
@@ -2660,11 +2700,11 @@ export default function App() {
             )}
             {tab === "more" && (
               <>
-                {heading(roles[a.role])}
+                {heading(a.role === "admin" && !isPrimaryAdmin ? "نائب المدير" : roles[a.role])}
                 <section className="account-card">
                   <div className="profile-icon">{a.displayName.charAt(0)}</div>
                   <h2>{a.displayName}</h2>
-                  <span className="pill">{roles[a.role]}</span>
+                  <span className="pill">{a.role === "admin" && !isPrimaryAdmin ? "نائب المدير" : roles[a.role]}</span>
                 </section>
                 {/* إسطبلي: من صار مالكاً وله حساب زائر سابق يبقى يرى رصيد زياراته هنا. */}
                 {!isStaff && <VisitorOwnAccount state={s} actor={a} />}
@@ -2859,8 +2899,8 @@ export default function App() {
         </Modal>
       )}
       {reportOpen && a && <ReportSheet close={() => setReportOpen(false)} />}
-      {helpOpen && a && <Modal title="التعليمات" close={()=>setHelpOpen(false)}><HelpPanel role={a.role}/></Modal>}
-      {feedbackOpen && isAdmin && a?.dataReady && <Modal title="بلاغات التطبيق" close={()=>{if(!busy)setFeedbackOpen(false);}}><FeedbackPanel primary={isPrimaryAdmin} actor={a} onBusy={setBusy}/></Modal>}
+      {helpOpen && a && <Modal title="التعليمات" close={()=>setHelpOpen(false)}><HelpPanel primary={isPrimaryAdmin} role={a.role}/></Modal>}
+      {feedbackOpen && isAdmin && a?.dataReady && <Modal title="بلاغات التطبيق" close={()=>{if(!busy)setFeedbackOpen(false);}}><FeedbackPanel primary={isAdmin} actor={a} onBusy={setBusy}/></Modal>}
       {deviceLogin?.expired && !renewDismissed && !loginOpen && (
         <Modal title="جدّد دخولك ببصمتك" close={() => { if (!busy) setRenewDismissed(true); }}>
           <RenewSessionPanel account={deviceLogin.account} busy={busy} error={renewError} onRenew={() => void fingerprintLogin()} onOther={otherAccount} />

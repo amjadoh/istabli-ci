@@ -11,7 +11,7 @@ export type PublicStable = {
   logo: number; cover: number; badges: string[]; services: PublicService[]; mapUrl: string;
 };
 export type StableCard = { name: string; city: string; district: string; suspended: boolean; suspensionReason: string; page: string; logo: string };
-export type InviteRow = { id: string; role: string; label: string; ownerRecordId: string; expiresAtMs: number; createdAtMs: number; usedByName: string; usedAtMs: number | null };
+export type InviteRow = { addressed?:boolean; id: string; role: string; label: string; ownerRecordId: string; expiresAtMs: number; createdAtMs: number; usedByName: string; usedAtMs: number | null };
 export type CreatedInvite = { id: string; token: string; role: string; label: string; expiresAtMs: number; stableName: string };
 export type PageInfo = {
   page: PageState; cover: string;
@@ -115,7 +115,7 @@ export const saveStableImage = (kind: "logo" | "cover", image: string | null) =>
 // رمز الدعوة يعيده الخادم مرة واحدة عند الإنشاء ولا يحفظه؛ نبقيه في ذاكرة هذه الجلسة فقط ليُنسخ من قائمة الدعوات.
 const freshTokens = new Map<string, string>();
 export const inviteTokenOf = (inviteId: string) => freshTokens.get(inviteId) || "";
-export async function createInvite(data: { role: string; ownerRecordId?: string; label?: string }): Promise<CreatedInvite> {
+export async function createInvite(data: { recipientEmail?: string; role: string; ownerRecordId?: string; label?: string }): Promise<CreatedInvite> {
   const created = await scoped<CreatedInvite>("stableInvites", { ...data, action: "create" });
   freshTokens.set(created.id, created.token);
   return created;

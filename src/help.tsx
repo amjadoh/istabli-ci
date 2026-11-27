@@ -5,8 +5,8 @@ import { guidesForRole } from "./help-content";
 import type { Role } from "../functions/src/domain";
 import "./help.css";
 const icons:Record<string,typeof BookOpen>={"layout-dashboard":LayoutDashboard,fence:Fence,package:Package,wallet:Wallet,"receipt-text":ReceiptText,users:Users,"clipboard-list":ClipboardList,"shield-check":ShieldCheck,bell:Bell,"message-square-text":MessageSquareText};
-export function HelpPanel({role}:{role:Role}) {
-  const [selected,setSelected]=useState<string|null>(null),sections=guidesForRole(role),section=sections.find(s=>s.id===selected);
+export function HelpPanel({role,primary}:{role:Role;primary:boolean}) {
+  const [selected,setSelected]=useState<string|null>(null),sections=guidesForRole(role,primary),section=sections.find(s=>s.id===selected);
   return <div className="help-panel" dir="rtl">
     {section ? <>
       <button className="help-back" onClick={()=>setSelected(null)}><ArrowRight size={18}/>جميع التعليمات</button>

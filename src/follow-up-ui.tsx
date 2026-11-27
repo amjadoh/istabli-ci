@@ -14,9 +14,10 @@ const daysText = (n: number) => n === 1 ? "يوم واحد" : n === 2 ? "يوم�
 type Task = { key: string; kind: "overdue" | "today" | "stock" | "requests"; title: string; detail: string; tag: string; tone: "urgent" | "high" | "today" | "stock"; amount?: number; open: () => void };
 
 /** Today's work as one prioritised task list: oldest debts first, then today's dues, stock and requests. */
-export function TodayActions({followUp,stockItems=[],onHorse,onInventory,onRequests}:{
+export function TodayActions({followUp,showTotal=true,stockItems=[],onHorse,onInventory,onRequests}:{
   followUp:OperationalFollowUp;
   stockItems?:TodayStockItem[];
+  showTotal?:boolean;
   onHorse:(id:string)=>void;
   onInventory:(id:string)=>void;
   onRequests:()=>void;
@@ -38,7 +39,7 @@ export function TodayActions({followUp,stockItems=[],onHorse,onInventory,onReque
   return <section className="card follow-up-card today-actions" dir="rtl" aria-label="مهام اليوم">
     <header className="follow-up-heading"><h2>مهام اليوم</h2><time dateTime={today}>{displayDate(today)}</time></header>
     {!tasks.length?<p className="follow-up-empty"><CheckCircle2 size={19}/> لا توجد مهام مطلوبة اليوم حسب السجلات الحالية.</p>:<>
-      <div className="task-banner"><b>{displayNumber(tasks.length)}</b><span>{tasks.length === 1 ? "مهمة بانتظارك اليوم" : "مهام بانتظارك اليوم"}{collect > 0 && <><br/>إجمالي مبالغ التحصيل <strong className="task-total">{displayAmount(collect)}</strong> ر.س</>}</span></div>
+      <div className="task-banner"><b>{displayNumber(tasks.length)}</b><span>{tasks.length === 1 ? "مهمة بانتظارك اليوم" : "مهام بانتظارك اليوم"}{showTotal && collect > 0 && <><br/>إجمالي مبالغ التحصيل <strong className="task-total">{displayAmount(collect)}</strong> ر.س</>}</span></div>
       <ul className="task-list">{tasks.map(task=><li key={task.key}>
         <button type="button" data-kind={task.kind} onClick={task.open}>
           <span className="task-box" aria-hidden="true"/>

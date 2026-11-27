@@ -176,7 +176,20 @@ export function bill(s: State, h: Row) {
     ),
   };
 }
+export function employeeLedger(s: State) {
+  const expenses = s.expenses.filter(e => cashCategory(e) !== "salary");
+  const visible = new Set(expenses.map(e => e.id));
+  const expensePayments = s.expensePayments.filter(p => visible.has(p.expenseId) && p.cashCategory !== "salary" && cashCategory(p) !== "salary");
+  // A one-off charge billed to a horse remains collectible even when its source is private.
+  // Project only the liability, never the payroll definition or its disbursements.
+  const charges = s.expenses.filter(e => !visible.has(e.id) && e.frequency === "once" && Object.keys(e.allocations || {}).length).map(e => ({
+    id:e.id, name:"مبلغ محمّل على حساب الخيل", accountChargeOnly:true, frequency:"once",
+    allocations:e.allocations, incurredAt:e.incurredAt || e.createdAt, collectedHorseIds:e.collectedHorseIds || [],
+  }));
+  return { expenses:[...expenses,...charges], expensePayments, income: s.income };
+}
 export function visibleState(s: State, a: Actor): State {
+  if (a.role === "employee") return { ...s, ...employeeLedger(s), financialPeriods: [], financialReports: [], users: s.users.filter(u => !u.disabled) };
   if (staff(a))
     return {
       ...s,
@@ -221,6 +234,7 @@ export function visibleState(s: State, a: Actor): State {
 /** إسطبلي: الأوامر المتاحة لغير الإدارة (مالك، مشاهد، زائر). يُفحص في الخادم قبل قراءة أي مجموعة. */
 const MEMBER_ACTIONS = ["request.create", "request.accept", "profile.save"];
 export function assertActionAllowed(a: Pick<Actor, "role">, action: string) {
+  if (a.role === "employee") ensure(!["finance.snapshot","finance.setup","finance.freeze-history","expense.salary.settle-history"].includes(action), "هذه العملية للمدير فقط");
   if (!MEMBER_ACTIONS.includes(action) && !bookerActions.has(action))
     ensure(staff(a as Actor), "هذه العملية متاحة للإدارة والموظف فقط");
   // إسطبلي (المرحلة ٣): الزائر المنضم من الصفحة العامة يطلب إيواء خيله بنموذج التسجيل نفسه ويوافق على عرضه.
@@ -256,7 +270,7 @@ export function applyCommand(
   if (financialActions.has(c.action)) closePeriods(s, today);
   switch (c.action) {
     case 'finance.setup': {
-      ensure(a.role==='admin' && s.users.some(u=>u.id===a.uid && u.primary===true),'تهيئة الحسابات للمدير الأساسي فقط');
+      ensure(a.role==='admin','تهيئة الحسابات للمدير فقط');
       const earliest=s.horses.filter(h=>h.status!=='private' && h.previousStatus!=='private' && h.entryDate).map(h=>date(h.entryDate)).sort()[0];
       ensure(earliest && earliest===d.expectedStartDate,'تغير تاريخ أول خيل؛ راجع التهيئة');
       const settings=s.settings[0]||(s.settings[0]={id:'general'});
@@ -276,7 +290,7 @@ export function applyCommand(
       break;
     }
     case 'finance.freeze-history': {
-      ensure(a.role==='admin' && s.users.some(u=>u.id===a.uid && u.primary===true),'تثبيت السجل الافتتاحي للمدير الأساسي فقط');
+      ensure(a.role==='admin','تثبيت السجل الافتتاحي للمدير فقط');
       const start=accountingStart(s);ensure(start,'حدد بداية الحسابات أولًا');
       refreshPeriod(s,today);
       const current=s.financialPeriods.find(p=>p.id===today.slice(0,7))!;
@@ -297,7 +311,7 @@ export function applyCommand(
       break;
     }
     case 'expense.salary.settle-history': {
-      ensure(a.role==='admin' && s.users.some(u=>u.id===a.uid && u.primary===true),'تسجيل السداد التاريخي للمدير الأساسي فقط');
+      ensure(a.role==='admin','تسجيل السداد التاريخي للمدير فقط');
       const e=find(s,'expenses',id),start=accountingStart(s);ensure(start && cashCategory(e)==='salary' && e.frequency==='monthly','حدد الراتب الشهري وبداية الحسابات');
       const through=required(d.through,'آخر شهر مسدد');monthlyExpense({id:'validate',cost:0},through);
       ensure(through<=today.slice(0,7),'آخر شهر يتجاوز التاريخ الحالي');
@@ -363,6 +377,7 @@ export function applyCommand(
       s.registrationRequests.push({
         id: c.requestId,
         ownerId: a.ownerRecordId || a.uid,
+        applicantId: a.uid,
         ownerName: a.displayName,
         horseName: required(d.horseName, "اسم الخيل").slice(0, 100),
         age: required(d.age, "العمر").slice(0, 30),
@@ -950,6 +965,7 @@ export function applyCommand(
     }
     case "expense.save": {
       const old = c.id ? find(s, "expenses", id) : null;
+      if (a.role === "employee") ensure((!old || cashCategory(old) !== "salary") && cashCategory(d) !== "salary", "الرواتب للمدير فقط");
       if (old?.frequency === "once")
         assertOpenPeriod(s, businessDay(old.incurredAt || old.createdAt));
       if (d.frequency === "once")
@@ -1094,6 +1110,7 @@ export function applyCommand(
       const period = required(d.period, "شهر المصروف");
       const definitions = expensePeriodState(s, period);
       const e = find(definitions, "expenses", id);
+      if (a.role === "employee") ensure(cashCategory(e) !== "salary", "الرواتب للمدير فقط");
       const meal = expenseFeedMeal(e, definitions.mealTypes);
       ensure(
         !(
@@ -1216,7 +1233,7 @@ export function applyCommand(
         "الخيل غير مشمول بالتحصيل",
       );
       ensure(
-        d.expectedRevision === accountRevision(s, h),
+        d.expectedRevision === accountRevision(a.role === "employee" ? { ...s, ...employeeLedger(s) } : s, h),
         "تغير كشف الحساب؛ حدّث الشاشة قبل تسجيل الدفعة",
       );
       ensure(

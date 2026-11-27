@@ -11,12 +11,13 @@ import { CopyButton, ImagePick, StableAvatar, WhatsappShare } from "./layers-ui"
 import { navigate } from "./router";
 
 /** نفس تسميات الصفات في بقية التطبيق. */
-const ROLE: Record<string, string> = { owner: "مالك خيل", employee: "موظف التشغيل", viewer: "مشاهد" };
+const ROLE: Record<string, string> = { admin: "نائب المدير", owner: "مالك خيل", employee: "موظف التشغيل", viewer: "مشاهد" };
 /** إسطبلي: ماذا يحصل المدعو بكل نوع. */
 const ROLE_HINT: Record<string, string> = {
-  owner: "يرى خيله وحسابها ويحجز لها.",
-  employee: "يتابع الخيل والتغذية والمخزون والتحصيل اليومي.",
-  viewer: "يرى خيل سجله فقط ولا يعدّل شيئًا.",
+  admin: "يدير الخدمات والحجوزات والماليات ويدعو الفريق. تبقى ملكية الإسطبل وإدارة النواب لصاحبه.",
+  owner: "يرى خيله وحسابها ويحجز لها، ولا يطّلع على ملفات غيره.",
+  employee: "يسجّل الخيل والتغذية والمخزون والمصروفات ويحصّل المستحقات. لا يرى الرواتب أو أرباح الإسطبل.",
+  viewer: "يرى خيل سجله فقط ويحجز لها عند توفرها، ولا يغيّر بيانات الخيل.",
 };
 
 /** شعار الإسطبل في «بيانات الإسطبل»: يُصغَّر في المتصفح ويُحفظ فوراً. */
@@ -84,8 +85,9 @@ export function SampleDataControl({ active, onChanged }: { active: boolean; onCh
 }
 
 /** روابط الدعوة: المدير ينشئ الرابط ويرسله من واتسابه هو. التطبيق لا يرسل شيئاً ولا يطلب رقم المدعو. */
-export function InvitesPanel({ stableName, owners }: { stableName: string; owners: Row[] }) {
+export function InvitesPanel({ stableName, owners, primary = false }: { stableName: string; owners: Row[]; primary?: boolean }) {
   const [role, setRole] = useState("owner"), [ownerRecordId, setOwnerRecordId] = useState(""), [label, setLabel] = useState("");
+  const [recipientEmail, setRecipientEmail] = useState("");
   const [rows, setRows] = useState<{ open: InviteRow[]; used: InviteRow[] } | null>(null);
   const [fresh, setFresh] = useState<CreatedInvite | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -98,12 +100,12 @@ export function InvitesPanel({ stableName, owners }: { stableName: string; owner
     // إسطبلي: القائمة تُحدَّث بعد الفشل أيضاً (كانت تبقى قديمة).
     try { await fn(); } catch (e) { setError(errorText(e)); } finally { await refresh(); setBusy(false); }
   };
-  const links = (token: string, kind: string, expiresAtMs: number) => {
+  const links = (token: string, kind: string, expiresAtMs: number, name: string, stable: string, ownerId?: string) => {
     const link = inviteLink(shareOrigin(), token);
     return (
       <div className="invite-links">
         <CopyButton text={link} />
-        <WhatsappShare text={inviteMessage(stableName, kind, link, expiresAtMs)} />
+        <WhatsappShare label="إرسال عبر واتساب" phone={owners.find(o => o.id === ownerId)?.phoneNumber} text={inviteMessage(stable, kind, link, expiresAtMs, name)} />
       </div>
     );
   };
@@ -112,8 +114,8 @@ export function InvitesPanel({ stableName, owners }: { stableName: string; owner
       <h2>ادعُ برابط</h2>
       <p className="muted small">أنشئ رابطًا وأرسله من واتسابك. الرابط لشخص واحد، يُستخدم مرة واحدة، وصالح حتى آخر اليوم السابع.</p>
       <label className="field"><span>نوع الدعوة</span>
-        <select value={role} onChange={(event) => { setRole(event.target.value); setOwnerRecordId(""); }}>
-          {Object.entries(ROLE).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+        <select value={role} onChange={(event) => { setRole(event.target.value); setOwnerRecordId(""); setRecipientEmail(""); }}>
+          {Object.entries(ROLE).filter(([key]) => key !== "admin" || primary).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
         </select>
         <small className="muted">{ROLE_HINT[role]}</small></label>
       {role === "owner" && free.length > 0 && (
@@ -127,28 +129,32 @@ export function InvitesPanel({ stableName, owners }: { stableName: string; owner
         <label className="field"><span>اسم المدعو (اختياري)</span>
           <input value={label} maxLength={60} onChange={(event) => setLabel(event.target.value)} /></label>
       )}
+      <label className="field"><span>بريد المدعو لإشعاره (اختياري)</span>
+        <input type="email" dir="ltr" value={recipientEmail} onChange={e=>setRecipientEmail(e.target.value)} />
+        <small>عند إدخال البريد، يقبل الدعوة هذا الحساب فقط.</small>
+      </label>
       {error && <p className="notice" role="alert">{error}</p>}
       <button type="button" className="button outline" disabled={busy}
-        onClick={() => void work(async () => { setFresh(await createInvite({ role, ownerRecordId, label: ownerRecordId ? "" : label.trim() })); setLabel(""); })}>
+        onClick={() => void work(async () => { setFresh(await createInvite({ role, ownerRecordId, label: ownerRecordId ? "" : label.trim(), recipientEmail: recipientEmail.trim() })); setLabel(""); setRecipientEmail(""); })}>
         {busy ? "لحظة…" : "إنشاء رابط دعوة"}
       </button>
       {fresh && (
         <div className="notice" role="status" aria-label="رابط الدعوة الجديد">
           <b>رابط الدعوة جاهز{fresh.label ? ` لـ ${fresh.label}` : ""}</b> · {ROLE[fresh.role]} · صالح حتى {formatDay(fresh.expiresAtMs)}
           <p className="link-box">{inviteLink(shareOrigin(), fresh.token)}</p>
-          {links(fresh.token, fresh.role, fresh.expiresAtMs)}
+          {links(fresh.token, fresh.role, fresh.expiresAtMs, fresh.label, fresh.stableName, rows?.open.find(i => i.id === fresh.id)?.ownerRecordId)}
         </div>
       )}
       <h3 className="svc-sub">دعوات لم تُقبل بعد</h3>
       {rows === null && <p className="muted" role="status">جارٍ التحميل…</p>}
       {rows && rows.open.length === 0 && <p className="muted">لا دعوات مفتوحة. أنشئ رابطًا لتدعو مالكًا أو موظفًا.</p>}
-      {rows?.open.map((invite) => {
+      {rows?.open.filter(invite => primary || invite.role !== "admin").map((invite) => {
         const token = inviteTokenOf(invite.id);
         return (
           <div className="invite-row" key={invite.id} data-invite={invite.id}>
             <div className="spread"><b><bdi dir="auto">{invite.label || "بدون اسم"}</bdi></b><span className="pill">{ROLE[invite.role] || ""}</span></div>
             <small className="muted">صالحة حتى {formatDay(invite.expiresAtMs)}</small>
-            {token ? links(token, invite.role, invite.expiresAtMs) : (
+            {token ? links(token, invite.role, invite.expiresAtMs, invite.label, stableName, invite.ownerRecordId) : invite.addressed ? <p>لإعادة دعوة هذا الحساب، ألغِ الدعوة وأنشئ رابطًا جديدًا ببريده.</p> : (
               <>
                 <p className="muted small">الرابط يظهر مرة واحدة عند إنشائه. لإرساله من جديد أنشئ رابطًا جديدًا (يلغي القديم).</p>
                 {/* إسطبلي: الرابط الجديد يُنشأ أولاً ثم يُلغى القديم؛ إن تعذر الإنشاء يبقى القديم صالحاً. */}

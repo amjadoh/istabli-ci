@@ -110,7 +110,7 @@ async function main() {
 
   try {
     for (const col of await db.listCollections()) await db.recursiveDelete(col);
-    for (const uid of ["adminA", "adminB", "a_employee", "a_owner", "b_employee", "guest1", "guest2", "guest3", "racer1", "racer2", "linked", "outsider", "limit", "leaver", "latecomer", "boss", "second-boss", "fake-boss"]) account(uid);
+    for (const uid of ["adminA", "adminB", "a_employee", "a_owner", "round5-deputy", "b_employee", "guest1", "guest2", "guest3", "racer1", "racer2", "linked", "outsider", "limit", "leaver", "latecomer", "boss", "second-boss", "fake-boss"]) account(uid);
     account("boss", { email: "boss@example.test" });
     // حساب ببريد المشرف لكن بريده غير موثّق.
     account("fake-boss", { email: "boss@example.test", emailVerified: false });
@@ -202,7 +202,21 @@ async function main() {
       for (const action of ["create", "list", "revoke"])
         await refusedUntouched(`${uid} ${action} دعوة في «أ»`, () => invite(uid, A, { action, role: "employee", inviteId: "a".repeat(64) }), notMember, "failed-precondition");
     await refusedUntouched("بلا دخول", () => call("stableInvites", null, { stableId: A, action: "create", role: "owner" }), /سجل الدخول/, "unauthenticated");
-    for (const role of ["admin", "visitor", "", undefined, "manager", ["owner"]])
+    // إسطبلي: يسمح للمالك وحده بدعوة نائب، ثم يُختبر منع التفويض من حساب النائب.
+    const deputyInvite = await invite("adminA", A, { action:"create", role:"admin", recipientEmail:"round5-deputy@example.test" });
+    last = await snapshot();
+    await refusedUntouched("دعوة النائب الموجهة لا يقبلها حساب آخر", () => call("inviteAccept","guest1",{token:deputyInvite.token}), /موجّهة إلى حساب آخر/);
+    const mobileHandle = "addressed-" + deputyInvite.id;
+    await refusedUntouched("إشعار الدعوة يتطلب حساب المدعو", () => call("inviteAccept","guest1",{token:mobileHandle}), /موجّهة إلى حساب آخر/);
+    same((await call("invitePreview","guest1",{token:mobileHandle})).valid,false);
+    same((await call("invitePreview","round5-deputy",{token:mobileHandle})).valid,true);
+    await call("inviteAccept", "round5-deputy", { token:mobileHandle });
+    await call("inviteAccept", "round5-deputy", { token:deputyInvite.token });
+    last = await snapshot();
+    await refusedUntouched("النائب لا يدعو نائباً", () => invite("round5-deputy", A, {action:"create",role:"admin"}), /لمالك الإسطبل/);
+    await call("manageMember","adminA",{stableId:A,action:"delete",id:"round5-deputy"});
+    last = await snapshot();
+    for (const role of ["visitor", "", undefined, "manager", ["owner"]])
       await refusedUntouched("صفة دعوة مرفوضة " + JSON.stringify(role), () => invite("adminA", A, { action: "create", role }), /نوع الدعوة/, "invalid-argument");
     await refusedUntouched("سجل مالك مع دعوة موظف", () => invite("adminA", A, { action: "create", role: "employee", ownerRecordId: "layers-owner-1" }), /سجل المالك/, "invalid-argument");
     await refusedUntouched("سجل مالك من «ب»", () => invite("adminA", A, { action: "create", role: "owner", ownerRecordId: "layers-owner-b" }), /سجل المالك غير موجود/);
@@ -217,6 +231,8 @@ async function main() {
     ok(first.expiresAtMs >= Date.now() + 7 * 86400000 - 60000 && first.expiresAtMs < Date.now() + 8 * 86400000, "تنتهي بعد ٧ أيام");
     same(new Date(first.expiresAtMs + 1).toISOString().slice(11, 19), "21:00:00", "آخر لحظة من يوم الرياض");
     same(await changes(), [`invites/${first.id}`]);
+    await refusedUntouched("بصمة دعوة غير موجّهة لا تكفي لقبولها", () => call("inviteAccept","guest1",{token:"addressed-"+first.id}), /الرابط لم يعد صالحًا/);
+    same((await call("invitePreview","guest1",{token:"addressed-"+first.id})).valid,false);
     const stored = await read(`invites/${first.id}`);
     same(Object.keys(stored).sort(), ["createdAt", "createdBy", "expiresAt", "label", "ownerRecordId", "role", "stableId", "status"]);
     ok(!JSON.stringify(await snapshot()).includes(first.token), "الرمز نفسه غير محفوظ في أي وثيقة");
@@ -300,7 +316,7 @@ async function main() {
     const inviteB = await invite("adminB", B, { action: "create", role: "owner" });
     const list = await invite("adminA", A, { action: "list" });
     same(list.open.map((x) => x.id), [viewerInvite.id]);
-    same(list.used.map((x) => [x.id, x.usedByName]).sort(), [[second.id, "حساب " + winner], [staffInvite.id, "حساب guest2"]].sort());
+    same(list.used.map((x) => [x.id, x.usedByName]).sort(), [[deputyInvite.id, "حساب round5-deputy"], [second.id, "حساب " + winner], [staffInvite.id, "حساب guest2"]].sort());
     ok(!JSON.stringify(list).includes(viewerInvite.token) && !JSON.stringify(list).includes(inviteB.id), "القائمة بلا رموز ولا دعوات إسطبل آخر");
     same(Object.keys(list.open[0]).sort(), ["createdAtMs", "expiresAtMs", "id", "label", "ownerRecordId", "role", "state", "usedAtMs", "usedByName"]);
     // عضو معطل أو محذوف أمام دعوة جديدة.

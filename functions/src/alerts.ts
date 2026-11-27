@@ -59,7 +59,7 @@ export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
     : eligibleStaff(u);
 export const allowedAlertKinds = (u: Row): AlertKind[] =>
   eligibleStaff(u)
-    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.primary===true?["app_feedback" as const]:[])]
+    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const]:[])]
     : eligiblePushUser(u)
       ? ["app_update", "management_message", "feedback_resolved"]
       : [];

@@ -85,7 +85,9 @@ async function main() {
     await db.doc(`publicStables/${A}`).set({ name: "إسطبل الاختبار", version: 1, services: [], whatsapp: "966551234567" });
     same((await call("joinAsVisitor", "visitor", { stableId: A })).joined, true);
     await fill(`stables/${A}/expensePayments`, 4001, (j) => ({ expenseId: "x", amount: 1, paidAt: "2026-01-01", n: j }));
-    await refused("موظف: الحد يمنع القراءة", () => operate("employee", A, "finance.snapshot", "abuse-snapshot-1", { data: {} }), /حجم السجلات/);
+    // إسطبلي (الجولة ٥): الموظف لا يحفظ التقرير الشهري أصلًا، فيُرفض بصفته قبل القراءة. والحد يبقى مختبرًا على المدير.
+    await refused("موظف: التقرير الشهري للمدير فقط", () => operate("employee", A, "finance.snapshot", "abuse-snapshot-1", { data: {} }), /للمدير فقط/);
+    await refused("مدير: الحد يمنع القراءة", () => operate("founder", A, "finance.snapshot", "abuse-snapshot-1b", { data: {} }), /حجم السجلات/);
     // قبل الإصلاح كان الزائر يصل إلى قراءة المجموعات فيُرفض بسبب حجمها؛ الآن يُرفض بصفته قبل أي قراءة.
     await refused("زائر: أمر للإدارة يُرفض قبل القراءة", () => operate("visitor", A, "finance.snapshot", "abuse-snapshot-2", { data: {} }), /للإدارة والموظف فقط/);
     await refused("زائر: قبول طلب غير موجود", () => operate("visitor", A, "expense.pay", "abuse-snapshot-3", { id: "x", data: {} }), /للإدارة والموظف فقط/);
@@ -195,7 +197,7 @@ async function main() {
     const S = (await call("createStable", "boss", { requestId: "abuse-stable-sample", name: "إسطبل التجربة", city: "الرياض" })).stableId;
     const sample = (uid, action, stableId = S) => call("sampleData", uid, { stableId, action });
     await refused("ليس عضواً في الإسطبل", () => sample("founder", "fill"), notMember);
-    await refused("مدير غير أساسي", () => sample("employee", "fill", A), /للمدير الأساسي فقط/);
+    await refused("مدير غير أساسي", () => sample("employee", "fill", A), /للمدير ونائبه فقط/);
     await refused("إسطبل فيه خيل", async () => {
       await operate("founder", A, "owner.save", "abuse-owner-real", { data: { displayName: "مالك حقيقي", phoneNumber: "0551231231" } });
       await operate("founder", A, "horse.save", "abuse-horse-real", { data: { name: "حقيقي", ownerId: "abuse-owner-real", status: "boarding", boardingFee: 100, entryDate: day(-3), dueDate: day(27), feeding: [], notes: "" } });

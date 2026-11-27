@@ -8,7 +8,7 @@ import { Timestamp, type Firestore, type Transaction } from "firebase-admin/fire
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { ensure } from "./domain";
 import { termsGate } from "./terms";
-import { resolveAccess, type AccountIdentity } from "./access";
+import { canManageMembership, resolveAccess, type AccountIdentity } from "./access";
 import {
   stableIdOf, stablePath, suspensionPath, memberPath, membershipPath, membershipIndex, filePath, pagePath, publicPath, termsPath,
   publicImagePath, reviewPath, reviewImagePath, invitePath, inboxPath, isSuspended,
@@ -20,11 +20,15 @@ import {
   type PageState, type PageContent, type InviteRole,
 } from "./layer-rules";
 
+import { retentionExpiry } from "./push-server";
+
 type Verified = { u: { uid: string; email?: string; displayName?: string; phoneNumber?: string }; identity: AccountIdentity };
 type Verify = (request: { auth?: { uid: string; token: any } }) => Promise<Verified>;
 const KINDS = ["logo", "cover"] as const;
 type Kind = (typeof KINDS)[number];
 
+// A mobile notification carries the document ID, usable only with the verified recipient email.
+const addressedInviteId = (value:unknown) => typeof value === "string" && /^addressed-[a-f0-9]{64}$/.test(value) ? value.slice(10) : "";
 const STALE_INVITE = "هذا الرابط لم يعد صالحًا. اطلب من إسطبلك رابطًا جديدًا";
 const SUSPENDED = "الإسطبل موقوف مؤقتًا من إدارة المنصة";
 const NOT_VISITABLE = "هذا الإسطبل غير متاح للزيارة الآن";
@@ -113,12 +117,15 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
         if (!(INVITE_ROLES as readonly unknown[]).includes(role)) throw new InputError("اختر نوع الدعوة");
         const ownerRecordId = request.data?.ownerRecordId ? String(request.data.ownerRecordId) : "";
         if (ownerRecordId && (role !== "owner" || !/^[a-zA-Z0-9_-]{1,128}$/.test(ownerRecordId))) throw new InputError("سجل المالك غير صحيح");
+        const email = String(request.data?.recipientEmail || "").trim().toLowerCase();
+        if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new InputError("تحقق من بريد المدعو");
         const typed = optionalText(request.data?.label, "اسم المدعو", 60);
         const token = newInviteToken(), now = Date.now();
         // إسطبلي: الرابط يبقى حتى آخر اليوم المكتوب «صالح حتى …» بتوقيت الرياض.
         const expiresAt = Timestamp.fromMillis(inviteExpiry(now));
-        return await db.runTransaction(async (tx) => {
-          await requireAdmin(tx, who, stableId, "الدعوات للمدير فقط");
+        const created = await db.runTransaction(async (tx) => {
+          const sender = await requireAdmin(tx, who, stableId, "الدعوات للمدير فقط");
+          ensure(canManageMembership(sender, undefined, role), "دعوة نائب المدير لمالك الإسطبل فقط");
           const stable = await tx.get(db.doc(stablePath(stableId)));
           ensure(!isSuspended(stable.data()), `${SUSPENDED}؛ لا يمكن إنشاء دعوات جديدة الآن`);
           const owner = ownerRecordId ? await tx.get(db.doc(`${stablePath(stableId)}/owners/${ownerRecordId}`)) : null;
@@ -136,18 +143,28 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           tx.create(db.doc(invitePath(inviteTokenHash(token))), {
             stableId, role, ...(ownerRecordId ? { ownerRecordId } : {}), label, status: "open",
             createdAt: Timestamp.fromMillis(now), createdBy: who.u.uid, expiresAt,
+            ...(email ? {recipientHash: inviteTokenHash(email)} : {}),
           });
+          if (email) {
+            const id = inviteTokenHash(token);
+            tx.create(db.doc(stablePath(stableId)+"/pushReminders/invite-"+id), {
+              event:{kind:"invite_new",entityId:id}, recipientEmail:email,
+              expiresAt:Timestamp.fromMillis(now+2*3600000), expireAt:retentionExpiry(now),
+            });
+          }
           return { ok: true, id: inviteTokenHash(token), token, role, label, expiresAtMs: expiresAt.toMillis(), stableName: String(stable.data()?.name || "") };
         });
+        return created;
       }
       if (action === "revoke") {
         const id = String(request.data?.inviteId || "");
         if (!/^[a-f0-9]{64}$/.test(id)) throw new InputError("الدعوة غير موجودة");
         return await db.runTransaction(async (tx) => {
-          await requireAdmin(tx, who, stableId, "الدعوات للمدير فقط");
+          const sender = await requireAdmin(tx, who, stableId, "الدعوات للمدير فقط");
           const invite = await tx.get(db.doc(invitePath(id)));
           // دعوة إسطبل آخر تُعامل كأنها غير موجودة.
           ensure(invite.exists && invite.data()!.stableId === stableId, "الدعوة غير موجودة");
+          ensure(canManageMembership(sender, invite.data()!.role), "إدارة دعوة النائب لمالك الإسطبل فقط");
           if (invite.data()!.status === "open") tx.update(invite.ref, { status: "revoked", revokedAt: Timestamp.now() });
           return { ok: true };
         });
@@ -157,7 +174,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
         const snapshot = await db.collection("invites").where("stableId", "==", stableId).where("status", "in", ["open", "used"]).limit(200).get();
         const now = Date.now();
         const rows = snapshot.docs.map((d) => ({
-          id: d.id, role: String(d.data().role), label: String(d.data().label || ""), ownerRecordId: String(d.data().ownerRecordId || ""),
+          id: d.id, ...(d.data().recipientHash ? {addressed:true} : {}), role: String(d.data().role), label: String(d.data().label || ""), ownerRecordId: String(d.data().ownerRecordId || ""),
           state: inviteState({ status: d.data().status, expiresAtMs: ms(d.data().expiresAt) || 0 }, now),
           createdAtMs: ms(d.data().createdAt) || 0, expiresAtMs: ms(d.data().expiresAt) || 0,
           usedByName: String(d.data().usedByName || ""), usedAtMs: ms(d.data().usedAt),
@@ -174,8 +191,12 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
    */
   const invitePreview = onCall(options, async (request) => {
     const token = request.data?.token;
-    if (!isInviteToken(token)) return { valid: false };
-    const invite = await db.doc(invitePath(inviteTokenHash(token))).get();
+    const addressed = addressedInviteId(token);
+    if (!addressed && !isInviteToken(token)) return { valid: false };
+    const who = addressed ? await verify(request) : undefined;
+    const invite = await db.doc(invitePath(addressed || inviteTokenHash(token))).get();
+    if (addressed && invite.data()?.recipientHash !== inviteTokenHash(String(who?.u.email || "").trim().toLowerCase()))
+      return {valid:false};
     if (inviteState(invite.exists ? { status: invite.data()!.status, expiresAtMs: ms(invite.data()!.expiresAt) || 0 } : undefined, Date.now()) !== "open")
       return { valid: false };
     const stable = await db.doc(stablePath(invite.data()!.stableId)).get();
@@ -197,11 +218,15 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
     const who = await verify(request);
     const token = request.data?.token;
     try {
-      ensure(isInviteToken(token), STALE_INVITE);
-      const ref = db.doc(invitePath(inviteTokenHash(token)));
+      const addressed = addressedInviteId(token);
+      ensure(addressed || isInviteToken(token), STALE_INVITE);
+      const ref = db.doc(invitePath(addressed || inviteTokenHash(token)));
       return await db.runTransaction(async (tx) => {
         const invite = await tx.get(ref);
         ensure(invite.exists, STALE_INVITE);
+        const recipientHash = invite.data()!.recipientHash;
+        ensure(!addressed || recipientHash, STALE_INVITE);
+        ensure(!recipientHash || recipientHash === inviteTokenHash(String(who.u.email || "").trim().toLowerCase()), "هذه الدعوة موجّهة إلى حساب آخر");
         const { stableId, role, status, usedBy } = invite.data()!;
         const base = stablePath(stableId), uid = who.u.uid;
         const ownerRecordId: string = role === "owner" ? invite.data()!.ownerRecordId || uid : "";
@@ -222,7 +247,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
         ensure(inviteState({ status, expiresAtMs: ms(invite.data()!.expiresAt) || 0 }, Date.now()) === "open" && stable.exists, STALE_INVITE);
         ensure(!isSuspended(stable.data()), `${SUSPENDED}؛ لا يمكن الانضمام إليه الآن`);
         const c = creator?.data();
-        ensure(c && c.role === "admin" && !c.disabled && !c.deleted && c.membershipApproved === true, STALE_INVITE);
+        ensure(c && canManageMembership(c, undefined, role) && !c.disabled && !c.deleted && c.membershipApproved === true, STALE_INVITE);
         ensure(!current?.disabled, "عضويتك في هذا الإسطبل معطلة. تواصل مع مدير الإسطبل");
         // إسطبلي: زائر انضم من الصفحة العامة ثم دعاه المدير (مالكاً أو موظفاً أو مشاهداً): تُرقّى عضويته بالدعوة
         // (المدير أرسلها فالموافقة قائمة). لا تُستبدل أي عضوية أخرى ولا تُنزَّل صفة. حجوزاته كزائر تبقى له.

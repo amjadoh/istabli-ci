@@ -16,8 +16,9 @@ const actors: Actor[] = [
   { uid: "disabled", role: "admin", disabled: true, displayName: "المعطّل" },
 ];
 const [founder, admin, employee, owner, viewer] = actors;
-const onlyFounder = new Set(["finance.setup", "finance.freeze-history", "expense.salary.settle-history"]);
+// إسطبلي: النائب يشترك مع المدير الأساسي في هذه الأوامر المالية.
 const onlyAdmin = new Set([
+  "finance.setup", "finance.freeze-history", "expense.salary.settle-history",
   "settings.save", "finance.snapshot", "expense.start", "expense.delete", "expense.payment.void",
   "income.correct", "income.void", "stock.purchase.correct", "stock.value", "service.save",
   "horse.services.save", "service.record.cancel",
@@ -26,7 +27,6 @@ const onlyAdmin = new Set([
 function allowed(actor: Actor, action: string) {
   if (actor.disabled) return false;
   if (action === "profile.save") return true;
-  if (onlyFounder.has(action)) return actor.uid === founder.uid;
   if (onlyAdmin.has(action)) return actor.role === "admin";
   return actor.role === "admin" || actor.role === "employee";
 }
@@ -342,7 +342,7 @@ export function runOperations(seed: number, steps: number, stats: OperationStats
       : r.pick(actions));
     const actor = replay?.actor ?? (step < 5 ? founder : r.next() < 0.28
       ? r.pick(actors)
-      : onlyFounder.has(action) ? founder : onlyAdmin.has(action) ? r.pick([founder, admin]) : r.pick([founder, admin, employee]));
+      : onlyAdmin.has(action) ? r.pick([founder, admin]) : r.pick([founder, admin, employee]));
     const command = replay?.command ?? generate(action, state, r, day, "ops_" + seed + "_" + step, actor);
     if (step < 2) command.id = "feed-a";
     if (step === 0) Object.assign(command.data!, { amount: 5, total: 47 });

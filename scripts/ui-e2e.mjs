@@ -143,7 +143,7 @@ async function withOperator(sub, email, fn) {
     connectFunctionsEmulator(server, "127.0.0.1", emulators.functions.port);
     const token = GoogleAuthProvider.credential(JSON.stringify({ sub, email, email_verified: true }));
     const { user } = await signInWithCredential(auth, token);
-    await fn(user.uid, command => httpsCallable(server, "operate")({ ...command, stableId: STABLE }));
+    await fn(user.uid, command => httpsCallable(server, "operate")({ ...command, stableId: STABLE }), (name, data) => httpsCallable(server, name)({ ...data, stableId: STABLE }));
   } finally {
     await deleteApp(app);
   }
@@ -665,6 +665,10 @@ if (ready) {
   await session("staff", "موظف", async (s) => {
     const { page } = s;
     await sweep(s);
+    await step("employee: home omits payroll and monthly reports", s, async () => {
+      assert.equal(await page.locator(".home-reports, .home-finance").count(), 0);
+      assert.equal(await page.getByText("صافي الشهر", {exact:true}).count(), 0);
+    });
     const pendingCard = () => page.locator(".svc-sec", { hasText: "بانتظار تأكيدك" }).locator("xpath=following-sibling::section[1]");
     await step("staff: «بانتظار تأكيدك» lists pending bookings oldest first", s, async () => {
       await menuItem(page, "الخدمات والحجوزات");
@@ -694,6 +698,11 @@ if (ready) {
       await page.locator(".svc-days button").nth(7 + 2).click();
       const riding = page.locator(".svc-gap", { has: page.locator("h3", { hasText: "ركوب الخيل" }) });
       const row = riding.locator(".svc-bk", { hasText: "فهد العتيبي" });
+      const confirmation = new URL(await row.getByRole("link", {name:"إرسال عبر واتساب",exact:true}).getAttribute("href"));
+      assert.equal(confirmation.hostname,"wa.me");
+      assert.ok(confirmation.searchParams.get("text").includes("تأكّد حجزك"));
+      assert.ok(confirmation.searchParams.get("text").includes("20:00"));
+      assert.ok((await row.getByRole("link",{name:"إرسال تذكير عبر واتساب"}).getAttribute("href")).startsWith("https://wa.me/"));
       await row.getByRole("button", { name: "تغيير الموعد", exact: true }).click();
       const box = row.locator('.svc-confirm[aria-label="تغيير الموعد"]');
       await box.getByRole("combobox", { name: /^اليوم/ }).selectOption(day(2));
@@ -1169,6 +1178,7 @@ if (ready) {
     await step("staff: records two uses at the horse price and the balance increases by the saved charge", s, async () => {
       const horse = await openHorse(page);
       const panel = horse.getByRole("region", { name: "خدمات الخيل" });
+      assert.equal(await horse.locator(".hc-result, [data-figure=cost]").count(),0,"لا ملخص ربح أو تكلفة شاملة في ملف الخيل للموظف");
       ids.balanceBeforeUse = await displayedAmount(horse.locator(".hc-collect > b"));
       await button(panel, "تسجيل خدمة بالمرة").click();
       const form = panel.locator(".svc-record");
@@ -1195,7 +1205,7 @@ if (ready) {
 
     await step("admin: registers, promotes, disables and removes a member with an active session", s, async () => {
       const name = "عضو فحص الإدارة", email = "member-round-three@demo.example";
-      await withOperator("member-round-three", email, async (uid, operate) => {
+      await withOperator("member-round-three", email, async (uid, operate, call) => {
         const member = () => docData(`users/${uid}`);
         const index = async () => (await db.doc(`users/${uid}/memberships/${STABLE}`).get()).data();
         const card = namedCard(page, name);
@@ -1216,9 +1226,16 @@ if (ready) {
         await check("viewer", false, "مشاهد");
         await button(card, "تعديل الصلاحية").click();
         const edit = dialog(page, "تعديل عضو وصلاحيته");
+        await edit.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("admin");
+        await submitForm(edit);
+        await check("admin", false, "نائب المدير");
+        await assert.rejects(call("stableInvites", { action:"create", role:"admin" }), /لمالك الإسطبل/);
+        await assert.rejects(call("manageMember", { action:"disable", id:ids.founder }), /المدير الأساسي|لمالك الإسطبل/);
+        await button(card, "تعديل الصلاحية").click();
         await edit.getByRole("combobox", { name: /^الصلاحية/ }).selectOption("employee");
         await submitForm(edit);
         await check("employee", false, "موظف التشغيل");
+        await assert.rejects(operate({ action:"finance.snapshot", requestId:"round5-no-report" }), /للمدير/);
         const command = { action: "owner.save", data: { displayName: "مالك فحص العضوية", phoneNumber: "0557000023" } };
         await operate({ ...command, requestId: "r3-member-enabled" });
         assert.equal((await docData("owners/r3-member-enabled")).displayName, command.data.displayName);
@@ -1998,6 +2015,8 @@ if (ready) {
       await step("admin: creates an invite link for an employee, with copy and WhatsApp share; only its hash is stored", s, async () => {
         await menuItem(page, "الأعضاء");
         const invites = page.getByRole("region", { name: "روابط الدعوة" });
+        await invites.getByLabel("نوع الدعوة").selectOption("admin");
+        await invites.getByText(/تبقى ملكية الإسطبل وإدارة النواب لصاحبه/).waitFor();
         await invites.getByLabel("نوع الدعوة").selectOption("employee");
         await invites.getByLabel("اسم المدعو (اختياري)").fill("موظف بالرابط");
         await invites.getByRole("button", { name: "إنشاء رابط دعوة", exact: true }).click();
@@ -2006,8 +2025,8 @@ if (ready) {
         const link = (await fresh.locator(".link-box").innerText()).trim();
         assert.match(link, new RegExp(`^${escapeRe(BASE)}/i/[A-Za-z0-9_-]{43}$`));
         layer.token = link.split("/i/")[1];
-        const share = decodeURIComponent(await fresh.getByRole("link", { name: /مشاركة واتساب/ }).getAttribute("href"));
-        assert.match(share, /^https:\/\/wa\.me\/\?text=يدعوك إسطبل الريان للانضمام إلى فريقه عبر إسطبلي/);
+        const share = decodeURIComponent(await fresh.getByRole("link", { name: /إرسال عبر واتساب/ }).getAttribute("href"));
+        assert.match(share, /^https:\/\/wa\.me\/\?text=السلام عليكم، موظف بالرابط\. يدعوك إسطبل الريان للانضمام بصفة موظف التشغيل عبر إسطبلي/);
         assert.ok(share.endsWith(link), "رسالة واتساب تحمل الرابط نفسه");
         await invites.locator("[data-invite]", { hasText: "موظف بالرابط" }).waitFor();
         await eventually(async () => {

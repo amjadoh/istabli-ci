@@ -20,6 +20,7 @@ export type {
 let s = emptyState();
 // إسطبلي: الخدمات الحقيقية تعيد مسار الإسطبل المفتوح؛ هنا إسطبل فحص ثابت.
 const feedbackFixtureServices={db:{},stableId:"qa_stable",path:(...segments:string[])=>["stables","qa_stable",...segments]};
+export const layerHandles = () => ({ functions:null });
 export function getNotificationServices(){return new URLSearchParams(location.search).get('scenario')==='feedback-status'?feedbackFixtureServices as any:null as any;}
 const qaFeedback = new Map<string,any>(), qaFeedbackCalls: any[] = [];
 export const feedbackListeners=new Set<()=>void>();

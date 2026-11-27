@@ -137,7 +137,7 @@ export function HorseFinancialPanel({
             </div>
           )}
           {!f.privateHorse && (
-            <div>
+            <div className="hc-collect">
               <span>متبقي حتى نهاية الشهر</span>
               <b className={late > 0 ? "value-negative" : f.outstanding > 0 ? "" : "value-positive"}>
                 {amount(f.outstanding)} <small>ر.س</small>

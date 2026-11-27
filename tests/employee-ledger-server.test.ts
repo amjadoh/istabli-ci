@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+
+test("the employee income refresh reads no expenses or salary payments and checks stable membership first",async t=>{
+  process.env.GCLOUD_PROJECT="demo-stables";
+  process.env.FIREBASE_CONFIG=JSON.stringify({projectId:"demo-stables"});
+  const {ensureProfile}=await import("../functions/src/index");
+  const db=getFirestore(),email="employee@example.test",uid="staff";
+  const member={email,role:"employee",disabled:false,membershipApproved:true};
+  t.mock.method(getAuth(),"getUser",async()=>({uid,email,emailVerified:true,providerData:[{providerId:"google.com"}]}));
+  const reads:string[]=[];
+  t.mock.method(db,"collection",(path:string)=>({limit:()=>({path})}));
+  t.mock.method(db,"runTransaction",async(fn:any)=>fn({get:async(ref:{path:string})=>{
+    reads.push(ref.path);
+    if(ref.path.endsWith("/users/"+uid))return {exists:ref.path.startsWith("stables/stable-a/"),data:()=>member};
+    return {size:0,docs:[]};
+  }}));
+  const call=(stableId:string,part:string)=>ensureProfile.run({auth:{uid,token:{auth_time:Math.floor(Date.now()/1000),
+    email_verified:true,firebase:{sign_in_provider:"google.com"}}},data:{stableId,view:"employeeLedger",part}} as any);
+  assert.deepEqual(await call("stable-a","income"),{income:[]});
+  assert.deepEqual(reads,["stables/stable-a/users/staff","stables/stable-a/incomes"]);
+  reads.length=0;
+  assert.deepEqual(await call("stable-a","costs"),{expenses:[],expensePayments:[]});
+  assert.deepEqual(reads,["stables/stable-a/users/staff","stables/stable-a/expenses","stables/stable-a/expensePayments"]);
+  reads.length=0;
+  await assert.rejects(call("stable-b","income"));
+  assert.deepEqual(reads,["stables/stable-b/users/staff"]);
+});

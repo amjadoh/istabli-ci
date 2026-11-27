@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as domain from "../functions/src/domain";
+import * as ledgerRefresh from "../functions/src/ledger-refresh";
 import * as records from "../functions/src/records";
 import * as session from "../functions/src/session-policy";
 import * as dates from "../functions/src/dates";
@@ -154,7 +155,7 @@ function harness(authTime = Math.floor(Date.now() / 1000) - 3600, memberships: M
     "./native-push": { androidPush: false },
     "./firebase-project.json": { projectId: "isolated-test", apiKey: "isolated-key", databaseId: "isolated-db" },
     "../functions/src/session-policy": session, "../functions/src/domain": domain,
-    "../functions/src/records": records, "../functions/src/dates": dates, "../functions/src/access": access,
+    "../functions/src/ledger-refresh": ledgerRefresh, "../functions/src/records": records, "../functions/src/dates": dates, "../functions/src/access": access,
     "./auth-recovery": recovery, "./startup-data": {
       ...preparation,
       createStartupDataGate: (options: Parameters<typeof preparation.createStartupDataGate>[0]) => preparation.createStartupDataGate({

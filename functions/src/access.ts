@@ -75,3 +75,8 @@ export function resolveAccess(
 /** المدير الأساسي للإسطبل: عضو مدير يحمل primary (منشئ الإسطبل). */
 export const isPrimaryManager = (profile?: Record<string, any>) =>
   !!profile && profile.primary === true && profile.role === "admin";
+
+/** Only the founder can grant or manage another manager membership. */
+export function canManageMembership(caller: Record<string, any>, targetRole?: string, nextRole?: string) {
+  return caller.role === "admin" && (isPrimaryManager(caller) || (targetRole !== "admin" && nextRole !== "admin"));
+}

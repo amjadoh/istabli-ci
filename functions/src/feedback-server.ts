@@ -4,13 +4,13 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { FEEDBACK_LIMITS as L, FEEDBACK_ACCOUNT_DAY, feedbackManifest } from "./feedback-policy";
 import { businessDay } from "./dates";
 import { feedbackResolvedAlert } from "./alerts";
-import { resolveAccess, isPrimaryManager } from "./access";
+import { resolveAccess } from "./access";
 import { stableIdOf, stablePath, memberPath } from "./stables";
 import { trackingCode } from "./layer-rules";
 // بلاغات التطبيق للمديرين. إسطبلي: البلاغ ومرفقاته يبقون داخل التطبيق، بلا جسر GitHub ولا بريد.
 // كل بلاغ داخل إسطبل صاحبه (stables/{stableId}/appFeedback)، و«المدير الأساسي» هو المدير الأساسي لذلك الإسطبل.
 // syncState: «draft» أثناء رفع المرفقات، ثم «queued» عند الإرسال، وهي حالته النهائية: محفوظ في قائمة
-// المدير الأساسي ويصله تنبيه داخل التطبيق. المدير الأساسي وحده يغيّر الحالة (جديدة، قيد المعالجة، تم حلها)،
+// المدير الأساسي ويصله تنبيه داخل التطبيق. المدير ونائبه يغيّران الحالة (جديدة، قيد المعالجة، تم حلها)،
 // ويصل صاحب البلاغ تنبيه واحد عند حله أول مرة.
 const digest = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
 const validId = (id: any) => typeof id === "string" && /^[a-zA-Z0-9_-]{6,100}$/.test(id);
@@ -32,7 +32,6 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
     try { resolveAccess(identity, user.exists ? user.data() : undefined); }
     catch (error) { throw new HttpsError("permission-denied", error instanceof Error ? error.message : "الدخول غير مسموح"); }
     check(user.exists && user.data()?.role === "admin" && user.data()?.membershipApproved === true && !user.data()?.disabled, "ملاحظات التطبيق للمدير فقط");
-    const primary = isPrimaryManager(user.data());
     const { action, id, stableId: _stable, ...data } = request.data || {};
     check(validId(id), "معرف الملاحظة غير صحيح");
     const ref = notes.doc(id), now = new Date().toISOString();
@@ -62,7 +61,6 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
       return { ok: true, syncState: (await ref.get()).data()?.syncState };
     }
     const snap = await ref.get(); check(snap.exists, "الملاحظة غير موجودة"); const note = snap.data()!;
-    check(primary||note.createdBy===request.auth!.uid,"هذا البلاغ يخص مديرًا آخر");
     if (action === "upload") {
       check(note.createdBy === request.auth!.uid && note.syncState === "draft", "لا يمكن تغيير مرفقات الملاحظة المرسلة");
       const file = note.files?.[data.file];
@@ -83,7 +81,7 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
       check(note.createdBy === request.auth!.uid, "لا يمكن إرسال مسودة مدير آخر");
       if (note.syncState !== "draft") return { ok: true, queued: true };
       for (const file of note.files || []) await fileBytes(base, id, file);
-      const primaryUsers=await db.collection(base+"/users").where("primary","==",true).get();
+      const managers=await db.collection(base+"/users").where("role","==","admin").get();
       await db.runTransaction(async tx => {
         const current = await tx.get(ref);
         if (current.data()?.syncState === "draft") {
@@ -97,7 +95,7 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
             path: "/", tracking, status: "new", createdAt: now, stableId, feedbackId: id,
           });
           tx.set(db.doc("platformInbox/report_" + reportId), { type: "report", tracking, read: false, createdAt: now });
-          for(const admin of primaryUsers.docs)if(admin.data().role==="admin"&&!admin.data().disabled&&admin.data().membershipApproved===true)
+          for(const admin of managers.docs)if(admin.data().role==="admin"&&!admin.data().disabled&&admin.data().membershipApproved===true)
             tx.create(admin.ref.collection("staffAlerts").doc(digest("feedback_"+id).slice(0,40)),{key:"feedback_"+id,kind:"app_feedback",title:"بلاغ جديد على التطبيق",body:note.createdByName+" · "+(note.title||String(note.text||"").slice(0,100)),page:"feedback",feedbackId:id,userId:admin.id,read:false,createdAt:now,deliveryState:"pending"});
         }
       });
@@ -105,7 +103,6 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
     }
     if (action === "status") {
       check(["new", "discussion", "resolved"].includes(data.status), "حالة الملاحظة غير صحيحة");
-      check(primary,"تحديث حالة البلاغ للمدير الأساسي فقط");
       const resolution=String(data.resolution||"").trim().slice(0,2000);
       check(data.status!=="resolved"||resolution,"اكتب ملاحظة الحل");
       await db.runTransaction(async tx=>{

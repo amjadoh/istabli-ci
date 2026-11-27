@@ -1,4 +1,3 @@
-import { isPrimaryManager } from "./access";
 import { ensure, type Row } from "./domain";
 import { eligiblePushUser } from "./alerts";
 
@@ -12,13 +11,13 @@ const requestId = /^[A-Za-z0-9_-]{6,100}$/;
 export const messageRecipient = (user: Row) => !user.deleted && eligiblePushUser(user);
 
 /**
- * إسطبلي: المرسل هو المدير الأساسي للإسطبل نفسه (عضويته تحمل primary)، لا بريد ثابت.
+ * إسطبلي: المرسل مدير أو نائب نشط داخل الإسطبل نفسه، لا بريد ثابت.
  * sender = وثيقة عضوية المرسل داخل الإسطبل المطلوب.
  */
 export function validateManagementMessage(data: any, sender?: Record<string, any>) {
   ensure(
-    isPrimaryManager(sender) && sender!.disabled !== true && sender!.membershipApproved === true,
-    "إرسال رسائل الإدارة متاح للمدير الأساسي فقط",
+    sender?.role === "admin" && sender.disabled === false && !sender.deleted && sender.membershipApproved === true,
+    "إرسال رسائل الإدارة متاح للمدير ونائبه فقط",
   );
   const body = String(data?.body || "").trim();
   ensure(body.length > 0 && body.length <= 500, "نص الإشعار يجب أن يكون من 1 إلى 500 حرف");

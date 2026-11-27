@@ -447,7 +447,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       Object.assign(b, { date: day, time: d.time });
       changeSlot(s, b, 1, now);
       const status = staff(a) ? b.status : "pending";
-      setStatus(b, status, a, now, { movedAt: now, moves: Number(b.moves || 0) + 1 });
+      setStatus(b, status, a, now, { movedAt: now, lastMoveByStaff: staff(a), moves: Number(b.moves || 0) + 1 });
       b.history[b.history.length - 1] = { ...b.history[b.history.length - 1], movedFrom: `${from.date} ${from.time}`, movedTo: `${day} ${d.time}` };
       return b.who === "owner" ? b.ownerId : b.visitorId;
     }

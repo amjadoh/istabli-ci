@@ -172,7 +172,9 @@ const create = (requestId: string, data: Record<string, unknown>) =>
 const saveOffer = (requestId: string, data: Record<string, unknown>, id?: string) =>
   founder.call("operate", { action: "service.save", requestId, data, ...(id ? { id } : {}) });
 await saveOffer(raceService, offer);
-const { date: raceDate } = futureSlot(10, SOLO);
+// يوم بعيد عن أيام جولات الحجز المتزامن (بعد ٢٧–٣٠ ساعة): الزائر نفسه يحجز هنا ثلاث مرات، وحد الحجزين في اليوم
+// كان يسبق فحص السعر حين تقع جولة في اليوم نفسه، فيفشل الفحص حسب ساعة التشغيل.
+const raceDate = new Date(Date.now() + 6 * 24 * H + 3 * H).toISOString().slice(0, 10);
 const beforeRace = await readState();
 const oldQuote = createData(beforeRace, raceService, "visitor", raceDate, "12:00");
 const [updated, booked] = await settle([

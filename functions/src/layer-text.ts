@@ -148,7 +148,7 @@ export function cleanRequestId(value: unknown): string {
 }
 
 // ---------- رموز الدعوة ----------
-export const INVITE_ROLES = ["owner", "employee", "viewer"] as const;
+export const INVITE_ROLES = ["admin", "owner", "employee", "viewer"] as const;
 export type InviteRole = (typeof INVITE_ROLES)[number];
 export type InviteState = "open" | "used" | "revoked" | "expired" | "missing";
 export function inviteState(invite: { status?: string; expiresAtMs?: number } | undefined, nowMs: number): InviteState {

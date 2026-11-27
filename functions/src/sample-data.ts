@@ -148,7 +148,7 @@ export function sampleDataFunction(db: Firestore, options: Record<string, unknow
       return await db.runTransaction(async (tx) => {
         const me = await tx.get(db.doc(memberPath(stableId, uid)));
         resolveAccess(identity, me.exists ? me.data() : undefined);
-        ensure(me.data()?.role === "admin" && me.data()?.primary === true, "البيانات التجريبية للمدير الأساسي فقط");
+        ensure(me.data()?.role === "admin", "البيانات التجريبية للمدير ونائبه فقط");
         const stateRef = db.doc(samplePath(stableId)), saved = await tx.get(stateRef);
         const record = saved.data() || {};
         const active = record.active === true;
@@ -179,6 +179,8 @@ export function sampleDataFunction(db: Firestore, options: Record<string, unknow
           }
           tx.set(stateRef, { active: true, generation: gen, created, edited: [], filledAt: new Date().toISOString(), filledBy: uid });
           tx.set(settingsRef, { sampleData: true }, { merge: true });
+          const revision = "fill-"+gen;
+          tx.set(db.doc(base+"/operationUpdates/ledger"), {revision,incomeRevision:revision,costsRevision:revision});
           return { ok: true, active: true, created: created.length };
         }
         // clear
@@ -239,6 +241,8 @@ export function sampleDataFunction(db: Firestore, options: Record<string, unknow
         });
         tx.set(stateRef, { active: false, generation: Number(record.generation || 0), created: [], edited: [], clearedAt: new Date().toISOString(), keptAfterClear: kept.size });
         if (settings.exists) tx.set(settingsRef, { sampleData: false }, { merge: true });
+        const revision = "clear-"+String(record.generation || 0);
+        tx.set(db.doc(base+"/operationUpdates/ledger"), {revision,incomeRevision:revision,costsRevision:revision});
         return { ok: true, active: false, removed: removing.length + feedingMoves.length, kept: kept.size };
       });
     } catch (e) {

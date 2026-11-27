@@ -177,6 +177,7 @@ service cloud.firestore {
     }
     // الدعوات وسجلات إدارة المنصة: للخادم وحده. مشرف المنصة نفسه لا يقرأ شيئاً من هنا مباشرة؛
     // يعمل عبر وظيفة الخادم platformAdmin التي تعيد حقولاً تشغيلية محددة.
+    match /pushDevices/{deviceId} { allow read, write: if false; }
     match /invites/{inviteId} { allow read, write: if false; }
     match /platformReviews/{sid} { allow read, write: if false; match /{nested=**} { allow read, write: if false; } }
     match /platformInbox/{eventId} { allow read, write: if false; }
@@ -262,19 +263,19 @@ service cloud.firestore {
 
       // 8. Expenses Collection
       match /expenses/{expenseId} {
-        allow read: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && request.auth.uid in resource.data.get('horseIds', []));
+        allow read: if isAdmin(sid) || ((isOwner(sid) || isViewer(sid)) && request.auth.uid in resource.data.get('horseIds', []));
         allow write: if false;
       }
       match /expensePayments/{paymentId} {
-        allow read: if isEmployee(sid);
+        allow read: if isAdmin(sid);
         allow write: if false;
       }
       match /financialPeriods/{periodId} {
-        allow read: if isEmployee(sid);
+        allow read: if isAdmin(sid);
         allow write: if false;
       }
       match /financialReports/{reportId} {
-        allow read: if isEmployee(sid);
+        allow read: if isAdmin(sid);
         allow write: if false;
       }
       // 4. Settings Collection (Stable Identity)
@@ -282,6 +283,9 @@ service cloud.firestore {
       // إسطبلي: الزائر (أي حساب Google ينضم من الصفحة العامة) لا يقرأ الإعدادات: فيها الجوال والعنوان وواتساب
       // ولو لم يُنشر، وإعداد المحاسبة. ما يحتاجه الزائر (الاسم) من وثيقة الإسطبل، والتواصل من النسخة العامة.
       // الكتابة عبر settings.save في الخادم فقط (كانت للمدير مباشرة فتتجاوز finance.setup ومزامنة الاسم).
+      match /pushReminders/{id} { allow read, write: if false; }
+      match /pushDeliveries/{id} { allow read, write: if false; }
+      match /operationUpdates/ledger { allow get: if isEmployee(sid); }
       match /settings/{docId} {
         allow read: if isSignedIn(sid) && !isVisitor(sid);
         allow write: if false;
@@ -297,12 +301,12 @@ service cloud.firestore {
 
       // 10. Incomes Collection
       match /incomes/{incomeId} {
-        allow read: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        allow read: if isAdmin(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
         allow write: if false;
       }
 
       match /income/{incomeId} {
-        allow read: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        allow read: if isAdmin(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
         allow write: if false;
       }
       // Services and bookings are written only by the server, inside one transaction.
@@ -333,7 +337,7 @@ service cloud.firestore {
       // بلاغات التطبيق: يقرأ المدير بلاغاته، والمدير الأساسي لهذا الإسطبل (عضويته تحمل primary) كل بلاغات إسطبله.
       // الكتابة والمرفقات عبر وظيفة الخادم appFeedback فقط.
       match /appFeedback/{feedbackId} {
-        allow read: if isAdmin(sid) && (isPrimaryAdmin(sid) || resource.data.createdBy == request.auth.uid);
+        allow read: if isAdmin(sid);
         allow write: if false;
         match /{nested=**} { allow read, write: if false; }
       }

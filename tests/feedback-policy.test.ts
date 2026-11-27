@@ -24,10 +24,11 @@ test("title is the explicit title, else the first line, else a files-only label;
   for(const version of ["", "web", "1.2", "1.2.3-beta"])assert.throws(()=>feedbackManifest({ ...data, version }),/إصدار التطبيق/);
 });
 // إسطبلي: المدير الأساسي يُعرف بحقل primary في عضويته داخل الإسطبل، في القواعد كما في الخادم؛ لا بريد مكتوب في أي منهما.
-test("the reports read rule and the server identify the primary manager by the membership flag, never by an email",()=>{
+test("reports are scoped to management membership and never grant access by email",()=>{
   const rules=readFileSync(new URL("../firestore.rules",import.meta.url),"utf8");
   const block=rules.slice(rules.indexOf("match /appFeedback/{feedbackId}"),rules.indexOf("match /feedbackUsage/"));
-  assert.ok(block.includes("isAdmin(sid) && (isPrimaryAdmin(sid) || resource.data.createdBy == request.auth.uid)"));
+  // إسطبلي: تشمل الإدارة النائب داخل إسطبله وتبقى الكتابة عبر الخادم.
+  assert.ok(block.includes("allow read: if isAdmin(sid);"));
   assert.ok(rules.includes("get(memberPath(sid)).data.get('primary', false) == true"));
   // لا عنوان بريد في القواعد كلها، ولا في كود الخادم والواجهة (لا صلاحية عامة لبريد).
   assert.equal(rules.match(/[\w.+-]+@[\w-]+\.[\w.]+/g),null);

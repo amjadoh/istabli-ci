@@ -34,28 +34,12 @@ export function tokenFromInviteText(text: string): string {
 }
 
 // إسطبلي: اليوم بتوقيت الرياض (نهاية الدعوة آخر يوم الرياض المكتوب).
-const dateFormat = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" });
-export const formatDay = (ms: number) => dateFormat.format(new Date(ms));
-
-const withStableWord = (name: string) =>
-  // إسطبلي: أسماء تبدأ بنوعها («الإسطبل الملكي»، «أكاديمية الفرسان»...) لا يُضاف قبلها «إسطبل».
-  /^(ال)?(إسطبل|اسطبل|أسطبل|إصطبل|اصطبل|مربط|مرابط|إسطبلات|اسطبلات|نادي|مركز|مزرعة|أكاديمية|اكاديمية|مدرسة|منتجع)\s/.test(name) ? name : `إسطبل ${name}`;
-// إسطبلي: نفس أسماء الصفات في كل التطبيق.
-export const INVITE_ROLE_LABELS: Record<string, string> = { owner: "مالك خيل", employee: "موظف التشغيل", viewer: "مشاهد" };
-const INVITE_PURPOSE: Record<string, string> = {
-  owner: "لمتابعة خيلك",
-  employee: "للانضمام إلى فريقه",
-  viewer: "للانضمام إليه",
-};
-export function inviteMessage(stableName: string, role: string, link: string, expiresAtMs: number) {
-  return `يدعوك ${withStableWord(stableName)} ${INVITE_PURPOSE[role] || INVITE_PURPOSE.viewer} عبر ${BRAND.name}. ` +
-    `افتح الرابط وسجّل الدخول. الرابط خاص بك وصالح حتى ${formatDay(expiresAtMs)}.\n${link}`;
-}
+export { formatDay, INVITE_ROLE_LABELS, inviteMessage, whatsappShareUrl } from "./whatsapp-messages";
+import { withStableWord } from "./whatsapp-messages";
 export function sharePageMessage(stableName: string, link: string) {
   return `${withStableWord(stableName)} على ${BRAND.name}:\n${link}`;
 }
 /** يفتح واتساب على جوال المستخدم نفسه ليختار جهة الاتصال ويرسل من رقمه. */
-export const whatsappShareUrl = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 /** واتساب إسطبل نشر رقمه باختياره: يفتح محادثة معه مباشرة. */
 export const whatsappChatUrl = (number: string) => `https://wa.me/${number.replace(/\D/g, "")}`;
 /** رابط خارجي آمن للعرض: HTTPS فقط. */

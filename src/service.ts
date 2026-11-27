@@ -30,6 +30,8 @@ import { assertSession,sessionExpiresAt } from "../functions/src/session-policy"
 import { Capacitor } from "@capacitor/core";
 import { App as NativeApp } from "@capacitor/app";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
+import { ledgerChanges } from "../functions/src/ledger-refresh";
+import { androidPush, nativeNotifications, optedIn, rememberPush, pushDeviceId, changePushDevice } from "./native-push";
 import { createPersistentAuth } from "./persistent-auth";
 import { authFailureAction, type AuthPhase } from "./auth-recovery";
 // الدخول بالبريد وكلمة المرور: لا يُفتح شيء ولا يُطلب من الخادم شيء قبل تأكيد البريد (منطق خالص في account-auth.ts).
@@ -357,7 +359,7 @@ export function connect(callback: typeof emit) {
         // إسطبلي: الزائر لا يقرأ الإعدادات (فيها أرقام التواصل غير المنشورة)؛ اسم الإسطبل من بطاقة الإسطبل.
         const visitorCollections = ["services", "bookings", "bookingSlots", "visitorAccounts", "registrationRequests"];
         // إسطبلي: حساب الزائر الخاص بالعضو يُقرأ مهما كانت صفته (زائر صار مالكاً يبقى يرى رصيد زياراته).
-        const watched = collections.filter(c => staff(a) || (a.role === "visitor" ? visitorCollections.includes(c) : ![
+        const watched = collections.filter(c => a.role === "employee" ? !["expenses", "expensePayments", "income", "financialPeriods", "financialReports"].includes(c) : staff(a) || (a.role === "visitor" ? visitorCollections.includes(c) : ![
           "users", "owners", "mealTypes", "inventoryTransactions", "expenses",
           "expensePayments", "financialReports", "financialPeriods",
         ].includes(c)));
@@ -367,9 +369,9 @@ export function connect(callback: typeof emit) {
         const feeds = [...watched.map(c => ({ key: c as string, c })), ...(ownVisits ? [{ key: OWN_VISITS, c: "bookings" as const }] : [])];
         let maintenanceRequestId: string | undefined;
         dataGate = createStartupDataGate({
-          collections: ["profile", ...feeds.map(feed => feed.key)],
+          collections: ["profile", ...(a.role === "employee" ? ["ledger"] : []), ...feeds.map(feed => feed.key)],
           active: () => !stale() && actor === a,
-          needsMaintenance: () => staff(a) && requiresStartupMaintenance(state, businessDay(new Date().toISOString())),
+          needsMaintenance: () => a.role === "admin" && requiresStartupMaintenance(state, businessDay(new Date().toISOString())),
           maintain: () => {
             maintenanceRequestId ||= crypto.randomUUID();
             return httpsCallable(functions!, "operate")({ action: "finance.rollover", requestId: maintenanceRequestId, stableId });
@@ -403,6 +405,28 @@ export function connect(callback: typeof emit) {
         const gate = dataGate;
         subscriptions.push(() => gate.dispose());
         gate.snapshot("profile", true);
+        if (a.role === "employee") {
+          let revision = 0;
+          let loaded: Parameters<typeof ledgerChanges>[0];
+          subscriptions.push(onSnapshot(doc(db!, "stables", stableId, "operationUpdates", "ledger"), { includeMetadataChanges: true }, async snap => {
+            const request = ++revision;
+            if (stale() || actor !== a) return;
+            a.dataReady = false;
+            gate.snapshot("ledger", false);
+            if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+            const marker = snap.data() || {};
+            const part = ledgerChanges(loaded,marker);
+            if (!part) { gate.snapshot("ledger",true); gate.synchronize(); return; }
+            try {
+              const result = await httpsCallable<unknown, Partial<Pick<State, "expenses" | "expensePayments" | "income">>>(functions!, "ensureProfile")({ stableId, view: "employeeLedger", part });
+              if (stale() || actor !== a || request !== revision) return;
+              loaded = marker;
+              Object.assign(state, result.data);
+              gate.snapshot("ledger", true);
+              gate.synchronize();
+            } catch (err) { if (!stale() && actor === a && request === revision) void failAuthentication(err); }
+          }, err => { if (!stale() && actor === a) void failAuthentication(err); }));
+        }
         for (const { key, c } of feeds) {
           const ref = collection(db!, "stables", stableId, storageCollection(c));
           const today = businessDay(new Date().toISOString());
@@ -442,7 +466,7 @@ export function connect(callback: typeof emit) {
     generation++; expiresAt = 0; clearTimeout(retryTimer); clearTimeout(sessionTimer);
     sessionEnded = true;
     authError = "انتهت مدة الدخول البالغة 7 أيام؛ سجّل الدخول مجددًا";
-    actor = null; authPhase = "signed-out"; stop(); publish(authError); void logout(false);
+    actor = null; authPhase = "signed-out"; stop(); publish(authError); void logout(false, true);
   }
   expireNow = () => { if (!disposed && auth?.currentUser) expireSession(); };
   function checkSession() { if (!disposed && expiresAt && Date.now() >= expiresAt) expireSession(); }
@@ -584,7 +608,14 @@ export async function loginDemo(account: { sub: string; email: string; name: str
 }
 export const demoMode = configured;
 export function retryLoginSession(){retryAuthentication();}
-export async function logout(clearError=true) {
+export async function logout(clearError=true, retainPush=false) {
+  if (!retainPush && androidPush && auth?.currentUser && optedIn(auth.currentUser.uid)) {
+    rememberPush("");
+    await changePushDevice(() => Promise.allSettled([
+      nativeNotifications.unregister(),
+      ...(functions ? [httpsCallable(functions,"updatePushDevice")({action:"remove",scope:"account",deviceId:pushDeviceId()})] : []),
+    ]));
+  }
   if(clearError){authError = undefined;sessionEnded = false;}
   // تطبيق أندرويد: يُنسى حساب Google المختار أيضاً، فيُسأل عنه عند الدخول التالي. تعذره لا يمنع الخروج.
   // الاستثناء: الدخول بالبصمة مفعّل وللجهاز حساب محفوظ. مسح حالة حساب Google يعطّل الاختيار التلقائي في الدخول

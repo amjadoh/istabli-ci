@@ -7,25 +7,19 @@ import {
   limit,
   onSnapshot,
   doc,
-  getDoc,
   updateDoc,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { App as NativeApp } from "@capacitor/app";
 import { Bell, Wallet, Package, AlertCircle, Download, MessageSquare, ShieldCheck, Search, Send, Eye, X } from "lucide-react";
 import {
   getNotificationServices,
+  layerHandles,
   staff,
   errorText,
   type Actor,
   type Row,
 } from "./service";
-import {
-  androidPush,
-  StaffPush,
-  pushDeviceId,
-  type PushOpen,
-} from "./native-push";
+import { androidPush, nativeNotifications, pushDeviceId, optedIn, rememberPush, changePushDevice, detachPreviousPushAccount } from "./native-push";
 import { displayDate, displayNumber } from "./format";
 import { messageRecipient } from "../functions/src/management-message";
 export type StaffAlert = {
@@ -40,7 +34,7 @@ export type StaffAlert = {
   mealTypeId?: string;
   channel?: "stable" | "beta";
 };
-const allKinds = ["collection_due", "stock_low", "stock_empty", "app_update"];
+
 export function useStaffNotifications(
   actor: Actor | null,
   onOpen: (target: {
@@ -49,35 +43,18 @@ export function useStaffNotifications(
     mealTypeId?: string;
      channel?: "stable" | "beta";
   }) => void,
+  accountUid = "",
 ) {
   const [alerts, setAlerts] = useState<StaffAlert[]>([]),
     [enabled, setEnabled] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [kinds, setKindsState] = useState<string[]>(allKinds),
-    callback = useRef(onOpen),
-    opened = useRef(new Set<string>());
+  const callback = useRef(onOpen);
   callback.current = onOpen;
-  const kindsRef = useRef(kinds);
-  kindsRef.current = kinds;
-  const uid = actor?.uid || "",
-    isStaff = !!actor && staff(actor);
-  const allowedKinds = isStaff ? allKinds : ["app_update"];
+  const uid = actor?.uid || accountUid, isStaff = !!actor && staff(actor);
   const services = getNotificationServices();
-  async function register(token: string, selected = kinds) {
-    if (!services || !uid) return;
-    const info = await NativeApp.getInfo();
-    await httpsCallable(
-      services.functions,
-      "updatePushDevice",
-    )({
-      deviceId: pushDeviceId(),
-      token,
-      enabled: true,
-      kinds: selected,
-      installedVersionCode: Number(info.build),
-    });
-  }
+  const deviceFunctions = androidPush && uid ? layerHandles().functions : null;
+  const deviceScope = services ? {stableId:services.stableId} : {scope:"account"};
   async function open(alert: StaffAlert) {
     if (!uid || !services) return;
     await updateDoc(doc(services.db, ...services.path("users", uid, "staffAlerts", alert.id)), {
@@ -91,31 +68,11 @@ export function useStaffNotifications(
          channel: alert.channel,
       });
   }
-  const openRef = useRef(open);
-  openRef.current = open;
   useEffect(() => {
-    if (!uid || !services) {
-      setAlerts([]);
-      return;
-    }
-    let alive = true;
-    opened.current.clear();
-    let selected = allowedKinds;
-    try {
-      const saved = JSON.parse(
-        localStorage.getItem("stables.push.kinds." + uid) || "null",
-      );
-      if (Array.isArray(saved))
-        selected = saved.filter((x) => allowedKinds.includes(x));
-    } catch {}
-    try {
-      if (!localStorage.getItem("stables.push.update-default." + uid)) {
-        selected = [...new Set([...selected, "app_update"])];
-        localStorage.setItem("stables.push.update-default." + uid, "yes");
-      }
-    } catch {}
-    kindsRef.current = selected;
-    setKindsState(selected);
+    setAlerts([]);
+    setError("");
+    if (!uid || !services) return;
+    let alive=true;
     const unsub = onSnapshot(
       query(
         collection(services.db, ...services.path("users", uid, "staffAlerts")),
@@ -133,112 +90,65 @@ export function useStaffNotifications(
         if (alive) setError(errorText(e));
       },
     );
-    async function handle(value: PushOpen) {
-      if (
-        !alive ||
-        value.userId !== uid ||
-        !value.alertId ||
-        opened.current.has(value.alertId)
-      )
-        return;
-      opened.current.add(value.alertId);
+    return () => { alive=false; unsub(); };
+  }, [uid,isStaff,services?.db,services?.stableId]);
+
+  const activeRegistration=useRef(0);
+  useEffect(()=>{
+    setEnabled(false);
+    setBusy(false);
+    if (!androidPush || !deviceFunctions || !uid) return;
+    let alive=true;
+    const registration=nativeNotifications.addListener("registration",async token=>{
+      if(!alive || !optedIn(uid)) return;
       try {
-        const snap = await getDoc(
-          doc(services!.db, ...services!.path("users", uid, "staffAlerts", value.alertId)),
-        );
-        if (alive && snap.exists())
-          await openRef.current({ id: snap.id, ...snap.data() } as StaffAlert);
-      } catch {
-        opened.current.delete(value.alertId);
-      }
-    }
-    async function sync() {
-      if (!alive || !androidPush) return;
-      try {
-        await StaffPush.session({ userId: uid, deviceId: pushDeviceId() });
-        const status = await StaffPush.status();
-        if (alive) setEnabled(status.enabled);
-        if (status.enabled) {
-          const result = await StaffPush.token();
-          if (alive && result.token)
-            await register(result.token, kindsRef.current);
-        }
-        await handle(await StaffPush.pending());
-      } catch (e) {
-        if (alive) setError(errorText(e));
-      }
-    }
-    let removeNative: undefined | (() => void),
-      removeResume: undefined | (() => void);
-    if (androidPush) {
-      void StaffPush.addListener("open", (v: any) => void handle(v)).then((h: any) => {
-        if (alive) removeNative = () => void h.remove();
-        else void h.remove();
-      });
-      void NativeApp.addListener("appStateChange", ({ isActive }) => {
-        if (isActive) void sync();
-      }).then((h) => {
-        if (alive) removeResume = () => void h.remove();
-        else void h.remove();
-      });
-      void sync();
-    }
-    return () => {
-      alive = false;
-      unsub();
-      removeNative?.();
-      removeResume?.();
+        await changePushDevice(async () => {
+          if (alive && optedIn(uid))
+            await httpsCallable(deviceFunctions,"updatePushDevice")({...deviceScope,deviceId:pushDeviceId(),token:token.value});
+        });
+        if(alive && optedIn(uid)) { setEnabled(true);setBusy(false); }
+      } catch(e) { if(alive){setEnabled(false);setError(errorText(e));setBusy(false);} }
+    });
+    const failure=nativeNotifications.addListener("registrationError",()=>{
+      if(alive){setEnabled(false);setBusy(false);setError("تعذّر تفعيل الإشعارات. تحقق من اتصالك وأعد المحاولة");}
+    });
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void Promise.all([registration,failure]).then(async () => {
+        if (!alive) return;
+        await changePushDevice(async()=>{if (alive) await detachPreviousPushAccount(uid);});
+        if (alive && optedIn(uid) && (await nativeNotifications.checkPermissions()).receive === "granted")
+          await nativeNotifications.register();
+      }).catch(e => { if (alive) setError(errorText(e)); });
     };
-  }, [uid, isStaff, services?.db, services?.functions, services?.stableId]);
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return ()=>{document.removeEventListener("visibilitychange", refresh);alive=false;activeRegistration.current++;void Promise.all([registration,failure]).then(handles=>Promise.all(handles.map(h=>h.remove()))).catch(()=>{});};
+  },[uid,services?.stableId,deviceFunctions]);
   async function enable() {
-    if (!androidPush || !uid) return;
-    setBusy(true);
-    setError("");
+    if(!androidPush || !deviceFunctions || !uid) return;
+    const seq=++activeRegistration.current;
+    setBusy(true);setError("");
     try {
-      await StaffPush.session({ userId: uid, deviceId: pushDeviceId() });
-      const result = await StaffPush.enable();
-      if (!result.enabled || !result.token)
-        throw new Error(
-          "اسمح بالإشعارات من إعدادات الجهاز ثم أعد المحاولة",
-        );
-      await register(result.token);
-      setEnabled(true);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+      const access=await nativeNotifications.requestPermissions();
+      if(seq!==activeRegistration.current)return;
+      if(access.receive!=="granted") throw new Error("اسمح بالإشعارات من إعدادات الجهاز ثم أعد المحاولة");
+      rememberPush(uid);
+      await nativeNotifications.register();
+    } catch(e){if(seq===activeRegistration.current){rememberPush("");setError(errorText(e));}}
+    finally {if(seq===activeRegistration.current)setBusy(false);}
   }
   async function disable() {
-    setBusy(true);
-    setError("");
-    try {
-      await StaffPush.disable();
-      if (services)
-        await httpsCallable(
-          services.functions,
-          "updatePushDevice",
-        )({ action: "remove", deviceId: pushDeviceId() });
-      setEnabled(false);
-    } catch (e) {
-      setEnabled(false);
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function setKinds(next: string[]) {
-    kindsRef.current = next;
-    setKindsState(next);
-    try {
-      localStorage.setItem("stables.push.kinds." + uid, JSON.stringify(next));
-      if (enabled) {
-        const result = await StaffPush.token();
-        await register(result.token, next);
-      }
-    } catch (e) {
-      setError(errorText(e));
-    }
+    if(!deviceFunctions)return;
+    ++activeRegistration.current;
+    setBusy(true);setError("");
+    try{
+      await changePushDevice(async () => {
+        await httpsCallable(deviceFunctions,"updatePushDevice")({...deviceScope,action:"remove",deviceId:pushDeviceId()});
+        rememberPush("");setEnabled(false);
+        await nativeNotifications.unregister();
+      });
+    }catch(e){setError(errorText(e));}finally{setBusy(false);}
   }
   return {
     isStaff,
@@ -250,8 +160,6 @@ export function useStaffNotifications(
     enable,
     disable,
     open,
-    kinds,
-    setKinds,
   };
 }
 const roleNames: Record<string, string> = {
@@ -321,7 +229,7 @@ function ManagementMessageComposer({ users }: { users: Row[] }) {
     <div className="card management-message-composer">
       <div className="spread">
         <h2>إرسال إشعار</h2>
-        <span className="pill primary-only"><ShieldCheck size={15}/> المدير الأساسي فقط</span>
+        <span className="pill primary-only"><ShieldCheck size={15}/> المدير ونائبه</span>
       </div>
       <div className="field">
         <span>المستلمون</span>
@@ -414,32 +322,6 @@ export function NotificationsPanel({
             يوم استحقاق التحصيل · {displayNumber(9)} مساءً بتوقيت السعودية
           </p>
         )}
-        {/* اختيار أنواع الإشعارات يخص الإرسال الفوري لجهاز أندرويد؛ في نسخة الويب تظهر كل التنبيهات في القائمة أدناه. */}
-        {androidPush && [
-          ["app_update", "إصدار جديد للتطبيق"],
-          ...(n.isStaff
-            ? [
-                ["collection_due", "استحقاق التحصيل"],
-                ["stock_low", "انخفاض المخزون"],
-                ["stock_empty", "نفاد المخزون"],
-              ]
-            : []),
-        ].map(([id, label]) => (
-          <label className="notification-toggle" key={id}>
-            <span>{label}</span>
-            <input
-              type="checkbox"
-              checked={n.kinds.includes(id)}
-              onChange={(e) =>
-                void n.setKinds(
-                  e.target.checked
-                    ? [...n.kinds, id]
-                    : n.kinds.filter((x) => x !== id),
-                )
-              }
-            />
-          </label>
-        ))}
         {androidPush && (
           <button
             className="button gold"

@@ -55,7 +55,7 @@ async function main() {
 
   // ---------- لقطة قاعدة البيانات كلها ----------
   const GROUPS = [...new Set([...collections.map(storageCollection), "stables", "memberships", "staffAlerts", "appFeedback", "chunks",
-    "stockAlertState", "staffAlertEvents", "feedbackUsage",
+    "stockAlertState", "staffAlertEvents", "pushReminders", "pushDeliveries", "operationUpdates", "pushDevices", "feedbackUsage",
     // إسطبلي (المرحلة ٣): مجموعات الطبقات (الصور، الصفحة العامة، الدعوات، سجلات المنصة) داخلة في اللقطة أيضاً.
     "files", "page", "invites", "publicStables", "images", "platformReviews", "platformInbox", "platformReports", "platformReportUsage", "platformPublic",
     // إسطبلي: عداد إسطبلات الحساب، وحد ملاحظات الحساب اليومي، وسجل البيانات التجريبية (للخادم وحده).
@@ -368,6 +368,7 @@ async function main() {
     await section("نفس الرفض لغير العضو وللإسطبل غير الموجود");
     const probes = {
       ensureProfile: {},
+      updatePushDevice: {action:"remove", deviceId:"00000000-0000-4000-8000-000000000000"},
       operate: { action: "settings.save", requestId: "x-probe-0001", data: { stableName: "x" } },
       manageMember: { action: "create", data: { email: "outsider@example.test", displayName: "x", phoneNumber: "1", role: "admin" } },
       appFeedback: { action: "create", id: "x_probe_note", text: "x", version: "0.1.0", files: [] },
@@ -382,6 +383,28 @@ async function main() {
         assert.deepEqual([real.code, real.message], [ghost.code, ghost.message], `${name}: الرد يكشف وجود الإسطبل`);
         tick();
       }
+
+    // إسطبلي: الدفتر الجزئي يتحقق من عضوية الموظف وصفته مثل الكشف الكامل.
+    for (const part of ["income","costs"]) {
+      const ledger = await call("ensureProfile","a_employee",{stableId:A,view:"employeeLedger",part});
+      assert.deepEqual(Object.keys(ledger).sort(),part==="income"?["income"]:["expensePayments","expenses"]);
+      await refusedUntouched("دفتر جزئي خارج إسطبل الموظف",()=>call("ensureProfile","a_employee",{stableId:B,view:"employeeLedger",part}),notMember);
+      await refusedUntouched("كشف تشغيل لمالك",()=>call("ensureProfile","a_owner",{stableId:A,view:"employeeLedger",part}),/للموظف فقط/);
+    }
+
+    // إسطبلي: تسجيل الجهاز يخص الحساب، لكن توجيه إشعار الصندوق يتطلب عضوية نشطة في إسطبل الحدث نفسه.
+    const deviceId="00000000-0000-4000-8000-000000000019";
+    await call("updatePushDevice","b_employee",{stableId:B,deviceId,token:"synthetic-isolation-device-19"});
+    last=await snapshot();
+    const notifyStock=sid=>functions.staffAlertPush.run({id:"stock-"+sid,time:new Date().toISOString(),
+      params:{sid,uid:"b_employee",id:"stock-1"},data:{data:()=>({userId:"b_employee",kind:"stock_low"})}});
+    await notifyStock(A);
+    assert.deepEqual(diff(last,await snapshot()),[],"إشعار «أ» لا يصل إلى موظف «ب»");
+    await notifyStock(B);
+    const stockDeliveries=await onlyInside("إشعار موظف الإسطبل صاحب التنبيه",B);
+    assert.ok(stockDeliveries.some(p=>p.includes("/pushDeliveries/") && JSON.parse(last[p]).status==="sent"));
+    await call("updatePushDevice","b_employee",{scope:"account",deviceId,action:"remove"});
+    last=await snapshot();
 
     // ================= ٤) إدارة الأعضاء =================
     await section("إدارة الأعضاء (manageMember)");
@@ -481,8 +504,9 @@ async function main() {
     changed = await onlyInside("بلاغ بنفس المعرف في «أ»", A);
     assert.ok(changed.includes(`stables/${A}/appFeedback/${TB.note}`));
     assert.equal((await db.doc(`stables/${B}/appFeedback/${TB.note}`).get()).data().text, "نص البلاغ b"); tick(2);
-    // المدير الأساسي يغيّر حالة بلاغات إسطبله فقط؛ والمدير العادي (ولو كان أساسياً في إسطبل آخر) لا يغيّرها.
-    await refusedUntouched("مدير أساسي لإسطبل آخر يغيّر حالة بلاغ في «أ»", () => call("appFeedback", "roamer", { stableId: A, action: "status", id: TA.note, status: "resolved", resolution: "x" }), /يخص مدير|للمدير الأساسي/);
+    // إسطبلي: النائب يدير بلاغات الإسطبل الذي فُوّض فيه فقط.
+    await call("appFeedback", "roamer", { stableId: A, action: "status", id: TA.note, status: "discussion" });
+    await onlyInside("النائب يعالج البلاغ", A);
     await call("appFeedback", "adminA", { stableId: A, action: "status", id: TA.note, status: "discussion" });
     await onlyInside("حالة بلاغ", A);
     for (const uid of ["a_employee", "a_owner", "a_visitor"])
@@ -491,8 +515,12 @@ async function main() {
     await refusedUntouched("رسالة على «ب»", () => call("sendManagementMessage", "adminA", { stableId: B, body: "x", requestId: "x-message-0001", recipientIds: [TB.employee] }), notMember);
     await refusedUntouched("رسالة لعضو «ب» من داخل «أ»", () => call("sendManagementMessage", "adminA", { stableId: A, body: "x", requestId: "x-message-0002", recipientIds: [TB.employee] }), /غير نشط أو غير معتمد/);
     await refusedUntouched("رسالة لأعضاء «أ» ومعهم عضو من «ب»", () => call("sendManagementMessage", "adminA", { stableId: A, body: "x", requestId: "x-message-0003", recipientIds: ["a_employee", "adminB"] }), /غير نشط أو غير معتمد/);
-    for (const uid of ["a_admin2", "roamer"])
-      await refusedUntouched(`${uid} (مدير غير أساسي في «أ») يرسل`, () => call("sendManagementMessage", uid, { stableId: A, body: "x", requestId: "x-message-0004", recipientIds: ["a_employee"] }), /للمدير الأساسي فقط/);
+    // إسطبلي: لكل نائب طلب مستقل، والموظف لا يرسل باسم الإدارة.
+    for (const uid of ["a_admin2", "roamer"]) {
+      await call("sendManagementMessage", uid, {stableId:A,body:"تنبيه",requestId:"x-deputy-"+uid,recipientIds:["a_employee"]});
+      await onlyInside("رسالة النائب",A);
+    }
+    await refusedUntouched("رسالة الموظف",()=>call("sendManagementMessage","a_employee",{stableId:A,body:"تنبيه",requestId:"x-employee-msg",recipientIds:["adminA"]}),/للمدير ونائبه/);
     await call("sendManagementMessage", "roamer", { stableId: C, body: "رسالة المتنقل لنفسه", requestId: "x-message-0005", recipientIds: ["roamer"] });
     await onlyInside("المدير الأساسي يرسل في إسطبله", C);
     // نفس معرّف طلب رسالة «ب» في «أ»: طلب مستقل.
@@ -511,9 +539,16 @@ async function main() {
     await refusedUntouched("مالك «ب» يغيّر الإعدادات", () => operate("dual", B, "settings.save", "x-dual-settings-2", { data: { stableName: "x" } }), /للإدارة والموظف فقط/);
     await refusedUntouched("موظف «أ» يطلب إيواء كمالك", () => operate("dual", A, "request.create", "x-dual-request-2", { data: { horseName: "x", age: "1", requestType: "boarding", notes: "" } }), /إضافة خيل/);
     await refusedUntouched("مالك «ب» يدير الأعضاء", () => call("manageMember", "dual", { stableId: B, action: "disable", id: TB.employee }), /للمدير فقط/);
-    // «roamer»: مدير أساسي في إسطبله، ومدير عادي في «أ»: ما يخص المدير الأساسي يُرفض له في «أ».
-    for (const action of ["finance.setup", "finance.freeze-history", "expense.salary.settle-history"])
-      await refusedUntouched(`مدير عادي في «أ» ${action}`, () => operate("roamer", A, action, `x-roamer-${action.replace(/\./g, "-")}`, payloads(TA)[action]), /للمدير الأساسي فقط/);
+    // إسطبلي: النائب ينفذ العمليات المالية داخل إسطبله والموظف يُرفض من الخادم لكل عملية.
+    for (const action of ["finance.setup", "expense.salary.settle-history", "finance.freeze-history"]) {
+      const args = payloads(TA)[action];
+      if (action === "expense.salary.settle-history") args.data.reason = "مطابقة السجل التجريبي";
+      await refusedUntouched("رفض الموظف " + action, () => operate("dual", A, action, "x-staff-" + action.replace(/\./g, "-"), args), /للمدير فقط/);
+      // تجميد السجل يغلق الأشهر السابقة في «أ»، فتنفيذ النائب له يُؤجَّل لآخر الفحص حتى لا يغيّر الأقسام التالية.
+      if (action === "finance.freeze-history") continue;
+      await operate("roamer", A, action, "x-deputy-" + action.replace(/\./g, "-"), args);
+      await onlyInside("النائب " + action, A);
+    }
     await operate("roamer", A, "settings.save", "x-roamer-settings", { data: { stableName: "إسطبل أ الجديد", phone: "0551234567", address: "عنوان a" } });
     await onlyInside("مدير عادي في «أ» يحفظ الإعدادات", A);
     // نفس معرّف الطلب في إسطبلين: عمليتان مستقلتان، وإيصال كل واحدة داخل إسطبلها.
@@ -622,6 +657,10 @@ async function main() {
     // حدث واحد لكل إسطبل أُنشئ عبر الخادم (createStable)؛ الإسطبلات المصطنعة المكتوبة مباشرة في هذا الفحص بلا أحداث.
     const made = (await db.collection("stables").get()).docs.map((d) => d.id).filter((id) => /^st[a-f0-9]{24}$/.test(id));
     assert.deepEqual(everything.filter((p) => p.startsWith("platformInbox/stable_")), made.map((id) => `platformInbox/stable_${id}`).sort(), "حدث واحد في وارد المشرف لكل إسطبل أُنشئ عبر الخادم");
+    // النائب يجمّد السجل المالي داخل «أ» وحدها (مؤجَّل من قسم «صفات مختلفة» لأنه يغلق الأشهر السابقة).
+    await section("النائب يجمّد السجل");
+    await operate("roamer", A, "finance.freeze-history", "x-deputy-finance-freeze-history", { data: {} });
+    await onlyInside("النائب finance.freeze-history", A);
     let total = 0;
     for (const [name, n] of Object.entries(counts)) { total += n; console.log(`  ${String(n).padStart(4)} فحص · ${name}`); }
     console.log(`PASS stable isolation on the real handlers: ${total} assertions, ${actions.length} operate actions × 2 (other stable, other stable's ids), ${everything.length} documents all inside their stables`);

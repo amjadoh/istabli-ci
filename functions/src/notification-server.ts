@@ -9,7 +9,6 @@ import {
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import {
-  onDocumentCreated,
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import { emptyState, ensure, type State, type Collection } from "./domain";
@@ -21,16 +20,15 @@ import {
   stockAlert,
   eligibleStaff,
   eligibleAlertRecipient,
-  allowedAlertKinds,
-  deliveryDecision,
-  pushCopy,
   riyadhClock,
   type StaffAlert,
 } from "./alerts";
+import { appointmentDue } from "./push-events";
+import { queueAppointment, retentionExpiry } from "./push-server";
+import { horseAccount } from "./accounts";
 import { resolveAccess } from "./access";
 import { stableIdOf, stablePath, memberPath } from "./stables";
 import { messageRecipient, validateManagementMessage } from "./management-message";
-import { sessionExpiresAt } from "./session-policy";
 
 const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex").slice(0, 40);
@@ -166,8 +164,7 @@ export function notificationFunctions(
       saveChanges(tx, base, before, after, ["mealTypes", "inventoryTransactions"]);
     });
   }
-  // رسالة من المدير الأساسي للإسطبل تصل إلى صندوق إشعارات أعضاء إسطبله المختارين داخل التطبيق.
-  // (منقولة من الأثيل كما هي؛ أُزيل منها الإرسال الفوري لأجهزة أندرويد فقط.)
+  // رسائل الإدارة تُحفظ في صناديق المستلمين المختارين. مشغّل staffAlertPush يتولى إرسال إشعار الجهاز.
   // إسطبلي: أخطاء التحقق تصل للمدير بنصها العربي (كانت تظهر «INTERNAL») كما في operate و manageMember.
   const sendManagementMessage = onCall({ ...options, invoker: "public" }, async (request) => {
     try {
@@ -184,7 +181,7 @@ export function notificationFunctions(
       senderId = request.auth!.uid,
       senderRef = db.doc(memberPath(stableId, senderId)),
       membership = await senderRef.get();
-    // إسطبلي: العضوية في الإسطبل المطلوب أولاً (نفس الرفض لغير العضو وللإسطبل غير الموجود)، ثم صفة المدير الأساسي فيه.
+    // إسطبلي: العضوية في الإسطبل المطلوب أولاً (نفس الرفض لغير العضو وللإسطبل غير الموجود)، ثم صفة المدير أو نائبه فيه.
     resolveAccess(identity, membership.exists ? membership.data() : undefined);
     const input = validateManagementMessage(request.data, membership.data()),
       now = new Date().toISOString(),
@@ -236,6 +233,16 @@ export function notificationFunctions(
       return { ok: true, recipients: recipients.length, duplicate: false };
     });
   }
+  async function queueAppointments(sid: string) {
+    const now = Date.now(), base = stablePath(sid);
+    const today = riyadhClock(new Date(now).toISOString()).day;
+    const end = riyadhClock(new Date(now + 7200000).toISOString()).day;
+    const bookings = await db.collection(base + "/bookings").where("date", ">=", today).where("date", "<=", end).get();
+    for (const snapshot of bookings.docs) {
+      if (!appointmentDue(snapshot.data(),now)) continue;
+      await queueAppointment(db,sid,snapshot.ref);
+    }
+  }
   const synchronizeFeeding = onSchedule(
     {
       ...options,
@@ -247,6 +254,7 @@ export function notificationFunctions(
       await eachStable("synchronizeFeeding", async (stableId) => {
         await sweepFeeding(stableId);
         await evaluateInventory(stableId);
+        await queueAppointments(stableId);
       });
     },
   );
@@ -267,8 +275,24 @@ export function notificationFunctions(
           "horses",
           "expenses",
           "income",
+          "settings",
           "users",
         ]);
+        const owners = new Set<string>();
+        for (const horse of state.horses) {
+          if (horse.ownerId && horseAccount(state,horse,clock.day).items.some(item =>
+            item.remaining > 0 && item.dueDate < clock.day)) owners.add(horse.ownerId);
+        }
+        const queue = db.collection(base+"/pushReminders");
+        const weekAgo = new Date(Date.parse(clock.day)-7*86400000).toISOString().slice(0,10);
+        const cooling = await tx.get(queue.where("lastArrearsDay",">",weekAgo));
+        const settled = cooling.docs.filter(doc=>!owners.has(doc.data().ownerId));
+        for (const doc of cooling.docs) owners.delete(doc.data().ownerId);
+        const reminders = await Promise.all([...owners].map(async ownerId => {
+          const lastRef=db.doc(base+"/pushReminders/"+digest("arrears-clock:"+ownerId));
+          const ref=db.doc(base+"/pushReminders/"+digest("arrears:"+ownerId+":"+clock.day));
+          return {ownerId,lastRef,ref,ready:!(await tx.get(ref)).exists};
+        }));
         const planned = collectionDueAlerts(state, clock.day);
         const markers = await Promise.all(
           planned.map((a) =>
@@ -276,10 +300,27 @@ export function notificationFunctions(
           ),
         );
         const fresh = planned.filter((_, i) => !markers[i].exists);
-        ensure(
-          fresh.length * (state.users.filter(eligibleStaff).length + 1) <= 450,
-          "حجم تنبيهات التحصيل يحتاج تقسيمًا",
-        );
+        // Existing receipts predate expireAt. Sweep a bounded page of each old format on Sunday.
+        const legacy = [];
+        if (new Date(clock.day).getUTCDay() === 0) {
+          const cutoff = Date.parse(now) - 90*86400000;
+          const old = await Promise.all([
+            tx.get(db.collection(base+"/pushDeliveries").where("startedAt","<",cutoff).limit(25)),
+            tx.get(queue.where("expiresAt","<",Timestamp.fromMillis(cutoff)).limit(25)),
+          ]);
+          legacy.push(...old.flatMap(group=>group.docs));
+        }
+        const writeCount = fresh.length * (state.users.filter(eligibleStaff).length + 1)
+          + settled.length + 2 * reminders.filter(r=>r.ready).length;
+        ensure(writeCount <= 450,"حجم تنبيهات التحصيل يحتاج تقسيمًا");
+        for (const doc of legacy.slice(0,450-writeCount)) tx.delete(doc.ref);
+        for (const doc of settled) tx.delete(doc.ref);
+        for (const r of reminders) if (r.ready) {
+          const expireAt=retentionExpiry(Date.parse(now));
+          tx.set(r.lastRef,{ownerId:r.ownerId,lastArrearsDay:clock.day,expireAt});
+          tx.create(r.ref,{event:{kind:"arrears",stableId,ownerId:r.ownerId},expireAt,
+            expiresAt:Timestamp.fromMillis(Date.parse(now)+7200000)});
+        }
         fresh.forEach((a) =>
           tx.create(db.doc(`${base}/staffAlertEvents/${digest(a.key)}`), {
             createdAt: now,

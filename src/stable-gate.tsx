@@ -1,7 +1,7 @@
 // بوابة الإسطبل: تظهر بعد الدخول (ببريد مؤكَّد) وقبل فتح أي إسطبل.
 // بلا إسطبل: «أنشئ إسطبلك» (الاسم والمدينة والشعار والوصف والموقع كلها مطلوبة بطلب أمجد، وزر رئيسي واحد)، أو «خيلك في إسطبلك» لمن اختار «أنا مالك خيل».
 // بأكثر من إسطبل: «اختر الإسطبل». لا تُعرض هنا أي بيانات إسطبل؛ القائمة من فهرس عضويات الحساب (الاسم والصفة) وشعار كل إسطبل.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MapPin } from "lucide-react";
 import { BRAND, brandAccentStyle } from "./brand";
 import { errorText, type StableSession } from "./service";
@@ -33,6 +33,7 @@ export function StableGate({
   onInvite,
   onBrowse,
   onPlatform,
+  deviceAlerts,
   onLogout,
 }: {
   stables: StableSession;
@@ -46,6 +47,7 @@ export function StableGate({
   onBrowse: () => void;
   /** يظهر لمن فتح لوحة مشرف المنصة بهذا الحساب من قبل (رابط فقط؛ الخادم هو من يقرر). */
   onPlatform?: () => void;
+  deviceAlerts?:ReactNode;
   onLogout: () => void;
 }) {
   const hasStables = stables.list.length > 0;
@@ -237,6 +239,7 @@ export function StableGate({
             </>
           )}
           {onPlatform && <button type="button" className="stable-gate-link" onClick={onPlatform}>إدارة المنصة</button>}
+          {deviceAlerts}
           <button type="button" className="stable-gate-link" onClick={onLogout}>
             تسجيل الخروج
           </button>

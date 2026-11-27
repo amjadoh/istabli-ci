@@ -3,6 +3,7 @@
  * use) and bookings for owners and visitors. Every write goes through the
  * server; this file only shows data and collects input.
  */
+import { bookingMessage, bookingPhone, whatsappShareUrl } from "./whatsapp-messages";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Actor, Row, State } from "../functions/src/domain";
 import { businessDay } from "../functions/src/dates";
@@ -513,7 +514,7 @@ export function MyBookings({ state, act, markVisits = false }: { state: State; a
   );
 }
 
-function StaffBookingRow({ b, state, act, withDate }: { b: Row; state: State; act: Act; withDate?: boolean }) {
+function StaffBookingRow({ b, state, act, withDate, stableName }: { stableName: string; b: Row; state: State; act: Act; withDate?: boolean }) {
   const [cancel, setCancel] = useState(false);
   const [move, setMove] = useState(false);
   const { done, actFor } = useDone(act);
@@ -527,6 +528,12 @@ function StaffBookingRow({ b, state, act, withDate }: { b: Row; state: State; ac
       <span className="svc-nm">{b.who === "owner" ? b.ownerName : b.visitorName}<small>{withDate ? `${b.serviceName} · ${dayLabel(b.date)} · ` : ""}{who}</small></span>
       <Pill tone={shown ? "" : STATUS_TONE[b.status]}>{shown || BOOKING_STATUS[b.status as BookingStatus] || b.status}</Pill>
       {b.fee > 0 && <p className="svc-line svc-coral">رسوم {money(b.fee)} ر.س</p>}
+      {(["confirmed","rejected","cancelled","reminder"] as const).filter(kind =>
+        kind === "reminder" ? b.status === "confirmed" && !started : kind === b.status && (kind !== "cancelled" || b.cancelledByStaff)
+      ).map(kind => <a key={kind} className="button outline svc-small" target="_blank" rel="noopener noreferrer"
+        href={whatsappShareUrl(bookingMessage(kind, stableName, b), bookingPhone(state,b))}>
+        {kind === "reminder" ? "إرسال تذكير عبر واتساب" : "إرسال عبر واتساب"}
+      </a>)}
       {!shown && <div className="svc-acts">
         {b.status === "pending" && <>
           <button type="button" className="button outline svc-small" onClick={() => void actFor(b, BOOKING_STATUS.rejected)("booking.review", b.id, { decision: "reject" })}>رفض</button>
@@ -546,10 +553,16 @@ function StaffBookingRow({ b, state, act, withDate }: { b: Row; state: State; ac
   );
 }
 
-export function ManagerBookings({ state, act }: { state: State; act: Act }) {
+export function ManagerBookings({ state, act, stableName }: { stableName: string; state: State; act: Act }) {
   const today = todayKey();
   const [day, setDay] = useState(today);
   const bookings = state.bookings || [];
+  const review: Act = async (action,id,data) => {
+    const ok = await act(action,id,data);
+    const booking = bookings.find(b => b.id === id);
+    if (ok && booking && action === "booking.review") setDay(booking.date);
+    return ok;
+  };
   const pending = bookings.filter((b) => b.status === "pending").sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
   // إسطبلي: آخر ٧ أيام (لتسجيل حضور فات) وكل نافذة الحجز القادمة (٣٠ يوماً).
   const days = Array.from({ length: 7 + BOOKING_WINDOW_DAYS }, (_, i) => addDays(today, i - 7));
@@ -558,7 +571,7 @@ export function ManagerBookings({ state, act }: { state: State; act: Act }) {
     <div dir="rtl">
       {!!pending.length && <>
         <div className="svc-sec"><span>بانتظار تأكيدك ({pending.length})</span></div>
-        <section className="card">{pending.map((b) => <StaffBookingRow key={b.id} b={b} state={state} act={act} withDate />)}</section>
+        <section className="card">{pending.map((b) => <StaffBookingRow stableName={stableName} key={b.id} b={b} state={state} act={review} withDate />)}</section>
       </>}
       <div className="svc-sec"><span>جدول الحجوزات</span></div>
       <section className="card">
@@ -582,7 +595,7 @@ export function ManagerBookings({ state, act }: { state: State; act: Act }) {
                     <div className="spread"><b><bdi dir="ltr">{t}</bdi></b>
                       {here.length || taken >= s.capacity ? null : <small className="muted">متاح</small>}
                       <Pill tone={taken >= s.capacity ? "coral" : taken ? "gold" : ""}>{taken}/{s.capacity}</Pill></div>
-                    {here.map((b) => <StaffBookingRow key={b.id} b={b} state={state} act={act} />)}
+                    {here.map((b) => <StaffBookingRow stableName={stableName} key={b.id} b={b} state={state} act={act} />)}
                   </div>
                 );
               })}
@@ -682,13 +695,13 @@ export function VisitorOwnAccount({ state, actor }: { state: State; actor: Actor
 }
 
 /** Staff page: catalogue, bookings and visitor accounts. Owners: book and my bookings. */
-export function ServicesPage({ state, actor, act }: { state: State; actor: Actor; act: Act }) {
+export function ServicesPage({ state, actor, act, stableName, initialTab }: { initialTab?:string; stableName: string; state: State; actor: Actor; act: Act }) {
   const staffView = actor.role === "admin" || actor.role === "employee";
   const pendingCount = (state.bookings || []).filter((b) => b.status === "pending").length;
   const tabs: [string, string][] = staffView
     ? [["catalogue", "الخدمات"], ["bookings", "الحجوزات"], ["new", "حجز جديد"], ["visitors", "حسابات الزوار"]]
     : [["book", "حجز موعد"], ["mine", "حجوزاتي"]];
-  const [tab, setTab] = useState(tabs[0][0]);
+  const [tab, setTab] = useState(tabs.find(([id]) => id === initialTab)?.[0] || tabs[0][0]);
   return (
     <div dir="rtl">
       <div className="svc-tabs" role="group" aria-label="أقسام الخدمات">
@@ -696,7 +709,7 @@ export function ServicesPage({ state, actor, act }: { state: State; actor: Actor
           {k === "bookings" && pendingCount > 0 && <span className="svc-n">{pendingCount}</span>}</button>)}
       </div>
       {tab === "catalogue" && <ServiceCatalogue state={state} actor={actor} act={act} />}
-      {tab === "bookings" && <ManagerBookings state={state} act={act} />}
+      {tab === "bookings" && <ManagerBookings stableName={stableName} state={state} act={act} />}
       {tab === "new" && <BookingFlow state={state} actor={actor} act={act} mode="staff" />}
       {tab === "visitors" && <VisitorAccounts state={state} act={act} admin={actor.role === "admin"} />}
       {tab === "book" && <BookingFlow state={state} actor={actor} act={act} mode="owner" />}

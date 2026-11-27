@@ -7,9 +7,12 @@ import { assertOwnerLink } from "./owners";
 import { needs } from "./operate-needs";
 import { storageCollection, normalizeRecord } from "./records";
 import { assertSession, sessionRevoked } from "./session-policy";
+import { ledgerMarker } from "./ledger-refresh";
+import { pushFunctions } from "./push-server";
 import { notificationFunctions } from "./notification-server";
 import { feedbackFunctions } from "./feedback-server";
 import {
+  employeeLedger,
   applyCommand,
   assertActionAllowed,
   emptyState,
@@ -19,6 +22,7 @@ import {
   ensure,
 } from "./domain";
 import {
+  canManageMembership,
   requireVerifiedAccount,
   resolveAccess,
   normalizeEmail,
@@ -101,6 +105,8 @@ async function verifiedAccount(request: { auth?: { uid: string; token: any } }) 
   return { u, identity };
 }
 // إسطبلي (المرحلة ٣): طبقات ما قبل الدخول — الشعار، روابط الدعوة، الصفحة العامة، الزائر، مشرف المنصة، البلاغات.
+const mobile = pushFunctions(db, options, databaseId, verifiedAccount);
+export const { updatePushDevice, bookingPush, boardingPush, inviteAcceptedPush, reminderPush, boardingStatusPush, staffAlertPush } = mobile;
 const layerExports = layerFunctions(db, options, verifiedAccount);
 export const stableImage = layerExports.stableImage;
 export const stableInvites = layerExports.stableInvites;
@@ -210,11 +216,26 @@ export const ensureProfile = onCall(options, async (request) => {
   const { u, identity } = await verifiedAccount(request);
   const stableId = stableIdOf(request.data);
   try {
-    await db.runTransaction(async (tx) => {
+    return await db.runTransaction(async (tx) => {
       const ref = db.doc(memberPath(stableId, u.uid)),
         snap = await tx.get(ref);
       resolveAccess(identity, snap.exists ? snap.data() : undefined);
       const member = snap.data()!;
+      if (request.data?.view === "employeeLedger") {
+        ensure(member.role === "employee", "كشف التشغيل للموظف فقط");
+        const state = emptyState();
+        const part = request.data?.part;
+        const names: ("expenses"|"expensePayments"|"income")[] = part === "income" ? ["income"]
+          : part === "costs" ? ["expenses","expensePayments"] : ["expenses","expensePayments","income"];
+        for (const name of names) {
+          const rows = await tx.get(db.collection(stablePath(stableId) + "/" + storageCollection(name)).limit(4001));
+          ensure(rows.size <= 4000, "تجاوز الكشف حد العرض؛ تواصل مع المدير");
+          state[name] = rows.docs.map(d => normalizeRecord(name, d.id, d.data()));
+        }
+        if (part === "income") return {income:state.income};
+        const ledger = employeeLedger(state);
+        return part === "costs" ? {expenses:ledger.expenses,expensePayments:ledger.expensePayments} : ledger;
+      }
       const stable = await tx.get(db.doc(stablePath(stableId))),
         indexRef = db.doc(membershipPath(u.uid, stableId)),
         index = await tx.get(indexRef);
@@ -231,6 +252,7 @@ export const ensureProfile = onCall(options, async (request) => {
         (Object.keys(wanted) as (keyof typeof wanted)[]).some((key) => index.data()?.[key] !== wanted[key])
       )
         tx.set(indexRef, wanted);
+      return { ok: true };
     });
   } catch (e) {
     throw new HttpsError(
@@ -238,7 +260,6 @@ export const ensureProfile = onCall(options, async (request) => {
       e instanceof Error ? e.message : "الدخول غير مسموح",
     );
   }
-  return { ok: true };
 });
 export const operate = onCall(options, async (request) => {
   const { identity } = await verifiedAccount(request);
@@ -352,6 +373,8 @@ export const operate = onCall(options, async (request) => {
           changedKeys.push(`${name}/${id}`);
         }
       }
+      const marker = ledgerMarker(changedKeys,c.requestId);
+      if (marker) tx.set(db.doc(base+"/operationUpdates/ledger"),marker,{merge:true});
       recordTerms?.();
       const edited = editedSampleKeys(sample.data(), c.requestId, changedKeys);
       if (edited.length) tx.update(sample.ref, { edited: FieldValue.arrayUnion(...edited) });
@@ -470,7 +493,9 @@ export const manageMember = onCall(options, async (request) => {
         });
       }
       await db.runTransaction(async (tx) => {
-        assertAdmin(await tx.get(callerRef), "لا تملك الصلاحية");
+        const callerMember = await tx.get(callerRef);
+        assertAdmin(callerMember, "لا تملك الصلاحية");
+        ensure(canManageMembership(callerMember.data()!, undefined, data.role), "إدارة النواب لمالك الإسطبل فقط");
         const stable = await tx.get(db.doc(base));
         const ref = db.doc(memberPath(stableId, u.uid)),
           old = await tx.get(ref);
@@ -565,6 +590,7 @@ export const manageMember = onCall(options, async (request) => {
         target.data()?.primary !== true,
         "لا يمكن تغيير صلاحية المدير الأساسي أو تعطيل وحذف حسابه",
       );
+      ensure(canManageMembership(admin.data()!, target.data()?.role, data?.role), "إدارة النواب لمالك الإسطبل فقط");
       const member = target.data()!,
         stableName = (await tx.get(db.doc(base))).data()?.name,
         theirInvites = member.role === "admin" ? await openInvitesOf(tx, stableId, id) : [];

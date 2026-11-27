@@ -1,5 +1,6 @@
 // تطبيق أندرويد المستقل: التطبيق كله داخل الحزمة (‎.native/dist يبنيه scripts/android-native.mjs)، ومشروع أندرويد في android-native/.
 // الغلاف الخفيف القديم في android/ لا علاقة له بهذا الملف.
+import { existsSync } from "node:fs";
 import type { CapacitorConfig } from "@capacitor/cli";
 import brand from "./brand.json";
 const config: CapacitorConfig = {
@@ -10,6 +11,7 @@ const config: CapacitorConfig = {
     "@capacitor/app",
     "@capacitor/filesystem",
     "@capacitor/share",
+    ...(existsSync("android-native/app/google-services.json") ? ["@capacitor/push-notifications"] : []),
     "@capacitor-firebase/authentication",
   ],
   plugins: {

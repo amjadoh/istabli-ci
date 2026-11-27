@@ -149,10 +149,12 @@ test("expense payment is partial, idempotent, period-specific, rejects overpay a
     paidAt: "2026-10-10",
     expectedRemaining: 600,
   });
-  s = applyCommand(s, employee, c, now);
+  // إسطبلي: سداد الراتب للمدير، ويبقى فحص الجزئية والتكرار على العملية نفسها.
+  assert.throws(() => applyCommand(s, employee, c, now), /الرواتب/);
+  s = applyCommand(s, admin, c, now);
   assert.equal(expensePaid(s, "salary", "2026-10"), 250);
   assert.equal(s.expenses[0].lockedForPayments, true);
-  assert.equal(applyCommand(s, employee, c, now).expensePayments.length, 1);
+  assert.equal(applyCommand(s, admin, c, now).expensePayments.length, 1);
   assert.throws(
     () =>
       applyCommand(

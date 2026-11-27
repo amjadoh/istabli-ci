@@ -437,9 +437,9 @@ async function membersOf(idx: number) {
     await soft(K("staff-no-terms"), () => staff.call("stableTerms", { action: "save", kind: "visit", text: VISIT_TERMS("x") }, f("staff", /للمدير فقط/)));
     await soft(K("staff-no-invites"), () => staff.call("stableInvites", { action: "create", role: "employee" }, f("staff", /للمدير فقط/)));
     await soft(K("staff-no-page"), () => staff.call("stablePage", { action: "get" }, f("staff", /للمدير فقط/)));
-    await soft(K("staff-no-sample"), () => staff.call("sampleData", { action: "status" }, f("staff", /للمدير الأساسي فقط/)));
+    await soft(K("staff-no-sample"), () => staff.call("sampleData", { action: "status" }, f("staff", /للمدير ونائبه فقط/)));
     await soft(K("staff-no-members"), () => staff.call("manageMember", { action: "disable", id: mgr.uid }, f("staff", /للمدير فقط/)));
-    await soft(K("staff-no-message"), () => staff.call("sendManagementMessage", { body: "رسالة من الموظف", requestId: rid(staff.tag, idx, "msg"), recipientIds: [mgr.uid] }, f("staff", /للمدير الأساسي فقط/)));
+    await soft(K("staff-no-message"), () => staff.call("sendManagementMessage", { body: "رسالة من الموظف", requestId: rid(staff.tag, idx, "msg"), recipientIds: [mgr.uid] }, f("staff", /للمدير ونائبه فقط/)));
     if (idx % 4 === 1) {
       // تعطيل العضوية ثم إرجاعها.
       await soft(K("staff-disable"), async () => {
@@ -1017,9 +1017,9 @@ async function isolationOf(idx: number) {
       await c.call("stableInvites", { action: "create", role: "employee" }, f("isolation", /للمدير فقط/));
       await c.call("stablePage", { action: "save", description: "من زائر" }, f("isolation", /للمدير فقط/));
       await c.call("stableImage", { kind: "logo", image: logoPng(2) }, f("isolation", /للمدير فقط/));
-      await c.call("sampleData", { action: "clear" }, f("isolation", /للمدير الأساسي فقط/));
+      await c.call("sampleData", { action: "clear" }, f("isolation", /للمدير ونائبه فقط/));
       await c.call("manageMember", { action: "disable", id: mgr.uid }, f("isolation", /للمدير فقط/));
-      await c.call("sendManagementMessage", { body: "من زائر", requestId: rid(c.tag, "iso-msg", idx), recipientIds: [mgr.uid] }, f("isolation", /للمدير الأساسي فقط/));
+      await c.call("sendManagementMessage", { body: "من زائر", requestId: rid(c.tag, "iso-msg", idx), recipientIds: [mgr.uid] }, f("isolation", /للمدير ونائبه فقط/));
       await c.call("appFeedback", { action: "create", id: rid(c.tag, "iso_note", idx).replace(/-/g, "_"), text: "من زائر", version: "0.3.2", files: [] }, f("isolation", /للمدير فقط/));
       await c.call("platformAdmin", { action: "overview" }, f("isolation", /لإدارة المنصة فقط/));
       for (const path of [`${base}/settings/main`, `${base}/horses/${SAMPLE}horse-rayah`, `${base}/owners/${SAMPLE}owner-fahad`, `${base}/users/${mgr.uid}`, `${base}/files/cover`, `${base}/services/${SAMPLE}svc-walker`])

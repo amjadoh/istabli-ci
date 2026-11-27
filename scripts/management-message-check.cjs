@@ -16,8 +16,9 @@ const manual=notificationFunctions(db,'isolated',options,identity('primary@examp
 const alertsOf=(stable,uid)=>[...db.rows.keys()].filter(p=>p.startsWith(`stables/${stable}/users/${uid}/staffAlerts/`));
 const request={auth:{uid:'primary'},data:{stableId:A,recipientIds:['owner'],body:'رسالة تجريبية',requestId:'manual_123'}};let result=await manual.sendManagementMessage.run(request);assert.equal(result.recipients,1);assert.equal(result.duplicate,false);const alerts=alertsOf(A,'owner');assert.equal(alerts.length,1);assert.equal(db.rows.get(alerts[0]).body,'رسالة تجريبية');result=await manual.sendManagementMessage.run(request);assert.equal(result.duplicate,true);assert.equal(alertsOf(A,'owner').length,1);console.log('PASS primary manager creates one idempotent inbox message for only the selected member');
 await assert.rejects(()=>manual.sendManagementMessage.run({auth:{uid:'primary'},data:{stableId:A,recipientIds:['off'],body:'رسالة',requestId:'manual_456'}}),e=>e.code==='failed-precondition'&&/غير نشط/.test(e.message));assert.equal(alertsOf(A,'off').length,0);console.log('PASS a disabled member receives no management message, and the manager sees the Arabic reason');
-// إسطبلي: «مدير آخر» صار عضواً مديراً بلا primary في الإسطبل نفسه (كان يُميَّز ببريده).
-const denied=notificationFunctions(db,'isolated',options,identity('second@example.test'));await assert.rejects(()=>denied.sendManagementMessage.run({...request,auth:{uid:'second'}}),/متاح/);console.log('PASS another administrator cannot call the primary-manager sender');
+// إسطبلي (الجولة ٥): المدير بلا primary هو «نائب المدير» ويرسل رسائل الإدارة. مالك الخيل والموظف لا يرسلانها.
+const denied=notificationFunctions(db,'isolated',options,identity('second@example.test'));result=await denied.sendManagementMessage.run({auth:{uid:'second'},data:{stableId:A,recipientIds:['owner'],body:'رسالة النائب',requestId:'deputy_123'}});assert.equal(result.recipients,1);assert.equal(alertsOf(A,'owner').length,2);console.log('PASS the deputy manager can send a management message');
+const ownerSender=notificationFunctions(db,'isolated',options,identity('owner@example.test'));await assert.rejects(()=>ownerSender.sendManagementMessage.run({auth:{uid:'owner'},data:{stableId:A,recipientIds:['primary'],body:'رسالة',requestId:'owner_123'}}),/متاح للمدير ونائبه/);assert.equal(alertsOf(A,'primary').length,0);console.log('PASS a horse owner cannot call the management sender');
 // عزل الإسطبلات: المدير الأساسي لإسطبل لا يرسل في إسطبل آخر ولا لأعضائه، وكل شيء يُكتب داخل الإسطبل المطلوب فقط.
 const before=JSON.stringify([...db.rows]);
 await assert.rejects(()=>manual.sendManagementMessage.run({auth:{uid:'primary'},data:{...request.data,stableId:B,requestId:'cross_1'}}),e=>e.code==='failed-precondition'&&/غير مسجل لدى الإسطبل/.test(e.message));
@@ -27,6 +28,6 @@ for(const stableId of [undefined,'','x','../'+B,A+'/users',{id:A}])await assert.
 assert.equal(JSON.stringify([...db.rows]),before);
 result=await denied.sendManagementMessage.run({auth:{uid:'second'},data:{stableId:B,recipientIds:['other-owner'],body:'رسالة الإسطبل الثاني',requestId:'manual_123'}});
 assert.equal(result.recipients,1);assert.equal(result.duplicate,false,'نفس معرّف الطلب في إسطبل آخر طلب مستقل');
-assert.equal(alertsOf(B,'other-owner').length,1);assert.equal(alertsOf(A,'owner').length,1);
+assert.equal(alertsOf(B,'other-owner').length,1);assert.equal(alertsOf(A,'owner').length,2);
 assert.ok([...db.rows.keys()].every(p=>p.startsWith('stables/')),'لا شيء يُكتب خارج الإسطبلات');
 console.log('PASS management messages stay inside the requested stable: a primary manager of one stable is nobody in another');})().catch(e=>{console.error(e);process.exitCode=1;});

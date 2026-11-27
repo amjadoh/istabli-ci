@@ -89,5 +89,8 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "pushDeliveries", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "pushReminders", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+  ]
 }

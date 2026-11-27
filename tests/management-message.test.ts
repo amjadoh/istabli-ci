@@ -28,9 +28,9 @@ test("primary manager messages trim text and deduplicate selected recipients", (
 
 test("management message authorization and input limits are enforced", () => {
   const valid = { body: "تنبيه", requestId: "request_123", recipientIds: ["user_1"] };
-  // مدير آخر بلا primary، وبريد حساب العرض السابق بلا primary، وموظف يحمل primary، وعضوية معطلة: كلهم يُرفضون.
-  assert.throws(() => validateManagementMessage(valid, { ...primary, primary: false }), /متاح/);
-  assert.throws(() => validateManagementMessage(valid, { ...primary, primary: undefined, email: "founder@demo.example" }), /متاح/);
+  // إسطبلي: التفويض من عضوية الإدارة حتى دون علامة المنشئ.
+  assert.doesNotThrow(() => validateManagementMessage(valid, { ...primary, primary: false }));
+  assert.throws(() => validateManagementMessage(valid, { ...primary, role: "viewer", primary: false }), /متاح/);
   assert.throws(() => validateManagementMessage(valid, { ...primary, role: "employee" }), /متاح/);
   assert.throws(() => validateManagementMessage(valid, { ...primary, disabled: true }), /متاح/);
   assert.throws(() => validateManagementMessage(valid, undefined), /متاح/);

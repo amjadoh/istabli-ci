@@ -97,7 +97,8 @@ test("invite tokens are 256 random bits, stored only as a hash, and expire", () 
   assert.equal(inviteState({ status: "used", expiresAtMs: now + 1 }, now), "used");
   assert.equal(inviteState({ status: "revoked", expiresAtMs: now + 1 }, now), "revoked");
   assert.equal(inviteState({ status: "anything", expiresAtMs: now + 1 }, now), "missing");
-  assert.deepEqual([...INVITE_ROLES], ["owner", "employee", "viewer"], "لا دعوة بصفة مدير ولا زائر");
+  // إسطبلي: مالك الإسطبل يدعو نائباً، والزائر ينضم من الصفحة العامة.
+  assert.deepEqual([...INVITE_ROLES], ["admin", "owner", "employee", "viewer"]);
   assert.equal(LAYER_LIMITS.inviteDays, 7);
   assert.equal(derivedId("a", "b"), derivedId("a", "b")); assert.notEqual(derivedId("a", "b"), derivedId("ab")); assert.match(derivedId("x"), /^[a-f0-9]{24}$/);
 });
@@ -186,15 +187,15 @@ test("routes, links and WhatsApp texts: the app prepares the text and opens the 
   assert.equal(tokenFromInviteText(`https://app.example/i/${token}X`), "");
   // إسطبلي: أسماء تبدأ بنوعها لا تُسبق بـ«إسطبل».
   for (const name of ["الإسطبل الملكي", "إصطبل النخبة", "أكاديمية الفرسان", "مدرسة الخيالة", "منتجع الخيل"])
-    assert.match(inviteMessage(name, "owner", "L", Date.parse("2026-11-25T10:00:00Z")), new RegExp(`^يدعوك ${name} لمتابعة`), name);
+    assert.match(inviteMessage(name, "owner", "L", Date.parse("2026-11-25T10:00:00Z")), new RegExp(`^السلام عليكم\\. يدعوك ${name} للانضمام بصفة مالك خيل`), name);
   // اليوم المكتوب بتوقيت الرياض: نهاية الدعوة 23:59 بالرياض تبقى في يومها.
   assert.match(inviteMessage("الريان", "owner", "L", Date.parse("2026-11-25T20:59:59Z")), /25 نوفمبر/);
   const until = Date.parse("2026-11-25T10:00:00Z");
   const owner = inviteMessage("الريان", "owner", "LINK", until);
-  // إسطبلي: رسالة الدعوة تقول «سجّل الدخول» فقط (كانت «بحساب Google») بعد إضافة الدخول بالبريد وكلمة المرور.
-  assert.match(owner, /^يدعوك إسطبل الريان لمتابعة خيلك عبر إسطبلي\. افتح الرابط وسجّل الدخول\. الرابط خاص بك وصالح حتى 25 نوفمبر 2026\.\nLINK$/);
-  assert.match(inviteMessage("مربط الفهد", "employee", "L", until), /^يدعوك مربط الفهد للانضمام إلى فريقه/);
-  assert.match(inviteMessage("إسطبل الريان", "viewer", "L", until), /^يدعوك إسطبل الريان للانضمام إليه/);
+  // إسطبلي: تبدأ الدعوة بالتحية وتذكر الصفة. رسالة الدعوة تقول «سجّل الدخول» فقط (كانت «بحساب Google») بعد إضافة الدخول بالبريد وكلمة المرور.
+  assert.match(owner, /^السلام عليكم\. يدعوك إسطبل الريان للانضمام بصفة مالك خيل عبر إسطبلي\. افتح الرابط وسجّل الدخول\. الرابط خاص بك وصالح حتى 25 نوفمبر 2026\.\nLINK$/);
+  assert.match(inviteMessage("مربط الفهد", "employee", "L", until), /^السلام عليكم\. يدعوك مربط الفهد للانضمام بصفة موظف التشغيل/);
+  assert.match(inviteMessage("إسطبل الريان", "viewer", "L", until), /^السلام عليكم\. يدعوك إسطبل الريان للانضمام بصفة مشاهد/);
   assert.equal(sharePageMessage("الريان", "L"), "إسطبل الريان على إسطبلي:\nL");
   assert.equal(whatsappShareUrl("نص & رابط"), "https://wa.me/?text=" + encodeURIComponent("نص & رابط"));
   assert.equal(whatsappChatUrl("+966 50-000"), "https://wa.me/96650000");
@@ -339,7 +340,10 @@ test("إسطبلي: role is checked before any collection read; requestId is a r
       if (memberAction) assert.doesNotThrow(() => assertActionAllowed({ role }, action), `${role} ${action}`);
       else assert.throws(() => assertActionAllowed({ role }, action), /للإدارة|غير متاحة/, `${role} ${action}`);
     }
-    assert.doesNotThrow(() => assertActionAllowed({ role: "employee" }, action));
+    // إسطبلي: تُرفض أوامر التقارير والرواتب قبل تحميل المجموعات.
+    if (["finance.snapshot","finance.setup","finance.freeze-history","expense.salary.settle-history"].includes(action))
+      assert.throws(() => assertActionAllowed({ role: "employee" }, action), /للمدير/);
+    else assert.doesNotThrow(() => assertActionAllowed({ role: "employee" }, action));
   }
   // الخادم يستدعي الفحص قبل حلقة القراءة.
   const index = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../functions/src/index.ts"), "utf8");

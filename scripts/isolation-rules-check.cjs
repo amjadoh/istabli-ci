@@ -76,6 +76,14 @@ async function main(){
   const context=uid=>env.authenticatedContext(uid,token(uid)).firestore();
   const dbs=Object.fromEntries(['adminA','employeeA','ownerA','viewerA','visitorA','adminB','dual','nobody'].map(uid=>[uid,context(uid)]));
   const anonymous=env.unauthenticatedContext().firestore();
+  section('رموز الأجهزة والتذكيرات للخادم فقط');
+  for (const db of [dbs.adminA,dbs.employeeA,anonymous]) {
+    await deny(getDocs(collection(db,'pushDevices')), 'تعداد الأجهزة');
+    await deny(setDoc(doc(db,'pushDevices/other'),{userId:'other'}),'تسجيل جهاز مباشرة');
+    await deny(getDocs(collection(db,'stables/'+B+'/pushReminders')), 'قراءة تذكيرات إسطبل آخر');
+    await deny(getDocs(collection(db,'stables/'+A+'/pushDeliveries')), 'قراءة سجل إرسال الأجهزة');
+    await deny(getDoc(doc(db,'stables/'+B+'/operationUpdates/ledger')), 'قراءة تحديثات مالية من إسطبل آخر');
+  }
   // إسطبلي: الدخول بالبريد وكلمة المرور صار مقبولاً بشرط تأكيد البريد (كان الفحص يرفض كل دخول غير Google):
   // passwordAdmin مدير «أ» بكلمة مرور وبريد مؤكَّد يقرأ إسطبله وحده؛ وبريد غير مؤكَّد (بأي طريقة) لا يقرأ حتى إسطبله؛
   // وكل طريقة دخول أخرى مرفوضة ولو كان بريدها مؤكَّداً والمعرّف معرّف مدير «أ».
@@ -112,6 +120,11 @@ async function main(){
     }
    }
   }
+  for (const group of ['financialReports','financialPeriods','expenses','expensePayments','incomes','income']) {
+    await deny(read(dbs.employeeA,A,group,'x1'), 'موظف يقرأ وثيقة مالية مباشرة '+group);
+    await deny(list(dbs.employeeA,A,group), 'موظف يستعرض كل الماليات '+group);
+  }
+  await deny(updateDoc(doc(dbs.employeeA,'stables/'+A+'/users/adminA'),{primary:false}),'تعديل مالك الإسطبل مباشرة');
   await allow(list(dbs.employeeA,A,'horses'),'موظف «أ» يستعرض خيل إسطبله');
   await allow(getDocs(query(collection(dbs.ownerA,`stables/${A}/horses`),where('ownerId','==','o1'))),'مالك «أ» يستعرض خيله');
   await allow(getDocs(query(collection(dbs.viewerA,`stables/${A}/horses`),where('ownerId','==','o2'))),'عضو «أ» الجديد يستعرض خيله');
@@ -183,7 +196,9 @@ async function main(){
   // ---- ٥) الصفة من عضوية كل إسطبل: حساب واحد موظف في «ب» وزائر في «أ» ----
   section('حساب واحد بصفتين في إسطبلين');
   for(const p of ['horses','owners','incomes','expenses','users','mealTypes','inventoryTransactions','expensePayments','financialPeriods','financialReports','visitorAccounts','registrationRequests','activities']){
-   await allow(list(dbs.dual,B,p),`موظف «ب» يستعرض ${p}`);
+   // إسطبلي: الصفة الممنوحة في «ب» لا تتيح قراءة المجموعات المالية مباشرة.
+   const check = ['incomes','expenses','expensePayments','financialPeriods','financialReports'].includes(p) ? deny : allow;
+   await check(list(dbs.dual,B,p),`قراءة الموظف في «ب» ${p}`);
    await deny(list(dbs.dual,A,p),`زائر «أ» (موظف في «ب») يستعرض ${A}/${p}`);
    await deny(read(dbs.dual,A,p,docIds(A,p)[0]),`زائر «أ» (موظف في «ب») يقرأ ${A}/${p}`);
   }

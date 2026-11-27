@@ -25,6 +25,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.6.2",
     "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/push-notifications": "8.1.2",
     "@capacitor/share": "^8.0.3",
     "@fontsource/noto-sans-arabic": "^5.2.0",
     "exceljs": "^4.4.0",

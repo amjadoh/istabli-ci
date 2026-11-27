@@ -153,8 +153,8 @@ export function CopyButton({ text, label = "نسخ الرابط" }: { text: stri
     </>
   );
 }
-export const WhatsappShare = ({ text, label = "مشاركة واتساب" }: { text: string; label?: string }) => (
-  <a className="button outline" href={whatsappShareUrl(text)} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> {label}</a>
+export const WhatsappShare = ({ text, phone, label = "مشاركة واتساب" }: { text: string; phone?: string; label?: string }) => (
+  <a className="button outline" href={whatsappShareUrl(text, phone)} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> {label}</a>
 );
 
 // إسطبلي: حالة الدليل (كلمة البحث، ما حُمّل، موضع التمرير) تبقى عند الرجوع من صفحة إسطبل. في الذاكرة فقط.
