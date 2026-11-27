@@ -58,6 +58,7 @@ const firebase = (args) => {
   mkdirSync(TMP, { recursive: true });
   return spawn("firebase", [...args, "--project", PROJECT, "--config", CONFIG], {
     cwd: root, stdio: "inherit", env: toolEnv({ TMPDIR: TMP }),
+    shell: process.platform === "win32", // إسطبلي: أدوات npm على ويندوز ملفات ‎.cmd
   });
 };
 
@@ -118,7 +119,7 @@ if (command === "reset") {
   await startProxy({ port: PORT, config: CONFIG, password, app: ".demo/release/dist" });
   if (process.env.DEMO_TUNNEL === "1") await tunnel();
   // تجهيز البيانات المصطنعة (آمن للتكرار): محاولة ثانية إن تعثر، ثم تنبيه واضح في السجل بدل الصمت.
-  const seed = () => spawnSync("tsx", ["scripts/seed.ts"], { cwd: root, stdio: "inherit", env: toolEnv(seedEnv) }).status === 0;
+  const seed = () => spawnSync("tsx", ["scripts/seed.ts"], { cwd: root, stdio: "inherit", env: toolEnv(seedEnv), shell: process.platform === "win32" }).status === 0;
   if (!seed() && !seed()) console.error("\n✗ تعذر تجهيز بيانات العرض كاملة؛ ستكتمل عند إعادة تشغيل العرض.");
   // المهام المجدولة للخادم (المحاكي لا يشغّلها بنفسه): خصم التغذية كل ساعة (الدقيقة 5)، وتنبيه الاستحقاقات 9 مساءً.
   const lastRun = {};
