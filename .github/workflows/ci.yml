@@ -1,0 +1,20 @@
+name: CI
+# عام لمشروع جديد: يشتغل على main وفروع الوكلاء. خطوة "Checks" هي اللي يقراها المنظّم.
+on:
+  push:
+    branches: [main, 'agent/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checks
+        run: |
+          if [ -f package.json ]; then npm ci --ignore-scripts && npm test --if-present
+          elif [ -f requirements.txt ] || [ -f pyproject.toml ]; then
+            python -m pip install -q pytest; [ -f requirements.txt ] && python -m pip install -q -r requirements.txt
+            python -m pytest -q || [ $? -eq 5 ]
+          else echo "ما فيه اختبارات للحين"; fi
