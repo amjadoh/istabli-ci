@@ -1,0 +1,245 @@
+/* إسطبلي: موقع الجوال قبل تسجيل الدخول (متصفح بعرض أقل من ١٠٢٤، لا التطبيق الأصلي ولا وضع التطبيق).
+   الموقع نفسه (src/landing-wide.tsx و src/public-site.tsx) بعمود واحد: شريط علوي فيه الشعار وزر ☰ يفتح قائمة بعرض الشاشة،
+   أقسام متتابعة، تبويبات الحسابات ثم شريط إمكانات يُسحب أفقيًا، وتذييل غني. اللمس ٤٤ بكسل على الأقل، ولا تجاوز أفقي من ٣٢٠ فما فوق.
+   كل قاعدة هنا داخل ‎@media (max-width:1023.98px)‎ وتبدأ بـ html.mobile-site (يضعه src/wide-web.ts)، فشكل التطبيق (قبل الدخول في التطبيق الأصلي،
+   وبعد الدخول في أي مكان) لا يصله شيء. الألوان من متغيرات الهوية (brand.json)، والظلال والستار دافئة بلون الحبر. إسطبلي (الجولة ٢٨): لا رمادي ولا فضي؛
+   الشريط الختامي بلون «قهوة» #1E140D في المظهرين وصورة الخيل تذوب فيه، وإطارات الأجهزة بني القهوة كما في landing-wide.css. */
+@media (max-width: 1023.98px) {
+  /* ---- الإطار: بعرض الشاشة، بلا شريط التنقل السفلي (روابطه في قائمة ☰؛ يبقى في الصفحة لفحوص التطبيق وجولته). ---- */
+  html.mobile-site .app:has(> header > .site-menu-button) { max-width: none; border: 0; box-shadow: none; }
+  html.mobile-site .app > .bottom-nav[data-guest] { display: none; }
+  html.mobile-site .app > header:has(> .site-menu-button) { position: relative; z-index: 30; height: 64px; gap: 12px; padding-inline: 16px; }
+  html.mobile-site .app > header:has(> .site-menu-button) > .brand { min-width: 0; }
+  /* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): الشعار المعتمد الكامل وحده بارتفاع ٥٦ داخل الشريط (٦٤)، وعرضه تلقائي؛
+     كانت علامة مقصوصة ٤٦×٤٦ وبجانبها الاسم نصًا. */
+  html.mobile-site .app > header:has(> .site-menu-button) > .brand img { width: auto; height: 56px; }
+  html.mobile-site .site-menu-button { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; }
+  html.mobile-site .site-menu-button:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 2px; }
+  /* القائمة تحت الشريط بعرض الشاشة، وخلفها ستار يغلقها عند اللمس. */
+  html.mobile-site .site-menu-backdrop { position: absolute; top: 100%; inset-inline: 0; height: 100dvh; background: var(--overlay); }
+  html.mobile-site .site-menu { position: absolute; top: 100%; inset-inline: 0; z-index: 1; display: grid; max-height: 80dvh; overflow-y: auto; box-sizing: border-box; padding: 6px 16px 20px; border-bottom: 1px solid var(--line); background: var(--paper); box-shadow: 0 18px 40px #2b1a1033; text-align: start; }
+  html.mobile-site .site-menu > a { display: flex; align-items: center; min-height: 52px; padding: 0 6px; border-bottom: 1px solid var(--line); font-size: 16.5px; font-weight: 600; line-height: 1.6; text-decoration: none; overflow-wrap: anywhere; }
+  html.mobile-site .site-menu > a[aria-current="page"] { font-weight: 800; }
+  html.mobile-site .site-menu > a:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: -2px; border-radius: 8px; }
+  html.mobile-site .site-menu-actions { display: grid; gap: 10px; padding-top: 16px; }
+  html.mobile-site .site-menu-actions .button { width: 100%; margin: 0; }
+  html.mobile-site .site-menu-actions .header-login { justify-content: center; width: 100%; min-height: 50px !important; border: 1px solid color-mix(in srgb, var(--metal-edge) 60%, var(--line)); border-radius: 13px; font-size: 15.5px; cursor: pointer; }
+  /* الدعوة الوحيدة في القائمة: زر مصمت بلون الحبر. */
+  html.mobile-site .site-menu-actions .site-cta { --text-color: var(--paper); width: 100%; min-height: 50px !important; border: 1px solid var(--ink); border-radius: 13px; background: var(--ink); font: inherit; font-size: 15.5px; font-weight: 800; cursor: pointer; }
+
+  /* ---- الصفحة الرئيسية: أقسام بعرض الشاشة ومحتواها في عمود واحد (٧٢٠ كحد أقصى على الأجهزة اللوحية). ---- */
+  html.mobile-site .landing-wide { text-align: start; }
+  html.mobile-site .landing-wide :where(h1, h2, h3, p, ul, ol, figure) { margin: 0; }
+  html.mobile-site .landing-wide :where(ul, ol) { padding: 0; list-style: none; }
+  html.mobile-site .landing-wide > * { box-sizing: border-box; padding-inline: max(20px, calc((100% - 720px) / 2)); }
+  html.mobile-site .landing-wide img { max-width: 100%; }
+  html.mobile-site .landing-wide .button { margin: 0; cursor: pointer; }
+  html.mobile-site .landing-wide h3 { font-size: 19px; line-height: 1.6; font-weight: 800; overflow-wrap: anywhere; }
+
+  /* التعريف: النص ثم الأزرار بعرض الشاشة، ثم شاشة الجوال في إطارها بنسبتها (بلا مدّ). */
+  html.mobile-site .lw-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 32px 48px; background: linear-gradient(180deg, var(--surface-2), var(--paper)); }
+  html.mobile-site .lw-hero-copy { min-width: 0; }
+  html.mobile-site .lw-eyebrow { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; box-sizing: border-box; padding-block: 5px; padding-inline: 5px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 600; line-height: 1.6; }
+  html.mobile-site .lw-hero-logo { display: block; width: auto; height: 150px; margin-bottom: 14px; }
+  html.mobile-site .lw-eyebrow { padding-inline: 14px; }
+  html.mobile-site .lw-hero h1 { margin-top: 18px; font-size: clamp(30px, 8.4vw, 44px); line-height: 1.35; font-weight: 800; letter-spacing: -0.5px; overflow-wrap: anywhere; }
+  html.mobile-site .lw-lead { margin-top: 14px; font-size: 16.5px; line-height: 2; }
+  html.mobile-site .lw-hero-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 24px; }
+  html.mobile-site .lw-hero-actions .button { width: 100%; min-height: 54px !important; border-radius: 16px; font-size: 16px; }
+  html.mobile-site .lw-note { display: grid; gap: 4px; margin-top: 22px; font-size: 14px; }
+  html.mobile-site .lw-note li { display: flex; align-items: center; gap: 8px; line-height: 1.9; }
+  html.mobile-site .lw-devices { position: relative; display: flex; justify-content: center; min-width: 0; }
+  /* إسطبلي (الجولة ٢٨): شاشة الجوال في جهة البداية، وبجانبها رأس الحصان الذي رُسم منه الشعار في إطار الحذوة (كما في landing-wide.css). */
+  html.mobile-site .lw-hero-photo { position: absolute; top: 9%; inset-inline-end: 0; width: min(40%, 200px); aspect-ratio: 4 / 5; }
+  html.mobile-site .lw-hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50% 50% 18px 18px / 40% 40% 18px 18px; box-shadow: 0 24px 44px -26px rgba(43, 26, 16, 0.45); }
+  html.mobile-site .lw-hero-photo::before { content: ""; position: absolute; inset: -9px -9px 18% -9px; border: 1.5px solid var(--brand-edge); border-bottom: 0; border-radius: 50% 50% 0 0 / 44% 44% 0 0; opacity: 0.6; pointer-events: none; }
+  html.mobile-site[dir="ltr"] .lw-hero-photo img { transform: scaleX(-1); }
+  html.mobile-site .lw-hero-shot { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 12px; width: 100%; }
+  html.mobile-site .lw-hero-shot figcaption { max-width: 56%; font-size: 13.5px; font-weight: 600; line-height: 1.7; text-align: center; }
+  html.mobile-site .lw-hero-phone { width: min(56%, 248px); aspect-ratio: 585 / 1266; overflow: hidden; border-radius: 28px; border: 6px solid var(--task-box, #6a5646); background: #21160f; box-shadow: 0 22px 50px #2b1a1047; }
+  html.mobile-site .lw-hero-phone img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+  /* الأقسام: خط فاصل رفيع وخلفيتان هادئتان بالتناوب. */
+  html.mobile-site .lw-section { padding-block: 52px; border-top: 1px solid var(--line); background: var(--paper); }
+  html.mobile-site :is(.lw-explorer, .lw-privacy, .lw-mobile) { background: var(--surface-2); }
+  html.mobile-site .lw-kicker { margin-bottom: 8px; font-size: 13px; font-weight: 800; letter-spacing: 0.3px; }
+  html.mobile-site .lw-section-head { margin-bottom: 28px; }
+  html.mobile-site :is(.lw-section-head, .lw-privacy-head) h2, html.mobile-site .lw-explorer > h2 { font-size: clamp(26px, 7vw, 34px); line-height: 1.45; font-weight: 800; letter-spacing: -0.3px; overflow-wrap: anywhere; }
+  html.mobile-site :is(.lw-section-head, .lw-privacy-head) p:not(.lw-kicker), html.mobile-site .lw-explore-lead { margin-top: 10px; font-size: 16px; line-height: 2; }
+  html.mobile-site .lw-section-more { margin-top: 24px; }
+  html.mobile-site .landing-wide .lw-section-more .button { width: 100%; min-height: 52px !important; border-radius: 16px; font-size: 15.5px; text-decoration: none; }
+
+  /* ---- مستكشف التطبيق: تبويبات الحسابات الثلاثة، ثم شريط الإمكانات يُسحب أفقيًا، ثم الشاشة في إطار متصفح ووصفها، ثم الزر. ---- */
+  html.mobile-site .lw-explore-lead { margin-bottom: 24px; }
+  html.mobile-site .lw-audiences { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+  html.mobile-site .lw-audiences > button { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 10px 4px 12px; border: 0; border-radius: 12px 12px 0 0; background: none; font: inherit; text-align: center; cursor: pointer; }
+  html.mobile-site .lw-audiences > button::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: transparent; }
+  html.mobile-site .lw-audiences > button[aria-selected="true"]::after { background: var(--ink); }
+  html.mobile-site .lw-audiences > button:focus-visible, html.mobile-site .lw-cap:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: -2px; }
+  html.mobile-site .lw-audience-art { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; border: 1px solid var(--line); }
+  html.mobile-site .lw-audience-art img { display: block; width: 100%; height: 100%; object-fit: cover; filter: sepia(0.55) saturate(0.75) contrast(1.02); }
+  html.mobile-site .lw-audiences > button[aria-selected="true"] .lw-audience-art img { filter: none; }
+  html.mobile-site .lw-audience-name { display: grid; min-width: 0; }
+  html.mobile-site .lw-audience-name b { font-size: 13.5px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+  html.mobile-site .lw-audience-name small { display: none; }
+  html.mobile-site .lw-explore-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+  html.mobile-site .lw-cap-side { display: contents; }
+  html.mobile-site .lw-caps { order: 1; display: flex; gap: 8px; min-width: 0; padding-bottom: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin; }
+  html.mobile-site .lw-cap { position: relative; flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px !important; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font: inherit; font-size: 14.5px; font-weight: 600; line-height: 1.45; text-align: start; cursor: pointer; scroll-snap-align: start; }
+  html.mobile-site .lw-cap-name { max-width: min(62vw, 260px); }
+  html.mobile-site .lw-cap[aria-selected="true"] { border-color: var(--ink); background: var(--surface); font-weight: 800; }
+  html.mobile-site .lw-cap-icon { flex: none; display: grid; place-items: center; }
+  html.mobile-site .lw-progress { display: none; }
+  html.mobile-site .lw-explore-stage { order: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+  html.mobile-site .lw-explore-stage:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 4px; border-radius: 12px; }
+  /* إطار المتصفح: اللقطة بنسبتها ١٢٨٠×٨٠٠ مصغّرة بعرض العمود، والشاشات فوق بعضها تتبدل بلا مدّ. */
+  html.mobile-site .lw-screen { overflow: hidden; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--metal-edge) 55%, var(--line)); background: #1c120c; box-shadow: 0 18px 44px #2b1a1033; }
+  html.mobile-site .lw-browser-bar { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 10px; background: linear-gradient(180deg, #493629, #332318); border-bottom: 1px solid #413023; direction: ltr; }
+  html.mobile-site .lw-browser-bar i { width: 6px; height: 6px; border-radius: 50%; background: #806c5c; }
+  html.mobile-site .lw-browser-bar span { flex: 1; max-width: 120px; height: 10px; margin-inline: auto; border-radius: 5px; background: #1c120c; }
+  html.mobile-site .lw-screen-view { position: relative; aspect-ratio: 1280 / 800; }
+  html.mobile-site .lw-screen-view img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; }
+  html.mobile-site .lw-screen-view img[data-active] { opacity: 1; }
+  html.mobile-site .lw-stage-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+  html.mobile-site .landing-wide .lw-stage-copy h3 { font-size: 21px; line-height: 1.55; }
+  html.mobile-site .lw-stage-text { margin-top: 8px; font-size: 16px; line-height: 2; }
+  html.mobile-site .lw-points-label { margin-bottom: 8px; font-size: 13px; font-weight: 800; line-height: 1.6; }
+  html.mobile-site .lw-points { display: grid; gap: 8px; }
+  html.mobile-site .lw-points li { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; line-height: 1.85; }
+  html.mobile-site .lw-points svg { flex: none; margin-top: 6px; }
+  html.mobile-site .landing-wide .lw-explore-cta { order: 3; width: 100%; min-height: 52px !important; border-radius: 16px; font-size: 15.5px; }
+  html.mobile-site .lw-sample-note { margin-top: 18px; text-align: center; font-size: 13px; line-height: 1.8; }
+
+  /* إسطبلات من الدليل العام: بطاقات حقيقية خفيفة في عمود. */
+  html.mobile-site .lw-stable-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  html.mobile-site .lw-stable { display: flex; align-items: flex-start; gap: 14px; min-width: 0; box-sizing: border-box; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); text-decoration: none; }
+  html.mobile-site .lw-stable-copy { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+  html.mobile-site .lw-stable-copy b { font-size: 17px; font-weight: 800; line-height: 1.6; overflow-wrap: anywhere; }
+  html.mobile-site .landing-wide .lw-stable .pill { padding: 3px 12px; font-size: 12.5px; line-height: 1.7; }
+  html.mobile-site .lw-stable-text { font-size: 14.5px; line-height: 1.9; overflow-wrap: anywhere; }
+  html.mobile-site .landing-wide :is(.lw-stable, .lw-know):focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 3px; }
+
+  /* الخصوصية وفصل البيانات: العنوان والروابط، ثم الحقائق الست بخطوط فاصلة. */
+  html.mobile-site .lw-privacy-head { display: grid; justify-items: start; margin-bottom: 28px; }
+  html.mobile-site .lw-privacy-head .lw-kicker { margin-bottom: 8px; }
+  html.mobile-site .lw-privacy-head .legal-links { gap: 0 20px; margin-top: 8px; font-size: 15px; }
+  html.mobile-site .lw-privacy-head .legal-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  html.mobile-site .lw-privacy-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  html.mobile-site .lw-fact { display: grid; gap: 8px; padding-top: 18px; border-top: 1px solid color-mix(in srgb, var(--metal-edge) 45%, var(--line)); }
+  html.mobile-site .lw-fact-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--brand-edge); background: var(--paper); }
+  html.mobile-site .landing-wide .lw-fact h3 { font-size: 17px; line-height: 1.7; }
+  html.mobile-site .lw-fact p { font-size: 15.5px; line-height: 2; }
+
+  /* شريط «معرفة الخيل»: ثلاث مقالات مرقّمة في عمود. */
+  html.mobile-site .lw-know-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; counter-reset: lw-know; }
+  html.mobile-site .lw-know { display: flex; flex-direction: column; gap: 8px; padding-top: 18px; border-top: 2px solid var(--ink); text-decoration: none; counter-increment: lw-know; }
+  html.mobile-site .lw-know::before { content: counter(lw-know, decimal-leading-zero); font-size: 13px; font-weight: 800; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+  html.mobile-site .landing-wide .lw-know h3 { font-size: 20px; line-height: 1.55; }
+  html.mobile-site .lw-know p { font-size: 15.5px; line-height: 2; }
+  html.mobile-site .lw-know-more { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; font-weight: 800; }
+
+  /* «إسطبلي على جوالك»: أربع شاشات جوال في إطاراتها، اثنتان في كل صف. رمز المتجر لا يلزم على الجوال نفسه. */
+  html.mobile-site .lw-phone-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; max-width: 520px; margin-inline: auto; }
+  html.mobile-site .lw-phone-row li { display: grid; gap: 12px; justify-items: center; align-content: start; min-width: 0; text-align: center; }
+  html.mobile-site .lw-phone-frame { display: block; width: 100%; max-width: 190px; aspect-ratio: 585 / 1266; overflow: hidden; border-radius: 24px; border: 5px solid var(--task-box, #6a5646); background: #21160f; box-shadow: 0 18px 40px #2b1a1040; }
+  html.mobile-site .lw-phone-frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  html.mobile-site .lw-phone-row b { font-size: 14.5px; font-weight: 800; line-height: 1.6; overflow-wrap: anywhere; }
+  html.mobile-site .lw-android-card { display: grid; gap: 16px; margin-top: 32px; padding: 22px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper); }
+  html.mobile-site .lw-android-copy { display: grid; gap: 14px; }
+  html.mobile-site .lw-android-copy p { display: flex; align-items: flex-start; gap: 10px; font-size: 16px; line-height: 2; }
+  html.mobile-site .lw-android-copy svg { flex: none; margin-top: 7px; }
+  html.mobile-site .landing-wide .lw-android-copy .button { width: 100%; text-decoration: none; }
+  html.mobile-site .lw-qr { display: none; }
+
+  /* أسئلة شائعة: قائمة مفتوحة بخطوط فاصلة. */
+  html.mobile-site .lw-faq-list { border-top: 1px solid color-mix(in srgb, var(--metal-edge) 45%, var(--line)); }
+  html.mobile-site .lw-faq-list details { border-bottom: 1px solid color-mix(in srgb, var(--metal-edge) 45%, var(--line)); }
+  html.mobile-site .lw-faq-list summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 10px 2px; list-style: none; cursor: pointer; font-size: 17px; font-weight: 800; line-height: 1.7; }
+  html.mobile-site .lw-faq-list summary::-webkit-details-marker { display: none; }
+  html.mobile-site .lw-faq-list summary::after { content: "+"; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); font-size: 20px; font-weight: 400; line-height: 1; }
+  html.mobile-site .lw-faq-list details[open] summary::after { content: "−"; }
+  html.mobile-site .lw-faq-list summary:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 2px; border-radius: 10px; }
+  html.mobile-site .lw-faq-list details p { padding: 0 2px 20px; font-size: 15.5px; line-height: 2.05; }
+
+  /* «من إسطبلنا»: الصورة العريضة بعرض العمود، ثم الصور الطولية الثلاث في صف. */
+  html.mobile-site .lw-gallery { padding-block: 40px 44px; border-top: 1px solid var(--line); background: var(--paper); }
+  html.mobile-site .lw-gallery-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  html.mobile-site .lw-gallery-list li { aspect-ratio: 3 / 4; overflow: hidden; border-radius: 16px; box-shadow: 0 18px 34px -24px rgba(43, 26, 16, 0.5); }
+  html.mobile-site .lw-gallery-list li:first-child { grid-column: 1 / -1; aspect-ratio: 2 / 1; }
+  html.mobile-site .lw-gallery-list img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+  /* الدعوة الختامية: شريط «قهوة» في المظهرين، النص والزر ثم صورة الخيل بعرض الشاشة (بلا نص فوقها)، وظلالها لا تغمق عن الشريط.
+     إسطبلي (الجولة ٢٨): حصان من خيل الإسطبل يخبّ نحو جهة القراءة (يُعكس في العربية). */
+  html.mobile-site .landing-wide > .lw-closing { display: grid; grid-template-columns: minmax(0, 1fr); padding-inline: 0; background: #1E140D; --text-color: #F4ECE3; }
+  html.mobile-site .lw-closing-copy { display: grid; gap: 20px; justify-items: start; padding: 40px max(20px, calc((100% - 720px) / 2)) 28px; }
+  html.mobile-site .lw-closing-copy h2 { font-size: clamp(26px, 7.4vw, 36px); line-height: 1.45; font-weight: 800; letter-spacing: -0.3px; overflow-wrap: anywhere; }
+  html.mobile-site .landing-wide .lw-closing-copy .button { --text-color: var(--ink); width: 100%; min-height: 54px !important; border-radius: 16px; font-size: 16px; }
+  html.mobile-site .lw-closing-art { height: 220px; background: #1E140D; }
+  html.mobile-site .lw-closing-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 55%; mix-blend-mode: lighten; }
+  html.mobile-site[dir="rtl"] .lw-closing-art img { transform: scaleX(-1); }
+
+  /* ---- التذييل الغني في آخر كل صفحة عامة: الهوية واللغة، ثم أعمدة الروابط اثنين اثنين، ثم الصف القانوني وحقوق النشر. ---- */
+  html.mobile-site .app > main:has(> .site-footer) { display: flex; flex-direction: column; }
+  html.mobile-site .app > main:has(> .site-footer) > :not(.site-footer) { flex: 1 0 auto; }
+  html.mobile-site .site-footer { flex: none; border-top: 1px solid var(--line); background: var(--surface-2); text-align: start; }
+  html.mobile-site .site-footer :where(h2, p, ul) { margin: 0; padding: 0; list-style: none; }
+  html.mobile-site .site-footer-inner { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; box-sizing: border-box; padding: 40px max(20px, calc((100% - 720px) / 2)) 24px; }
+  html.mobile-site .site-footer-brand { grid-column: 1 / -1; display: grid; gap: 12px; justify-items: start; }
+  html.mobile-site .site-footer-logo { display: flex; align-items: center; gap: 12px; min-height: 48px; text-decoration: none; }
+  /* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): الشعار الكامل بارتفاع ٨٤ وبجانبه الشعار النصي (كانت علامة مقصوصة ٥٢ والاسم نصًا). */
+  html.mobile-site .site-footer-logo img { flex: none; width: auto; height: 84px; }
+  html.mobile-site .site-footer-logo span { display: grid; gap: 2px; min-width: 0; }
+  html.mobile-site .site-footer-logo small { font-size: 12.5px; line-height: 1.6; }
+  html.mobile-site .site-footer-brand p { font-size: 15px; line-height: 2; }
+  html.mobile-site .site-footer-brand .button { width: auto; margin: 0; padding: 6px 20px; font-size: 14px; cursor: pointer; }
+  html.mobile-site .site-footer-column { min-width: 0; }
+  html.mobile-site .site-footer-column h2 { margin-bottom: 4px; font-size: 14px; font-weight: 800; line-height: 1.6; letter-spacing: 0.3px; }
+  html.mobile-site .site-footer-column ul { display: grid; }
+  html.mobile-site .site-footer-column li { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+  html.mobile-site .site-footer :is(.site-footer-column, .site-footer-legal) a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+  html.mobile-site .site-footer a:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 2px; border-radius: 4px; }
+  html.mobile-site .site-footer-column li[data-support] { display: grid; }
+  html.mobile-site .site-footer-column li[data-support] span { font-size: 12.5px; }
+  html.mobile-site .site-footer-column li[data-support] a { justify-self: start; unicode-bidi: isolate; }
+  html.mobile-site .site-footer-legal { display: grid; gap: 4px; box-sizing: border-box; padding: 14px max(20px, calc((100% - 720px) / 2)) 28px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.8; }
+  html.mobile-site .site-footer-legal nav { display: flex; flex-wrap: wrap; gap: 0 20px; }
+  html.mobile-site .site-footer-sample { font-size: 13px; }
+  /* إسطبلي (الجولة ٣٠): زر «عرض نسخة الحاسب» (src/public-site.tsx): سطر في قائمة ☰ بعد الروابط بشكلها، وزر في الصف القانوني من التذييل. */
+  html.mobile-site .site-menu > .site-menu-view { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 6px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 16.5px; font-weight: 600; line-height: 1.6; text-align: start; cursor: pointer; }
+  html.mobile-site .site-menu > .site-menu-view:focus-visible, html.mobile-site .site-footer-view:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: -2px; border-radius: 8px; }
+  html.mobile-site .site-footer-view { display: inline-flex; align-items: center; justify-self: start; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+
+  /* ---- الصفحات العامة الداخلية (الدليل، صفحة الإسطبل، عن التطبيق، معرفة الخيل، الخصوصية والشروط، حذف الحساب): ----
+     محتواها بتخطيط الجوال القائم كما هو، في عمود وسط الشاشة على الأجهزة اللوحية، بين الشريط العلوي والتذييل. */
+  html.mobile-site .app > main:has(> .site-footer) > .content.layer { align-self: center; width: 100%; max-width: 720px; box-sizing: border-box; }
+  html.mobile-site .app > main:has(> .site-footer) > .content.layer :is(.legal-links a, .kn-up) { display: inline-flex; align-items: center; min-height: 44px; }
+
+  /* ---- إسطبلي (الجولة ٢٨، قرار أمجد ١ ديسمبر): موقع الجوال في الفاتح أفتح من التطبيق وبتدرجات هادئة، كما في landing-wide.css.
+     رموز الموقع نفسها: عاجي #FFFDF9، كريمي #FCF9F5، وأغمق مساحة #FAF6F1 (ورق التطبيق). الداكن كما هو. بلا color-mix. ---- */
+  html.mobile-site[data-theme="light"] .app { --site-ivory: #FFFDF9; --site-cream: #FCF9F5; --site-floor: #FAF6F1; --site-glow-beige: rgba(201, 174, 147, 0.07); --site-glow-sepia: rgba(140, 106, 79, 0.035); --site-line-art: rgba(140, 106, 79, 0.05); --site-shadow-device: 0 40px 70px -30px rgba(58, 37, 22, 0.34), 0 16px 30px -18px rgba(58, 37, 22, 0.22), 0 0 0 1px rgba(58, 37, 22, 0.05); --site-shadow-card: 0 1px 2px rgba(58, 37, 22, 0.04), 0 12px 26px -16px rgba(58, 37, 22, 0.16); }
+  html.mobile-site[data-theme="light"] .app:has(> header > .site-menu-button) { background: var(--site-ivory); }
+  html.mobile-site[data-theme="light"] .app > header:has(> .site-menu-button) { background: linear-gradient(180deg, var(--site-ivory), var(--site-cream)); }
+  html.mobile-site[data-theme="light"] .site-menu { background: var(--site-ivory); }
+  html.mobile-site[data-theme="light"] .app > main:has(> .site-footer) { background: var(--site-ivory); }
+  html.mobile-site[data-theme="light"] .lw-hero { background: radial-gradient(circle at 100% 104%, transparent 0 196px, var(--site-line-art) 196px 198px, transparent 198px 220px, var(--site-line-art) 220px 221px, transparent 221px), radial-gradient(90% 45% at 100% 0, var(--site-glow-beige), transparent 70%), radial-gradient(80% 40% at 0 100%, var(--site-glow-sepia), transparent 72%), linear-gradient(180deg, var(--site-ivory), var(--site-cream)); }
+  html.mobile-site[data-theme="light"] :is(.lw-hero-phone, .lw-phone-frame, .lw-screen) { box-shadow: var(--site-shadow-device); }
+  html.mobile-site[data-theme="light"] .lw-section { background: var(--site-ivory); }
+  html.mobile-site[data-theme="light"] .lw-gallery { background: radial-gradient(80% 60% at 0 100%, var(--site-glow-beige), transparent 72%), var(--site-ivory); }
+  html.mobile-site[data-theme="light"] :is(.lw-explorer, .lw-privacy, .lw-mobile) { background: radial-gradient(90% 300px at 50% 0, var(--site-glow-beige), transparent 72%), linear-gradient(180deg, var(--site-cream), var(--site-ivory) 420px); }
+  html.mobile-site[data-theme="light"] :is(.lw-stable, .lw-android-card, .lw-eyebrow) { box-shadow: var(--site-shadow-card); }
+  html.mobile-site[data-theme="light"] .lw-android-card { background: var(--surface); }
+  html.mobile-site[data-theme="light"] .site-footer { background: linear-gradient(180deg, var(--site-cream), var(--site-floor)); }
+}
+/* الأجهزة اللوحية (٦٤٠–١٠٢٣): أعمدة أكثر حيث يتسع العرض. */
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  html.mobile-site .lw-hero-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.mobile-site .lw-stable-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.mobile-site .lw-privacy-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
+  html.mobile-site .lw-phone-row { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: none; }
+  html.mobile-site .lw-gallery-list { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 14px; }
+  html.mobile-site .lw-gallery-list li:first-child { grid-column: auto; aspect-ratio: auto; }
+  html.mobile-site .site-footer-inner { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* الأزرار المنفردة لا تمتد بعرض العمود كله على الجهاز اللوحي. */
+  html.mobile-site .landing-wide :is(.lw-explore-cta, .lw-closing-copy .button) { justify-self: start; width: auto; min-width: min(100%, 320px); }
+  html.mobile-site .landing-wide .lw-section-more .button { display: inline-flex; width: auto; min-width: min(100%, 320px); }
+}

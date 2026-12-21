@@ -1,0 +1,104 @@
+/* Services section. Uses the current theme tokens; brand colours come in a separate change. */
+.svc-sec{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:18px 4px 8px;font-size:12px;font-weight:700;color:var(--muted,#7f6b5a)}
+.svc-sec small{font-weight:400}
+.svc-tip{background:var(--gold-soft,#e3d9cf);color:var(--ink,#2e2016);border-radius:14px;padding:10px 12px;font-size:12px;margin-bottom:12px;line-height:1.7}
+.svc-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line,#ece2d7)}
+.svc-row:last-child{border-bottom:0}
+.svc-row>b{font-size:14px}
+.svc-row>p{grid-column:1/-1;margin:0;font-size:12px;color:var(--muted,#7f6b5a)}
+.svc-row .svc-edit{grid-column:1/-1;justify-self:start;min-height:34px;padding:4px 14px;font-size:12px}
+.svc-price{font-weight:700;font-size:14px;white-space:nowrap;text-align:end}
+.svc-price small{font-weight:400;font-size:11px;color:var(--muted,#7f6b5a)}
+.svc-price.free{color:var(--teal,#267c71)}
+.svc-pills{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px}
+.svc-pill{display:inline-flex;align-items:center;font-size:10.5px;font-weight:600;border-radius:8px;padding:1px 8px;background:var(--paper,#f8f2eb);color:var(--muted,#7f6b5a);white-space:nowrap}
+.svc-pill.teal{background:var(--teal-soft,#dbefe8);color:var(--teal,#267c71)}
+.svc-pill.gold{background:var(--gold-soft,#e3d9cf);color:var(--gold,#665242)}
+.svc-pill.coral{background:var(--coral-soft,#fae7df);color:var(--coral,#a54d3e)}
+.svc-add{width:100%;padding:12px;border:1.5px dashed var(--line,#d5c7b9);border-radius:16px;background:none;color:var(--gold,#665242);font:inherit;font-weight:700}
+.svc-empty{text-align:center;padding:10px 0;margin:0}
+.svc-form h2{margin:0}
+.svc-sub{font-size:13px;margin:16px 0 8px}
+.svc-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.svc-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:3px;border:1px solid var(--line,#d5c7b9);border-radius:13px;background:var(--paper,#f8f2eb)}
+.svc-seg button{border:0;background:none;border-radius:10px;padding:8px 4px;font:inherit;font-size:12.5px;color:var(--muted,#7f6b5a);min-height:38px}
+.svc-seg button[aria-pressed="true"]{background:var(--surface,#fefdfb);color:var(--ink,#2e2016);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.svc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.svc-chips button{border:1px solid var(--line,#d5c7b9);background:var(--surface,#fefdfb);color:var(--ink,#2e2016);border-radius:12px;padding:6px 10px;font:inherit;font-size:12.5px;min-height:36px}
+.svc-chips button[aria-pressed="true"]{background:var(--gold-soft,#e3d9cf);border-color:var(--gold,#665242);color:var(--gold,#665242);font-weight:700}
+.svc-check{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin:10px 0;color:var(--ink,#2e2016)}
+.svc-check input{width:18px;height:18px;margin-top:3px;flex:none}
+.svc-check small{display:block;color:var(--muted,#7f6b5a);font-size:11.5px}
+.svc-policy{border:1.5px solid var(--gold,#665242);background:var(--gold-soft,#e3d9cf);border-radius:14px;padding:11px 13px;font-size:12.5px;margin-top:12px;line-height:1.7;color:var(--ink,#2e2016)}
+.svc-policy b{display:block;color:var(--gold,#665242);font-size:12px;margin-bottom:2px}
+.svc-preview{display:flex;flex-wrap:wrap;gap:5px}
+.svc-preview span{background:var(--paper,#f8f2eb);border-radius:8px;padding:2px 8px;font-size:12px}
+.svc-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.svc-days button{border:1px solid var(--line,#d5c7b9);background:var(--surface,#fefdfb);border-radius:12px;padding:6px 0;font:inherit;font-size:11px;color:var(--muted,#7f6b5a);min-height:48px}
+.svc-days b{display:block;font-size:16px;color:var(--ink,#2e2016)}
+.svc-days button[aria-pressed="true"]{background:var(--ink,#2e2016);border-color:var(--ink,#2e2016);color:var(--paper,#f8f2eb)}
+.svc-days button[aria-pressed="true"] b{color:var(--paper,#f8f2eb)}
+.svc-days button:disabled{opacity:.35}
+/* إسطبلي: بخط الواجهة الحقيقي «خميس» بحجم ١١ عرضها ٣٣ والخانة عند ٣٢٠ عرضها ٣١ (وعند ٣٦٠ تساويها تمامًا).
+   على الشاشات الضيقة: فجوة أصغر وحرف أصغر قليلًا، فتتسع الخانة (~٣٣) ويضيق الاسم (~٣٠) دون تغيير النص. */
+@media (max-width:374.98px){.svc-days{gap:3px}.svc-days button{font-size:10px}}
+.svc-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.svc-slots button{border:1px solid var(--line,#d5c7b9);background:var(--surface,#fefdfb);border-radius:12px;padding:8px 4px;font:inherit;font-size:14px;font-weight:700;color:var(--ink,#2e2016);min-height:48px}
+.svc-slots small{display:block;font-weight:400;font-size:10.5px;color:var(--muted,#7f6b5a)}
+.svc-slots button[aria-pressed="true"]{border-color:var(--gold,#665242);background:var(--gold-soft,#e3d9cf);color:var(--gold,#665242)}
+.svc-slots button:disabled{opacity:.45}
+.svc-slots button:disabled small{color:var(--coral,#a54d3e)}
+.svc-full{width:100%;margin-top:12px}
+.svc-small{min-height:34px!important;padding:4px 12px!important;font-size:12px!important;width:auto!important}
+.svc-acts{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+.svc-bk{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line,#ece2d7)}
+.svc-bk:last-child{border-bottom:0}
+.svc-bk time{font-weight:800;font-size:15px}
+.svc-nm{font-size:13.5px;font-weight:600}
+.svc-nm small{display:block;font-weight:400;font-size:11.5px;color:var(--muted,#7f6b5a)}
+.svc-line{grid-column:1/-1;margin:0;font-size:11.5px}
+.svc-confirm{grid-column:1/-1;background:var(--paper,#f8f2eb);border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:6px}
+.svc-confirm p{margin:0 0 6px}
+.svc-coral{color:var(--coral,#a54d3e)}
+.svc-ok{background:var(--teal-soft,#dbefe8);color:var(--teal,#267c71);border-radius:14px;padding:12px 14px;font-size:13px;font-weight:600;margin-bottom:12px}
+.svc-bad{background:var(--coral-soft,#fae7df);color:var(--coral,#a54d3e);border-radius:14px;padding:12px 14px;font-size:13px;margin-bottom:12px}
+.svc-bad b{display:block}
+.svc-hero{background:var(--ink,#2e2016);color:var(--paper,#f8f2eb);border-radius:20px;padding:16px;margin:12px 0}
+.svc-hero small{opacity:.8;font-size:12px;display:block}
+.svc-big{font-size:28px;font-weight:800;margin-top:4px}
+.svc-big small{display:inline;font-size:12px;font-weight:400;margin-inline-start:4px}
+.svc-lines{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.svc-lines td{padding:8px 0;border-bottom:1px solid var(--line,#ece2d7);vertical-align:top}
+.svc-lines td:last-child{text-align:end;white-space:nowrap;font-weight:600}
+.svc-lines small{display:block;color:var(--muted,#7f6b5a);font-size:11px;font-weight:400}
+.svc-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:4px 0 12px}
+.svc-tabs button{flex:none;border:1px solid var(--line,#d5c7b9);background:var(--surface,#fefdfb);color:var(--ink,#2e2016);border-radius:20px;padding:6px 14px;font:inherit;font-size:12.5px;min-height:36px}
+.svc-tabs button[aria-pressed="true"]{background:var(--ink,#2e2016);border-color:var(--ink,#2e2016);color:var(--paper,#f8f2eb)}
+.svc-n{display:inline-block;min-width:18px;margin-inline-start:6px;background:var(--coral,#a54d3e);color:#fff;border-radius:9px;font-size:10.5px;padding:0 5px;text-align:center}
+.svc-gap{margin-top:14px}
+.svc-slotline{padding:8px 0;border-bottom:1px dashed var(--line,#ece2d7)}
+.svc-slotline:last-child{border-bottom:0}
+.svc-acc-head{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:start}
+.svc-acc-head span:first-child{display:grid}
+.svc-pay{align-items:end;margin-top:10px}
+.svc-pay .svc-full{grid-column:1/-1;margin-top:0}
+.svc-horse{border-top:1px solid var(--line,#ece2d7);margin:14px 0;padding-top:10px}
+.svc-horse h3{margin:0}
+.svc-horse>.button{margin-top:10px}
+.svc-record{background:var(--paper,#f8f2eb);border-radius:14px;padding:12px;margin-top:10px}
+.svc-req{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;border-bottom:1px solid var(--line,#ece2d7)}
+.svc-req input[inputmode="decimal"]{width:100%;min-height:40px;border:1px solid var(--line,#d5c7b9);border-radius:10px;padding:6px 8px;background:var(--surface,#fefdfb);color:var(--ink,#2e2016);font:inherit;text-align:end}
+.svc-charge{padding:8px 0;border-bottom:1px solid var(--line,#ece2d7);font-size:13px}
+.svc-strike{text-decoration:line-through;opacity:.6}
+.svc-link{border:0;background:none;padding:4px 0;color:var(--coral,#a54d3e);font:inherit;font-size:12px;text-decoration:underline}
+bdi{unicode-bidi:isolate}
+
+/* إسطبلي (الجولة ٣٠، م٧-١): «إيقاف مؤقت» تحت الخدمة الشهرية. */
+.svc-pauses { display: block; margin-top: 4px; }
+.svc-pause { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.svc-pause small { overflow-wrap: anywhere; }
+.svc-pause-form { margin-top: 6px; }
+.pause-preview { margin: 4px 0; }
+.account-pause { font-weight: 400; }
+.svc-pause-form .svc-two { min-width: 0; }
+.svc-pause-form input[type=date] { min-width: 0; width: 100%; }
