@@ -1,0 +1,140 @@
+import type { State, Row } from "./domain";
+import { ensure } from "./domain";
+import {stockWindow} from "./stock-values";
+import { financialSummary } from "./finance";
+
+export const financialActions = new Set([
+  "stock.purchase",
+  "stock.purchase.correct",
+  "stock.reconcile",
+  "stock.value",
+  "feeding.skip",
+  "finance.rollover",
+  "finance.snapshot",
+  "finance.reopen",
+  "finance.reclose",
+  "horse.save",
+  "horse.checkout",
+  "horse.restore",
+  "request.accept",
+  "meal.save",
+  "meal.delete",
+  "expense.save",
+  "expense.delete",
+  "expense.pay",
+  "expense.payment.void",
+  "income.pay",
+  "income.correct",
+  "income.void",
+  "income.collect",
+  "service.performance", "service.add.review", "service.add.respond",
+  "timing.change.review",
+  "horse.services.save",
+  "horse.service.pause",
+  "horse.service.resume",
+  "service.record",
+  "service.record.cancel",
+  "booking.cancel",
+  "booking.attendance",
+  "booking.fee.waive",
+]);
+const sources = [
+  "horses",
+  "mealTypes",
+  "expenses",
+  "income",
+  "expensePayments",
+] as const;
+export const followingMonth = (m: string) =>
+  new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1))
+    .toISOString()
+    .slice(0, 7);
+export function basis(s: State) {
+  return structuredClone(
+    Object.fromEntries(
+      sources.map((name) => [
+        name,
+        s[name].map((row) => {
+          const copy = { ...row };
+          for (const key of ["photoURL", "imageUrl", "imageURL"])
+            delete copy[key];
+          return copy;
+        }),
+      ]),
+    ),
+  );
+}
+export function closePeriods(s: State, today: string) {
+  const month = today.slice(0, 7);
+  // إسطبلي (D-011): شهر فتحه مالك الإسطبل أو نائبه للتعديل يبقى مفتوح لين يقفله هو (finance.reclose).
+  const reopened = new Set(s.financialPeriods.filter((p) => !p.closed && p.reopened).map((p) => String(p.id)));
+  const open = s.financialPeriods
+    .filter((p) => !p.closed && !p.reopened && p.id < month)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  for (const p of open) {
+    const previous = { ...s, ...p.basis, financialPeriods: [], inventoryTransactions:s.inventoryTransactions } as State;
+    previous.mealTypes=previous.mealTypes.map(m=>m.batchCostFrom ? {...m,
+      autoFeedingThrough:s.mealTypes.find(x=>x.id===m.id)?.autoFeedingThrough || m.autoFeedingThrough} : m);
+    let cursor = p.id,
+      count = 0;
+    while (cursor < month && count++ < 120) {
+      if (!reopened.has(cursor) && !s.financialPeriods.some((x) => x.id === cursor && x.closed)) {
+        const summary = structuredClone(financialSummary(previous, cursor, today));
+        Object.assign(summary,stockWindow(s,cursor));
+        const closed = {
+          id: cursor,
+          closed: true,
+          summary,
+          basis: p.basis,
+          createdAt: today + "T09:00:00.000Z",
+          source: "automatic",
+          basisStartedAt: p.basisStartedAt || p.createdAt,
+        };
+        ensure(
+          new TextEncoder().encode(JSON.stringify(closed)).length < 850000,
+          "حجم الشهر المقفل يحتاج ترقية التخزين؛ لم تُحفظ العملية",
+        );
+        s.financialPeriods = s.financialPeriods.filter((x) => x.id !== cursor);
+        s.financialPeriods.push(closed);
+      }
+      cursor = followingMonth(cursor);
+    }
+    ensure(cursor === month, "تحتاج الفترات القديمة إلى ترحيل قبل المتابعة");
+  }
+}
+export function refreshPeriod(s: State, today: string) {
+  const month = today.slice(0, 7),
+    old = s.financialPeriods.find((p) => p.id === month);
+  ensure(!old?.closed, "الشهر مقفل ولا يقبل تعديلًا");
+  for (const h of s.horses)
+    if (!h.boardingHistory?.length)
+      h.boardingHistory = [
+        {
+          month: "0000-00",
+          fee: Number(h.boardingFee || 0),
+          policy: h.billingPolicy || "full_month",
+        },
+      ];
+  const data = basis(s);
+  // Keep well below Firestore's 1 MiB document limit, including UTF-8 Arabic.
+  ensure(
+    new TextEncoder().encode(JSON.stringify(data)).length < 600000,
+    "حجم أساس الحساب الشهري يحتاج ترقية التخزين؛ لم تُحفظ العملية",
+  );
+  const p: Row = {
+    id: month,
+    closed: false,
+    basis: data,
+    createdAt: old?.createdAt || today + "T09:00:00.000Z",
+    updatedAt: today + "T09:00:00.000Z",
+    basisStartedAt: old?.basisStartedAt || today,
+  };
+  s.financialPeriods = s.financialPeriods.filter((x) => x.id !== month);
+  s.financialPeriods.push(p);
+}
+export function assertOpenPeriod(s: State, day: string) {
+  ensure(
+    !s.financialPeriods.some((p) => p.id === day.slice(0, 7) && p.closed),
+    "هذا الشهر محفوظ ومقفل؛ اختر تاريخًا في شهر مفتوح",
+  );
+}
