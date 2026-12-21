@@ -11,7 +11,7 @@ import {
   coveredFeedPlan,ownerExpense,
 } from "./estimates";
 import { businessDay } from "./dates";
-import { horseAccount } from "./accounts";
+import { ALL_OWNERS, horseAccount } from "./accounts";
 import { stayDays, billingStartDay } from "./boarding";
 import { activeReceipt, receiptCash, visitorCash, visitorRevenue } from "./receipt-cash";
 import { chargeReversals, serviceRevenue } from "./services";
@@ -114,7 +114,7 @@ function calculateHorseFinance(s: State, h: Row, month: string, consumption = re
   );
   // إسطبلي (الجولة ٢٦، ح-1): إيراد الإيواء = بنود الإيواء في كشف الخيل لشهر دورتها. يبدأ من بداية الاحتساب
   // لا من تاريخ الدخول، فيساوي ما حُسب على المالك بالهللة (قائمة الدخل، دخل الخيل، التقرير، التصدير، النسخة المحفوظة).
-  const account = horseAccount(s, h, end, end);
+  const account = horseAccount(s, h, end, end, ALL_OWNERS);
   const expected = active && !privateHorse ? boardingRevenue(account.items, month) : 0;
   const projectedExpenses: Row[] = (h.accountExtras || []).filter((x: Row) =>
     x.incurredAt && day(x.incurredAt).slice(0,7) === month && !s.expenses.some(e => e.id === x.expenseId));

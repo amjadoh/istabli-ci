@@ -2,7 +2,7 @@
 // في الإسطبل «يختاره مالك الخيل (أول الشهر أو آخره)»، ويوافق عليه مالك الإسطبل أو يرفضه. الموافقة تسري من أول شهر لم يحل
 // موعده، بلا أثر رجعي، بمنطق تعديل الموعد من نموذج الخيل نفسه (الجولة ٢٦، ح-10).
 import { ensure, nextMonth, OPEN_REQUEST, type Actor, type Command, type Row, type State } from "./domain";
-import { chargeDueDate, cycleDueDate, horseAccount, refreshAccountBalance } from "./accounts";
+import { ALL_OWNERS, chargeDueDate, cycleDueDate, horseAccount, refreshAccountBalance } from "./accounts";
 import { businessDay } from "./dates";
 import { stableSetup } from "./stable-setup";
 import { isPrivateHorse } from "./services";
@@ -31,7 +31,7 @@ export function scheduleTimingChange(s: State, old: Row, timing: Timing, today: 
   const changed = { ...old, paymentTiming: timing, timingHistory: undefined };
   const charges = new Map(((old.serviceCharges || []) as Row[]).map((c) => ["service_charge_" + c.id, businessDay(c.date)]));
   const fixed: string[] = [];
-  for (const item of horseAccount(s, old, today).items) {
+  for (const item of horseAccount(s, old, today, undefined, ALL_OWNERS).items) {
     if (item.kind === "opening") continue;
     // شهر البند الذي يحدد موعده: شهر الدورة للإيواء والخدمة الشهرية، ويوم المصروف أو الخدمة المسجلة لغيرهما.
     const day = item.kind === "boarding" ? String(item.cycleKey || item.dueDate)

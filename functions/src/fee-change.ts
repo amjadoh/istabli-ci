@@ -2,7 +2,7 @@
 // تغيير رسوم إيواء خيل قائم يسري افتراضيًا من الشهر القادم. والشهر الحالي مسموح فقط إن لم يُسدَّد من رسوم إيوائه شيء ولم يحل موعدها.
 // سجل الرسوم (`boardingHistory`) يبقي الرسوم السابقة للأشهر قبل شهر السريان. دوال خالصة يستعملها الخادم (horse.save) والنموذج.
 import type { Row, State } from "./domain";
-import { horseAccount } from "./accounts";
+import { ALL_OWNERS, horseAccount } from "./accounts";
 import { boardingTerms } from "./boarding";
 
 export const FEE_FROM_INVALID = "حدد الشهر الذي تسري منه الرسوم الجديدة: هذا الشهر أو شهر بعده خلال سنة";
@@ -20,7 +20,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** متى يجوز أن تسري الرسوم الجديدة. `reason`: "paid" سُدّد من رسوم الشهر الحالي شيء، "due" حلّ موعدها، "" مسموح. */
 export function feeChangeWindow(s: State, h: Row, today: string) {
   const current = today.slice(0, 7);
-  const items = horseAccount(s, h, today).items;
+  const items = horseAccount(s, h, today, undefined, ALL_OWNERS).items;
   const cycle = items.find((x) => x.kind === "boarding" && String(x.cycleKey || x.dueDate).slice(0, 7) === current);
   // إسطبلي (الجولة ٣١، ن-4): الشهر «مدفوع» إن سُدّد شيء من أي بند شهري فيه (الإيواء أو خدمة شهرية تتبعه)؛ كان: الإيواء وحده، فخيل
   // رسومه صفر وخدمته الشهرية مدفوع منها يُغيَّر أساسه من الشهر الحالي ويتغير مبلغ خدمة مدفوعة.

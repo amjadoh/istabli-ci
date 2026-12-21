@@ -14,7 +14,9 @@ import {
   monthEnd,
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
-import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts } from "./accounts";
+import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, ownerPeriodsOf } from "./accounts";
+import { OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, type OwnerTransferChoice } from "./owner-transfer";
+import { needs as operateNeeds } from "./operate-needs";
 import { stockWindow } from "./stock-values";
 import {
   financialActions,
@@ -161,7 +163,7 @@ export const HORSE_OWNER_LOCKED_STAFF = "تغيير مالك خيل له بنو�
  *  إسطبلي (الجولة ٣١، الإصلاح الثامن، الحكم ١): يقرأ كل بند مسجل على الخيل أيًّا كان تاريخه: الكشف حتى ما بعد آخر تاريخ مسجل
  *  (مصروف على المالك، وخدمة مسجلة، و«رصيد سابق»)، لا حتى نهاية الشهر وحده. كان: مصروف 5 يناير يفلت في 10 ديسمبر. */
 export function horseHasStatementItems(s: State, h: Row, today: string) {
-  return horseAccount(s, h, today, statementHorizon(s, h, today)).items.length > 0;
+  return horseAccount(s, h, today, statementHorizon(s, h, today), ALL_OWNERS).items.length > 0;
 }
 /** إسطبلي (الجولة ٣١، الإصلاح التاسع، حكم المدير على البند ٥ من الإصلاح الثامن): كشف الخيل كله يتبع الخيل إلى مالكه الحالي، فرسوم حجز
  *  مؤكد تقع عند الحضور على من يملك الخيل حينها. لذلك قفل المالك للموظف يعدّ أيضًا حجزًا مؤكدًا برسوم (> 0) على الخيل. لا يُعدّ: الملغي،
@@ -340,6 +342,7 @@ function syncOwnerCharge(s: State, expenseId: string) {
         r.expenseShares?.some((x: Row) => x.expenseId === expenseId));
     if (amount && expense?.frequency === "once" && !legacySettled) rest.push({
       id: "expense_" + expenseId, expenseId, amount, incurredAt: businessDay(expense.incurredAt || expense.createdAt), dueDate: businessDay(expense.incurredAt || expense.createdAt),
+      ...(expense.createdAt ? { createdAt: String(expense.createdAt) } : {}),
       name: cashCategory(expense) === "salary" ? "مبلغ محمّل على حساب الخيل" : expense.name,
     });
     h.accountExtras = rest;
@@ -393,8 +396,10 @@ export function visibleState(s: State, a: Actor): State {
     bookingSlots,
     // إسطبلي (الجولة ٣٢، N-09، حكم المدير): حجز الخيل يتبع الخيل لا من أنشأه: يراه مالك الخيل الحالي وحده (في «حجوزاتي» وكشف الحساب).
     // المالك السابق لا يرى حجزًا لخيل لم يعد له، ولو بقي باسمه (طلب معلّق قبل النقل)؛ والمؤكد ينتقل إلى المالك الجديد في horse.save.
+    // إسطبلي (D-021): وحجز بقي باسم المالك القديم بعد نقل الملكية باختيار «يبقى على المالك القديم» (bookingIds في فترته).
     bookings: (s.bookings || []).filter((b) => (b.who === "owner" && b.ownerId === (a.ownerRecordId || a.uid)
-      && s.horses.some((h) => h.id === b.horseId && h.ownerId === (a.ownerRecordId || a.uid))) || ownVisit(b)),
+      && s.horses.some((h) => h.id === b.horseId && (h.ownerId === (a.ownerRecordId || a.uid) || ownerPeriodsOf(h).some((p) =>
+        p.ownerId === (a.ownerRecordId || a.uid) && (p.bookingIds || []).includes(b.id))))) || ownVisit(b)),
     visitorAccounts,
     users: s.users.filter((u) => u.id === a.uid),
     horses: s.horses.filter((h) => h.ownerId === (a.ownerRecordId || a.uid)),
@@ -758,6 +763,22 @@ export function applyCommand(
       const owner =
         s.owners.find((o) => o.id === d.ownerId) || find(s, "users", d.ownerId);
       ensure(!owner.disabled && !owner.deleted, "سجل المالك معطل أو محذوف");
+      // إسطبلي (D-021، قرار أمجد ٢١ ديسمبر، T-091): نقل الملكية لمالك جديد. لو على الخيل مبلغ أو حجز برسوم، مالك الإسطبل أو نائبه
+      // يختار: «move» المبلغ ينتقل للجديد، أو «keep» يبقى على القديم والجديد يبدأ من صفر من اليوم. الحجوزات الجاية تتبع نفس الاختيار.
+      // فترة المالك القديم (حصته من كل بند) تنحسب من الكشف قبل أي تعديل وتنحفظ على الخيل بعد الحفظ.
+      const ownerChanged = !!old && String(old.ownerId ?? "") !== String(owner.id);
+      let transferChoice: OwnerTransferChoice | undefined, transferPeriod: ReturnType<typeof ownerTransferPeriod> = null;
+      if (ownerChanged) {
+        const need = ownerTransferNeed(s, old!, today);
+        const asked = d.ownerTransfer;
+        if (need.needed) {
+          ensure(a.role === "admin", OWNER_TRANSFER_ADMIN);
+          ensure(OWNER_TRANSFER_CHOICES.includes(asked), OWNER_TRANSFER_REQUIRED);
+        } else ensure(asked === undefined || asked === null || asked === "" || OWNER_TRANSFER_CHOICES.includes(asked), OWNER_TRANSFER_INVALID);
+        // بدون مبلغ ولا حجز برسوم ولا دفع مقدّم: الاختياران نفس النتيجة (اللي دفعه القديم يبقى له)، فيمشي «move».
+        transferChoice = OWNER_TRANSFER_CHOICES.includes(asked) ? asked : "move";
+        transferPeriod = ownerTransferPeriod(s, old!, transferChoice!, today, now, a, c.requestId);
+      }
       // إسطبلي (الجولة ٢٩، ح-15): تاريخ الدخول يُحفظ في سجل الخيل ولا يغيّر حساب شهر مقفل (r26-items.md:10)، فخيل جديد
       // دخل في شهر مقفل يُقبل. يبقى المنع على «بداية احتساب رسوم الإيواء» (أدناه)، والتغذية الآلية لا تعود لأيام سُجّلت
       // (تبدأ من آخر يوم سُجّل صرفه، والأمر لا يُقبل وفيه صرف متأخر)، فلا يتغير مخزون شهر مقفل ولا تقريره.
@@ -818,10 +839,7 @@ export function applyCommand(
           d.dueDate === old.dueDate,
           "موعد الاستحقاق يحدّث من كشف الحساب بعد تسجيل الدفعات",
         );
-        ensure(
-          d.ownerId === old.ownerId,
-          "الخيل مرتبط بكشف حساب؛ لا يمكن تغيير المالك مباشرة",
-        );
+        // إسطبلي (D-021): تغيير مالك خيل عليه دفعات صار نقل ملكية (ownerTransfer أدناه)؛ كان يُرفض «لا يمكن تغيير المالك مباشرة».
       }
       // إسطبلي (الجولة ٣١، م٣): لا يُحوَّل إلى «ملك الإسطبل» خيل عليه مبلغ متبقٍ أو له رسوم في تقرير مقفل؛ سداد المتبقي أو «إخراج الخيل».
       if (old && d.status === "private" && old.status !== "private") {
@@ -829,7 +847,7 @@ export function applyCommand(
         ensure(!problem, problem);
       }
       if (old?.accountVersion) {
-        old.accountCycles = horseAccount(s, old, today)
+        old.accountCycles = horseAccount(s, old, today, undefined, ALL_OWNERS)
           .items.filter((x) => x.kind === "boarding")
           .map((x) => ({
             dueDate: x.cycleKey || x.dueDate,
@@ -975,8 +993,8 @@ export function applyCommand(
         if (old && saved.entryDate !== old.entryDate && receipted) {
           const unchanged = { ...saved, entryDate: old.entryDate };
           const monthOf = (x: { cycleKey?: string; dueDate: string }) => String(x.cycleKey || x.dueDate).slice(0, 7);
-          const before = horseAccount({ ...s, horses: s.horses.map((x) => (x.id === id ? unchanged : x)) }, unchanged, today).items;
-          const after = horseAccount(s, saved, today).items;
+          const before = horseAccount({ ...s, horses: s.horses.map((x) => (x.id === id ? unchanged : x)) }, unchanged, today, undefined, ALL_OWNERS).items;
+          const after = horseAccount(s, saved, today, undefined, ALL_OWNERS).items;
           const claim = (items: typeof after, m: string) => money(items.filter((x) => monthOf(x) === m).reduce((n, x) => n + x.amount, 0));
           const paidMonths = [...new Set(before.filter((x) => x.paid > 0).map(monthOf))];
           ensure(paidMonths.every((m) => claim(before, m) === claim(after, m)), ENTRY_DATE_PAID_MONTH);
@@ -993,10 +1011,12 @@ export function applyCommand(
         }
         if (plan.entries.length) saved.priorBoarding = plan.entries;
         else delete saved.priorBoarding;
+        if (transferPeriod) saved.ownerPeriods = [...ownerPeriodsOf(old!), transferPeriod];
       }
       // إسطبلي (الجولة ٣٢، N-09، حكم المدير): الحجوزات المؤكدة لهذا الخيل تنتقل مع الخيل إلى مالكه الجديد (يراها في «حجوزاتي»، ورسومها
       // على كشفه). الطلب المعلّق يبقى باسم من طلبه فلا يُؤكَّد (BOOKING_OWNER_CHANGED)، ولا يراه أحد المالكين؛ الإدارة ترفضه.
-      if (old && String(old.ownerId ?? "") !== String(owner.id))
+      // إسطبلي (D-021): «keep» الحجوزات تبقى باسم المالك القديم ورسومها عليه (bookingIds في فترته)؛ «move» تنتقل كما كانت.
+      if (ownerChanged && transferChoice === "move")
         for (const b of s.bookings || [])
           // إسطبلي (الجولة ٣٢، الإصلاح، R-1/R-2): وكل حجز أمواله على كشف الخيل (حضر، لم يحضر برسوم ولو أُلغيت، إلغاء متأخر)؛ كان المؤكد وحده،
           // فيبقى حجز «لم يحضر» باسم المالك السابق فيقرؤه (القواعد تتبع ownerId) ويُشعَر بإلغاء رسوم صارت على كشف غيره.
@@ -1728,7 +1748,7 @@ export function applyCommand(
       if (s.financialPeriods.some(p => p.closed && p.id === businessDay(receipt.cashRecognitionAt || receipt.collectedAt).slice(0, 7)))
         receipt.reversalAt = today + "T09:00:00.000Z";
       refreshAccountBalance(s, h, today, now);
-      ownerId = h.ownerId;
+      ownerId = receipt.ownerId || h.ownerId;
       break;
     }
     case "income.correct":
@@ -1786,7 +1806,11 @@ export function applyCommand(
         if (s.financialPeriods.some(p => p.closed && p.id === businessDay(original.cashRecognitionAt || original.collectedAt).slice(0, 7)))
           original.reversalAt = today + "T09:00:00.000Z";
       }
-      const plan = planPayment(s, h, { ...d, amount }, today);
+      // إسطبلي (D-021): دفعة المالك السابق لخيل منتقل تروح لبنود فترته بس، ودفعة الحالي لبنوده (D-108 الأقدم أول داخل كل كشف).
+      const payer = String(original ? original.ownerId ?? h.ownerId : d.payerId || h.ownerId);
+      const payerPeriod = payer === String(h.ownerId) ? undefined : ownerPeriodsOf(h).find((p) => String(p.ownerId) === payer);
+      ensure(payer === String(h.ownerId) || !!payerPeriod, PREVIOUS_OWNER_UNKNOWN);
+      const plan = planPayment(s, h, { ...d, amount }, today, payer);
       if (d.paymentType === "monthly" && !correcting)
         ensure(
           !plan.account.items.some((x) => x.remaining > 0 && x.dueDate.slice(0, 7) < paidAt.slice(0, 7)),
@@ -1837,7 +1861,7 @@ export function applyCommand(
       ensure(h.accountAnchor || h.dueDate, "حدد موعد الاستحقاق الأول للخيل");
       h.accountAnchor = h.accountAnchor || h.dueDate;
       h.accountVersion = 1;
-      h.accountCycles = plan.account.items
+      h.accountCycles = horseAccount(s, h, today, undefined, ALL_OWNERS).items
         .filter((x) => x.kind === "boarding")
         .map((x) => ({
           dueDate: x.cycleKey || x.dueDate,
@@ -1850,8 +1874,8 @@ export function applyCommand(
         id: c.requestId,
         horseId: h.id,
         horseName: h.name,
-        ownerId: h.ownerId,
-        ownerName: h.ownerName || "",
+        ownerId: payerPeriod ? payer : h.ownerId,
+        ownerName: (payerPeriod ? payerPeriod.ownerName : h.ownerName) || "",
         amount,
         accountVersion: 1,
         paymentType: d.paymentType,
@@ -1888,7 +1912,7 @@ export function applyCommand(
           ...(targetClosed ? { cashRecognitionAt: today + "T09:00:00.000Z" } : {}),
         } : {}),
       });
-      const after = horseAccount(s, h, today);
+      const after = horseAccount(s, h, today, undefined, ALL_OWNERS);
       for (const item of after.items.filter((x) => x.kind === "expense")) {
         const e = s.expenses.find((e) => e.id === item.expenseId);
         if (!e) continue;
@@ -1904,6 +1928,7 @@ export function applyCommand(
           id: x.id,
           expenseId: x.expenseId,
           ...(x.incurredAt ? {incurredAt:x.incurredAt} : {}),
+          ...(x.createdAt ? {createdAt:x.createdAt} : {}),
           dueDate: x.dueDate,
           name: x.name,
           amount: x.amount,
@@ -1917,7 +1942,7 @@ export function applyCommand(
       h.dueDate = unpaid?.cycleKey || nextMonth(last);
       h.updatedAt = now;
       refreshAccountBalance(s, h, today, now);
-      ownerId = h.ownerId;
+      ownerId = payerPeriod ? payer : h.ownerId;
       break;
     }
     case "income.collect": {
@@ -1966,6 +1991,9 @@ export function applyCommand(
   for(const meal of s.mealTypes)validateBatchBalance(meal);
   for (const p of s.financialPeriods) if (reopenedForAdmin.has(String(p.id))) p.closed = false;
   if (financialActions.has(c.action)||["finance.setup","expense.start","expense.salary.settle-history"].includes(c.action)) refreshPeriod(s, today);
+  // إسطبلي (D-021): كشف كل مالك سابق لخيل تغيّر في هالأمر يتحدّث في سجل نشاطه (يقراه من التطبيق). بس للأوامر اللي تقرأ الخيل والدفعات،
+  // عشان الكشف ينحسب من الدفعات كلها مو من جزء منها.
+  if (operateNeeds[c.action]?.includes("horses") && operateNeeds[c.action]?.includes("income")) refreshTransferredAccounts(input, s, today, now);
   s.activities.push({
     id: c.requestId,
     action: c.action,

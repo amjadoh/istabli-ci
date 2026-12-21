@@ -680,6 +680,23 @@ export const serverMessages = {
     "ar": "الشهر غير مفتوح للتعديل",
     "en": "The month is not open for editing."
   },
+  // إسطبلي (D-021، T-091): نقل ملكية الخيل. الإنجليزي ينراجع مع أحمد (T-056).
+  "ownerTransferRequired": {
+    "ar": "على الخيل مبلغ أو حجز برسوم: اختر هل المبلغ ينتقل للمالك الجديد أو يبقى على المالك الحالي.",
+    "en": "This horse has an amount or a booking with fees: choose whether the amount moves to the new owner or stays with the current owner."
+  },
+  "ownerTransferAdmin": {
+    "ar": "نقل ملكية خيل عليه مبلغ أو حجز برسوم لمالك الإسطبل أو نائبه.",
+    "en": "Only the stable owner or the deputy can transfer a horse that has an amount or a booking with fees."
+  },
+  "ownerTransferInvalid": {
+    "ar": "اختيار نقل الملكية غير صحيح.",
+    "en": "The ownership transfer choice is not valid."
+  },
+  "previousOwnerUnknown": {
+    "ar": "هذا المالك ما هو مالك سابق لهذا الخيل.",
+    "en": "This owner is not a previous owner of this horse."
+  },
   "choosePrepaidExit": {
     "ar": "رسوم إيواء شهر الخروج مدفوعة؛ اختر: المتبقي دفعة مقدّمة للمالك، أو لا يرجع شيء ويُحسب الشهر كاملًا",
     "en": "The checkout month's boarding fees are paid. Choose: keep the rest as an advance payment for the owner, or refund nothing and charge the full month."

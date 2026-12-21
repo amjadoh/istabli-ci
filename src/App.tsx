@@ -1,4 +1,5 @@
 import { horseCardFigures, accountToDateText } from "./account-labels";
+import { TransferredHorses } from "./transferred-horses";
 import { LegalLinks } from "./legal-pages";
 import { Unit, unitInText } from "./display-unit";
 // إسطبلي (الجولة ٢٥): أسماء الحالات والتكرار من record-labels.ts، ومنها يقرأ التصدير أيضًا.
@@ -118,7 +119,7 @@ import { leaveStable, stableCard, type StableCard } from "./layer-service";
 import { FeeFromQuestion, feeFromValue, termsChanged } from "./fee-from";
 import { scheduledFee } from "../functions/src/fee-change";
 import { boardingTerms, billingStartDay } from "../functions/src/boarding";
-import { BillingStartQuestion, InfoTip, PrivateConversionNotice, horseOwnerLock, horseOwnerOptions, ownerChangeWarning, billingStartDate, defaultBillingMonth, followArrival, savedHorseBilling, horseFormPayload } from "./billing-start";
+import { BillingStartQuestion, InfoTip, PrivateConversionNotice, OwnerTransferQuestion, horseOwnerLock, horseOwnerOptions, ownerChangeWarning, billingStartDate, defaultBillingMonth, followArrival, savedHorseBilling, horseFormPayload } from "./billing-start";
 import { stableSetup, defaultHorseTiming } from "../functions/src/stable-setup";
 import { StableSetupForm } from "./stable-setup";
 import { countText, newestFirst } from "./list-order";
@@ -1871,6 +1872,8 @@ function AppScreens() {
                   ) : undefined,
                 )}
                 {ownerId && <CollectionHistory state={s} ownerId={ownerId}/>}
+                {/* إسطبلي (D-021): خيل انتقل لمالك جديد وبقي على المالك القديم مبلغ منه. */}
+                {ownerId && <TransferredHorses state={s} ownerId={ownerId}/>}
                 {ownerId && <div className="actions owner-actions">
                   <Button onClick={()=>newRequest()}><Plus aria-hidden="true" /> {message("registerHorse")}</Button>
                   <Button kind="outline" onClick={()=>go("requests")}>{message("myRequests")}</Button>
@@ -3337,8 +3340,8 @@ function FormView({
         </fieldset>
       )}
       {form.extraBelow}
-      {/* إسطبلي (الجولة ٣٢، N-02): قبل حفظ تغيير المالك: ما ينتقل إلى المالك الجديد. */}
-      {ownerMove && <p className="notice warning owner-change-warning" role="status">{ownerMove}</p>}
+      {/* إسطبلي (D-021، T-091 وT-036): تغيير مالك خيل عليه مبلغ أو حجز برسوم: سؤال «ينتقل للمالك الجديد أو يبقى على الحالي» والأثر تحته. */}
+      {ownerMove && <OwnerTransferQuestion state={state} values={{ ...v, ...lockedValues }} update={update} today={today()} role={form.ownerChangeRole} />}
       <button
         className="button gold"
         type="submit"

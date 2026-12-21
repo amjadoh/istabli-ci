@@ -138,6 +138,8 @@ export function IncomeStatement({ state }: { state: State }) {
         <table className="hf-table">
           <tbody>
             <tr><td>{t("ownerDuesAndVisitorPayments")}<small>{displayNumber(months)} {months === 1 ? t("month") : months <= 10 ? t("months2") : t("months")}</small></td><td><bdi>{amount(s.revenue)}</bdi></td></tr>
+            {/* إسطبلي (D-017): «مصروفات على المالك» تكلفة بنفس مبلغ استردادها في الإيراد، مثل التقرير. */}
+            {s.recoveries > 0 && <tr><td>{t("ownerBilledExpenses")}</td><td><bdi>{paren(s.recoveries)}</bdi></td></tr>}
             <tr><td>{t("salaries2")}</td><td>{s.salary==null ? t("breakdownUnavailable") : paren(s.salary)}</td></tr>
             <tr><td>{t("operations2")}</td><td>{s.salary==null ? t("breakdownUnavailable") : paren(s.operating-s.salary)}</td></tr>
             <tr><td>{t("usedForHorses")}</td><td><bdi>{paren(s.feed)}</bdi></td></tr>

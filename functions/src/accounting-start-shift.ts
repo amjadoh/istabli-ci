@@ -7,7 +7,7 @@ import type { Row, State } from "./domain";
 import { money } from "./domain";
 import { amountText } from "./amount-text";
 import { accountingStart } from "./accounting-boundary";
-import { horseAccount } from "./accounts";
+import { ALL_OWNERS, horseAccount } from "./accounts";
 import { businessDay } from "./dates";
 import { receiptCash } from "./receipt-cash";
 
@@ -63,8 +63,8 @@ export function accountingStartProblem(s: State, startMonth: string, today: stri
   const dropped = () => {
     const moved = withAccountingStart(s, startMonth);
     for (const h of s.horses) {
-      const kept = new Set(horseAccount(moved, h, today).items.map((x) => x.id));
-      const lost = horseAccount(s, h, today).items.filter((x) => x.amount > 0 && x.remaining > 0 && !kept.has(x.id))
+      const kept = new Set(horseAccount(moved, h, today, undefined, ALL_OWNERS).items.map((x) => x.id));
+      const lost = horseAccount(s, h, today, undefined, ALL_OWNERS).items.filter((x) => x.amount > 0 && x.remaining > 0 && !kept.has(x.id))
         .reduce((n, x) => n + Math.round(x.remaining * 100), 0);
       if (lost > 0) return { horse: String(h.name || ""), amount: lost / 100 };
     }
@@ -77,7 +77,7 @@ export function accountingStartProblem(s: State, startMonth: string, today: stri
   const lost = dropped();
   if (lost) return { problem: accountingStartDropsCharge(lost.horse, lost.amount), firstPayment: "" };
   // إسطبلي (الجولة ٢٧، إصلاح البند ١): تقديم البداية يُسقط من الكشف أشهر إيواء محسوبة على الخيل (ولو مسددة).
-  if (s.horses.some((h) => horseAccount(s, h, today).items.some((x) => x.kind === "boarding" && x.amount > 0 &&
+  if (s.horses.some((h) => horseAccount(s, h, today, undefined, ALL_OWNERS).items.some((x) => x.kind === "boarding" && x.amount > 0 &&
     String(x.cycleKey || x.dueDate).slice(0, 7) < startMonth)))
     return { problem: ACCOUNTING_START_AFTER_BOARDING, firstPayment: "" };
   return { problem: "", firstPayment: "" };
@@ -88,7 +88,7 @@ export type OwnerShift = { ownerId: string; ownerName: string; before: number; a
 function lateByOwner(s: State, today: string) {
   const out = new Map<string, { name: string; cents: number }>();
   for (const h of s.horses) {
-    const late = horseAccount(s, h, today).items.filter((x) => x.dueDate < today)
+    const late = horseAccount(s, h, today, undefined, ALL_OWNERS).items.filter((x) => x.dueDate < today)
       .reduce((n, x) => n + Math.round(x.remaining * 100), 0);
     const key = String(h.ownerId || "");
     const row = out.get(key) || { name: String(h.ownerName || s.owners.find((o) => o.id === key)?.displayName || ""), cents: 0 };

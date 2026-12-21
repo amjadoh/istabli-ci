@@ -7,7 +7,7 @@
 import type { Row, State } from "./domain";
 import { money, statementHorizon, horseHasFeeBooking } from "./domain";
 import { accountingView } from "./accounting-boundary";
-import { horseAccount } from "./accounts";
+import { ALL_OWNERS, horseAccount } from "./accounts";
 import { billingStartDay } from "./boarding";
 import { activeCharge, chargeReversals, isPrivateHorse, reversedCharge } from "./services";
 import { businessDay } from "./dates";
@@ -90,8 +90,8 @@ export function priorBoardingPlan(s: State, old: Row | null, h: Row, today: stri
   const periods = new Map(closed.map((p) => [String(p.id), p]));
   const isPrivate = h.status === "private" || (h.status === "archived" && h.previousStatus === "private");
   // إسطبلي (الجولة ٣١، م١): بداية الاحتساب من الكشف والسندات معًا (billingStartDay مع السندات القديمة)، داخل horseAccount.
-  const before = old ? horseAccount({ ...s, horses: s.horses.map((x) => (x.id === old.id ? old : x)) }, old, today).items : [];
-  const after = isPrivate ? [] : horseAccount(s, h, today).items;
+  const before = old ? horseAccount({ ...s, horses: s.horses.map((x) => (x.id === old.id ? old : x)) }, old, today, undefined, ALL_OWNERS).items : [];
+  const after = isPrivate ? [] : horseAccount(s, h, today, undefined, ALL_OWNERS).items;
   const locked = ((old?.priorBoarding || []) as PriorBoardingEntry[]).filter((e) => periods.has(e.recognizedIn))
     .map((e) => ({ month: e.month, recognizedIn: e.recognizedIn, ...recognizedOf(e, before, periods, String(h.id)) }));
   const entries: PriorBoardingEntry[] = [...locked];
@@ -122,7 +122,7 @@ export function billingStartDrop(s: State, old: Row, h: Row, today: string): { a
   const stateWith = (x: Row) => ({ ...s, horses: s.horses.some((y) => y.id === x.id) ? s.horses.map((y) => (y.id === x.id ? x : y)) : [...s.horses, x] });
   const due = (x: Row) => {
     const out = new Map<string, number>();
-    for (const i of horseAccount(stateWith(x), x, today).items)
+    for (const i of horseAccount(stateWith(x), x, today, undefined, ALL_OWNERS).items)
       if (i.amount > 0 && i.remaining > 0 && i.dueDate <= today) {
         const key = i.kind + "|" + String(i.cycleKey || i.dueDate).slice(0, 7);
         out.set(key, (out.get(key) || 0) + Math.round(i.remaining * 100));
@@ -149,7 +149,7 @@ export type StatementSnapshot = Map<string, { cents: number; dueCents: number; o
 export function statementSnapshot(s: State, horses: Row[], today: string): StatementSnapshot {
   const out: StatementSnapshot = new Map(), current = today.slice(0, 7);
   for (const h of horses)
-    for (const i of horseAccount(s, h, today, statementHorizon(s, h, today)).items) {
+    for (const i of horseAccount(s, h, today, statementHorizon(s, h, today), ALL_OWNERS).items) {
       const monthly = i.kind === "boarding" || (i.kind === "service" && !i.id.startsWith("service_charge_"));
       const month = i.kind === "boarding" ? boardingMonth(i) : monthly ? i.id.slice(-7) : "";
       if (monthly && month > current) continue;
@@ -201,7 +201,7 @@ export function privateConversionProblem(s: State, h: Row, today: string) {
   if (isPrivateHorse(h)) return "";
   // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-٣): كل بند مسجّل أيًّا كان تاريخه (حتى statementHorizon، كقفل المالك)؛ كان حتى نهاية الشهر وحده،
   // فمصروف على المالك بتاريخ يناير يسقط بصمت (300 ← 0).
-  if (horseAccount(s, h, today, statementHorizon(s, h, today)).items.some((x) => x.amount > 0)) return PRIVATE_OUTSTANDING;
+  if (horseAccount(s, h, today, statementHorizon(s, h, today), ALL_OWNERS).items.some((x) => x.amount > 0)) return PRIVATE_OUTSTANDING;
   // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-٤): حجز مفتوح برسوم (معلّق أو مؤكد) تتعذر رسومه على «ملك الإسطبل».
   if (horseHasFeeBooking(s, h)) return PRIVATE_FEE_BOOKING;
   const view = accountingView(s), current = today.slice(0, 7);

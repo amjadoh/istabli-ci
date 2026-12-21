@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { Row, State } from "../functions/src/domain";
 import { applyCommand, prepareFinancialCommand, HORSE_CHANGED_SINCE_OPENED, HORSE_OWNER_LOCKED_STAFF, horseOwnerLockedForStaff, statementHorizon } from "../functions/src/domain";
 import { hasReceipts } from "../functions/src/accounts";
+import { ownerTransferNeed } from "../functions/src/owner-transfer";
 import { businessDay } from "../functions/src/dates";
 import { feeFromValue, termsChanged } from "./fee-from";
 import { horseAccount, cycleDueDate, endOfMonth } from "../functions/src/accounts";
@@ -368,22 +369,49 @@ export function horseOwnerOptions(state: Pick<State, "owners" | "users">, label:
 }
 /** إسطبلي (الجولة ٣٢، N-02، حكم المدير في الإصلاح التاسع للجولة ٣١): قبل حفظ تغيير مالك الخيل من مالك الإسطبل أو نائبه: ما ينتقل إلى المالك
  *  الجديد (المتبقي على هذا الخيل، وعدد الحجوزات المؤكدة)، ويُحذف الجزء الذي قيمته صفر. بلا بنود ولا حجوزات: "". */
-export function ownerChangeWarning(state: State, values: Vals, today: string, role?: string): string {
-  if (role !== "admin" || !values.id) return "";
+/** إسطبلي (D-021، T-091 وT-036): تغيير مالك خيل في النموذج: كم عليه (كل بند مسجل غير مسدد، حلّ موعده أو لا)، وكم حجز جاي برسوم،
+ *  وهل لازم سؤال «ينتقل أو يبقى». نفس دالة الخادم (ownerTransferNeed)، فالسؤال يطلع بالضبط لما الخادم يطلبه. */
+export function ownerTransferInfo(state: State, values: Vals, today: string, role?: string) {
+  if (role !== "admin" || !values.id) return null;
   const old = state.horses.find((h) => h.id === values.id);
   const next = String(values.ownerId || "");
-  if (!old || !next || next === String(old.ownerId || "")) return "";
-  // إسطبلي (الجولة ٣٢، الإصلاح، R-4): كل البنود المسجلة غير المسددة على الخيل (حلّ موعدها أو لم يحل، حتى statementHorizon كقفل الموظف)؛
-  // كانت المستحقة وحدها (splitStatement().due)، فلا يظهر التنبيه لإيواء لم يحل موعده مع أنه ينتقل إلى المالك الجديد.
-  const due = old.status === "private" ? 0 : Math.round(horseAccount(state, old, today, statementHorizon(state, old, today)).items
-    .reduce((n, i) => n + Math.round(Number(i.remaining || 0) * 100), 0)) / 100;
-  // مراجعة ٨: حكم قائد الجولة ٣٣، بلا تغيير.
-  const count = ((state as Partial<State>).bookings || []).filter((b) => b.horseId === old.id && b.status === "confirmed").length;
-  if (Math.round(due * 100) <= 0 && !count) return "";
+  if (!old || !next || next === String(old.ownerId || "")) return null;
+  const need = ownerTransferNeed(state, old, today);
+  if (!need.needed) return null;
   const name = (id: string) => state.owners.find((o) => o.id === id)?.displayName || state.users.find((u) => u.id === id)?.displayName || "";
-  const params = { horse: old.name, newOwner: name(next), currentOwner: old.ownerName || name(String(old.ownerId || "")),
-    amount: formatAmount(due), count: formatNumber(count) };
-  return t(Math.round(due * 100) > 0 ? count ? "ownerChangeMovesAll" : "ownerChangeMovesAmount" : "ownerChangeMovesBookings", params);
+  return { ...need, params: { horse: old.name, newOwner: name(next), currentOwner: old.ownerName || name(String(old.ownerId || "")),
+    amount: formatAmount(need.amount), count: formatNumber(need.bookings), date: today } };
+}
+/** إسطبلي (T-036، يحل محل تنبيه N-02): أثر الاختيار قبل الحفظ، محسوب من نفس الاختيار. كان يقول «سينتقل الكشف كله» دايم، ويعدّ المؤكد
+ *  بدون رسوم ويترك المعلّق برسوم. بدون اختيار: سطر يطلب الاختيار. */
+export function ownerChangeWarning(state: State, values: Vals, today: string, role?: string): string {
+  const info = ownerTransferInfo(state, values, today, role);
+  if (!info) return "";
+  const choice = values.ownerTransfer;
+  if (choice !== "move" && choice !== "keep") return t("ownerTransferChoose", info.params);
+  const amount = Math.round(info.amount * 100) > 0, bookings = info.bookings > 0;
+  const key = choice === "move" ? (amount && bookings ? "ownerTransferMovesAll" : amount ? "ownerTransferMovesAmount" : bookings ? "ownerTransferMovesBookings" : "ownerTransferMovesPrepaid")
+    : (amount && bookings ? "ownerTransferKeepsAll" : amount ? "ownerTransferKeepsAmount" : bookings ? "ownerTransferKeepsBookings" : "ownerTransferKeepsPrepaid");
+  return t(key, info.params);
+}
+/** إسطبلي (D-021): سؤال نقل الملكية في نموذج الخيل لمالك الإسطبل أو نائبه، والأثر تحته (T-036). */
+export function OwnerTransferQuestion({ state, values, update, today, role }: { state: State; values: Vals; update: (name: string, value: unknown) => void; today: string; role?: string }) {
+  const info = ownerTransferInfo(state, values, today, role);
+  if (!info) return null;
+  const effect = ownerChangeWarning(state, values, today, role);
+  return (
+    <fieldset className="owner-transfer">
+      <legend>{t("ownerTransferQuestion", info.params)}</legend>
+      {(["move", "keep"] as const).map((choice) => (
+        <label key={choice} className="check">
+          <input type="radio" name="ownerTransfer" value={choice} checked={values.ownerTransfer === choice} onChange={() => update("ownerTransfer", choice)} />
+          {t(choice === "move" ? "ownerTransferMoveOption" : "ownerTransferKeepOption", info.params)}
+        </label>
+      ))}
+      <p className="notice warning owner-change-warning" role="status">{effect}</p>
+      <p className="muted small">{t("ownerTransferSettleNote")}</p>
+    </fieldset>
+  );
 }
 export function PrivateConversionNotice({ state, saved, today, values, role }: { state: State; saved: Vals; today: string; values?: Vals; role?: string }) {
   const old = saved.id ? state.horses.find((h) => h.id === saved.id) : undefined;

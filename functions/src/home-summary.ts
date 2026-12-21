@@ -56,11 +56,14 @@ export function incomeStatement(input: State, from: string, to: string) {
   if (a > b) [a, b] = [b, a];
   const start = accountingStart(s).slice(0, 7);
   if (start && a < start) a = start;
-  let salary=0,salaryKnown=true,countDifference=0, revenue = 0, operating = 0, purchases = 0, feed = 0, manual = 0, incomplete = false, months = 0;
+  let salary=0,salaryKnown=true,countDifference=0, revenue = 0, recoveries = 0, operating = 0, purchases = 0, feed = 0, manual = 0, incomplete = false, months = 0;
   for (let m = a; m <= b && months < 240; m = nextMonth(m + "-01").slice(0, 7)) {
     const f = financialSummary(s, m);
     // إسطبلي (D-110): إيراد الزوار بشهر الموعد.
     revenue += Number(f.revenue || 0) + (f.visitors ?? visitorRevenue(s,m));
+    // إسطبلي (D-017، قرار أمجد ٢١ ديسمبر): «مصروفات على المالك» مثل التقرير (monthMovement): إيراد (استرداد) وتكلفة بنفس المبلغ،
+    // فرقم الإيراد يطابق التقرير والصافي ما يتغير. كانت قائمة الدخل تسقطها من الاثنين.
+    recoveries += Number(f.recoveries || 0);
     operating += Number(f.other || 0);
     if(f.salary==null) salaryKnown=false; else salary+=f.salary;
     purchases += Number(f.invoicePurchases ?? f.purchases ?? 0);
@@ -70,10 +73,11 @@ export function incomeStatement(input: State, from: string, to: string) {
     incomplete ||= !f.consumption || f.consumption.incomplete;
     months++;
   }
-  const net = money(revenue - operating - feed - manual - countDifference);
+  revenue += recoveries;
+  const net = money(revenue - operating - recoveries - feed - manual - countDifference);
   return {
     from: a, to: b, months, salary:salaryKnown ? money(salary) : null, countDifference:money(countDifference), feed: money(feed), manual: money(manual), incomplete,
-    revenue: money(revenue), operating: money(operating), purchases: money(purchases), net,
+    revenue: money(revenue), recoveries: money(recoveries), operating: money(operating), purchases: money(purchases), net,
     margin: revenue > 0 ? Math.round((net / revenue) * 1000) / 10 : null,
   };
 }
