@@ -1,0 +1,75 @@
+name: Android
+# نسخة أندرويد المستقلة (Capacitor) تنبني هنا بدل السيرفر (البناء على السيرفر مقفول).
+# - release: النسخة العادية. trial: نفسها بس تسمح بفحص الواجهة عبر ADB (جوال التجارب بس، ما تنشر).
+# - qa: نسخة بيئة التجربة (istabli-qa، معرّف com.stablesplatform.app.qa، فحص الواجهة مفعّل). ما تتصل بالحي أبداً.
+# - بعد كل بناء فحص: معرّف الحزمة، والمشروع في الواجهة، وفحص الواجهة (مطفي في release).
+# - مفتاح التوقيع الحقيقي ما يطلع من السيرفر: هنا تتوقّع بمفتاح التجربة، والسيرفر يعيد توقيعها بالمفتاح الحقيقي.
+# - الملف يطلع مشفّر (ISTABLI_ARTIFACT_KEY) لأن المستودع ينفتح عام وقت البناء، ويبقى يوم واحد بس.
+# يشتغل لما ينرفع فرع build/<أي اسم> (workflow_dispatch ما يشتغل إلا من main).
+on:
+  push:
+    branches: ['build/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      # كل نوع لحاله: فشل نسخة التجربة (مثلاً أسرارها ناقصة) ما يلغي بناء الحي.
+      fail-fast: false
+      matrix:
+        variant: [release, trial, qa]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Config
+        if: matrix.variant != 'qa'
+        env:
+          ENV_LIVE: ${{ secrets.ISTABLI_ENV_LIVE }}
+          GOOGLE_SERVICES: ${{ secrets.ISTABLI_GOOGLE_SERVICES }}
+        run: |
+          [ -n "$ENV_LIVE" ] && [ -n "$GOOGLE_SERVICES" ] || { echo "ناقص سر ISTABLI_ENV_LIVE أو ISTABLI_GOOGLE_SERVICES"; exit 1; }
+          echo "$ENV_LIVE" | base64 -d > .env.live
+          echo "$GOOGLE_SERVICES" | base64 -d > android-native/app/google-services.json
+      - name: Config (qa)
+        if: matrix.variant == 'qa'
+        env:
+          ENV_QA: ${{ secrets.ISTABLI_ENV_QA }}
+          GOOGLE_SERVICES_QA: ${{ secrets.ISTABLI_GOOGLE_SERVICES_QA }}
+        run: |
+          [ -n "$ENV_QA" ] && [ -n "$GOOGLE_SERVICES_QA" ] || { echo "ناقص سر ISTABLI_ENV_QA أو ISTABLI_GOOGLE_SERVICES_QA"; exit 1; }
+          echo "$ENV_QA" | base64 -d > .env.qa
+          echo "$GOOGLE_SERVICES_QA" | base64 -d > android-native/app/google-services.json
+      - name: Build
+        run: |
+          npm ci --ignore-scripts
+          if [ "${{ matrix.variant }}" = trial ]; then export ISTABLI_WEBVIEW_DEBUG=1; fi
+          if [ "${{ matrix.variant }}" = qa ]; then export ISTABLI_ENV=qa; fi
+          ALLOW_LOCAL_BUILD=1 JAVA_HOME_21_X64="$JAVA_HOME" node scripts/android-native.mjs release
+      - name: Check
+        run: |
+          case "${{ matrix.variant }}" in release) set -- live 0;; trial) set -- live 1;; qa) set -- qa 1;; esac
+          node scripts/check-android-apk.mjs android-native/app/build/outputs/apk/release/app-release.apk "$@"
+      - name: Encrypt
+        env:
+          KEY: ${{ secrets.ISTABLI_ARTIFACT_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "ناقص سر ISTABLI_ARTIFACT_KEY"; exit 1; }
+          mkdir -p out
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY \
+            -in android-native/app/build/outputs/apk/release/app-release.apk -out out/app-${{ matrix.variant }}.apk.enc
+          sha256sum android-native/app/build/outputs/apk/release/app-release.apk | cut -d' ' -f1 > out/app-${{ matrix.variant }}.sha256
+          rm -f .env.live .env.qa android-native/app/google-services.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: istabli-${{ matrix.variant }}
+          path: out/
+          retention-days: 1
