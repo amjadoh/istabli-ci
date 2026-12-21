@@ -10,7 +10,10 @@ test("the message composer offers exactly the members the server accepts", () =>
   const member = (role: string, extra: Record<string, unknown> = {}) =>
     ({ id: role, role, disabled: false, membershipApproved: true, ...extra });
   for (const role of ["admin", "employee", "owner", "viewer"]) assert.equal(messageRecipient(member(role)), true, role);
-  assert.equal(messageRecipient(member("visitor")), false, "visitors do not receive management messages");
+  // إسطبلي: يشمل تعميم الإسطبل الزائر المنضم النشط فقط.
+  assert.equal(messageRecipient(member("visitor")), true);
+  assert.equal(messageRecipient(member("visitor",{disabled:true})),false);
+  assert.equal(messageRecipient(member("visitor",{membershipApproved:false})),false);
   assert.equal(messageRecipient(member("owner", { disabled: true })), false);
   assert.equal(messageRecipient(member("owner", { deleted: true })), false);
   assert.equal(messageRecipient(member("owner", { membershipApproved: false })), false);

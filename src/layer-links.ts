@@ -66,3 +66,7 @@ export function fitWithin(width: number, height: number, max: number) {
   const scale = Math.min(1, max / Math.max(width, height, 1));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
+
+export function isCurrentOwnerStable(id:string, current:string|null|undefined, memberships:ReadonlyArray<{id:string;role?:string}>) {
+  return id===current && memberships.some(m=>m.id===id && m.role==="owner");
+}

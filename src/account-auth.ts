@@ -69,3 +69,7 @@ export function resendWaitSeconds(lastSentAt: number, now: number) {
   if (!lastSentAt || now < lastSentAt) return 0;
   return Math.max(0, Math.ceil((lastSentAt + RESEND_SECONDS * 1000 - now) / 1000));
 }
+
+export function googleSignInAvailable(platform: { isNativePlatform(): boolean; isPluginAvailable(name: string): boolean }) {
+  return !platform.isNativePlatform() || platform.isPluginAvailable("FirebaseAuthentication");
+}

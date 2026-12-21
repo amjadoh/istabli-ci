@@ -135,3 +135,5 @@ export async function saveStableTerms(kind: string, text: string) {
 export async function termsAcceptances() {
   return { items: withTerms ? [{ id: "a1", kind: "boarding", version: 2, name: "فهد العتيبي", email: "owner@example.test", action: "request.create", acceptedAt: "2026-11-10T10:00:00.000Z" }] : [] as TermsAcceptance[] };
 }
+
+export const askPublicStable=(stableId:string,requestId:string,text:string)=>reportProblem(requestId,text,"","note","stable",stableId);

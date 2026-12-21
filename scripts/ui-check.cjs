@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // إسطبلي: مدخل الكشف واحد وتبقى ضوابط تحصيل الخيل الخاص مختبرة.
 // Exercises the real app UI against the isolated in-memory test service.
 const assert = require("node:assert/strict");
@@ -49,7 +50,7 @@ async function main() {
         const layout = await notes.evaluate((d) => {
           const body = d.querySelector(".modal-body"),
             text = d.querySelector(".release-notes"),
-            close = d.querySelector('[aria-label="إغلاق"]');
+            close = d.querySelector('[aria-label="إغلاق"],[aria-label="رجوع"]');
           const box = d.getBoundingClientRect(),
             button = close.getBoundingClientRect();
           return {
@@ -102,7 +103,7 @@ async function main() {
         });
       },
     );
-    await notes.getByRole("button", { name: "إغلاق", exact: true }).click();
+    await notes.getByRole("button", {name:/^(إغلاق|رجوع)$/}).click();
     await page.reload();
     await page.getByRole("navigation", { name: "التنقل الرئيسي" }).waitFor();
     await check(
@@ -114,7 +115,8 @@ async function main() {
             .getByRole("navigation", { name: "التنقل الرئيسي" })
             .getByRole("button")
             .allTextContents(),
-          ["الرئيسية", "الخيل", "المخزون", "التحصيل", "المصروفات"],
+          // إسطبلي: تظهر الخدمات والمالية في الشريط السفلي.
+          ["الرئيسية", "الخيل", "المخزون", "الخدمات", "المالية"],
         );
         assert.ok(
           await page.evaluate(
@@ -176,7 +178,7 @@ async function main() {
             ["الإسطبل"],
           );
           await privateExpense
-            .getByRole("button", { name: "إغلاق", exact: true })
+            .getByRole("button", {name:/^(إغلاق|رجوع)$/})
             .click();
         },
       );
@@ -184,7 +186,7 @@ async function main() {
         "Purchase UI changes quantity and creates exactly one expense and payment",
         async () => {
           await nav
-            .getByRole("button", { name: "المصروفات", exact: true })
+            .getByRole("button", { name: "المالية", exact: true })
             .click();
           await page.getByRole("tab",{name:"مشتريات المخزون",exact:true}).click();
           assert.equal(await page.getByRole("button",{name:"إضافة مصروف",exact:true}).count(),0);
@@ -226,7 +228,7 @@ async function main() {
           assert.equal(s.expensePayments.length, 1);
           assert.equal(s.expensePayments[0].amount, 1800);
           const purchasesPanel=page.getByRole("tabpanel",{name:"مشتريات المخزون",exact:true});
-          assert.equal(await purchasesPanel.getByText("مسدد بالكامل",{exact:true}).count(),1);
+          assert.equal(await purchasesPanel.getByText("سُدد بالكامل",{exact:true}).count(),1);
           assert.doesNotMatch(await purchasesPanel.textContent(),/متبقي|تسجيل سداد مصروف/);
         },
       );
@@ -234,7 +236,7 @@ async function main() {
         "Expense UI records vendor payment without receiving owner money",
         async () => {
           await nav
-            .getByRole("button", { name: "المصروفات", exact: true })
+            .getByRole("button", { name: "المالية", exact: true })
             .click();
           await page.getByRole("tab",{name:"المصروفات الأخرى",exact:true}).click();
           const vet = page.locator("section.card").filter({
@@ -267,9 +269,9 @@ async function main() {
       await check(
         "Monthly then partial collection settles old debt and retains advance credit",
         async () => {
-          await nav
-            .getByRole("button", { name: "التحصيل", exact: true })
-            .click();
+          await nav.getByRole("button", {name:"الرئيسية",exact:true}).click();
+          // إسطبلي: تفتح بطاقة الملاك المتأخرين الاستحقاقات في المالية.
+          await page.getByRole("region", {name:"يحتاج إجراء اليوم"}).getByRole("button", {name:/ملاك متأخرون/}).click();
           await page
             .getByRole("button", {
               name: "كشف الحساب",
@@ -286,13 +288,14 @@ async function main() {
           // September is overdue, so the monthly option is locked and arrears is preselected.
           assert.equal(
             await account
-              .getByRole("button", { name: "دفع استحقاق الشهر", exact: true })
+              // إسطبلي: توحيد المصطلحات (البند ٤٣): مستحق الشهر / سداد المتأخر / سداد جزئي.
+              .getByRole("button", { name: "مستحق الشهر", exact: true })
               .isDisabled(),
             true,
           );
           assert.equal(
             await account
-              .getByRole("button", { name: "دفع متأخرات", exact: true })
+              .getByRole("button", { name: "سداد المتأخر", exact: true })
               .getAttribute("aria-pressed"),
             "true",
           );
@@ -318,7 +321,7 @@ async function main() {
             .getByRole("button", { name: "تسجيل دفعة", exact: true })
             .click();
           await account
-            .getByRole("button", { name: "دفع جزئي", exact: true })
+            .getByRole("button", { name: "سداد جزئي", exact: true })
             .click();
           await account
             .getByLabel("المبلغ المستلم (ريال)", { exact: true })
@@ -339,7 +342,7 @@ async function main() {
             path: path.join(output, "collection-statement.png"),
           });
           await account
-            .getByRole("button", { name: "إغلاق", exact: true })
+            .getByRole("button", {name:/^(إغلاق|رجوع)$/})
             .click();
           await nav
             .getByRole("button", { name: "الرئيسية", exact: true })
@@ -378,13 +381,15 @@ async function main() {
       });
       await check("Inventory activation and actual reconciliation change quantities without duplicating cash",async()=>{
         await nav.getByRole("button",{name:"المخزون",exact:true}).click();
+        // إسطبلي: تعرض نافذة الصنف المطابقة وسجل الحركات.
+        await page.getByRole("button",{name:"مركزات",exact:true}).click();
         const before=await snapshot(page);
         await page.getByRole("button",{name:"تأكيد الرصيد وتفعيل الخصم",exact:true}).click();
-        let form=page.getByRole("dialog");
+        let form=page.getByRole("dialog",{name:"تأكيد الرصيد وتفعيل الخصم · مركزات",exact:true});
         await form.getByLabel(/الموجود فعليًا/).fill("10");await form.getByLabel(/سبب المطابقة/).fill("جرد تجريبي");
         await form.getByRole("button",{name:"حفظ ومتابعة",exact:true}).click();await form.waitFor({state:"detached"});
         let s=await snapshot(page);assert.equal(s.mealTypes[0].autoFeedingFrom,"2026-10-17");assert.equal(s.mealTypes[0].currentStock,10);
-        await page.getByRole("button",{name:"مطابقة الكمية الفعلية",exact:true}).click();form=page.getByRole("dialog");
+        await page.getByRole("button",{name:"مطابقة الكمية الفعلية",exact:true}).click();form=page.getByRole("dialog",{name:"مطابقة الكمية الفعلية · مركزات",exact:true});
         await form.getByLabel(/الموجود فعليًا/).fill("8.5");await form.getByLabel(/سبب المطابقة/).fill("الكمية الفعلية");
         await form.getByRole("button",{name:"حفظ ومتابعة",exact:true}).click();await form.waitFor({state:"detached"});
         s=await snapshot(page);assert.equal(s.mealTypes[0].currentStock,8.5);assert.deepEqual(s.expensePayments,before.expensePayments);assert.deepEqual(s.expenses,before.expenses);assert.deepEqual(s.income,before.income);
@@ -392,6 +397,7 @@ async function main() {
       });
       // إسطبلي ويب: خيارات أنواع الإشعارات كانت للإرسال الفوري لجهاز أندرويد فقط؛ هنا لا تظهر خيارات بلا أثر.
       await check("Web notifications show the approved collection time without device-only push options",async()=>{
+        await page.getByRole("dialog",{name:"مركزات",exact:true}).getByRole("button",{name:"رجوع",exact:true}).click();
         await page.getByRole("button",{name:"التنبيهات",exact:true}).click();
         const panel=page.locator(".notification-page");await panel.waitFor();
         assert.equal(await panel.getByRole("checkbox").count(),0);
@@ -421,11 +427,11 @@ async function main() {
       await page.goto(base + "/tests/ui/app.html?scenario=closed-expenses");
       await page
         .getByRole("dialog")
-        .getByRole("button", { name: "إغلاق", exact: true })
+        .getByRole("button", {name:/^(إغلاق|رجوع)$/})
         .click();
       await page
         .getByRole("navigation", { name: "التنقل الرئيسي" })
-        .getByRole("button", { name: "المصروفات", exact: true })
+        .getByRole("button", { name: "المالية", exact: true })
         .click();
       // إسطبلي: منتقي الشهر ذو خيارات عربية وقيم شهرية ثابتة.
       await page.getByLabel("شهر المصروف", { exact: true }).selectOption("2026-09");
@@ -505,12 +511,10 @@ async function main() {
       await page.goto(base + "/tests/ui/app.html?scenario=ambiguous-receipt");
       await page
         .getByRole("dialog")
-        .getByRole("button", { name: "إغلاق", exact: true })
+        .getByRole("button", {name:/^(إغلاق|رجوع)$/})
         .click();
-      await page
-        .getByRole("navigation", { name: "التنقل الرئيسي" })
-        .getByRole("button", { name: "التحصيل", exact: true })
-        .click();
+      // إسطبلي: تفتح بطاقة الملاك المتأخرين الاستحقاقات في المالية.
+          await page.getByRole("region", {name:"يحتاج إجراء اليوم"}).getByRole("button", {name:/ملاك متأخرون/}).click();
       await page
         .getByRole("button", { name: "كشف الحساب", exact: true })
         .click();
@@ -523,7 +527,7 @@ async function main() {
         .click();
       // The sample horse has arrears, so arrears is preselected; this check needs a partial payment.
       await account
-        .getByRole("button", { name: "دفع جزئي", exact: true })
+        .getByRole("button", { name: "سداد جزئي", exact: true })
         .click();
       await account
         .getByLabel("المبلغ المستلم (ريال)", { exact: true })
@@ -554,7 +558,7 @@ async function main() {
     await context.route("**/*",route=>new URL(route.request().url()).origin===base?route.continue():route.abort());
     const page=await context.newPage();page.on("pageerror",e=>report.errors.push(e.message));
     await page.goto(base+"/tests/ui/app.html?scenario=owner-alerts");
-    await page.getByRole("dialog").getByRole("button",{name:"إغلاق",exact:true}).click();
+    await page.getByRole("dialog").getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
     await page.getByRole("button",{name:"التنبيهات",exact:true}).click();
     const panel=page.locator(".notification-page");await panel.waitFor();
     assert.equal(await panel.getByRole("checkbox").count(),0);
@@ -569,13 +573,19 @@ async function main() {
     // إسطبلي: المعاينة متاحة للمدير الأساسي ونائبه.
     for (const secondary of [0, 1]) {
       await page.goto(base+"/tests/ui/app.html?scenario=primary-notifications&secondary="+secondary);
-      if (!secondary) await page.getByRole("dialog").getByRole("button",{name:"إغلاق",exact:true}).click();
+      if (!secondary) await page.getByRole("dialog").getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
       await page.getByRole("button",{name:"التنبيهات",exact:true}).click();
       assert.equal(await page.evaluate(() => window.__stablesQA().users.find(u => u.id === "qa").primary), !secondary);
       const composer=page.locator(".management-message-composer");await composer.waitFor();
       await composer.getByRole("button",{name:/اختر شخصًا أو أكثر/}).click();
-      // إسطبلي: لا يُعرض إلا من يقبله الخادم؛ الزائر والعضو المعطل غير معروضين.
-      assert.equal(await composer.getByRole("checkbox",{name:/زائر تجريبي/}).count(),0,"visitors are not offered as recipients");
+      // إسطبلي: يقبل الخادم الزائر المنضم، ويستبعد العضو المعطل.
+      assert.equal(await composer.getByRole("checkbox",{name:/زائر تجريبي/}).count(),1);
+      // إسطبلي: يقرأ المرسل صفة الزائر بالعربية ويستطيع البحث عنها.
+      const visitor = composer.locator(".recipient-option").filter({ hasText: "زائر تجريبي" });
+      const search = composer.getByPlaceholder("ابحث بالاسم أو البريد أو الصفة");
+      await search.fill("زائر");
+      assert.match(await visitor.locator("small").innerText(), /^زائر · /);
+      await search.fill("");
       assert.equal(await composer.getByRole("checkbox",{name:/عضو معطل/}).count(),0);
       await composer.getByRole("checkbox",{name:/مالك تجريبي/}).check();
       await composer.getByLabel("نص الرسالة",{exact:true}).fill("نرجو تحديث بيانات الخيل قبل نهاية اليوم.");
@@ -585,7 +595,7 @@ async function main() {
       assert.match(await preview.textContent(),/نرجو تحديث بيانات الخيل/);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.screenshot({path:path.join(output,secondary ? "deputy-management-message.png" : "primary-management-message.png")});
-      await preview.getByRole("button",{name:"إغلاق",exact:true}).click();
+      await preview.getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
     }
     await context.close();
   });
@@ -598,7 +608,7 @@ async function main() {
       const nav=page.getByRole("navigation",{name:"التنقل الرئيسي"}),fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
       // «ما الجديد» يظهر مرة واحدة لكل متصفح عند أول فتح لإسطبل.
       let notesClosed=false;
-      const closeNotes=async()=>{if(notesClosed)return;const notes=page.getByRole("dialog",{name:/^ما الجديد في/});await notes.waitFor({timeout:5000});await notes.getByRole("button",{name:"إغلاق",exact:true}).click();notesClosed=true;};
+      const closeNotes=async()=>{if(notesClosed)return;const notes=page.getByRole("dialog",{name:/^ما الجديد في/});await notes.waitFor({timeout:5000});await notes.getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();notesClosed=true;};
       const calls=async()=>(await page.evaluate(()=>window.__stableQA())).calls;
       const accountMenu=async()=>{await page.getByRole("button",{name:/افتح المزيد$/}).click();const menu=page.getByRole("navigation",{name:"المزيد وخيارات الحساب"});await menu.waitFor();return menu;};
       // حساب بلا إسطبل: «أنشئ إسطبلك» باسم وزر رئيسي واحد، وتنبيه العضو المدعو ببريده.
@@ -606,7 +616,8 @@ async function main() {
       const create=page.getByRole("main",{name:"إنشاء إسطبل",exact:true});
       await create.getByRole("heading",{name:"أنشئ إسطبلك",exact:true}).waitFor();
       assert.equal(await nav.count(),0);assert.equal(await create.locator("button.button").count(),1);
-      assert.match(await create.textContent(),/اطلب من مدير الإسطبل إضافة بريدك/);assert.match(await create.textContent(),/qa@example\.test/);
+      // إسطبلي: توحيد المصطلحات (البند ٤٣): «مالك الإسطبل» بدل «مدير الإسطبل».
+      assert.match(await create.textContent(),/اطلب من مالك الإسطبل إضافة بريدك/);assert.match(await create.textContent(),/qa@example\.test/);
       assert.ok(await fits());await page.screenshot({path:path.join(output,`stable-create-${width}.png`)});
       await create.getByRole("button",{name:"إنشاء الإسطبل",exact:true}).click();
       await create.getByRole("alert").filter({hasText:"اكتب اسم الإسطبل"}).waitFor();assert.deepEqual(await calls(),[]);
@@ -712,29 +723,34 @@ async function main() {
       // إسطبلي: الاحتياج يمتد إلى آخر الشهر بدل يوم 27؛ يوم الفحص صار 22 أكتوبر ليبقى المتبقي عشرة أيام (22–31) وتبقى الأرقام نفسها.
       await page.clock.install({time:new Date("2026-10-22T04:00:00Z")});
       await page.goto(base+"/tests/ui/app.html?scenario=inventory-plan");
-      await page.getByRole("dialog").getByRole("button",{name:"إغلاق",exact:true}).click();
+      await page.getByRole("dialog").getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
       await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"المخزون",exact:true}).click();
       const clean=t=>t.replace(/[\u2066-\u2069]/g,"");
       const dashboard=page.getByRole("region",{name:"ملخص احتياج المخزون"});
       await dashboard.waitFor();
       assert.match(clean(await dashboard.textContent()),/234\.00/);
-      const card=name=>page.locator("section.card").filter({has:page.getByRole("heading",{name,exact:true})});
-      const rhodes=card("الرودس"), extra=card("صنف إضافي");
-      assert.match(clean(await rhodes.locator(".inventory-shortage").textContent()),/6 ربطة/);
-      assert.match(clean(await card("المركزات").locator(".inventory-quantities").textContent()),/190 كجم/);
-      assert.match(clean(await extra.locator(".inventory-quantities").textContent()),/8 كجم/);
+      // إسطبلي: يعرض الجدول احتياج كل صنف، ويفتح اسمه تفاصيل الاستهلاك.
+      const row=name=>page.getByRole("row").filter({has:page.getByRole("button",{name,exact:true})});
+      const openRhodes=()=>row("الرودس").getByRole("button",{name:"الرودس",exact:true}).click();
+      assert.match(clean(await row("المركزات").getByRole("cell").nth(2).innerText()),/190 كجم/);
+      assert.match(clean(await row("صنف إضافي").getByRole("cell").nth(1).innerText()),/8 كجم/);
       await page.screenshot({path:path.join(output,`inventory-dashboard-${width}.png`)});
+      await openRhodes();
+      const rhodes=page.getByRole("dialog",{name:"الرودس",exact:true});
+      assert.match(clean(await rhodes.locator(".inventory-shortage").textContent()),/6 ربطة/);
       await rhodes.locator("summary").click();
       assert.equal(await rhodes.locator(".inventory-horse").count(),8);
       assert.match(clean(await rhodes.locator(".inventory-horse").first().textContent()),/2 ربطة/);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       const noOverflow=await rhodes.evaluate(e=>e.scrollWidth<=e.clientWidth+1);assert.ok(noOverflow);
       await page.screenshot({path:path.join(output,`inventory-${width}.png`),fullPage:true});
-      await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"المصروفات",exact:true}).click();await page.getByRole("tab",{name:"مشتريات المخزون",exact:true}).click();await page.getByRole("button",{name:"شراء الرودس",exact:true}).click();
+      await rhodes.getByRole("button",{name:"رجوع",exact:true}).click();
+      await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"المالية",exact:true}).click();await page.getByRole("tab",{name:"مشتريات المخزون",exact:true}).click();await page.getByRole("button",{name:"شراء الرودس",exact:true}).click();
       const form=page.getByRole("dialog");await form.getByLabel(/الكمية المشتراة/).fill("6");await form.getByLabel(/إجمالي المبلغ المدفوع/).fill("180");
       await form.getByRole("button",{name:"حفظ ومتابعة",exact:true}).click();await form.waitFor({state:"detached"});
       const s=await snapshot(page);assert.equal(s.mealTypes[0].currentStock,16);assert.equal(s.expensePayments.length,1);assert.equal(s.expensePayments[0].amount,180);
-      await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"المخزون",exact:true}).click();assert.equal(await rhodes.locator(".inventory-shortage").count(),0);
+      await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"المخزون",exact:true}).click();await openRhodes();await rhodes.waitFor();assert.equal(await rhodes.locator(".inventory-shortage").count(),0);
+      await rhodes.getByRole("button",{name:"رجوع",exact:true}).click();
       // إسطبلي: يوم 28 يبقى في أكتوبر، وآخر يوم في الشهر هو نهاية النافذة، وأول نوفمبر يبدأ شهرًا جديدًا حتى 30 نوفمبر.
       await page.clock.setSystemTime(new Date("2026-10-28T04:00:00Z"));await page.clock.runFor(31000);
       assert.match(clean(await dashboard.textContent()),/28\/10\/2026 — 31\/10\/2026/);

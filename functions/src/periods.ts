@@ -24,6 +24,7 @@ export const financialActions = new Set([
   "income.correct",
   "income.void",
   "income.collect",
+  "service.performance", "service.add.review", "service.add.respond",
   "horse.services.save",
   "service.record",
   "service.record.cancel",

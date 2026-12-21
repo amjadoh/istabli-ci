@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // إسطبلي: هندسة عنوان المهمة وتباين عناصر الهوية كما يرسمها المتصفح فعليًا.
 const assert = require("node:assert/strict");
 const { colors } = require("../brand.json");
@@ -29,7 +30,7 @@ async function checkContrast(locator, accent, accentProperty = "color") {
 async function checkTaskWidths(page) {
   // إسطبلي: الاسم في بيانات الشاشة نفسها، بما فيها عند إعادة تحميل وحدات Vite.
   const titles = page.locator(".task-text b");
-  await titles.filter({ hasText: "تحصيل متأخرات ريح الشمال" }).getByText("عاجل").waitFor();
+  await titles.filter({ hasText: "متأخر · ريح الشمال" }).getByText("عاجل").waitFor();
   await page.evaluate(() => document.fonts.ready);
   for (let width = 320; width <= 430; width++) {
     await page.setViewportSize({ width, height: 844 });
@@ -92,6 +93,8 @@ module.exports = async function checkMobileDesign(browser, base) {
       const open = scenario => page.goto(base + "/tests/ui/app.html?scenario=" + scenario);
       const { accent, ink } = colors[theme];
       await open("follow-up&taskWidth=1");
+      // إسطبلي: تتوسع المهام المرتبة من بطاقة إجراءات اليوم.
+      await page.getByText("تفاصيل مهام اليوم",{exact:true}).click();
       await page.locator(".task-list button").first().waitFor();
       await checkTaskWidths(page);
       const ratios = [];
@@ -112,38 +115,50 @@ module.exports = async function checkMobileDesign(browser, base) {
       assert.deepEqual(tones.good, [rgbOf(colors[theme].ok), rgbOf(colors[theme].ok)], "المسدد والموجب بلون السليم");
       // إسطبلي: مستحق المالك وتفصيله يظهران قبل البطاقات، والمتأخر بلون الحالة.
       await open("inventory-plan");
-      const inventory = page.getByRole("region",{name:"قائمة كفاية المخزون"});
-      const quantities = await inventory.locator("thead").allTextContents();
-      assert.ok(quantities.length >= 2);
-      for (const labels of quantities) assert.match(labels,/المتوفر \(([^)]+)\)احتياج الشهر كامل \(\1\)/);
-      await page.getByText("المشتريات محسوبة كاملة في شهر شرائها",{exact:true}).waitFor();
-      const manager = page.getByRole("region",{name:"تحصيل مستحقات الملاك"});
-      assert.deepEqual(await manager.locator("dt").allTextContents(),["المستحق حتى اليوم","تم السداد","باقٍ"]);
+      // إسطبلي: تظهر قيمة المخزون في الرئيسية وتظهر مقادير العلف ووحداته داخل المخزون.
+      const navigation=page.getByRole("navigation",{name:"التنقل الرئيسي"});
+      const manager=page.getByRole("region",{name:"تحصيل مستحقات الملاك"});
+      await manager.waitFor();
+      assert.deepEqual(await manager.locator("dt").allTextContents(),["استحق","سُدد","الباقي على الملاك"]);
       assert.equal(await manager.locator(".hf-ring-text").count(),1);
-      // إسطبلي: اسم الشهر عربي حتى مع لغة المتصفح الإنجليزية، واختيار شهر يغيّر فترة التقرير.
-      const period = page.getByLabel("شهر التقرير");
-      assert.equal(await period.locator("option:checked").innerText(), "نوفمبر 2026");
+      const movement=page.getByRole("region",{name:"الحركة المالية"});
+      await movement.getByText(/يُحتسب المخزون عند صرفه.*مشتريات الشهر المسجلة والمخططة/).waitFor();
+      await navigation.getByRole("button",{name:"المخزون",exact:true}).click();
+      const inventory=page.locator(".hf-table");
+      for(const [name,unit] of [["الرودس","ربطة"],["المركزات","كجم"],["صنف إضافي","كجم"]]){
+        const row=inventory.getByRole("row").filter({has:page.getByRole("button",{name,exact:true})});
+        for(const cell of [1,2])assert.ok((await row.getByRole("cell").nth(cell).innerText()).endsWith(" "+unit));
+        await row.getByRole("button",{name,exact:true}).click();
+        const item=page.getByRole("dialog",{name,exact:true});
+        await item.locator(".inventory-breakdown summary").click();
+        assert.ok((await item.getByText("احتياج الشهر المجدول",{exact:true}).locator("..").innerText()).endsWith(" "+unit));
+        await item.getByRole("button",{name:"رجوع",exact:true}).click();
+      }
+      // إسطبلي: التقارير في المالية، وآخر شهر مسموح هو الشهر الجاري.
+      await navigation.getByRole("button",{name:"المالية",exact:true}).click();
+      await page.getByRole("button",{name:"التقارير",exact:true}).click();
+      const period=page.getByLabel("شهر التقرير",{exact:true});
+      assert.equal(await period.locator("option:checked").innerText(),"نوفمبر 2026");
       await period.selectOption("2026-10");
-      assert.equal(await period.locator("option:checked").innerText(), "أكتوبر 2026");
-      const followingYear = await period.locator("option").filter({hasText:"السنة التالية"}).getAttribute("value");
-      await period.selectOption(followingYear);
-      assert.equal(await period.locator("option:checked").innerText(), "أكتوبر 2027");
+      assert.equal(await period.locator("option:checked").innerText(),"أكتوبر 2026");
+      assert.equal(await period.locator("option").filter({hasText:"السنة التالية"}).count(),0);
+      await period.selectOption(await period.locator("option").filter({hasText:"السنة السابقة"}).getAttribute("value"));
+      assert.equal(await period.locator("option:checked").innerText(),"أكتوبر 2025");
+      await period.selectOption(await period.locator("option").filter({hasText:"السنة التالية"}).getAttribute("value"));
+      assert.equal(await period.locator("option:checked").innerText(),"أكتوبر 2026");
       await open("services&role=owner&ownerLedger");
-
-      const due = page.getByRole("region", {name:"المستحق حتى اليوم"});
+      const due=page.getByRole("region",{name:"المستحق حتى اليوم"});
       await due.waitFor();
-      await page.getByRole("heading",{name:"خيلك في لمحة",exact:true}).waitFor();
-      assert.deepEqual(await page.locator(".dashboard-grid .stat span").allTextContents(), ["خيلك المسجلة", "طلباتك"]);
-      assert.equal(await page.locator(".period").count(), 0);
-      const sequence = await page.locator("main .owner-due, main .dashboard-grid, main .quick-actions, main section.card:has(.chart), main section.card:has(h2:text-is('دفعاتي'))").allInnerTexts();
-      assert.equal(sequence.length, 4);
-      ["المستحق حتى اليوم","طلباتك","طلب تسجيل خيل","دفعاتي"].forEach((label,i) => assert.ok(sequence[i].includes(label)));
+      assert.equal(await page.locator(".period").count(),0);
+      const homeSections=page.locator("main section.card");
+      assert.equal(await homeSections.first().getAttribute("aria-label"),"المستحق حتى اليوم");
+      await homeSections.nth(1).getByRole("heading",{name:"خدمات اليوم",exact:true}).waitFor();
       const action = due.getByRole("button",{name:"كشف الحساب والدفعات"});
       ratios.push(await checkContrast(action, ink));
       assert.equal(await action.evaluate(el => getComputedStyle(el).borderTopColor), rgbOf(accent));
       await due.getByText("تفصيل المبلغ").click();
       const paid = due.locator(".owner-breakdown").filter({hasText:"خيل مسدد"});
-      await paid.getByText("مسدد ✓",{exact:true}).waitFor();
+      await paid.getByText("سُدد",{exact:true}).waitFor();
       assert.match(await paid.innerText(), /القادم/);
       assert.doesNotMatch(await paid.innerText(), /متأخر/);
       const breakdown = due.locator(".owner-breakdown").filter({hasText:"نجمة"});
@@ -176,24 +191,32 @@ module.exports = async function checkMobileDesign(browser, base) {
         const [pdf] = await Promise.all([page.waitForEvent("download"),statement.getByRole("button",{name:"تصدير جميع خيلي"}).click()]);
         assert.equal(require("node:fs").readFileSync(await pdf.path()).subarray(0,5).toString(),"%PDF-");
       }
-      await statement.getByRole("button",{name:"إغلاق",exact:true}).click();
-      await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"التحصيل",exact:true}).click();
+      await statement.getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
+      // إسطبلي: سجل الدفعات والطلبات وكشوف الخيل في «خيلي».
+      await navigation.getByRole("button",{name:"خيلي",exact:true}).click();
+      assert.equal((await page.locator(".section-heading .eyebrow").innerText()).replace(/[\u2066-\u2069]/g,""),"خيلك المسجلة 2 · طلباتك 0");
+      await page.getByRole("heading",{name:"دفعاتي",exact:true}).waitFor();
+      await page.getByRole("button",{name:"＋ تسجيل خيل",exact:true}).waitFor();
+      await page.getByRole("button",{name:"طلباتي",exact:true}).click();
+      await page.getByRole("button",{name:"طلب تسجيل خيل",exact:true}).waitFor();
+      await navigation.getByRole("button",{name:"خيلي",exact:true}).click();
+      await page.getByRole("button",{name:"كشف الحساب والدفعات",exact:true}).click();
       const ownCards = page.locator('[data-tour="collect-card"]');
       assert.equal(await ownCards.getByText("مالك تجريبي",{exact:true}).count(), 0);
       const paidCard = ownCards.filter({hasText:"خيل مسدد"});
-      await paidCard.getByText("مسدد ✓",{exact:true}).waitFor();
+      await paidCard.getByText("سُدد",{exact:true}).waitFor();
       assert.doesNotMatch(await paidCard.innerText(), /متأخر/);
       assert.deepEqual(await ownCards.filter({hasText:"نجمة"}).locator(".amount-components li > :first-child").allTextContents(), amounts.map(row => row.text));
       await open("services&role=admin&showRelease");
       const notes = page.getByRole("dialog",{name:/^ما الجديد/});
       assert.match(await notes.innerText(), /فضي/);
       assert.doesNotMatch(await notes.innerText(), /ذهبي/);
-      assert.deepEqual(await notes.getByLabel("إغلاق").evaluate(el => {
+      assert.deepEqual(await notes.getByLabel(/^(إغلاق|رجوع)$/).evaluate(el => {
         const style = getComputedStyle(el); return [style.borderTopColor, style.outlineColor];
       }), [rgbOf(accent), rgbOf(accent)]);
-      await notes.getByLabel("إغلاق").click();
+      await notes.getByLabel(/^(إغلاق|رجوع)$/).click();
       const nav = page.getByRole("navigation",{name:"التنقل الرئيسي"});
-      await nav.getByRole("button",{name:"التحصيل",exact:true}).click();
+      await page.getByRole("region",{name:"يحتاج إجراء اليوم"}).getByRole("button",{name:/ملاك متأخرون/}).click();
       const collection = page.locator('[data-tour="collect-card"]').filter({hasText:"خيل تجريبي"});
       const numeric = text => text.replace(/[\u2066-\u2069]/g,"");
       assert.match(numeric(await collection.innerText()),/متأخر 1,400.00 ر.س/);
@@ -207,9 +230,8 @@ module.exports = async function checkMobileDesign(browser, base) {
       await panel.getByRole("button",{name:"عرض التفاصيل"}).click();
       assert.match(await panel.locator(".hc-details").innerText(),/باقي حساب هذا الخيل/);
       assert.doesNotMatch(await panel.locator(".hc-details").innerText(),/التكلفة الكلية|المجموع/);
-      await page.getByRole("dialog").getByRole("button",{name:"إغلاق",exact:true}).first().click();
-      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
-      await page.getByRole("button", { name: "الخدمات والحجوزات" }).click();
+      await page.getByRole("dialog").getByRole("button",{name:/^(إغلاق|رجوع)$/}).first().click();
+      await nav.getByRole("button",{name:"الخدمات",exact:true}).click();
       ratios.push(await checkContrast(page.locator(".svc-tabs button[aria-pressed=true]"), ink));
       await open("tour-guest");
       // إسطبلي: يجب أن يبقى الختم بكامله داخل الرأس ومعه مسافة فوق الكتابة.

@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // إسطبلي: افحص مداخل الشاشات التي يراها كل عضو من قائمة حسابه وتبويباته الفعلية.
 const assert = require("node:assert/strict");
 
@@ -21,14 +22,19 @@ module.exports = async function checkRoleScreens(browser, base) {
       const button = (scope, name) => scope.getByRole("button",{name, exact:true});
       const visible = async (locator, expected) => assert.equal(await locator.count(), Number(expected), role + " " + locator);
       const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), role + " " + await main.locator("h1").allTextContents());
-      await visible(nav.getByRole("button",{name:"المصروفات", exact:true}), staff);
+      // إسطبلي: المصروفات والتقارير داخل المالية، والقائمة تعرض الطلبات وصندوق البلاغات.
+      await visible(button(nav,"المالية"),staff);
       await visible(page.locator(".feedback-launcher"), admin);
-      for (const tab of await nav.getByRole("button").all()) { await tab.click(); await fits(); }
+      for (const label of await nav.getByRole("button").allTextContents()) {
+        await button(nav,label).click();
+        await fits();
+        if(label==="الإسطبلات") { await page.getByRole("heading",{name:label,exact:true}).waitFor(); await page.goBack(); await nav.waitFor(); }
+      }
       await openMenu();
       await visible(button(menu,"الأعضاء"), admin);
-      await visible(button(menu,"بلاغات التطبيق"), admin);
+      await visible(button(menu,"صندوق البلاغات"), admin);
       await visible(button(menu,"سجل الملاك"), staff);
-      await visible(button(menu,"طلبات تسجيل الخيل"), staff);
+      await visible(button(menu,"الطلبات"), staff);
       await button(menu,"الإشعارات").click();
       await visible(main.locator(".management-message-composer"), admin);
       await openMenu();
@@ -41,27 +47,34 @@ module.exports = async function checkRoleScreens(browser, base) {
       await sheet.getByLabel("نوع البلاغ").waitFor();
       assert.match(await sheet.innerText(), admin ? /الجهة المستلمة · إدارة المنصة/ : /الجهة المستلمة · إدارة إسطبل الفحص/);
       await visible(sheet.getByLabel("الجهة المستلمة"), false);
-      await button(sheet,"إغلاق").click();
+      await button(sheet,/^(إغلاق|رجوع)$/).click();
       if (admin) {
-        await openMenu(); await button(menu,"بلاغات التطبيق").click();
-        const inbox = page.getByRole("dialog", {name:"بلاغات التطبيق"});
+        await openMenu(); await button(menu,"صندوق البلاغات").click();
+        const inbox = page.getByRole("dialog", {name:"صندوق البلاغات"});
         await inbox.getByLabel("تصفية حسب النوع").waitFor();
-        await button(inbox,"إغلاق").click();
+        await button(inbox,/^(إغلاق|رجوع)$/).click();
         await openMenu(); await button(menu,"الأعضاء").click();
         const invites = main.getByLabel("نوع الدعوة");
         await invites.waitFor();
         await visible(invites.locator('option[value="admin"]'), role === "primary");
       }
-      if (role !== "visitor") {
-        await openMenu(); await button(menu,staff ? "الخدمات والحجوزات" : "الخدمات والحجز").click();
-        await visible(main.locator(".svc-add"), admin);
-      } else { await button(nav,"الخدمات").click(); await visible(main.locator(".svc-add"), false); }
+      if(role==="viewer"){
+        await button(nav,"حسابي").click();
+        await button(main,"الخدمات والحجز").click();
+      } else await button(nav,"الخدمات").click();
+      if(staff) await button(main.getByRole("group",{name:"أقسام الخدمات"}),"الخدمات").click();
+      await visible(main.locator(".svc-add"),admin);
       if (staff) {
         await button(nav,"الرئيسية").click();
-        await visible(main.getByLabel("شهر التقرير"), admin);
-        await visible(main.locator(".home-reports"), admin);
+        await visible(main.getByRole("region",{name:"الحركة المالية"}),admin);
+        await button(nav,"المالية").click();
+        const finance=main.getByRole("group",{name:"أقسام المالية"});
+        await visible(button(finance,"المصروفات"),true);
+        await visible(button(finance,"التقارير"),admin);
+        if(admin) await button(finance,"التقارير").click();
+        await visible(main.getByLabel("شهر التقرير"),admin);
         await openMenu(); await button(menu,"سجل الملاك").click(); await fits();
-        await openMenu(); await button(menu,"طلبات تسجيل الخيل").click(); await fits();
+        await openMenu(); await button(menu,"الطلبات").click(); await fits();
       }
       await openMenu(); await button(menu,"سجل العمليات").click(); await fits();
       if (admin) {

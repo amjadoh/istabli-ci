@@ -2,13 +2,14 @@ import { MonthSelect } from "./month-select";
 import { FINANCE } from "../functions/src/finance-terms";
 import { useMemo, useState } from "react";
 import type { State } from "./service";
+import { monthMovement } from "../functions/src/finance";
 import { monthlyOverview } from "../functions/src/monthly-overview";
-import { receiptCash } from "../functions/src/receipt-cash";
+import { ownerReceiptSummary, receiptCash } from "../functions/src/receipt-cash";
 import { collectionHistory } from "../functions/src/collection-history";
 import { incomeStatement, inventorySufficiency, ownerReceivablesToDate } from "../functions/src/home-summary";
 import { accountingStart } from "../functions/src/accounting-boundary";
 import { businessDay } from "../functions/src/dates";
-import { displayAmount as amount, displayUpcoming, displayDate, displayMonth, displayNumber } from "./format";
+import { displayAmount as amount, displayUpcoming, displayDate, displayMonth, displayMonthName, displayNumber } from "./format";
 import "./home-finance.css";
 
 const today = () => businessDay(new Date().toISOString());
@@ -17,32 +18,31 @@ const paren = (n: number) => "(" + amount(Math.abs(n)) + ")";
 const percent = (n: number) => displayNumber(n) + "%";
 
 /** Month revenue against every cost of the month (salaries, purchases, other). */
-export function MonthResult({ state, month }: { state: State; month: string }) {
+export function MonthResult({ state, month, report=false, onReports }: { state: State; month: string; report?:boolean; onReports?:()=>void }) {
   const f = useMemo(() => monthlyOverview(state, month, today()), [state, month]);
-  const net = f.revenue - f.cost;
-  return (
-    <section className="hf-hero" aria-label="إيرادات وتكاليف الشهر">
-      <h2>إيرادات وتكاليف الشهر</h2>
-      <p className="hf-sub">{displayMonth(month)} · على أساس الاستحقاق</p>
-      <p className={`hf-hero-net ${net < 0 ? "neg" : "pos"}`}><bdi>{signed(net)}</bdi><small>ر.س · {FINANCE.monthResult}</small></p>
-      <p className="hf-sub">{FINANCE.purchaseNote}</p>
-      <div className="hf-pair">
-        <div><small>الإيرادات</small><b><bdi>{amount(f.revenue)}</bdi></b></div>
-        <div><small>التكاليف</small><b><bdi>{amount(f.cost)}</bdi></b></div>
-      </div>
-      <dl>
-        <dt>الرواتب</dt><dd><bdi>{amount(f.salaryPlan)}</bdi></dd>
-        <dt>مشتريات المخزون</dt><dd><bdi>{amount(f.purchases)}</bdi></dd>
-        <dt>مصروفات أخرى</dt><dd><bdi>{amount(f.otherPlan)}</bdi></dd>
-      </dl>
-      {f.currentUnpaid > 0 && <p className="hf-hero-note"><span>{FINANCE.currentCosts}</span><b><bdi>{amount(f.currentUnpaid)}</bdi></b></p>}
-      {f.oldUnpaid > 0 && <p className="hf-hero-note late"><span>{FINANCE.priorCosts}</span><b><bdi>{amount(f.oldUnpaid)}</bdi></b></p>}
-    </section>
-  );
+  const recorded = f.consumption;
+  const {cost,visitors,net,revenue}=monthMovement(state,month,f);
+  const lines: [string, number][] = [
+    ["الإيواء", f.expected], ["الخدمات", f.services], ["المسترد من الملاك", f.recoveries], ["دفعات الزوار",visitors],
+    ["العلف المستهلك", recorded?.feed ?? 0], ["الصرف اليدوي من المخزون", recorded?.manual ?? 0],
+    ["الرواتب", f.salaryPlan], ["المصروفات الأخرى", f.otherPlan],
+  ];
+  const max = Math.max(1,...lines.map(([,v])=>Math.abs(v)));
+  const title = "الحركة المالية لشهر " + displayMonthName(month);
+  return <section className="hf-card" aria-label="الحركة المالية">
+    <h2>{report ? "صافي الشهر" : onReports ? <button className="text-link" onClick={onReports}>{title}</button> : title}</h2>
+    {!report && lines.filter(([,v])=>v !== 0).map(([label,v])=><div className="movement-line" key={label}>
+      <span>{label}</span><strong>{amount(v)} ر.س</strong><progress max={max} value={Math.abs(v)} aria-label={label} />
+    </div>)}
+    {net===null ? <p className="notice">قيمة الصرف غير مكتملة لهذا الشهر.</p> :
+      <p><b>الصافي · {net < 0 ? "عجز" : "فائض"} {amount(Math.abs(net))} ر.س</b></p>}
+    {report && <p>الإيرادات {amount(revenue)} · التكاليف {amount(cost)} ر.س</p>}
+    <p className="hf-sub">يُحتسب المخزون عند صرفه. مشتريات الشهر المسجلة والمخططة {amount(f.purchases)} ر.س.</p>
+  </section>;
 }
 
 /** Everything owners owe up to today (arrears included) and how much of it was collected. */
-export function OwnerCollection({ state, collectedArrears }: { state: State; collectedArrears: number }) {
+export function OwnerCollection({ state }: { state: State }) {
   const day = today();
   const r = useMemo(() => ownerReceivablesToDate(state, day), [state, day]);
   const rate = r.rate ?? 0, circle = 2 * Math.PI * 50;
@@ -58,16 +58,17 @@ export function OwnerCollection({ state, collectedArrears }: { state: State; col
           <text x="62" y="80" textAnchor="middle" className="hf-ring-label">نسبة التحصيل</text>
         </svg>
         <dl>
-          <dt>{FINANCE.due}</dt><dd><bdi>{amount(r.due)}</bdi></dd>
+          <dt>استحق</dt><dd><bdi>{amount(r.due)}</bdi></dd>
           <dt>{FINANCE.settled}</dt><dd className="pos"><bdi>{amount(r.collected)}</bdi></dd>
-          <dt>{FINANCE.remaining}</dt><dd className={r.outstanding > 0 ? "neg" : ""}><bdi>{amount(r.outstanding)}</bdi></dd>
+          <dt>الباقي على الملاك</dt><dd className={r.outstanding > 0 ? "neg" : ""}><bdi>{amount(r.outstanding)}</bdi></dd>
         </dl>
       </div>
       <p className="hf-sub">يشمل السداد أي {FINANCE.credit} غطّى استحقاقًا حلّ موعده.</p>
       <div className="hf-tiles">
-        {r.priorArrears > 0 && <div><small>متأخرات من أشهر سابقة</small><b className="neg"><bdi>{amount(r.priorArrears)}</bdi></b></div>}
-        <div><small>تحصيل متأخرات هذا الشهر</small><b><bdi>{amount(collectedArrears)}</bdi></b></div>
-        {r.upcomingDates.length > 0 && <div><small>{FINANCE.next} (ضمن الكشف)</small><b>{displayUpcoming(r.upcomingDates)}</b></div>}
+        <div><small>متأخر</small><b>{amount(r.outstanding-r.dueToday)}</b>
+          {r.lateOwners.map((o,i)=><span key={i}>{o.name} · {amount(o.amount)}</span>)}</div>
+        <div><small>مستحق اليوم</small><b>{amount(r.dueToday)}</b></div>
+        <div><small>القادم حتى نهاية الشهر</small><b>{amount(r.upcoming)}</b></div>
       </div>
     </section>
   );
@@ -119,10 +120,11 @@ export function IncomeStatement({ state }: { state: State }) {
       {s && (
         <table className="hf-table">
           <tbody>
-            <tr><td>إيرادات مستحقة على الملاك<small>{displayNumber(months)} {months === 1 ? "شهر" : months <= 10 ? "أشهر" : "شهراً"}</small></td><td><bdi>{amount(s.revenue)}</bdi></td></tr>
+            <tr><td>استحقاقات الملاك ودفعات الزوار<small>{displayNumber(months)} {months === 1 ? "شهر" : months <= 10 ? "أشهر" : "شهراً"}</small></td><td><bdi>{amount(s.revenue)}</bdi></td></tr>
             <tr><td>مصروفات تشغيلية<small>رواتب ومصروفات أخرى</small></td><td><bdi>{paren(s.operating)}</bdi></td></tr>
-            <tr><td>مشتريات المخزون</td><td><bdi>{paren(s.purchases)}</bdi></td></tr>
-            <tr className="total"><td>{s.months === 1 ? FINANCE.monthResult : "نتيجة الفترة"}{s.margin !== null && <span className="hf-margin"> · هامش <bdi>{percent(s.margin)}</bdi></span>}</td><td className={s.net < 0 ? "neg" : "pos"}><bdi>{signed(s.net)}</bdi></td></tr>
+            <tr><td>العلف المستهلك</td><td><bdi>{paren(s.feed)}</bdi></td></tr>
+            <tr><td>الصرف اليدوي من المخزون</td><td><bdi>{paren(s.manual)}</bdi></td></tr>
+            <tr className="total"><td>{s.months === 1 ? FINANCE.monthResult : "نتيجة الفترة"}{!s.incomplete && s.margin !== null && <span className="hf-margin"> · هامش <bdi>{percent(s.margin)}</bdi></span>}</td><td className={s.net < 0 ? "neg" : "pos"}>{s.incomplete ? "الصرف غير مكتمل" : <bdi>{signed(s.net)}</bdi>}</td></tr>
           </tbody>
         </table>
       )}
@@ -131,13 +133,16 @@ export function IncomeStatement({ state }: { state: State }) {
 }
 
 /** Collections of the last six months, from recorded receipts. */
-export function CollectionHistory({ state, owner = false }: { state: State; owner?: boolean }) {
-  const months = collectionHistory(state, new Date().toISOString());
+export function CollectionHistory({ state, ownerId, through }: { state: State; ownerId?: string; through?:string }) {
+  const owner = !!ownerId;
+  const latest = ownerId ? ownerReceiptSummary(state, ownerId).latest : undefined;
+  const months = collectionHistory(state, through || new Date().toISOString(), ownerId);
   const max = Math.max(1, ...months.map((x) => Math.abs(x.v)));
-  const hasPayments = !owner || receiptCash(state).some(r => months.some(m => m.m === businessDay(r.collectedAt).slice(0,7)));
+  const hasPayments = !owner || receiptCash(state).some(r => r.ownerId===ownerId && months.some(m => m.m === businessDay(r.collectedAt).slice(0,7)));
   return (
     <section className="card">
       <h2>{owner ? FINANCE.payments : "التحصيل خلال ٦ أشهر"}</h2>
+      {owner && <p>{latest ? <>آخر دفعة {amount(latest.amount)} ر.س · {displayDate(latest.collectedAt)}</> : "لا توجد دفعات بعد"}</p>}
       {!hasPayments ? <p>ما سجلت دفعات في آخر ٦ أشهر</p> : <>
       <div className="chart">
         {months.map(({ m, v }) => (
@@ -154,13 +159,12 @@ export function CollectionHistory({ state, owner = false }: { state: State; owne
 }
 
 /** Home finance in the approved order. The income statement is rendered last by the caller. */
-export function HomeFinance({ state, month, onInventory }: { state: State; month: string; onInventory: (id: string) => void }) {
-  const f = useMemo(() => monthlyOverview(state, today().slice(0, 7), today()), [state]);
+export function HomeFinance({ state, month, admin, onReports, stock }: { stock:React.ReactNode; state: State; month: string; admin:boolean; onReports:()=>void }) {
   return (
     <div className="home-finance" dir="rtl">
-      <MonthResult state={state} month={month} />
-      <OwnerCollection state={state} collectedArrears={f.collectedArrears} />
-      <InventorySufficiency state={state} onItem={onInventory} />
+      <OwnerCollection state={state}/>
+      {admin && <MonthResult state={state} month={month} onReports={onReports}/>}
+      {stock}
     </div>
   );
 }

@@ -3,12 +3,13 @@ import { feedingMeasure, feedAvailable, expenseFeedMeal, validateFeedingSchedule
   previousFeedingDay, stockPrecision, feedingAtDate, feedingOnDate,
   feedingSkipped, horsePresentOn } from "./feeding";
 import { consumeScheduledFeeding, hasPendingFeeding, reverseFeedingPortions } from "./feeding-stock";
+import { recordDueServices } from "./service-schedule";
 import { monthlyExpense } from "./estimates";
 import {
   expensePaid,
   expensePlan,
   expensePeriodState,
-  financialSummary,
+  financialSummary, monthMovement,
   cashCategory,
   monthEnd,
 } from "./finance";
@@ -252,6 +253,14 @@ export function visibleState(s: State, a: Actor): State {
 /** إسطبلي: الأوامر المتاحة لغير الإدارة (مالك، مشاهد، زائر). يُفحص في الخادم قبل قراءة أي مجموعة. */
 const MEMBER_ACTIONS = ["request.create", "request.accept", "profile.save"];
 export function assertActionAllowed(a: Pick<Actor, "role">, action: string) {
+  if (action === "service.add.request" || action === "service.add.respond") {
+    ensure(a.role === "owner", "هذه العملية غير متاحة إلا لمالك الخيل");
+    return;
+  }
+  if (action === "service.add.review") {
+    ensure(a.role === "admin", "هذا الإجراء غير متاح إلا للمدير");
+    return;
+  }
   if (a.role === "employee") ensure(!["finance.snapshot","finance.setup","finance.freeze-history","expense.salary.settle-history"].includes(action), "هذه العملية للمدير فقط");
   if (!MEMBER_ACTIONS.includes(action) && !bookerActions.has(action))
     ensure(staff(a as Actor), "هذه العملية متاحة للإدارة والموظف فقط");
@@ -285,7 +294,7 @@ export function applyCommand(
     ensure(!hasPendingFeeding(s, previousFeedingDay(today)),
       "جارٍ تحديث استهلاك المخزون للفترة السابقة؛ أعد المحاولة بعد اكتمال المزامنة");
   }
-  if (financialActions.has(c.action)) closePeriods(s, today);
+  if (financialActions.has(c.action)) {recordDueServices(s,now);closePeriods(s, today);}
   switch (c.action) {
     case 'finance.setup': {
       ensure(a.role==='admin','تهيئة الحسابات للمدير فقط');
@@ -397,6 +406,7 @@ export function applyCommand(
         id: c.requestId,
         ownerId: a.ownerRecordId || a.uid,
         applicantId: a.uid,
+        ...(d.waitlist === true ? {waitlist:true} : {}),
         ownerName: a.displayName,
         horseName: required(d.horseName, "اسم الخيل").slice(0, 100),
         age: required(d.age, "العمر").slice(0, 30),
@@ -413,6 +423,7 @@ export function applyCommand(
     }
     case "request.review": {
       const r = find(s, "registrationRequests", id);
+      ensure(r.requestType!=="service_add","افتح طلب إضافة الخدمة لمراجعته");
       ensure(
         ["pending", "reviewing"].includes(r.status),
         "تمت مراجعة الطلب بالفعل",
@@ -449,6 +460,12 @@ export function applyCommand(
       // إسطبلي: لا يُقبل إلا طلب راجعته الإدارة عبر request.review (ختم الخادم)، بنوع إيواء ورسوم صحيحة.
       ensure(typeof r.reviewedBy === "string" && r.reviewedBy && typeof r.reviewedAt === "string", "الطلب لم تراجعه إدارة الإسطبل بعد");
       ensure(["boarding", "boarding_breeding"].includes(r.requestType), "نوع الطلب غير صحيح");
+      if (d.decision === "decline") {
+        Object.assign(r, {status:"rejected", declinedByOwner:true, updatedAt:now});
+        ownerId = r.ownerId;
+        break;
+      }
+      ensure(d.decision === undefined || d.decision === "accept", "اختر الموافقة أو الرفض");
       const fee = Number(r.boardingFee);
       ensure(typeof r.boardingFee === "number" && Number.isFinite(fee) && fee >= 0 && fee <= 1e9 && Math.abs(fee * 100 - Math.round(fee * 100)) < 1e-6,
         "رسوم الطلب غير صحيحة");
@@ -465,7 +482,7 @@ export function applyCommand(
         entryDate: today,
         dueDate: nextMonth(today),
         feeding: [],
-        ...(r.services?.length ? { services: subscriptionsFromRequest(r, today.slice(0, 7)) } : {}),
+        ...(r.services?.length ? { services: subscriptionsFromRequest(r, today.slice(0, 7),now) } : {}),
         notes: r.notes,
         createdAt: now,
         updatedAt: now,
@@ -502,6 +519,7 @@ export function applyCommand(
       );
       const feeding = (d.feeding ?? []).map((f: any) => {
         const meal = find(s, "mealTypes", f.mealTypeId);
+        ensure(meal.itemKind !== "supply", "اختر صنف علف لبرنامج التغذية");
         // Existing links stay; a new link needs a purchased (priced) item.
         ensure(feedAvailable(meal) || old?.feeding?.some((x: any) => x.mealTypeId === f.mealTypeId),
           `الصنف «${meal.name}» غير متوفر؛ سجّل أول شراء له ثم أضفه لتغذية الخيل`);
@@ -691,6 +709,10 @@ export function applyCommand(
         !similar.length || d.confirmSimilar === true,
         `يوجد صنف مشابه: ${similar.map((m) => m.name).join("، ")}. راجع الأصناف أو أكد أنه صنف مختلف`,
       );
+      const itemKind = d.itemKind ?? old?.itemKind ?? "feed";
+      ensure(["feed","supply"].includes(itemKind), "اختر العلف أو المستلزمات");
+      if (itemKind === "supply")
+        ensure(!s.horses.some(h=>h.feeding?.some((f: Row)=>f.mealTypeId===id)), "أزل الصنف من برنامج التغذية أولًا");
       const measure = feedingMeasure({ ...old, ...d });
       if (old?.autoFeedingFrom || old?.feedBatches) {
         const oldMeasure = feedingMeasure(old);
@@ -701,6 +723,7 @@ export function applyCommand(
         ...old,
         id,
         name,
+        itemKind,
         unit: required(d.unit, "الوحدة"),
         // Prices come from purchases; a new item starts without one. Legacy
         // items without purchase lots keep their earlier editable price.
@@ -943,15 +966,23 @@ export function applyCommand(
         m.currentStock + (d.type === "add" ? amount : -amount),
       );
       ensure(balance >= 0, "الكمية تتجاوز الرصيد المتاح");
-      if(m.feedBatches) {
-        if(d.type==='add')addCountedStock(m,c.requestId,stockPrecision(Math.max(0,balance)-Math.max(0,m.currentStock)),now,d);
-        else m.feedBatches=takeFeedBatches(m.feedBatches,amount,now).batches;
+      let issue: Row | undefined;
+      if (d.type === "remove") {
+        const valuation = m.feedBatches ? takeFeedBatches(m.feedBatches, amount, now) : undefined;
+        if (valuation) m.feedBatches = valuation.batches;
+        issue = { id: c.requestId, movementKind: "manual_issue",
+          batchCostCents: valuation?.valueCents ?? Math.round(amount * Number(m.pricePerUnit || 0) * 100),
+          uncostedQuantity: valuation?.uncosted ?? (m.pricePerUnit > 0 ? 0 : amount),
+          batchPortions: valuation?.portions ?? [] };
+      } else if (m.feedBatches) {
+        addCountedStock(m,c.requestId,stockPrecision(Math.max(0,balance)-Math.max(0,m.currentStock)),now,d);
       }
       m.currentStock = balance;
       s.inventoryTransactions.push({
         id: c.requestId,
         mealTypeId: id,
         mealName: m.name,
+        ...issue,
         type: d.type,
         amount,
         reason: text(d.reason),
@@ -1206,7 +1237,8 @@ export function applyCommand(
         !s.financialReports.some((r) => r.id === month),
         "يوجد تقرير محفوظ لهذا الشهر",
       );
-      const summaryText = JSON.stringify(financialSummary(s, month));
+      const summary=financialSummary(s,month);
+      const summaryText = JSON.stringify({...summary,movement:monthMovement(s,month,summary)});
       ensure(
         new TextEncoder().encode(summaryText).length < 750000,
         "التقرير أكبر من حد الحفظ؛ استخدم تصدير Excel",
@@ -1297,12 +1329,12 @@ export function applyCommand(
       if (d.paymentType === "monthly" && !correcting)
         ensure(
           !plan.account.items.some((x) => x.remaining > 0 && x.dueDate.slice(0, 7) < paidAt.slice(0, 7)),
-          "على المالك متأخرات؛ اختر «دفع متأخرات» وحدد الأشهر مع الشهر الحالي",
+          "على المالك متأخرات؛ اختر «سداد المتأخر» وحدد الأشهر مع الشهر الحالي",
         );
       if (d.paymentType === "monthly" && !correcting)
         ensure(
           plan.selectedBalance > 0 && amount === plan.selectedBalance,
-          "المبلغ يجب أن يساوي المتبقي من استحقاق الشهر المحدد من تاريخ التحصيل",
+          "المبلغ يجب أن يساوي المتبقي من مستحق الشهر المحدد من تاريخ التحصيل",
         );
       const firstMonth = plan.account.items.find((x) => x.kind === "boarding")?.dueDate.slice(0, 7);
       // A payment dated before the statement's first month used to turn silently into advance credit.
@@ -1315,7 +1347,7 @@ export function applyCommand(
         const before = original.accountVersion ? Number(original.advanceAmount || 0) : 0;
         ensure(
           plan.advance <= before + 0.001,
-          "التصحيح بيحوّل المبلغ لرصيد مقدّم لأن الشهر مسدد أو خارج كشف الحساب؛ اختر «دفع متأخرات» وحدد الشهر الذي تخصه الدفعة",
+          "التصحيح بيحوّل المبلغ لرصيد مقدّم لأن الشهر مسدد أو خارج كشف الحساب؛ اختر «سداد المتأخر» وحدد الشهر الذي تخصه الدفعة",
         );
       }
       if (d.paymentType === "arrears") {

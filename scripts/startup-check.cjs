@@ -69,6 +69,8 @@ async function noActions(page) {
     const card=page.getByRole("region",{name:"المستحق حتى اليوم"});
     await card.getByText("ما عليك شيء الآن",{exact:true}).waitFor();
     assert.equal(await card.locator(".value-negative").count(),0);
+    // إسطبلي: سجل دفعات المالك في تبويب خيلي.
+    await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"خيلي",exact:true}).click();
     await page.getByText("ما سجلت دفعات في آخر ٦ أشهر",{exact:true}).waitFor();
     assert.equal(await page.locator(".chart i").count(),0);
     await context.close();

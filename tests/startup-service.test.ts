@@ -808,3 +808,12 @@ test("android: a password account is never remembered for fingerprint sign-in an
   await assert.rejects(h.api.biometricLogin(), /البصمة غير متاحة/);
   h.dispose();
 });
+
+test("تعذر دخول Google في التطبيق يرشد المستخدم إلى الدخول بالبريد", async () => {
+  const h = harness(undefined, oneStable, { interactive: async () => { throw new Error("Credential manager unavailable"); } });
+  try {
+    await assert.rejects(h.api.login(), { message: "تعذر الدخول بحساب Google. أعد المحاولة أو ادخل بالبريد وكلمة المرور." });
+    assert.deepEqual(h.nativeCalls, ["interactive", "interactive"]);
+    assert.deepEqual(h.credentialSignIns, []);
+  } finally { h.dispose(); }
+});

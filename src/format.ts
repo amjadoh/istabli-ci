@@ -134,3 +134,10 @@ export function displayUpcoming(dues: DatedDue[]): string {
   const date = displayDate(dues[0].date);
   return displayAmount(cents / 100) + " ر.س " + (dues.length === 1 ? "في " + date : "(أقربه في " + date + ")");
 }
+
+/** تبقى الفاصلة العشرية جزءًا من المبلغ، ولا تُحذف فواصل آلاف غير مكتملة. */
+export function decimalInputValue(value: string): string {
+  const digits = value.replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x6f0)).replace(/٫/g, ".");
+  return /^\d{1,3}(?:[٬,]\d{3})+(?:\.\d*)?$/.test(digits) ? digits.replace(/[٬,]/g, "") : digits;
+}

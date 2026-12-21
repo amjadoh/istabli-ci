@@ -3,6 +3,9 @@
  * use) and bookings for owners and visitors. Every write goes through the
  * server; this file only shows data and collects input.
  */
+import { DecimalInput } from "./decimal-input";
+import {scheduleLabel} from "../functions/src/service-schedule";
+import {ServiceDayPanel} from "./service-day";
 import { bookingMessage, bookingPhone, whatsappShareUrl } from "./whatsapp-messages";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Actor, Row, State } from "../functions/src/domain";
@@ -131,7 +134,7 @@ export function ServiceForm({ initial, bookings, onSave, onCancel }: {
       d.confirmCancelBookings = true;
       d.expectedBookingIds = reviewed.map(b => b.id);
     }
-    if (f.kind === "horse") Object.assign(d, { billing: f.billing, unit: f.unit, price: f.price, inRegistration: f.inRegistration });
+    if (f.kind === "horse") Object.assign(d, { billing: f.billing, unit: f.unit, price: f.price, inRegistration: f.inRegistration, schedule:f.schedule||null });
     else Object.assign(d, {
       visitorPrice: f.visitorPrice, ownerFree: f.ownerFree, ownerPrice: f.ownerFree ? 0 : f.ownerPrice,
       duration: Number(f.duration), breakMinutes: Number(f.breakMinutes), days: f.days, from: f.from, to: f.to,
@@ -175,7 +178,7 @@ export function ServiceForm({ initial, bookings, onSave, onCancel }: {
           )}
           <div className="svc-two">
             <label className="field"><span>{boarding ? "السعر الافتراضي بالشهر" : f.billing === "monthly" ? "السعر بالشهر" : "سعر المرة"}</span>
-              <input type="number" inputMode="decimal" min={0} value={f.price} onChange={(e) => set({ price: e.target.value })} />
+              <DecimalInput min={0} value={f.price} onChange={(e) => set({ price: e.target.value })} />
             </label>
             {f.billing === "per_use" && !boarding && (
               <label className="field"><span>الوحدة</span>
@@ -185,6 +188,13 @@ export function ServiceForm({ initial, bookings, onSave, onCancel }: {
               </label>
             )}
           </div>
+          {!boarding && <fieldset className="field"><legend>متابعة تنفيذ الخدمة</legend>
+            <select aria-label="متابعة التنفيذ" value={f.schedule?.mode||""} onChange={e=>set({schedule:e.target.value?{days:f.schedule?.days||[0],time:f.schedule?.time||"08:00",mode:e.target.value}:null})}>
+              <option value="">بلا جدول</option><option value="auto">حسب الجدول تلقائيًا</option><option value="confirm">بتأكيد الفريق</option></select>
+            {f.schedule && <><div className="svc-chips">{DAY_NAMES.map((name,i)=><button key={i} type="button" aria-pressed={f.schedule.days.includes(i)} onClick={()=>set({schedule:{...f.schedule,days:f.schedule.days.includes(i)?f.schedule.days.filter((d:number)=>d!==i):[...f.schedule.days,i]}})}>{name}</button>)}</div>
+            <label>الموعد بتوقيت الرياض<input type="time" value={f.schedule.time} onChange={e=>set({schedule:{...f.schedule,time:e.target.value}})}/></label>
+            <small>يسري الجدول على الاشتراكات التي يوافق المالك على مواعيدها.</small></>}
+          </fieldset>}
           {boarding ? (
             <p className="notice">يُقترح هذا السعر عند إضافة خيل جديد أو مراجعة طلب تسجيل، ويمكنك تغييره لكل خيل. لا يتغير سعر الإيواء للخيول الحالية.</p>
           ) : (
@@ -197,9 +207,9 @@ export function ServiceForm({ initial, bookings, onSave, onCancel }: {
           <h3 className="svc-sub">الأسعار</h3>
           <div className="svc-two">
             <label className="field"><span>سعر الزائر</span>
-              <input type="number" inputMode="decimal" min={0} value={f.visitorPrice} onChange={(e) => set({ visitorPrice: e.target.value })} /></label>
+              <DecimalInput min={0} value={f.visitorPrice} onChange={(e) => set({ visitorPrice: e.target.value })} /></label>
             <label className="field"><span>سعر مالك الخيل</span>
-              <input type="number" inputMode="decimal" min={0} disabled={f.ownerFree} value={f.ownerFree ? 0 : f.ownerPrice} onChange={(e) => set({ ownerPrice: e.target.value })} /></label>
+              <DecimalInput min={0} disabled={f.ownerFree} value={f.ownerFree ? 0 : f.ownerPrice} onChange={(e) => set({ ownerPrice: e.target.value })} /></label>
           </div>
           <label className="svc-check"><input type="checkbox" checked={f.ownerFree} onChange={(e) => set({ ownerFree: e.target.checked })} />
             <span>مجانية لملاك الخيول<small>لا تُحتسب على المالك رسوم الحجز ولا رسوم عدم الحضور</small></span></label>
@@ -410,7 +420,7 @@ export function BookingFlow({ state, actor, act, mode }: {
             <span>{mode === "staff" ? "أُبلغ صاحب الحجز بالسياسة ووافق عليها" : `اطّلعت على ${free ? "الشروط" : "السياسة"} وأوافق عليها`}</span></label>
           {visitTerms && <TermsConsent kind="visit" onChange={setConsent} />}
           {bookerType === "owner" && price > 0 && <p className="muted small">تُضاف الرسوم ({money(price)} ر.س) إلى حساب الخيل بعد الجلسة.</p>}
-          {bookerType === "visitor" && <p className="small">مبلغ الحجز <strong><bdi>{money(quote.expectedPrice)}</bdi> ر.س</strong>. يتم الدفع في الإسطبل نقدًا أو تحويلًا{mode === "staff" ? "." : "، ويُؤكَّد الحجز بعد موافقة الإدارة."}</p>}
+          {bookerType === "visitor" && <p className="small">مبلغ الحجز <strong><bdi>{money(quote.expectedPrice)}</bdi> ر.س</strong>. يُسدّد المبلغ في الإسطبل{mode === "staff" ? "." : "، ويُؤكَّد الحجز بعد موافقة الإدارة."}</p>}
           <button type="button" className="button gold svc-full" disabled={!canSubmit} onClick={() => void submit()}>
             تأكيد الحجز · {dayLabel(chosenDay)} <bdi dir="ltr">{time}</bdi></button>
         </>
@@ -553,6 +563,12 @@ function StaffBookingRow({ b, state, act, withDate, stableName }: { stableName: 
   );
 }
 
+export function PendingBookings({state,stableName,act}:{state:State;stableName:string;act:Act}) {
+  const rows=state.bookings.filter(b=>b.status==="pending").sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
+  return <section className="card"><h2>طلبات الحجوزات</h2>{rows.map(b=><StaffBookingRow key={b.id} b={b} state={state} act={act} stableName={stableName} withDate/>)}
+    {!rows.length && <p>لا توجد حجوزات تنتظر التأكيد.</p>}</section>;
+}
+
 export function ManagerBookings({ state, act, stableName }: { stableName: string; state: State; act: Act }) {
   const today = todayKey();
   const [day, setDay] = useState(today);
@@ -611,7 +627,7 @@ function AccountLines({ lines }: { lines: Row[] }) {
   return (
     <table className="svc-lines"><tbody>
       {lines.map((l) => (
-        <tr key={l.id}><td><Bidi text={l.name} /><small>{dayLabel(l.date)}{l.remaining > 0 ? ` · المتبقي ${money(l.remaining)} ر.س` : " · مسدد"}</small></td><td>{money(l.amount)} ر.س</td></tr>
+        <tr key={l.id}><td><Bidi text={l.name} /><small>{dayLabel(l.date)}{l.remaining > 0 ? ` · المتبقي ${money(l.remaining)} ر.س` : " · سُدد"}</small></td><td>{money(l.amount)} ر.س</td></tr>
       ))}
     </tbody></table>
   );
@@ -627,10 +643,10 @@ export function VisitorAccounts({ state, act, admin = false }: { state: State; a
   if (!accounts.length) return <section className="card" dir="rtl"><p className="muted svc-empty">لا توجد حسابات زوار بعد. يُنشأ الحساب مع أول حجز للزائر.</p></section>;
   return (
     <div dir="rtl">
-      <div className="svc-tip">حسابات الزوار منفصلة عن حسابات الخيول. يدفع الزائر في الإسطبل نقدًا أو تحويلًا، والدفع الإلكتروني لاحقًا.</div>
+      <div className="svc-tip">تُسجّل دفعات الزوار في حساباتهم عند استلامها في الإسطبل.</div>
       {accounts.map(({ a, b }) => (
         <section className="card" key={a.id}>
-          <button type="button" className="svc-acc-head" onClick={() => { setOpen(open === a.id ? "" : a.id); setPay({ account: a.id, amount: "", method: "cash" }); setVoiding({ id: "", reason: "" }); }}>
+          <button type="button" className="svc-acc-head" onClick={() => { setOpen(open === a.id ? "" : a.id); setPay({ account: "", amount: "", method: "cash" }); setVoiding({ id: "", reason: "" }); }}>
             <span><b>{a.displayName}</b><small className="muted">{a.phone ? <bdi dir="ltr">{a.phone}</bdi> : "حساب في التطبيق"}</small></span>
             <span className={`svc-price ${b.balance > 0 ? "svc-coral" : ""}`}>{money(b.balance)} <small>ر.س</small></span>
           </button>
@@ -641,7 +657,7 @@ export function VisitorAccounts({ state, act, admin = false }: { state: State; a
               {!!(a.payments || []).filter((p: Row) => !p.void).length && <p className="muted small">المدفوع: {money(b.paid)} ر.س</p>}
               {admin && ((a.payments || []) as Row[]).filter((p) => !p.void).map((p) => (
                 <div className="svc-line" key={p.id}>
-                  <span>دفعة {money(p.amount)} ر.س · {dayLabel(p.paidAt)} · {p.method === "transfer" ? "تحويل" : "نقدًا"}</span>
+                  <span>دفعة {money(p.amount)} ر.س · {dayLabel(p.paidAt)} · {({cash:"نقدًا",transfer:"تحويل",card:"بطاقة",other:"أخرى"} as Record<string,string>)[p.method] || "غير محددة"}</span>
                   {voiding.id === p.id ? (
                     <div className="svc-confirm">
                       <label className="field"><span>سبب إلغاء الدفعة</span><input value={voiding.reason} onChange={(e) => setVoiding({ id: p.id, reason: e.target.value })} /></label>
@@ -658,14 +674,17 @@ export function VisitorAccounts({ state, act, admin = false }: { state: State; a
               {b.balance > 0 && (
                 <div className="svc-two svc-pay">
                   <label className="field"><span>مبلغ الدفعة</span>
-                    <input type="number" inputMode="decimal" min={0} value={(pay.account === a.id && pay.amount) || String(b.balance)} onChange={(e) => setPay({ ...pay, account: a.id, amount: e.target.value })} /></label>
+                    <DecimalInput min={0} value={pay.account === a.id ? pay.amount : String(b.balance)} onChange={(e) => setPay({ ...pay, account: a.id, amount: e.target.value })} /></label>
                   <label className="field"><span>طريقة الدفع</span>
-                    <select value={pay.account === a.id ? pay.method : "cash"} onChange={(e) => setPay({ ...pay, account: a.id, method: e.target.value })}>
-                      <option value="cash">نقدًا في الإسطبل</option><option value="transfer">تحويل</option>
+                    <select value={pay.account === a.id ? pay.method : "cash"} onChange={(e) => setPay({ account: a.id, amount: pay.account === a.id ? pay.amount : String(b.balance), method: e.target.value })}>
+                      <option value="cash">نقدًا</option><option value="transfer">تحويل</option><option value="card">بطاقة</option><option value="other">أخرى</option>
                     </select></label>
-                  <button type="button" className="button gold svc-full" onClick={async () => {
+                  <button type="button" className="button gold svc-full" disabled={pay.account===a.id && !(Number(pay.amount)>0 && Number(pay.amount)<=b.balance)} onClick={async () => {
                     const mine = pay.account === a.id;
-                    if (await act("visitor.payment", a.id, { amount: Number((mine && pay.amount) || b.balance), method: mine ? pay.method : "cash" })) setPay({ account: a.id, amount: "", method: "cash" });
+                    if (await act("visitor.payment", a.id, { amount: Number(mine ? pay.amount : b.balance), method: mine ? pay.method : "cash" })) {
+                      // إسطبلي: بعد نجاح الدفعة يظهر الباقي من سجل الحساب، وتبقى المسودة عند تعذر الإرسال.
+                      setPay(current => current === pay ? { account: "", amount: "", method: "cash" } : current);
+                    }
                   }}>تسجيل الدفعة</button>
                 </div>
               )}
@@ -686,7 +705,7 @@ export function VisitorOwnAccount({ state, actor }: { state: State; actor: Actor
     <div dir="rtl" aria-label="حساب الزيارات">
       {actor.role !== "visitor" && <div className="svc-sec"><span>حساب زياراتك السابقة</span></div>}
       <section className="svc-hero"><small>المبلغ المستحق</small><div className="svc-big">{money(b.balance)}<small>ر.س</small></div>
-        <small>يتم الدفع في الإسطبل نقدًا أو تحويلًا</small></section>
+        <small>يُسدّد المبلغ في الإسطبل</small></section>
       {b.blocked && <div className="svc-bad"><b>الحجز موقوف مؤقتًا</b>سدّد رسوم عدم الحضور أو الإلغاء المتأخر ({money(b.unpaidFees)} ر.س) لتتمكن من الحجز.</div>}
       <section className="card"><h2>البنود</h2>{b.lines.length ? <AccountLines lines={b.lines} /> : <p className="muted small">لا توجد مستحقات.</p>}
         {b.paid > 0 && <p className="muted small">المدفوع: {money(b.paid)} ر.س</p>}</section>
@@ -699,7 +718,7 @@ export function ServicesPage({ state, actor, act, stableName, initialTab }: { in
   const staffView = actor.role === "admin" || actor.role === "employee";
   const pendingCount = (state.bookings || []).filter((b) => b.status === "pending").length;
   const tabs: [string, string][] = staffView
-    ? [["catalogue", "الخدمات"], ["bookings", "الحجوزات"], ["new", "حجز جديد"], ["visitors", "حسابات الزوار"]]
+    ? [["today","خدمات اليوم"],["catalogue", "الخدمات"], ["bookings", "الحجوزات"], ["new", "حجز جديد"], ["visitors", "حسابات الزوار"]]
     : [["book", "حجز موعد"], ["mine", "حجوزاتي"]];
   const [tab, setTab] = useState(tabs.find(([id]) => id === initialTab)?.[0] || tabs[0][0]);
   return (
@@ -708,6 +727,7 @@ export function ServicesPage({ state, actor, act, stableName, initialTab }: { in
         {tabs.map(([k, l]) => <button type="button" key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}
           {k === "bookings" && pendingCount > 0 && <span className="svc-n">{pendingCount}</span>}</button>)}
       </div>
+      {tab === "today" && <ServiceDayPanel state={state} act={act}/>}
       {tab === "catalogue" && <ServiceCatalogue state={state} actor={actor} act={act} />}
       {tab === "bookings" && <ManagerBookings stableName={stableName} state={state} act={act} />}
       {tab === "new" && <BookingFlow state={state} actor={actor} act={act} mode="staff" />}
@@ -753,7 +773,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
               <label className="svc-check"><input type="checkbox" checked={draft[x.id] !== undefined}
                 onChange={(e) => setDraft((d) => { const n = { ...d }; if (e.target.checked) n[x.id] = String(x.price); else delete n[x.id]; return n; })} />
                 <span><Bidi text={x.name} /><small>{x.billing === "monthly" ? "شهرية" : `بالمرة / ${unitLabel(x.unit)}`}</small></span></label>
-              <input type="number" inputMode="decimal" min={0} aria-label={`سعر ${x.name}`} disabled={draft[x.id] === undefined}
+              <DecimalInput min={0} aria-label={`سعر ${x.name}`} disabled={draft[x.id] === undefined}
                 value={draft[x.id] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [x.id]: e.target.value }))} />
             </div>
           ))}
@@ -824,7 +844,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
 
 /* ======================= Registration requests ======================= */
 
-export function RegistrationRequestForm({ state, act, onDone, needTerms = false }: { state: State; act: Act; onDone: () => void; /** مالك الخيل أو الزائر يوافق على شروط الإيواء قبل الإرسال. */ needTerms?: boolean }) {
+export function RegistrationRequestForm({ state, act, onDone, needTerms = false, waitlist=false }: { waitlist?:boolean; state: State; act: Act; onDone: () => void; /** مالك الخيل أو الزائر يوافق على شروط الإيواء قبل الإرسال. */ needTerms?: boolean }) {
   const [consent, setConsent] = useState<Consent>(NO_TERMS);
   const options = (state.services || []).filter((x) => x.kind === "horse" && x.active !== false && x.inRegistration && x.id !== BOARDING_SERVICE_ID);
   const boarding = boardingDefaultPrice(state);
@@ -857,7 +877,7 @@ export function RegistrationRequestForm({ state, act, onDone, needTerms = false 
       <p className="muted small">تراجع الإدارة الطلب وتؤكد الأسعار. بعد موافقتك يُسجَّل الخيل ويظهر في حسابك.</p>
       {needTerms && <TermsConsent kind="boarding" onChange={setConsent} />}
       <button type="button" className="button gold" disabled={!v.horseName.trim() || !v.age.trim() || (needTerms && !consent.ready)}
-        onClick={async () => { if (await act("request.create", undefined, { ...v, services: sel, ...(needTerms && consent.version ? { termsVersion: consent.version } : {}) })) onDone(); }}>إرسال الطلب</button>
+        onClick={async () => { if (await act("request.create", undefined, { ...v, waitlist, services: sel, ...(needTerms && consent.version ? { termsVersion: consent.version } : {}) })) onDone(); }}>إرسال الطلب</button>
     </div>
   );
 }
@@ -872,7 +892,7 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
     Object.fromEntries(((request.services || []) as Row[]).map((x) => [x.serviceId, String(x.price)])));
   return (
     <div dir="rtl" className="svc-form">
-      <label className="field"><span>رسوم الإيواء الشهرية</span><input type="number" inputMode="decimal" min={0} value={fee} onChange={(e) => setFee(e.target.value)} /></label>
+      <label className="field"><span>رسوم الإيواء الشهرية</span><DecimalInput min={0} value={fee} onChange={(e) => setFee(e.target.value)} /></label>
       {options.length > 0 && <>
         <h3 className="svc-sub">الخدمات</h3>
         <p className="muted small">الخدمات التي طلبها المالك محددة. يمكنك تعديل السعر لهذا الخيل قبل إرسال العرض.</p>
@@ -881,7 +901,7 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
             <label className="svc-check"><input type="checkbox" checked={prices[x.id] !== undefined}
               onChange={(e) => setPrices((p) => { const n = { ...p }; if (e.target.checked) n[x.id] = String(x.price); else delete n[x.id]; return n; })} />
               <span><Bidi text={x.name} /><small>{x.billing === "monthly" ? "شهرية" : `بالمرة / ${unitLabel(x.unit)}`}{(request.services || []).some((r: Row) => r.serviceId === x.id) ? " · طلبها المالك" : ""}</small></span></label>
-            <input type="number" inputMode="decimal" min={0} aria-label={`سعر ${x.name}`} disabled={prices[x.id] === undefined}
+            <DecimalInput min={0} aria-label={`سعر ${x.name}`} disabled={prices[x.id] === undefined}
               value={prices[x.id] ?? ""} onChange={(e) => setPrices((p) => ({ ...p, [x.id]: e.target.value }))} />
           </div>
         ))}
@@ -913,12 +933,12 @@ export function RequestServicesSummary({ request }: { request: Row }) {
   return (
     <table className="svc-lines" dir="rtl"><tbody>{list.map((x) => (
       <tr key={x.serviceId}><td><Bidi text={x.name} /><small>{x.billing === "monthly" ? "شهرية" : `بالمرة / ${unitLabel(x.unit)}`}</small></td>
-        <td>{money(x.price)} ر.س</td></tr>
+        <td>{money(x.price)} ر.س{ x.schedule && <small>{scheduleLabel(x.schedule)}</small>}</td></tr>
     ))}</tbody></table>
   );
 }
 export const requestServicesText = (r: Row) => ((r.services || []) as Row[])
-  .map((x) => `${x.name} ${money(x.price)} ر.س ${x.billing === "monthly" ? "شهريًا" : `لكل ${unitLabel(x.unit)}`}`).join("، ");
+  .map((x) => `${x.name} ${money(x.price)} ر.س ${x.billing === "monthly" ? "شهريًا" : `لكل ${unitLabel(x.unit)}`}${x.schedule?" · "+scheduleLabel(x.schedule):""}`).join("، ");
 
 export function useServiceCounts(state: State) {
   return useMemo(() => ({

@@ -8,7 +8,7 @@ import { layerHandles } from "./service";
 
 export type PublicStable = {
   id: string; name: string; city: string; district: string; description: string; whatsapp: string; website: string;
-  logo: number; cover: number; badges: string[]; services: PublicService[]; mapUrl: string;
+  logo: number; cover: number; badges: string[]; services: PublicService[]; mapUrl: string; reception?: ""|"open"|"wait"|"full"; receptionDate?:string; boardingPrice?:number|null;
 };
 export type StableCard = { name: string; city: string; district: string; suspended: boolean; suspensionReason: string; page: string; logo: string };
 export type InviteRow = { addressed?:boolean; id: string; role: string; label: string; ownerRecordId: string; expiresAtMs: number; createdAtMs: number; usedByName: string; usedAtMs: number | null };
@@ -35,6 +35,8 @@ const imageUrl = (file: Record<string, any> | undefined) =>
   file?.data && typeof file.data.toBase64 === "function" ? `data:${file.contentType};base64,${file.data.toBase64()}` : "";
 const publicStable = (id: string, data: Record<string, any>): PublicStable => ({
   id, name: String(data.name || ""), city: String(data.city || ""), district: String(data.district || ""),
+  boardingPrice: typeof data.boardingPrice==="number"?data.boardingPrice:null,
+  reception: data.reception === "open" || data.reception === "wait" || data.reception === "full" ? data.reception : "", receptionDate:String(data.receptionDate || ""),
   description: String(data.description || ""), whatsapp: String(data.whatsapp || ""), website: String(data.website || ""), mapUrl: String(data.mapUrl || ""),
   logo: Number(data.logo) || 0, cover: Number(data.cover) || 0,
   badges: Array.isArray(data.badges) ? data.badges.map(String) : [],
@@ -164,8 +166,8 @@ export async function joinAsVisitor(stableId: string) {
 export const platformCommand = <T = any>(action: string, data: Record<string, unknown> = {}) => call<T>("platformAdmin", { ...data, action });
 export const reportMemberships = (stableId?: string) =>
   call<{ members: import("./service").StableMembership[]; pageStatus: "none" | "former" | "blocked" }>("reportProblem", { action:"memberships", ...(stableId ? { stableId } : {}) });
-export const reportProblem = (requestId: string, text: string, path: string, kind: ReportKind, destination: "stable" | "platform", stableId?: string) =>
-  call<{ tracking: string }>("reportProblem", { requestId, text, path, kind, destination, ...(stableId ? { stableId } : {}) });
+export const reportProblem = (requestId: string, text: string, path: string, kind: ReportKind, destination: "stable" | "platform", stableId?: string, image?:string) =>
+  call<{ tracking: string }>("reportProblem", { requestId, text, path, kind, destination, ...(image?{image}:{}), ...(stableId ? { stableId } : {}) });
 
 // ---------- شروط وأحكام الإسطبل ----------
 export type StableTerms = Record<TermsKind, TermsEntry>;
@@ -178,3 +180,6 @@ export async function stableTerms(stableId?: string): Promise<StableTerms> {
 }
 export const saveStableTerms = (kind: TermsKind, text: string) => scoped<{ version: number; changed: boolean }>("stableTerms", { action: "save", kind, text });
 export const termsAcceptances = () => scoped<{ items: TermsAcceptance[] }>("stableTerms", { action: "acceptances" });
+
+export const askPublicStable=(stableId:string,requestId:string,text:string)=>
+  call<{tracking:string}>("reportProblem",{action:"inquiry",stableId,requestId,text,kind:"note",destination:"stable"});

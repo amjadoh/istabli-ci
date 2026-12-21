@@ -8,7 +8,7 @@ import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { State } from "./service";
 import { businessDay } from "../functions/src/dates";
-import { receiptCash, activeReceipt } from "../functions/src/receipt-cash";
+import { receiptCash, activeReceipt, visitorCash } from "../functions/src/receipt-cash";
 import {
   displayAmount,
   displayMonth,
@@ -16,7 +16,7 @@ import {
   formatQuantity,
 } from "./format";
 import {
-  financialSummary,
+  monthMovement, financialSummary,
   horseFinance,
   expensePaid,
 } from "../functions/src/finance";
@@ -107,16 +107,16 @@ export async function exportExcel(
         i.collectedAt,
         (
           {
-            partial: "دفع جزئي",
-            monthly: "دفع استحقاق الشهر",
-            arrears: "دفع متأخرات",
+            partial: "سداد جزئي",
+            monthly: "مستحق الشهر",
+            arrears: "سداد المتأخر",
           } as Record<string, string>
         )[i.paymentType] || "تحصيل سابق",
         (
           {
-            bank: "تحويل بنكي",
-            cash: "نقدي",
-            card: "شبكة",
+            bank: "تحويل",
+            cash: "نقدًا",
+            card: "بطاقة",
             other: "أخرى",
           } as Record<string, string>
         )[i.method] || "",
@@ -209,13 +209,18 @@ export async function exportExcel(
     ]);
   if (includeFinancials) {
     const f = financialSummary(s, month);
+    const movement=monthMovement(s,month,f);
     sheets.unshift([
       "الملخص المالي",
       ["البيان", "ريال", "الأساس"],
       [
+        ["دفعات الزوار", movement.visitors, "الدفعات وتسوياتها في الشهر"],
+        ["العلف المستهلك", f.consumption?.feed ?? "", "قيمة الصرف المسجل"],
+        ["الصرف اليدوي من المخزون", f.consumption?.manual ?? "", "قيمة المستلزمات والأصناف المصروفة"],
+        ["صافي الشهر", movement.net ?? "", "بعد الصرف المسجل والتكاليف التشغيلية"],
         [TERMS.expectedBoarding, f.expected, "وفق سياسة الإيواء المسجلة وأيام الإقامة"],
         [
-          "مصروفات تُسترد من الملاك",
+          "المسترد من الملاك",
           f.recoveries,
           "مصروفات خاصة مستحقة على الملاك",
         ],
@@ -234,13 +239,13 @@ export async function exportExcel(
               ? "محفوظ عند إغلاق الشهر"
               : "تقديري ببرنامج الشهر الجاري",
         ],
-        ["التحصيل في الشهر", f.collected, "تاريخ التحصيل بتوقيت الرياض"],
+        ["التحصيل في الشهر", Math.round((f.collected+visitorCash(s,month))*100)/100, "دفعات الملاك والزوار وتسوياتها بتوقيت الرياض"],
         [
           "المدفوعات خلال الشهر",
           f.paid,
           "سداد المصروفات المسجل، باستثناء الملغى",
         ],
-        ["مدفوع للمخزون", f.inventoryPaid || 0, "فواتير شراء مسددة"],
+        ["مدفوع للمخزون", f.inventoryPaid || 0, "فواتير شراء سُددت"],
         ["مدفوع للرواتب", f.salaryPaid || 0, "سداد فعلي"],
         ["مدفوع لمصروفات أخرى", f.otherPaid ?? f.paid, "سداد فعلي"],
         [
@@ -292,7 +297,7 @@ export async function exportExcel(
           p.amount,
           p.paidAt,
           p.period,
-          p.status === "void" ? "ملغى" : "مسدد",
+          p.status === "void" ? "ملغى" : "سُدد",
           p.notes || "",
           p.voidReason || "",
         ]),
@@ -391,12 +396,21 @@ async function save(blob: Blob, name: string) {
 }
 export async function exportPdf(s: State, month: string) {
 
-  const rows = s.horses.map(
-    (h) =>
-      `${h.name} | ${h.ownerName || ""} | الرسوم: ${displayAmount(h.boardingFee || 0)} ر.س`,
-  );
-  if (!rows.length) rows.push("لا توجد خيل مسجلة");
-  await writePdf(rows,"تقرير الخيل",displayMonth(month),"Istabli-" + month);
+  const summary=financialSummary(s,month);
+  const movement=monthMovement(s,month,summary);
+  const rows=[
+    "إيرادات الشهر · "+displayAmount(movement.revenue)+" ر.س",
+    "الإيواء · "+displayAmount(summary.expected),
+    "الخدمات · "+displayAmount(summary.services),
+    "المسترد من الملاك · "+displayAmount(summary.recoveries),
+    "دفعات الزوار · "+displayAmount(movement.visitors),
+    "الرواتب والمصروفات الأخرى · "+displayAmount(summary.other),
+    "العلف المستهلك · "+(summary.consumption?displayAmount(summary.consumption.feed):"غير متاح"),
+    "الصرف اليدوي من المخزون · "+(summary.consumption?displayAmount(summary.consumption.manual):"غير متاح"),
+    movement.net===null?"صافي الشهر غير متاح لعدم اكتمال تكلفة الصرف":"صافي الشهر · "+displayAmount(movement.net)+" ر.س",
+    ...s.horses.map(h=>h.name+" | "+(h.ownerName||"ملك خاص")+" | رسوم الإيواء "+displayAmount(h.boardingFee || 0)+" ر.س"),
+  ];
+  await writePdf(rows,"تقرير الشهر",displayMonth(month),"Istabli-" + month);
 }
 export async function exportStatement(s: State, ownerId: string, day: string, format: "Excel" | "PDF", horseId?: string) {
   const rows = statementRows(s, ownerId, day, horseId);
@@ -427,11 +441,11 @@ async function writePdf(rows: string[], title: string, period: string, filename:
     canvas.width = 1240;
     canvas.height = 1754;
     const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#f5f4f2";
+    ctx.fillStyle = BRAND.colors.light.paper;
     ctx.fillRect(0, 0, 1240, 1754);
     ctx.direction = "rtl";
     ctx.textAlign = "right";
-    ctx.fillStyle = "#1f2124";
+    ctx.fillStyle = BRAND.colors.light.ink;
     ctx.font = 'bold 48px "Noto Sans Arabic"';
     ctx.fillText(`${BRAND.name} — ${title}`, 1170, 100);
     ctx.font = '28px "Noto Sans Arabic"';

@@ -302,6 +302,10 @@ async function main() {
       "request.review": { id: T.request, data: { status: "rejected", reason: "لا مكان" } },
       "service.save": { id: T.walker, data: { kind: "horse", name: "تمشية معدلة", billing: "per_use", unit: "session", price: 60 } },
       "horse.services.save": { id: T.horse, data: { services: [{ serviceId: T.walker, price: 40 }] } },
+      "service.performance": {id:T.horse,data:{chargeId:T.charge,decision:"skip",version:0,reason:"لم تتم"}},
+      "service.add.request": {id:T.horse,data:{serviceId:T.walker,expectedPrice:50}},
+      "service.add.review": {id:T.request,data:{decision:"approve",price:50}},
+      "service.add.respond": {id:T.request,data:{decision:"accept",expectedPrice:50}},
       "service.record": { data: { serviceId: T.walker, horseId: T.horse, date: today, quantity: 1, expectedUnitPrice: 50 } },
       "service.record.cancel": { id: T.horse, data: { chargeId: T.charge, reason: "خطأ" } },
       "booking.create": { data: { serviceId: T.ride, date: day(4), time: "18:00", acceptPolicy: true, expectedPrice: 150, expectedPolicy: "x", who: "visitor", visitorName: "ضيف", visitorPhone: "0531111111" } },
@@ -336,11 +340,14 @@ async function main() {
     const outcomes = {};
     for (const action of actions) {
       const requestId = `x-ids-${action.replace(/\./g, "-")}`, command = { action, requestId, ...payloads(TB)[action] };
-      const stateA = await readState(A), actor = stateA.users.find((u) => u.id === "adminA");
+      // إسطبلي: أوامر مالك الخيل وحده تُجرَّب بمالك من «أ»، لأن المدير يُرفض قبل قراءة أي وثيقة فلا يُختبر بها العزل.
+      const uid = OWNER_ONLY_ACTIONS.has(action) ? "a_owner" : "adminA";
+      const stateA = await readState(A), actor = stateA.users.find((u) => u.id === uid);
+      assert.ok(actor, `${uid} موجود في «أ»`);
       let predicted = "";
-      try { applyCommand(stateA, { ...actor, uid: "adminA" }, command); } catch (e) { predicted = e.message; }
+      try { applyCommand(stateA, { ...actor, uid }, command); } catch (e) { predicted = e.message; }
       let actual = "";
-      try { await operate("adminA", A, action, requestId, payloads(TB)[action]); } catch (e) { actual = e.message; }
+      try { await operate(uid, A, action, requestId, payloads(TB)[action]); } catch (e) { actual = e.message; }
       assert.equal(actual, predicted, `${action}: الخادم «${actual || "قبل"}» ومنطق «أ» وحده «${predicted || "قبل"}»`);
       tick();
       if (notFound.has(action)) { assert.match(actual, /غير موجود/, `${action}: يجب أن يكون الرد «غير موجود» لا «${actual || "قبل"}»`); tick(); }
@@ -539,7 +546,21 @@ async function main() {
     // إسطبلي: عند آخر مكان يتنافس طلبان مختلفان. الطلب المرفوض لا ينشئ بلاغًا أو تنبيهًا أو استهلاكًا.
     const published = db.doc("publicStables/" + A);
     assert.equal((await published.get()).exists, false);
-    await published.set({ name:"إسطبل الفحص" });
+    await refusedUntouched("الاستفسار مرتبط بصفحة منشورة",()=>call("reportProblem","a_employee",{...scopedReport,action:"inquiry",kind:"note",stableId:B}),/غير متاح/);
+    const inquiryPage=db.doc("publicStables/"+B);
+    assert.equal((await inquiryPage.get()).exists,false);
+    await inquiryPage.set({name:"إسطبل الفحص"});
+    // إسطبلي: الاستفسار يصل إلى الإسطبل المنشور وحده، ولو كان المرسل عضوًا في إسطبل آخر.
+    const inquiryBefore=await snapshot();
+    const inquiryData={...scopedReport,stableId:B,action:"inquiry",kind:"note",requestId:"ask-public-stable"};
+    const inquiryFirst=await call("reportProblem","a_employee",inquiryData);
+    assert.deepEqual(await call("reportProblem","a_employee",inquiryData),inquiryFirst);
+    const inquiryPaths=diff(inquiryBefore,await snapshot());
+    assert.ok(inquiryPaths.some(p=>p.startsWith("stables/"+B+"/appFeedback/")));
+    assert.ok(inquiryPaths.every(p=>p.startsWith("stables/"+B+"/") || p.startsWith("platformReportUsage/a_employee_")));
+    await inquiryPage.delete();
+    await published.set({name:"إسطبل الفحص"});
+    last=await snapshot();
     const guestReport = (uid, requestId) => call("reportProblem", uid, {...scopedReport, requestId});
     account("quota_one");
     await guestReport("quota_one", "guest-report-first");
@@ -650,6 +671,12 @@ async function main() {
     await db.doc(`stables/${BROKEN}`).set({ name: "إسطبل تالف", createdBy: "nobody", createdAt: new Date().toISOString() });
     await db.doc(`stables/${BROKEN}/mealTypes/bad`).set({ name: "تالف", unit: "kg", currentStock: 5, minThreshold: 1, autoFeedingFrom: "2020-01-01", autoFeedingThrough: "2020-01-01", batchCostFrom: "2000-01-01", feedBatches: 7 });
     await db.doc(`stables/${BROKEN}/horses/bad`).set({ name: "تالف", status: "private", entryDate: "2019-01-01", feeding: [{ mealTypeId: "bad", quantity: 1, frequency: "daily" }] });
+    // إسطبلي: اتفاقان بالمعرّف المحلي نفسه وسعرين مختلفين. إعادة المزامنة لا تكرر أي جلسة.
+    for(const [T,price] of [[TA,11.25],[TB,17.50]]){
+      const ref=db.doc("stables/"+T.sid+"/horses/"+T.horse),data=(await ref.get()).data();
+      await ref.update({services:[...(data.services||[]),{serviceId:"iso-clock",name:"جلسة اختبار",billing:"per_use",unit:"session",
+        history:[{month:yesterday.slice(0,7),price}],schedule:{mode:"auto",days:[new Date(yesterday+"T12:00:00Z").getUTCDay()],time:"00:00"},nextServiceDay:yesterday}]});
+    }
     const before = { a: await stock(TA), b: await stock(TB) };
     last = await snapshot();
     await rejected("المهمة تفشل في آخرها بسبب الإسطبل التالف", () => functions.synchronizeFeeding.run({}), /تعذرت معالجة 1 إسطبل/);
@@ -658,6 +685,10 @@ async function main() {
     assert.deepEqual(changed.filter((p) => !p.startsWith(`stables/${A}/`) && !p.startsWith(`stables/${B}/`)), [], "الخصم كتب خارج الإسطبلين");
     assert.ok(changed.includes(`stables/${A}/inventoryTransactions/feeding_${TA.meal}_${yesterday}`) && changed.includes(`stables/${B}/inventoryTransactions/feeding_${TB.meal}_${yesterday}`), "الإسطبلان بعد الإسطبل التالف وفي الصفحة الثانية عولجا");
     assert.equal(before.a - (await stock(TA)), 2, "«أ» خُصم بخطة خيله (2)"); assert.equal(before.b - (await stock(TB)), 5, "«ب» خُصم بخطة خيله (5)");
+    for(const [T,amount] of [[TA,11.25],[TB,17.50]]){
+      const h=(await db.doc("stables/"+T.sid+"/horses/"+T.horse).get()).data();
+      assert.deepEqual(h.serviceCharges.filter(c=>c.id==="schedule_iso-clock_"+yesterday).map(c=>c.amount),[amount]);
+    }
     const movementA = (await db.doc(`stables/${A}/inventoryTransactions/feeding_${TA.meal}_${yesterday}`).get()).data();
     assert.deepEqual(movementA.breakdown.map((x) => x.horseId), [TA.horse]);
     assert.equal(Object.keys(now).filter((p) => p.startsWith(`stables/${BROKEN}/`)).length, 2, "الإسطبل التالف لم يُكتب فيه شيء");
@@ -732,5 +763,6 @@ async function main() {
 }
 // العمليات التي لا تشير إلى وثيقة قائمة (إنشاء جديد أو على مستوى الإسطبل كله أو ملف العضو نفسه): تعمل داخل «أ» وحده.
 // service.save منها: الحفظ بمعرّف غير موجود ينشئ خدمة جديدة بهذا المعرّف داخل الإسطبل نفسه (هكذا تُنشأ خدمة «الإيواء» الثابتة).
+const OWNER_ONLY_ACTIONS = new Set(["service.add.request", "service.add.respond"]);
 const LOCAL_ACTIONS = new Set(["finance.freeze-history", "finance.rollover", "finance.setup", "finance.snapshot", "profile.save", "request.create", "service.save", "settings.save"]);
 main().catch((e) => { console.error(e); process.exitCode = 1; });

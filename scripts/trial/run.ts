@@ -1061,7 +1061,8 @@ async function directoryPhase() {
   await pool(shouldShow, 4, (s) => `صفحة ${s.idx + 1}`, async (s) => {
     const plan = stablePlan(s.idx);
     const doc = await anon.get(`publicStables/${s.id}`, D);
-    const allowed = ["id", "name", "city", "district", "description", "whatsapp", "website", "logo", "cover", "badges", "services", "version", "cityKey", "nameKey", "keywords", "publishedAt", "mapUrl"];
+    // إسطبلي: حالة الاستقبال وتاريخها هما الحقلان الجديدان المعتمدان للدليل العام.
+    const allowed = ["boardingPrice","reception","receptionDate","id", "name", "city", "district", "description", "whatsapp", "website", "logo", "cover", "badges", "services", "version", "cityKey", "nameKey", "keywords", "publishedAt", "mapUrl"];
     h.check("consistency", "الصفحة المنشورة تطابق النسخة المعتمدة", !!doc && doc.name === s.name && doc.city === plan.city && doc.district === plan.district && doc.description === s.description
       && doc.version === s.pageVersion && doc.mapUrl === plan.mapUrl && doc.logo === s.pageVersion && Object.keys(doc).every((k) => allowed.includes(k)),
       JSON.stringify({ v: doc?.version, want: s.pageVersion, d: doc?.description === s.description, keys: Object.keys(doc || {}).filter((k) => !allowed.includes(k)) }), s.id);

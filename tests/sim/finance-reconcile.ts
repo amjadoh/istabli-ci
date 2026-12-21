@@ -163,13 +163,19 @@ export class Reconciliation {
       const f = monthlyOverview(state, m, day);
       subset(label, f, expected);
       const net = incomeStatement(state, m, m);
-      eq(label + " · صافي الشهر", expected.fundingBalance, net.net);
-      eq(label + " · نسبة الهامش بأعشار النقطة المئوية", expected.revenue ? Math.round(expected.fundingBalance * 1000 / expected.revenue) : 0, net.margin ?? 0, 10);
+      // إسطبلي: صافي الشهر بعد الاستهلاك الفعلي. تغطية المشتريات ما زالت مفحوصة في fundingBalance.
+      const operatingNet = expected.operatingBalance - (book.manualCost.get(m)||0);
+      eq(label + " · صافي الشهر", operatingNet, net.net);
+      eq(label + " · نسبة الهامش بأعشار النقطة المئوية", expected.revenue ? Math.round(operatingNet * 1000 / expected.revenue) : 0, net.margin ?? 0, 10);
     }
     const saved = [...book.monthsSaved].filter(([period]) => period < m).map(([, summary]) => summary);
     const range = incomeStatement(s, book.first, m);
     const sums = [...saved, expected].reduce((totals, f) => ({ revenue: totals.revenue + f.revenue, operating: totals.operating + f.other,
-      purchases: totals.purchases + f.purchases, net: totals.net + f.fundingBalance }), { revenue: 0, operating: 0, purchases: 0, net: 0 });
+      purchases: totals.purchases + f.purchases, net: totals.net + f.revenue - f.other }), { revenue: 0, operating: 0, purchases: 0, net: 0 });
+    // إسطبلي: طرح القيمة التي خرجت فعليًا من دفعات المخزون عبر أشهر الفترة.
+    // إسطبلي: مزامنة بداية الشهر تسجل وجبة آخر يوم بعد أخذ لقطة ذلك الشهر.
+    for (const use of book.hayUsed) if (use.day.slice(0,7)>=book.first && use.day.slice(0,7)<=m) sums.net -= use.value;
+    for (const [period,cents] of book.manualCost) if (period >= book.first && period <= m) sums.net -= cents;
     subset("قائمة دخل الأشهر حتى " + m, range, sums);
     let chargesDue = 0, settled = 0, upcoming = 0, overdue = 0, dueToday = 0;
     const ownerTotals = new Map<string, {

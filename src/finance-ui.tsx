@@ -189,7 +189,7 @@ export function HorseFinancialPanel({
       {warn.any && (
         <div className="hc-warn" role="note">
           <div>
-            <b>{warn.unpriced.length ? "أسعار بعض الأعلاف غير مسجلة" : "التكلفة غير مكتملة"}</b>
+            <b>{warn.unpriced.length ? "أسعار بعض أصناف العلف غير مسجلة" : "التكلفة غير مكتملة"}</b>
             <span>
               {[
                 warn.unpriced.length ? `بدون سعر: ${warn.unpriced.join("، ")}` : "",
@@ -327,7 +327,7 @@ export function FinancialDashboard({
         </p>
         <p className="small muted">
           وفق تواريخ التحصيل والدفع المسجلة؛ يشمل شراء المخزون والرواتب
-          والمصروفات المسددة. لا يشمل رصيدًا افتتاحيًا ولا يمثل رصيد البنك.
+          وما سُدد من المصروفات. لا يشمل رصيدًا افتتاحيًا ولا يمثل رصيد البنك.
         </p>
       </section>
       <div className="dashboard-grid finance-grid">
@@ -341,7 +341,7 @@ export function FinancialDashboard({
           <Receipt />
           <span>دفعت للمخزون</span>
           <strong>{amount(f.inventoryPaid || 0)}</strong>
-          <small>مشتريات علف مسددة</small>
+          <small>ما سُدد من مشتريات العلف</small>
         </button>
         <button className="stat" onClick={() => onGo("expenses")}>
           <Receipt />

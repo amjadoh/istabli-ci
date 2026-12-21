@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // فحص شامل للتطبيق الحقيقي على محاكي Firebase الحقيقي، بالحسابات الأربعة من أزرار الدخول التجريبي.
 // بخلاف فحوص scripts/*-check.cjs (بيانات ثابتة داخل المتصفح)، هنا كل عملية تمر من وظائف الخادم وقواعد
 // قاعدة البيانات الحقيقية، وكل نتيجة يُتحقق منها في قاعدة البيانات مباشرة (firebase-admin على المحاكي فقط).
@@ -5,7 +6,7 @@
 //   EMULATOR_CONFIG=../firebase.ui.json firebase emulators:exec --config firebase.ui.json --project demo-stables \
 //     --only auth,firestore,functions "tsx scripts/seed.ts && node scripts/ui-e2e.mjs"
 // يحتاج نسخة التطبيق المبنية للمحاكي في .test-dist، ويحفظ لقطة لكل خطوة في UI_E2E_OUTPUT (الافتراضي .qa-results/e2e).
-// متصفح واحد وسياق واحد في كل مرة، ومنافذ 247xx فقط (الوسيط على 24710).
+// متصفح واحد وسياق واحد في كل مرة. يستعمل الوسيط المنفذ 24710، ومنافذ الخدمات من إعداد الاختبار المختار.
 // إسطبلي (عزل الإسطبلات): بيانات العرض داخل إسطبل «إسطبل الريان» (stables/{معرّفه}/)، وآخر قسم ينشئ إسطبلاً ثانياً
 // بحساب تجريبي آخر ويتأكد أن التبديل بين الإسطبلين لا يُظهر في أحدهما شيئاً من الآخر.
 import assert from "node:assert/strict";
@@ -15,7 +16,8 @@ import { join, resolve } from "node:path";
 import { root } from "./env.mjs";
 import { startProxy } from "./serve.mjs";
 
-const CONFIG = "firebase.ui.json";
+// إسطبلي: يقبل الفحص إعدادي المحاكي المحليين فقط.
+const CONFIG = process.env.EMULATOR_CONFIG === "../firebase.json" ? "firebase.json" : "firebase.ui.json";
 const PORT = 24710;
 const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = resolve(root, process.env.UI_E2E_OUTPUT || ".qa-results/e2e");
@@ -150,31 +152,31 @@ async function withOperator(sub, email, fn) {
 }
 
 // ---------- الصفحات المتوقعة ----------
-// زر التنقل السفلي ← [اسم اللقطة، عنوان الصفحة h1]
+// إسطبلي: الخدمات والمالية والدليل في الشريط، وتظهر طلبات المالك من «خيلي».
 const TABS = {
   "الرئيسية": ["dashboard", "الإسطبل في لمحة."],
   "الخيل": ["horses", "الخيل."],
   "خيلي": ["my-horses", "خيلي."],
   "المخزون": ["inventory", "المخزون."],
-  "التحصيل": ["income", "التحصيل."],
-  "المصروفات": ["expenses", "المصروفات."],
-  "طلباتي": ["my-requests", "طلبات التسجيل."],
+  "المالية": ["finance", "المصروفات."],
+  "الإسطبلات": ["directory", "الإسطبلات"],
   "حسابي": ["my-account", "المزيد."],
   "الخدمات": ["services", "الخدمات."],
   "حجوزاتي": ["my-bookings", "حجوزاتي."],
 };
-// عنصر قائمة الحساب ← [اسم اللقطة، ما يظهر]
+// إسطبلي: نفتح كل عنصر من قائمة الحساب ونتحقق من عنوان الوجهة أو نافذتها.
 const MENU = {
   "تبديل المستخدم (مؤقت)": ["user-preview", { dialog: "تبديل المستخدم" }],
   "التعليمات": ["help", { dialog: "التعليمات" }],
   "جولة في التطبيق": ["tour", { tour: true }],
   "سجل الملاك": ["owners", { h1: "الملاك." }],
-  "طلبات تسجيل الخيل": ["registration-requests", { h1: "طلبات التسجيل." }],
-  "الخدمات والحجوزات": ["services", { h1: "الخدمات والحجوزات." }],
-  "الخدمات والحجز": ["services", { h1: "الخدمات والحجوزات." }],
+  "الطلبات": ["registration-requests", { h1: "الطلبات." }],
+  "إرسال إشعار للأعضاء": ["compose", { h2: "الإشعارات" }],
+  "إرسال بلاغ": ["report", { dialog: "إرسال بلاغ أو اقتراح" }],
+  "دليل الإسطبلات": ["directory", { h1: "الإسطبلات" }],
   // إسطبلي: اسم واحد للقسم في القائمة والتعليمات والرسائل.
   "الأعضاء": ["members", { h1: "الأعضاء." }],
-  "بلاغات التطبيق": ["app-reports", { dialog: "بلاغات التطبيق" }],
+  "صندوق البلاغات": ["app-reports", { dialog: "صندوق البلاغات" }],
   // صفحة الإشعارات بلا عنوان h1 (كما في الأثيل)؛ نتحقق من قسم «الإشعارات».
   "الإشعارات": ["notifications", { h2: "الإشعارات" }],
   "سجل العمليات": ["activity", { h1: "سجل العمليات." }],
@@ -185,14 +187,21 @@ const MENU = {
 
 // ---------- أدوات الشاشة ----------
 const mainNav = (page) => page.getByRole("navigation", { name: "التنقل الرئيسي" });
+async function guestNav(page) {
+  assert.deepEqual(await mainNav(page).getByRole("button").allInnerTexts(), ["الترحيب", "دليل الإسطبلات", "الدخول"]);
+}
 const heading = (page, text) => page.locator("main h1", { hasText: exact(text) }).first().waitFor();
 async function tab(page, label) {
   await mainNav(page).getByRole("button", { name: label, exact: true }).click();
   // إسطبلي: خريطة التنقل الفعلية تميز رئيسية المالك من رئيسية الإدارة.
   const ownerHome = label === "الرئيسية" && await mainNav(page).getByRole("button", {name:"خيلي",exact:true}).count();
-  if (TABS[label]) await heading(page, ownerHome ? "خيلك في لمحة" : TABS[label][1]);
+  // إسطبلي: تعرض الخدمات عنوانًا خاصًا بالزائر.
+  const memberServices = label === "الخدمات" && !(await button(mainNav(page), "حجوزاتي").count());
+  await heading(page, ownerHome ? "خيلك في لمحة" : memberServices ? "الخدمات والحجوزات." : TABS[label][1]);
 }
 async function openMenu(page) {
+  // إسطبلي: للدليل رأس مستقل، ومنه يعود العضو إلى إسطبله.
+  if (new URL(page.url()).pathname === "/stables") await button(page.locator("header"), "حسابي").click();
   const menu = page.getByRole("navigation", { name: "المزيد وخيارات الحساب" });
   if (!(await menu.isVisible())) await page.getByRole("button", { name: /افتح المزيد$/ }).click();
   await menu.waitFor();
@@ -218,7 +227,7 @@ async function dismissIntro(page) {
     const [releaseShown, tourShown] = [await release.isVisible(), await skip.isVisible()];
     if (releaseShown && tourShown) overlapped = true;
     if (tourShown) { tourSeen = true; await skip.click(); quiet = 0; }
-    else if (releaseShown) { await release.getByRole("button", { name: "إغلاق", exact: true }).click(); quiet = 0; }
+    else if (releaseShown) { await release.getByRole("button", {name:/^(إغلاق|رجوع)$/}).click(); quiet = 0; }
     else quiet++;
     await sleep(400);
   }
@@ -283,7 +292,9 @@ async function session(role, label, body, { stable, watch = [] } = {}) {
       const login = page.getByRole("dialog", { name: `أهلًا بك في ${BRAND}`, exact: true });
       await login.getByRole("button", { name: new RegExp(`^${escapeRe(label)} ·`) }).click();
       if (stable) await pickStable(s, stable, watch);
-      await mainNav(page).waitFor({ timeout: 60000 });
+      // إسطبلي: شريط الضيف ظاهر أيضًا. ننتظر حساب العضو قبل فحص رسالة الدخول.
+      await page.getByRole("button", { name: /افتح المزيد$/ }).waitFor({ timeout: 60000 });
+      await mainNav(page).waitFor();
       s.savedToastAfterSignIn = await page.locator(".toast", { hasText: "تم الحفظ بنجاح" }).count();
       s.intro = await dismissIntro(page);
       await shot(s, "signed-in");
@@ -343,6 +354,13 @@ async function sweep(s) {
       await tab(page, label);
       await settled(s, `tab-${TABS[label][0]}`);
     });
+  // إسطبلي: يبقى الوصول إلى طلبات الزائر من داخل حجوزاته.
+  if (s.role === "visitor") await step("الزائر يفتح طلباته من حجوزاته", s, async () => {
+    await tab(page, "حجوزاتي");
+    await button(page.locator("main"), "طلباتي").click();
+    await heading(page, "الطلبات.");
+    await settled(s, "visitor-requests");
+  });
   const menu = await openMenu(page);
   const items = (await menu.locator(":scope > button").allInnerTexts()).map((t) => t.trim()).filter((t) => t && t !== "تسجيل الخروج");
   await menu.getByRole("button", { name: "إغلاق القائمة", exact: true }).click();
@@ -357,9 +375,11 @@ async function sweep(s) {
       if (expected.tour) await page.locator(".tour-skip").waitFor();
       await settled(s, `menu-${name}`);
       if (dialog) {
-        await dialog.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+        await dialog.getByRole("button", {name:/^(إغلاق|رجوع)$/}).first().click();
         await dialog.waitFor({ state: "hidden" });
       }
+      // إسطبلي: نعود من الدليل كي يبدأ الفحص التالي داخل الإسطبل.
+      if (label === "دليل الإسطبلات") await button(page.locator("header"), "حسابي").click();
       if (expected.tour) {
         await page.locator(".tour-skip").click();
         await page.locator(".tour-skip").waitFor({ state: "hidden" });
@@ -397,7 +417,8 @@ const MESSAGE_ALL = "رسالة لكل الأعضاء: تحديث مواعيد �
 const REPORT = { title: "بطء الحفظ في شاشة المخزون", text: "عند حفظ شراء جديد تتأخر الشاشة قليلاً قبل التأكيد.", resolution: "تم تسريع حفظ الشراء." };
 // صورة PNG بحجم بكسل واحد مرفقاً بالبلاغ.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aH2kAAAAASUVORK5CYII=", "base64");
-
+
+
 // إسطبلي: الجولة الثامنة جعلت رأس الخيل للإدارة ثلاثة أرقام، ورصيد الخيل داخل «عرض التفاصيل»؛ نفتحها عند الحاجة ونقرأ الرقم نفسه بعلامته data-figure=balance.
 async function horseBalance(horse) {
   const more = horse.locator(".hc-more");
@@ -486,7 +507,7 @@ if (ready) {
       await due.locator("summary").click();
       const halalas = value => Math.round(Number(value.replace(/[\u2066-\u2069,]/g,"").match(/([\d.]+) ر.س/)[1])*100);
       // إسطبلي: سطر الخيل المسدد يساهم بصفر، ويظهر القادم في الرئيسية وبطاقة التحصيل بالنص نفسه.
-      assert.deepEqual(await page.locator(".dashboard-grid .stat span").allTextContents(), ["خيلك المسجلة", "طلباتك"]);
+      // إسطبلي: يظهر عدد الخيل والطلبات في «خيلي».
       assert.equal(await page.getByLabel("شهر التقرير").count(), 0);
       const horses = await due.locator(".owner-breakdown > b").allInnerTexts();
       const expected = [];
@@ -497,15 +518,20 @@ if (ready) {
         expected.push({name, balance, dates, parts: await line.locator(".amount-components li").allTextContents()});
       }
       assert.ok(horses.length > 0);
-      assert.equal(horses.reduce((n,text) => n+(text.endsWith("مسدد ✓") ? 0 : halalas(text)),0),halalas(await due.locator("summary strong").innerText()));
+      assert.equal(horses.reduce((n,text) => n+(text.endsWith("سُدد") ? 0 : halalas(text)),0),halalas(await due.locator("summary strong").innerText()));
       await due.locator("summary").click();
-      await tab(page,"التحصيل");
+      await tab(page, "خيلي");
+      const horseCount = (await find("horses", { ownerId: ids.najmahOwner })).filter(h => h.status !== "archived").length;
+      const requestCount = (await find("registrationRequests", { ownerId: ids.najmahOwner })).length;
+      assert.equal(plain(await page.locator(".section-heading .eyebrow").innerText()), `خيلك المسجلة ${horseCount} · طلباتك ${requestCount}`);
+      await button(page, "كشف الحساب والدفعات").click();
+      await heading(page, "التحصيل.");
       const cards = page.locator('[data-tour="collect-card"]');
       await cards.first().waitFor();
       assert.equal(await cards.count(), expected.length);
       for (const row of expected) {
         const card = cards.filter({has:page.getByRole("heading",{name:row.name,exact:true})});
-        await card.getByText(row.balance === "مسدد ✓" ? row.balance : "المستحق حتى اليوم " + row.balance,{exact:true}).waitFor();
+        await card.getByText(row.balance === "سُدد" ? row.balance : "المستحق حتى اليوم " + row.balance,{exact:true}).waitFor();
         assert.deepEqual(await card.locator(".owner-dates > span").filter({hasText:/^(متأخر|القادم) /}).allInnerTexts(), row.dates);
         assert.deepEqual(await card.locator(".amount-components li").allTextContents(), row.parts);
         assert.doesNotMatch(plain(await card.innerText()), /متأخر 0\.00/);
@@ -517,11 +543,11 @@ if (ready) {
       await horse.getByRole("button",{name:"كشف الحساب",exact:true}).click();
       const statement = page.getByRole("dialog",{name:"كشف حساب الخيل"});
       await statement.getByRole("button",{name:"تصدير هذا الخيل"}).waitFor();
-      await statement.getByRole("button",{name:"إغلاق",exact:true}).click();
+      await statement.getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
     });
     await sweep(s);
     await step("owner: books «ركوب الخيل» with his horse from «الخدمات والحجز»", s, async () => {
-      await menuItem(page, "الخدمات والحجز");
+      await tab(page, "الخدمات");
       await bookSlot(page, {
         service: "ركوب الخيل", dayIndex: 2, time: "20:00", agree: "اطّلعت على السياسة وأوافق عليها",
         before: async () => {
@@ -547,7 +573,10 @@ if (ready) {
       await shot(s, "my-bookings");
     });
     await step("owner: sees the pending request «مهرة الريان» in «طلباتي»", s, async () => {
-      await tab(page, "طلباتي");
+      // إسطبلي: طلبات المالك في «خيلي».
+      await tab(page, "خيلي");
+      await button(page.locator("main"), "طلباتي").click();
+      await heading(page, "الطلبات.");
       await page.locator("section.card", { hasText: "مهرة الريان" }).locator(".pill", { hasText: "قيد المراجعة" }).waitFor();
       await shot(s, "request-pending");
     });
@@ -558,7 +587,7 @@ if (ready) {
     const { page } = s;
     await sweep(s);
     await step("admin: reviews «مهرة الريان» and sends it to the owner with a boarding fee", s, async () => {
-      await menuItem(page, "طلبات تسجيل الخيل");
+      await menuItem(page, "الطلبات");
       const card = page.locator("section.card", { hasText: "مهرة الريان" });
       // إسطبلي: بريد صاحب الطلب على بطاقته ليتواصل معه المدير.
       await card.getByText("owner@demo.example", { exact: false }).waitFor();
@@ -634,8 +663,8 @@ if (ready) {
       });
     });
     await step("admin: files an app report with an image in «بلاغات التطبيق»", s, async () => {
-      await menuItem(page, "بلاغات التطبيق");
-      const dialog = page.getByRole("dialog", { name: "بلاغات التطبيق", exact: true });
+      await menuItem(page, "صندوق البلاغات");
+      const dialog = page.getByRole("dialog", { name: "صندوق البلاغات", exact: true });
       await dialog.getByRole("button", { name: "فتح بلاغ", exact: true }).click();
       // إسطبلي: تُحفظ جهة البلاغ ونوعه قبل رفع المرفق.
       await dialog.getByLabel("نوع البلاغ").selectOption("suggestion");
@@ -665,7 +694,7 @@ if (ready) {
       await shot(s, "report-saved");
     });
     await step("admin: primary manager marks the report «تم حلها»", s, async () => {
-      const dialog = page.getByRole("dialog", { name: "بلاغات التطبيق", exact: true });
+      const dialog = page.getByRole("dialog", { name: "صندوق البلاغات", exact: true });
       const noteCard = dialog.locator(".feedback-note", { hasText: REPORT.title });
       await noteCard.getByLabel("حالة البلاغ").selectOption("resolved");
       await noteCard.getByLabel("ملاحظة الحل (اختياري)").fill(REPORT.resolution);
@@ -682,11 +711,12 @@ if (ready) {
         assert.equal(alerts.length, 1);
       });
       await shot(s, "report-resolved");
-      await dialog.getByRole("button", { name: "إغلاق", exact: true }).first().click();
+      await dialog.getByRole("button", {name:/^(إغلاق|رجوع)$/}).first().click();
       await dialog.waitFor({ state: "hidden" });
     });
     await step("admin: adds the booking service «زيارة الإسطبل» (every day, half-hour sessions)", s, async () => {
-      await menuItem(page, "الخدمات والحجوزات");
+      await tab(page, "الخدمات");
+      await servicesTab(page, "الخدمات");
       await page.getByRole("button", { name: "+ إضافة خدمة", exact: true }).click();
       const form = page.locator(".svc-form");
       await form.getByRole("group", { name: "نوع الخدمة" }).getByRole("button", { name: "حجز للملاك والزوار", exact: true }).click();
@@ -718,12 +748,18 @@ if (ready) {
     const { page } = s;
     await sweep(s);
     await step("employee: home omits payroll and monthly reports", s, async () => {
-      assert.equal(await page.locator(".home-reports, .home-finance").count(), 0);
-      assert.equal(await page.getByText(/نتيجة الشهر/).count(), 0);
+      // إسطبلي: يفحص الموظف الرئيسية نفسها بعد الخروج من الدليل.
+      await tab(page, "الرئيسية");
+      assert.equal(await page.getByRole("heading", { name: /الحركة المالية لشهر/ }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: "التقارير", exact: true }).count(), 0);
+      await page.getByRole("region", { name: "تحصيل مستحقات الملاك" }).waitFor();
+      assert.equal(await page.getByRole("region", { name: "الحركة المالية", exact: true }).count(), 0);
+      assert.equal(await page.getByLabel("شهر التقرير").count(), 0);
+      assert.equal(await page.getByText(/صافي الشهر|نتيجة الشهر|رواتب العمال/).count(), 0);
     });
     const pendingCard = () => page.locator(".svc-sec", { hasText: "بانتظار تأكيدك" }).locator("xpath=following-sibling::section[1]");
     await step("staff: «بانتظار تأكيدك» lists pending bookings oldest first", s, async () => {
-      await menuItem(page, "الخدمات والحجوزات");
+      await tab(page, "الخدمات");
       await servicesTab(page, "الحجوزات");
       const rows = pendingCard().locator(".svc-bk");
       await rows.nth(1).waitFor();
@@ -826,7 +862,10 @@ if (ready) {
   await session("owner-2", "مالك خيل", async (s) => {
     const { page } = s;
     await step("owner: approves «مهرة الريان» and the horse joins «خيلي»", s, async () => {
-      await tab(page, "طلباتي");
+      // إسطبلي: طلبات المالك في «خيلي».
+      await tab(page, "خيلي");
+      await button(page.locator("main"), "طلباتي").click();
+      await heading(page, "الطلبات.");
       const card = page.locator("section.card", { hasText: "مهرة الريان" });
       await card.locator(".pill", { hasText: "بانتظار موافقتك" }).waitFor();
       await card.getByRole("button", { name: "موافقة وتسجيل الخيل", exact: true }).click();
@@ -855,7 +894,7 @@ if (ready) {
       await shot(s, "message-received");
     });
     await step("owner: his booking shows confirmed at the new time", s, async () => {
-      await menuItem(page, "الخدمات والحجز");
+      await tab(page, "الخدمات");
       await servicesTab(page, "حجوزاتي");
       const row = page.locator(".svc-bk", { hasText: dayLabel(day(2)) });
       await row.locator(".svc-pill", { hasText: "مؤكد" }).waitFor();
@@ -905,7 +944,7 @@ if (ready) {
   await session("staff-2", "موظف", async (s) => {
     const { page } = s;
     await step("staff: records the visitor's payment in «حسابات الزوار»", s, async () => {
-      await menuItem(page, "الخدمات والحجوزات");
+      await tab(page, "الخدمات");
       await servicesTab(page, "حسابات الزوار");
       const card = page.locator("section.card", { hasText: "نورة الزائرة" });
       await card.locator(".svc-price", { hasText: "60" }).waitFor();
@@ -1059,7 +1098,9 @@ if (ready) {
       await page.getByRole("button", { name: /^دخول الأعضاء/ }).waitFor();
       await sleep(500);
       assert.equal(await page.locator(".toast", { hasText: "تم الحفظ بنجاح" }).count(), 0, "ظهرت «تم الحفظ بنجاح» بعد الخروج");
-      assert.equal(await mainNav(page).count(), 0);
+      // إسطبلي: بعد الخروج تظهر خيارات الضيف وحدها.
+      await guestNav(page);
+      assert.equal(await page.locator(".account-menu-toggle, .account-card").count(), 0);
       await shot(s, "signed-out");
     });
   });
@@ -1116,7 +1157,8 @@ if (ready) {
 
   await session("admin-review", "المدير", async (s) => {
     const { page } = s;
-    await menuItem(page, "الخدمات والحجوزات");
+    await tab(page, "الخدمات");
+    await servicesTab(page, "الخدمات");
     if (firstBooking) await step("admin: a new booking invalidates a stop review; both places are released after re-review", s, async () => {
       await page.locator(".svc-row", { hasText: "زيارة الإسطبل" }).getByRole("button", { name: "تعديل" }).click();
       const form = page.locator(".svc-form");
@@ -1175,7 +1217,7 @@ if (ready) {
     });
 
     await step("admin: saves boarding default, a per-use service and a horse-specific price", s, async () => {
-      await menuItem(page, "الخدمات والحجوزات");
+      await tab(page, "الخدمات");
       await servicesTab(page, "الخدمات");
       const boarding = page.locator(".svc-row").filter({ has: page.getByText("الإيواء", { exact: true }) });
       const fee = (await docData(`horses/${ids.najmah}`)).boardingFee;
@@ -1205,7 +1247,7 @@ if (ready) {
       await panel.locator("tr", { hasText: name }).getByText("36 ر.س").waitFor();
       const saved = await docData(`horses/${ids.najmah}`);
       assert.deepEqual(saved.services.find(x => x.serviceId === service.id).history.at(-1), { month: day(0).slice(0, 7), price: 36 });
-      await button(horse, "إغلاق").click();
+      await button(horse,/^(إغلاق|رجوع)$/).click();
     });
   });
   await deleteApp(peer);
@@ -1329,8 +1371,9 @@ if (ready) {
       const stored = (await docData(`horses/${ids.najmah}`)).serviceCharges.find(c => c.id === ids.charge);
       assert.deepEqual([stored.cancelled, stored.cancelReason, stored.cancelledBy, stored.amount], [true, reason, ids.founder, 72]);
       assert.equal(await horseBalance(horse), ids.balanceBeforeUse);
-      await button(horse, "إغلاق").click();
-      await menuItem(page, "الخدمات والحجوزات");
+      await button(horse,/^(إغلاق|رجوع)$/).click();
+      await tab(page, "الخدمات");
+      await servicesTab(page, "الخدمات");
       const row = page.locator(".svc-row", { hasText: "عناية تجريبية بالحوافر" });
       await button(row, "تعديل").click();
       const form = page.locator(".svc-form");
@@ -1343,12 +1386,12 @@ if (ready) {
       const options = detail.locator(".svc-record select option");
       await options.first().waitFor({ state: "attached" });
       assert.ok(!(await options.evaluateAll(list => list.map(o => o.value))).includes(ids.hoof));
-      await button(detail, "إغلاق").click();
+      await button(detail,/^(إغلاق|رجوع)$/).click();
     });
 
 
     await step("admin: saves a monthly horse service and reopens the booking service with the edited schedule and price", s, async () => {
-      await menuItem(page, "الخدمات والحجوزات");
+      await tab(page, "الخدمات");
       await servicesTab(page, "الخدمات");
       const form = page.locator(".svc-form"), name = "رعاية شهرية تجريبية";
       await button(page, "+ إضافة خدمة").click();
@@ -1396,8 +1439,8 @@ if (ready) {
       const detail = await openHorse(page);
       // إسطبلي: مقارنة بالهللة لأن بيانات العرض فيها كسور (انظر فحص الموظف أعلاه).
       assert.equal(Math.round(await horseBalance(detail) * 100), Math.round((before + expense.cost) * 100));
-      await button(detail, "إغلاق").click();
-      await tab(page, "المصروفات");
+      await button(detail,/^(إغلاق|رجوع)$/).click();
+      await tab(page, "المالية");
       const card = namedCard(page, name);
       await card.locator("p.muted", { hasText: "نجمة الصحراء" }).waitFor();
       await button(card, "تسجيل سداد مصروف").click();
@@ -1417,11 +1460,11 @@ if (ready) {
       await receipt.getByText(`سداد ملغى: ${reason}`).waitFor();
       const voided = await docData(`expensePayments/${saved.id}`);
       assert.deepEqual([voided.status, voided.voidReason, voided.voidedBy, voided.amount], ["void", reason, ids.founder, 23.5]);
-      assert.match(plain(await card.locator(".payment-summary").innerText()), /المسدد:\s*0\.00[\s\S]*متبقي\s+83\.50/);
+      assert.match(plain(await card.locator(".payment-summary").innerText()), /سُدد:\s*0\.00[\s\S]*متبقي\s+83\.50/);
       assert.equal((await docData(`expenses/${expense.id}`)).cost, 83.5);
     });
     await step("admin: edits and deletes an unlinked operating expense and verifies the monthly total", s, async () => {
-      await tab(page, "المصروفات");
+      await tab(page, "المالية");
       const total = page.locator(".expense-total strong");
       const before = await displayedAmount(total);
       const name = "مصروف مؤقت للفحص";
@@ -1456,7 +1499,7 @@ if (ready) {
       assert.deepEqual([changed.frequency, changed.accrualStartDate, changed.accrualHistory.at(-1).reason], ["monthly", from, reason]);
       await button(card, "تعديل بداية الاحتساب").click();
       assert.equal(await start.getByLabel(/تاريخ بداية الاحتساب/).inputValue(), changed.accrualStartDate);
-      await button(start, "إغلاق").click();
+      await button(start,/^(إغلاق|رجوع)$/).click();
       await button(card, "حذف").click();
       await submitForm(dialog(page, "حذف المصروف"), "تأكيد العملية");
       await card.waitFor({ state: "detached" });
@@ -1464,17 +1507,17 @@ if (ready) {
       assert.equal(await displayedAmount(total), before);
     });
     await step("admin: saves the displayed monthly expense total as a report", s, async () => {
-      await tab(page, "المصروفات");
+      await tab(page, "المالية");
       const month = await page.getByLabel("شهر المصروف").inputValue();
       const total = await displayedAmount(page.locator(".expense-total strong"));
-      await tab(page, "الرئيسية");
+      // إسطبلي: حفظ تقرير الشهر في قسم التقارير داخل المالية.
+      await button(page.getByRole("group", { name: "أقسام المالية" }), "التقارير").click();
       assert.equal(await page.getByLabel("شهر التقرير").inputValue(), month);
-      await page.locator(".home-reports > summary").click();
-      const report = page.locator(".monthly-dashboard details").filter({ has: page.locator("summary", { hasText: /^تقرير / }) });
+      const report = page.locator("details.card").filter({ has: page.locator("summary", { hasText: /^تقرير / }) });
       await report.locator("summary").click();
       await button(report, "حفظ تقرير الشهر").click();
       await submitForm(dialog(page, "حفظ تقرير الشهر"), "تأكيد العملية");
-      const label = report.getByText("إجمالي تكلفة الفترة في التقرير المحفوظ", { exact: false });
+      const label = report.getByText("مجموع الالتزامات المقدرة عند الحفظ", { exact: false });
       await label.waitFor();
       const saved = await docData(`financialReports/${month}`);
       assert.equal(Math.round((saved.summary.other + saved.summary.purchases) * 100), Math.round(total * 100));
@@ -1505,7 +1548,7 @@ if (ready) {
       horse = await openHorse(page);
       form = await skip();
       assert.equal(await form.locator(`option[value="${date}"]`).count(), 0);
-      await button(form, "إغلاق").click();
+      await button(form,/^(إغلاق|رجوع)$/).click();
       horse = await openHorse(page);
       await button(horse, "إخراج الخيل").click();
       form = dialog(page, "إخراج الخيل");
@@ -1532,7 +1575,9 @@ if (ready) {
       const form = dialog(page, "تسجيل صنف"), name = "ألياف فحص المخزون";
       await form.getByLabel(/اسم الصنف/).fill(name);
       await submitForm(form);
-      const item = await one("mealTypes", { name }), card = namedCard(page, name);
+      // إسطبلي: يفتح اسم الصنف تفاصيله وحركاته.
+      await button(page.locator("main"), name).click();
+      const item = await one("mealTypes", { name }), card = dialog(page, name);
       await button(card, "تعديل الصنف").click();
       const edit = dialog(page, "تعديل صنف");
       await edit.getByLabel(/حد التنبيه/).fill("3");
@@ -1599,13 +1644,15 @@ if (ready) {
           assert.ok(await button(section, "حفظ").isDisabled());
         }
       }
-      await button(editor, "إغلاق").click();
+      await button(editor,/^(إغلاق|رجوع)$/).click();
     });
   });
 
   // ---------------- ٧) عزل الإسطبلات: حساب المالك التجريبي ينشئ إسطبلاً ثانياً، ثم التبديل بينهما ----------------
   const SECOND = "مربط الفهد", THIRD = "إسطبل التجربة", HORSE = "شهاب الثاني";
-  const RAYYAN_HORSES = ["ريح الشمال", "نجمة الصحراء", "فارس", "وضحى", "صقر", "غيث"];
+  // إسطبلي: نراقب أسماء الخيل الفعلية ونطابق سجلاتها كاملة قبل إنشاء الإسطبل وبعده.
+  const originalHorses = await find("horses", {});
+  const RAYYAN_HORSES = originalHorses.map(horse => horse.name);
   const second = {};
   const prepared = await step("isolation: the demo owner creates a second stable with its own horse (real callables)", null, async () => {
     // نفس ما يفعله التطبيق: دخول Google المصطنع على المحاكي ثم وظائف الخادم (لا كتابة مباشرة في القاعدة).
@@ -1638,9 +1685,12 @@ if (ready) {
         assert.equal(await headerName(page), SECOND);
         await tab(page, "الخيل");
         await page.locator("main").getByText(HORSE, { exact: false }).first().waitFor();
-        for (const label of ["المخزون", "التحصيل", "المصروفات"]) await mainNav(page).getByRole("button", { name: label, exact: true }).waitFor();
+        for (const label of ["المخزون", "المالية"]) await mainNav(page).getByRole("button", { name: label, exact: true }).waitFor();
         await settled(s, "second-stable-horses");
-        for (const label of ["الرئيسية", "التحصيل", "المخزون", "المصروفات"]) { await tab(page, label); await sleep(400); }
+        // إسطبلي: نراجع قسمي المالية داخل الإسطبل نفسه.
+        for (const label of ["الرئيسية", "المخزون", "المالية"]) { await tab(page, label); await sleep(400); }
+        await button(page.getByRole("group", { name: "أقسام المالية" }), "الدفعات المستلمة").click();
+        await heading(page, "التحصيل.");
         await menuItem(page, "سجل الملاك");
         await page.locator("main").getByText("مالك المربط", { exact: false }).first().waitFor();
         await menuItem(page, "الأعضاء");
@@ -1659,7 +1709,8 @@ if (ready) {
         // إسطبلي (المرحلة ٣): كل إسطبل في القائمة صار معه شعاره أو حرفه الأول (زخرفي)؛ نقرأ الاسم والصفة كما يقرؤهما قارئ الشاشة.
         assert.deepEqual((await gate(page).locator(".stable-gate-item").evaluateAll((items) => items.map((item) =>
           `${item.querySelector("bdi").textContent} ${item.querySelector("small").textContent}`.replace(/\s+/g, " ").trim()))).sort(),
-          ["إسطبل الريان مالك خيل", `${SECOND} مدير الإسطبل`].sort());
+          // إسطبلي: توحيد المصطلحات (البند ٤٣): «مالك الإسطبل» بدل «مدير الإسطبل».
+          ["إسطبل الريان مالك خيل", `${SECOND} مالك الإسطبل`].sort());
         assert.equal(await gate(page).locator('.stable-gate-item .stable-avatar[aria-hidden="true"]').count(), 2);
         // الشعار لا يُقص: لإسطبل «مربط الفهد» شعار مستطيل (400×200). ننتظر ظهور صورته في بطاقته واكتمال تحميلها، ثم نتحقق من contain داخل مربع 38×38.
         const card = gate(page).locator(".stable-gate-item", { hasText: SECOND });
@@ -1752,7 +1803,8 @@ if (ready) {
         assert.equal((await db.collection(`stables/${third}/horses`).get()).size, 0);
         // إسطبل العرض لم يتغير فيه شيء من هذا كله.
         assert.equal((await docData("settings/main")).stableName, "إسطبل الريان");
-        assert.equal((await find("horses", {})).filter((h) => h.status !== "archived").length >= RAYYAN_HORSES.length, true);
+        assert.ok(originalHorses.some(horse => horse.id === ids.najmah && horse.status !== "archived"));
+        assert.deepEqual(await find("horses", {}), originalHorses);
         assert.equal((await docData(`users/${ids.owner}`)).role, "owner");
       });
       // إسطبلي: «جرّب ببيانات تجريبية» في الإسطبل الجديد الفارغ: تعبئة بتأكيد، شريط ظاهر، بيانات موسومة، ثم مسح ما أُنشئ بالضبط.
@@ -1865,7 +1917,8 @@ if (ready) {
         await directory(page).getByRole("listitem").nth(1).waitFor();
         // المنشور فقط (الريان في الرياض ثم الصافنات في جدة)؛ لا إسطبل بانتظار المراجعة ولا إسطبلات لم تُنشر.
         assert.deepEqual(await names(page), ["إسطبل الريان", SAFINAT]);
-        assert.equal(await mainNav(page).count(), 0);
+        // إسطبلي: دليل الضيف يعرض التنقل العام وحده.
+        await guestNav(page);
         await settled(s, "directory");
       });
       await step("guest: search finds stables by name or city (hamza, taa marbuta and «ال» normalised) and never an unpublished one", s, async () => {
@@ -1910,7 +1963,8 @@ if (ready) {
         await mainNav(page).waitFor({ timeout: 60000 });
         await dismissIntro(page);
         assert.equal(await headerName(page), SAFINAT);
-        assert.deepEqual((await mainNav(page).getByRole("button").allInnerTexts()).map((t) => t.trim()), ["الخدمات", "حجوزاتي", "طلباتي", "حسابي"]);
+        // إسطبلي: نطابق أزرار الزائر الأربعة بعد الانضمام، ثم نراجع العضويتين.
+        assert.deepEqual((await mainNav(page).getByRole("button").allInnerTexts()).map((t) => t.trim()), ["الخدمات", "حجوزاتي", "الإسطبلات", "حسابي"]);
         await eventually(async () => {
           const member = (await db.doc(`stables/${layer.safinat}/users/${ids.visitor}`).get()).data();
           assert.deepEqual([member.role, member.membershipApproved, member.disabled, member.joinedBy], ["visitor", true, false, "public"]);
@@ -2005,7 +2059,7 @@ if (ready) {
           const visits = (await db.collection(`stables/${layer.safinat}/bookings`).where("visitorId", "==", ids.visitor).get()).docs;
           assert.deepEqual(visits.map((d) => [d.data().who, d.data().time, d.data().status]), [["visitor", "17:00", "pending"]]);
           const visit = visits[0].data();
-          await menuItem(page, "الخدمات والحجز");
+          await tab(page, "الخدمات");
           await servicesTab(page, "حجوزاتي");
           const row = page.locator(".svc-bk", { hasText: dayLabel(visit.date) });
           await row.getByText("زيارة المربط").waitFor();

@@ -28,7 +28,7 @@ export const startIntent = { get: () => read("stables.intent"), set: (value: "" 
 export const afterEnter = {
   get: (stableId?: string | null) => {
     const [what, sid] = read("stables.after").split(":");
-    return (what === "request" || what === "book") && sid && sid === stableId ? what : "";
+    return (what === "request" || what === "wait" || what === "book") && sid && sid === stableId ? what : "";
   },
-  set: (value: "" | "request" | "book", stableId = "") => write("stables.after", value && stableId ? `${value}:${stableId}` : ""),
+  set: (value: "" | "request" | "wait" | "book", stableId = "") => write("stables.after", value && stableId ? `${value}:${stableId}` : ""),
 };

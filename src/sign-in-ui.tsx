@@ -10,7 +10,7 @@ import {
   confirmEmailVerified, demoMode, errorText, login, loginWithPassword, logout, registerWithPassword, requestPasswordReset,
   resendVerification, verificationWaitSeconds,
 } from "./service";
-import { PASSWORD_MIN, NAME_MAX, RESET_SENT_TEXT, passwordStrength, registerProblem, resetProblem, signInProblem } from "./account-auth";
+import { googleSignInAvailable, PASSWORD_MIN, NAME_MAX, RESET_SENT_TEXT, passwordStrength, registerProblem, resetProblem, signInProblem } from "./account-auth";
 import { isInAppBrowser } from "./layer-links";
 import { displayNumber } from "./format";
 import "./stable-gate.css";
@@ -135,11 +135,11 @@ export function SignInPanel({ intro, note, biometric, disabled = false, notice =
           </div>
         </>
       )}
-      {mode !== "reset" && (
+      {mode !== "reset" && (googleSignInAvailable(Capacitor) ?
         <>
           <p className="sign-in-divider" aria-hidden="true"><span>أو</span></p>
           <button type="button" className="button outline" disabled={busy} onClick={() => void act("", login)}>تسجيل الدخول باستخدام Google</button>
-        </>
+        </> : <p className="notice">الدخول بحساب Google غير متاح في هذه النسخة. ادخل بالبريد وكلمة المرور.</p>
       )}
       {mode === "signin" && (
         <>

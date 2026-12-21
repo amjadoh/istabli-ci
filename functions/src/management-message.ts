@@ -1,14 +1,10 @@
 import { ensure, type Row } from "./domain";
-import { eligiblePushUser } from "./alerts";
+import { eligibleMessageMember } from "./alerts";
 
 const recipientId = /^[A-Za-z0-9_-]{1,128}$/;
 const requestId = /^[A-Za-z0-9_-]{6,100}$/;
 
-/**
- * من يقبل الخادم إرسال رسالة الإدارة إليه. إسطبلي: شاشة الإرسال تعرض هؤلاء فقط بنفس الشرط
- * (كانت تعرض الزوار أيضاً، فيُرفض الإرسال كله عند «تحديد جميع الأعضاء النشطين»).
- */
-export const messageRecipient = (user: Row) => !user.deleted && eligiblePushUser(user);
+export const messageRecipient = eligibleMessageMember;
 
 /**
  * إسطبلي: المرسل مدير أو نائب نشط داخل الإسطبل نفسه، لا بريد ثابت.

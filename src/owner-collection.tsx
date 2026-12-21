@@ -1,3 +1,5 @@
+import {dayServices} from "../functions/src/service-schedule";
+import {executionLabel} from "./service-day";
 import { FINANCE } from "../functions/src/finance-terms";
 import { displayAmount, displayNumber, displayUpcoming } from "./format";
 import { ownerTotals, type HorseStatement } from "./owner-statement";
@@ -34,7 +36,7 @@ export function OwnerDueCard({rows, onStatement}: {rows: HorseStatement[]; onSta
         <span className="owner-disclosure">تفصيل المبلغ</span>
       </summary>
       {rows.map(row => <div className="owner-breakdown" key={row.horse.id}>
-        <b>{row.horse.name} · {row.due ? rial(row.due) : <span className="value-positive">مسدد ✓</span>}</b>
+        <b>{row.horse.name} · {row.due ? rial(row.due) : <span className="value-positive">سُدد</span>}</b>
         <Dates late={row.late} upcoming={row.upcoming}/>
         <Components row={row}/>
       </div>)}
@@ -46,9 +48,22 @@ export function CollectionCard({row, owner, open}: {row: HorseStatement; owner: 
   return <section className="card" data-tour="collect-card">
     <h2>{row.horse.name}</h2>
     {!owner && <p className="muted">{row.horse.ownerName}</p>}
-    {owner && <>{row.due > 0 ? <strong>{FINANCE.due} {rial(row.due)}</strong> : <strong className="value-positive">مسدد ✓</strong>}
+    {owner && <>{row.due > 0 ? <strong>{FINANCE.due} {rial(row.due)}</strong> : <strong className="value-positive">سُدد</strong>}
       <Components row={row}/></>}
     <Dates late={row.late} dueToday={row.dueToday} upcoming={row.upcoming}/>
     <button type="button" className="button outline" onClick={open}>{FINANCE.statement}</button>
   </section>;
+}
+
+export function OwnerToday({state,ownerId,day,onServices}:{state:import("../functions/src/domain").State;ownerId:string;day:string;onServices:()=>void}){
+  const horses=state.horses.filter(h=>h.ownerId===ownerId);
+  const visits=state.bookings.filter(b=>b.ownerId===ownerId && b.date===day && ["pending","confirmed","attended"].includes(b.status));
+  const services=horses.flatMap(h=>(h.serviceCharges || []).filter((c:{date:string;cancelled?:boolean;source?:string})=>c.date===day && !c.cancelled && c.source==="record").map((c:{name:string;id:string})=>({id:h.id+c.id,name:h.name+" · "+c.name})));
+  const scheduled=dayServices(state,day).filter(x=>x.horse.ownerId===ownerId);
+  return <section className="card"><h2>خدمات اليوم</h2>
+    {scheduled.map(x=><p key={x.horse.id+x.record.id}>{x.horse.name} · {x.record.name} · {executionLabel(x.record)}</p>)}
+    {visits.map(b=><p key={b.id}>{b.serviceName} · {b.horseName} · {b.time}</p>)}
+    {services.map(c=><p key={c.id}>{c.name} · تمت</p>)}
+    {!visits.length && !services.length && !scheduled.length && <p>لا توجد خدمات مسجلة اليوم.</p>}
+    <button className="text-link" onClick={onServices}>عرض الخدمات</button></section>;
 }

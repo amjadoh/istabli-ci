@@ -3,6 +3,7 @@
 export type PluginListenerHandle = { remove: () => Promise<void> };
 export const Capacitor = {
   isNativePlatform: () => false,
+  isPluginAvailable: (_name: string) => false,
   getPlatform: () => "web" as string,
 };
 export function registerPlugin<T>(_name: string): T {

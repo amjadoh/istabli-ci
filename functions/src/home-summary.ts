@@ -1,3 +1,4 @@
+import { visitorCash } from "./receipt-cash";
 import { groupDues, type DatedDue } from "./upcoming-dues";
 import type { State } from "./domain";
 import { money, nextMonth } from "./domain";
@@ -12,13 +13,22 @@ export function ownerReceivablesToDate(input: State, today: string) {
   const monthStart = today.slice(0, 7) + "-01";
   let due = 0, collected = 0, priorArrears = 0;
   const future: DatedDue[] = [];
+  const lateOwners = new Map<string,{name:string; amount:number}>();
+  let dueToday = 0;
   for (const h of s.horses.filter((h) => h.status !== "private" && h.previousStatus !== "private")) {
     for (const item of horseAccount(s, h, today).items) {
       if (item.dueDate <= today) {
         due += item.amount;
         collected += item.paid;
+        if (item.dueDate === today) dueToday += item.remaining;
+        if (item.dueDate < today && item.remaining > 0) {
+          const key = h.ownerId || h.id;
+          const row = lateOwners.get(key) || {name:h.ownerName || s.owners.find(o=>o.id===key)?.displayName || "مالك",amount:0};
+          row.amount = money(row.amount + item.remaining);
+          lateOwners.set(key,row);
+        }
         if (item.dueDate < monthStart) priorArrears += item.remaining;
-      } else if (item.remaining > 0) future.push({ date: item.dueDate, amount: item.remaining });
+      } else if (item.remaining > 0 && item.dueDate.slice(0,7) === today.slice(0,7)) future.push({ date: item.dueDate, amount: item.remaining });
     }
   }
   const outstanding = money(due - collected);
@@ -26,7 +36,8 @@ export function ownerReceivablesToDate(input: State, today: string) {
     due: money(due),
     collected: money(collected),
     outstanding,
-    priorArrears: money(priorArrears),
+    priorArrears: money(priorArrears), dueToday: money(dueToday),
+    lateOwners: [...lateOwners.values()].sort((a,b)=>b.amount-a.amount),
     upcoming: money(future.reduce((total, due) => total + due.amount, 0)),
     upcomingDates: groupDues(future),
     rate: due > 0 ? Math.round((collected / due) * 1000) / 10 : null,
@@ -42,17 +53,20 @@ export function incomeStatement(input: State, from: string, to: string) {
   if (a > b) [a, b] = [b, a];
   const start = accountingStart(s).slice(0, 7);
   if (start && a < start) a = start;
-  let revenue = 0, operating = 0, purchases = 0, months = 0;
+  let revenue = 0, operating = 0, purchases = 0, feed = 0, manual = 0, incomplete = false, months = 0;
   for (let m = a; m <= b && months < 240; m = nextMonth(m + "-01").slice(0, 7)) {
     const f = financialSummary(s, m);
-    revenue += Number(f.revenue || 0);
+    revenue += Number(f.revenue || 0) + visitorCash(s,m);
     operating += Number(f.other || 0);
     purchases += Number(f.purchases || 0);
+    feed += f.consumption?.feed ?? 0;
+    manual += f.consumption?.manual ?? 0;
+    incomplete ||= !f.consumption || f.consumption.incomplete;
     months++;
   }
-  const net = money(revenue - operating - purchases);
+  const net = money(revenue - operating - feed - manual);
   return {
-    from: a, to: b, months,
+    from: a, to: b, months, feed: money(feed), manual: money(manual), incomplete,
     revenue: money(revenue), operating: money(operating), purchases: money(purchases), net,
     margin: revenue > 0 ? Math.round((net / revenue) * 1000) / 10 : null,
   };

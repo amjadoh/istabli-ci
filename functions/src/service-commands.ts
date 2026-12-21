@@ -4,6 +4,7 @@
  * charge it creates are saved together or not at all.
  */
 import { ensure, date, money, staff, type Actor, type Command, type Row, type State } from "./domain";
+import {readSchedule,agreedSchedule} from "./service-schedule";
 import { assertOpenPeriod } from "./periods";
 import { LAYER_LIMITS, riyadhDay, safeName } from "./layer-text";
 import { refreshAccountBalance } from "./accounts";
@@ -17,6 +18,7 @@ import {
 } from "./services";
 
 export const serviceActions = new Set([
+  "service.add.request", "service.add.review", "service.add.respond","service.performance",
   "service.save",
   "horse.services.save",
   "service.record",
@@ -30,7 +32,7 @@ export const serviceActions = new Set([
   "visitor.payment.void",
 ]);
 /** Commands open to owners and visitors; every other service command is for staff. */
-export const bookerActions = new Set(["booking.create", "booking.cancel", "booking.move"]);
+export const bookerActions = new Set(["booking.create", "booking.cancel", "booking.move","service.add.request","service.add.respond"]);
 
 const text = (v: unknown, max = 500) => String(v ?? "").trim().slice(0, max);
 const required = (v: unknown, label: string, max = 100) => {
@@ -158,6 +160,57 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
   const id = c.id || c.requestId;
   if (!bookerActions.has(c.action)) ensure(staff(a), "هذه العملية متاحة للإدارة والموظف فقط");
   switch (c.action) {
+    case "service.add.request": {
+      const h=s.horses.find(h=>h.id===id && a.role==="owner" && h.ownerId===ownerKey(a));
+      ensure(h,"الخيل غير موجود ضمن خيلك");
+      ensure(!isPrivateHorse(h) && h.status!=="archived","اختر خيل إيواء نشطًا");
+      const svc=find(s,"services",d.serviceId);
+      ensure(svc.kind==="horse" && svc.id!==BOARDING_SERVICE_ID && svc.active!==false,"اختر خدمة خيل نشطة");
+      const price=amount(d.expectedPrice,"السعر");
+      ensure(JSON.stringify(readSchedule(d.expectedSchedule))===JSON.stringify(readSchedule(svc.schedule)),"تغيّر جدول الخدمة. راجع المواعيد وأعد الطلب");
+      ensure(price===Number(svc.price),"تغيّر سعر الخدمة. راجع السعر وأرسل الطلب مرة أخرى");
+      ensure(!(h.services || []).some((e:Row)=>e.serviceId===svc.id && subscriptionPrice(e,today.slice(0,7))!==null),"الخدمة مفعّلة لهذا الخيل");
+      const open=s.registrationRequests.filter(r=>r.ownerId===h.ownerId && ["pending","reviewing","awaiting_owner_approval"].includes(r.status));
+      ensure(open.length<LAYER_LIMITS.openRequestsPerOwner,"اكتمل عدد الطلبات المفتوحة");
+      ensure(!open.some(r=>r.horseId===h.id && r.serviceId===svc.id),"يوجد طلب مفتوح لهذه الخدمة");
+      s.registrationRequests.push({id:c.requestId,requestType:"service_add",horseId:h.id,horseName:h.name,ownerId:h.ownerId,ownerName:a.displayName,
+        applicantId:a.uid,serviceId:svc.id,serviceName:svc.name,billing:svc.billing,unit:svc.unit||"",requestedPrice:price,
+        ...(svc.schedule?{schedule:readSchedule(svc.schedule)}:{}),frequency:text(d.frequency,100),notes:text(d.notes,200),status:"pending",createdAt:now,updatedAt:now});
+      return h.ownerId;
+    }
+    case "service.add.review":
+    case "service.add.respond": {
+      const r=find(s,"registrationRequests",id);
+      ensure(r.requestType==="service_add","طلب إضافة الخدمة غير موجود");
+      const review=c.action==="service.add.review";
+      ensure(review?a.role==="admin":a.role==="owner" && r.ownerId===ownerKey(a),"هذا الإجراء غير متاح لحسابك");
+      ensure(r.status===(review?"pending":"awaiting_owner_approval"),"تغيرت حالة الطلب. راجع آخر تحديث");
+      ensure(["reject",review?"offer":"accept",...(review?["approve"]:[])].includes(d.decision),"اختر إجراءً للطلب");
+      if(d.decision==="reject"){
+        Object.assign(r,{status:"rejected",updatedAt:now,decisionBy:a.uid});return r.ownerId;
+      }
+      const h=find(s,"horses",r.horseId),svc=find(s,"services",r.serviceId);
+      ensure(h.ownerId===r.ownerId && !isPrivateHorse(h) && h.status!=="archived","تعذر التفعيل بعد تغير بيانات الخيل");
+      ensure(svc.active!==false && svc.kind==="horse" && svc.billing===r.billing && (svc.unit||"")===r.unit,"تغيرت الخدمة. أرسل طلبًا جديدًا");
+      const price=amount(review?d.price:r.offeredPrice,"سعر الخدمة");
+      if(d.decision==="offer"){
+        Object.assign(r,{status:"awaiting_owner_approval",offeredPrice:price,reviewedBy:a.uid,updatedAt:now});return r.ownerId;
+      }
+      ensure(price===(review?r.requestedPrice:d.expectedPrice),"راجع السعر واطلب موافقة المالك على العرض المعدل");
+      const month=today.slice(0,7);
+      const list=((h.services||[]) as Row[]).map(e=>({...e}));
+      const entry=list.find(e=>e.serviceId===svc.id);
+      ensure(!entry || subscriptionPrice(entry,month)===null,"الخدمة مفعّلة لهذا الخيل");
+      if(entry) entry.history=[...entry.history.filter((p:Row)=>p.month!==month),{month,price}];
+      else list.push({serviceId:svc.id,name:svc.name,billing:svc.billing,unit:svc.unit||"",history:[{month,price}]} as unknown as Row);
+      const accepted=list.find(e=>e.serviceId===svc.id)!;
+      delete accepted.scheduleEndsAt;delete accepted.schedule;delete accepted.nextServiceDay;
+      Object.assign(accepted,agreedSchedule(r.schedule,now));
+      h.services=list;h.updatedAt=now;
+      if(h.accountVersion) refreshAccountBalance(s,h,today,now);
+      Object.assign(r,{status:"approved",agreedPrice:price,decisionBy:a.uid,updatedAt:now});
+      return r.ownerId;
+    }
     case "service.save": {
       ensure(a.role === "admin", "إضافة الخدمات وتعديلها للمدير فقط");
       const old = s.services.find((x) => x.id === id);
@@ -185,6 +238,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         const priceHistory = [...(old?.priceHistory || [])];
         if (!old || Number(old.price) !== price) priceHistory.push({ price, at: now, by: a.uid });
         Object.assign(base, {
+          ...(boarding?{}:{schedule:d.schedule===undefined?old?.schedule||null:readSchedule(d.schedule)}),
           billing, unit, price, priceHistory: priceHistory.slice(-200),
           inRegistration: boarding ? true : d.inRegistration === true,
           ...(boarding ? { system: true } : {}),
@@ -224,6 +278,9 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       // إسطبلي: ما يقرؤه الزائر (القواعد تسمح له بهذه الوثائق وحدها): خدمات الحجز المفعّلة، وخدمات الخيل المعروضة
       // في نموذج طلب الإيواء. الخدمات الموقوفة وخدمات الخيل الأخرى لا تصله.
       base.visitorVisible = base.active !== false && (kind === "booking" || base.inRegistration === true);
+      if(kind==="horse" && old?.active!==false && base.active===false){
+        for(const h of s.horses)for(const sub of h.services||[])if(sub.serviceId===id && sub.schedule && !sub.scheduleEndsAt)sub.scheduleEndsAt=now;
+      }
       const n = s.services.findIndex((x) => x.id === id);
       if (n < 0) s.services.push(base);
       else s.services[n] = base;
@@ -249,7 +306,10 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         e.history = [...e.history.filter((x: Row) => x.month !== month), { month, price }]
           .sort((x: Row, y: Row) => x.month.localeCompare(y.month));
       };
-      for (const e of entries) setPrice(e, wanted.has(e.serviceId) ? wanted.get(e.serviceId)! : null);
+      for (const e of entries) {
+        if(!wanted.has(e.serviceId) && e.schedule){delete e.schedule;delete e.nextServiceDay;delete e.scheduleEndsAt;}
+        setPrice(e, wanted.has(e.serviceId) ? wanted.get(e.serviceId)! : null);
+      }
       for (const [serviceId, price] of wanted) {
         if (entries.some((e) => e.serviceId === serviceId)) continue;
         const svc = find(s, "services", serviceId);
@@ -261,6 +321,19 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       if (h.accountVersion) refreshAccountBalance(s, h, today, now);
       return h.ownerId;
     }
+    case "service.performance": {
+      const h=find(s,"horses",id),record=((h.serviceCharges||[]) as Row[]).find(r=>r.id===d.chargeId && r.source==="scheduled");
+      ensure(record,"موعد الخدمة غير موجود");assertOpenPeriod(s,record.date);
+      ensure(Number.isInteger(d.version) && d.version===record.version,"تغيّرت الخدمة؛ راجع حالتها");
+      ensure(d.decision==="done" || d.decision==="skip","اختر تمت أو لم تتم");
+      const skipped=d.decision==="skip",quantity=skipped?0:integer(d.quantity??1,"الكمية",1,100);
+      const reason=skipped || !record.pending ? required(d.reason,"سبب التصحيح",200) : text(d.reason,200);
+      record.history=[...(record.history||[]),{version:record.version,pending:record.pending,cancelled:!!record.cancelled,quantity:record.quantity,amount:record.amount,at:now,by:a.uid,reason}];
+      ensure(record.history.length<=50,"اكتمل سجل تصحيحات هذا الموعد");
+      Object.assign(record,{pending:false,cancelled:skipped,quantity,amount:record.billing==="per_use"?lineTotal(record.unitPrice,quantity):0,reason,version:record.version+1,updatedAt:now});
+      h.updatedAt=now;if(h.accountVersion)refreshAccountBalance(s,h,today,now);
+      return h.ownerId;
+    }
     case "service.record": {
       const svc = find(s, "services", d.serviceId);
       ensure(svc.kind === "horse" && svc.billing === "per_use", "اختر خدمة تُحتسب بالمرة");
@@ -268,6 +341,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       const h = find(s, "horses", d.horseId);
       ensure(["boarding", "boarding_breeding"].includes(h.status), "الخيل غير مشمول بالتحصيل");
       const day = date(d.date);
+      ensure(!(h.services||[]).some((e:Row)=>e.serviceId===svc.id && e.schedule),"افتح موعد الخدمة المجدولة لتسجيل التنفيذ أو تصحيحه");
       ensure(day <= today, "لا يمكن تسجيل خدمة بتاريخ مستقبلي");
       const start = accountingStart(s);
       ensure(!start || day >= start, "التاريخ قبل بداية الحسابات");
@@ -289,6 +363,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       const charges = ((h.serviceCharges || []) as Row[]).map((x) => ({ ...x }));
       const target = charges.find((x) => x.id === d.chargeId);
       ensure(target, "السجل غير موجود");
+      ensure(target.source!=="scheduled","صحّح حالة الخدمة من جدول التنفيذ");
       ensure(!target.cancelled, "الخدمة ملغاة سابقًا");
       assertOpenPeriod(s, target.date);
       Object.assign(target, {
@@ -474,9 +549,11 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(value > 0, "أدخل مبلغ الدفعة");
       const balance = visitorBalance(acc);
       ensure(cents(value) <= cents(balance.balance), `المبلغ يتجاوز المستحق (${balance.balance} ر.س)`);
-      ensure(["cash", "transfer"].includes(d.method), "حدد طريقة الدفع: نقدًا أو تحويل");
+      ensure(["cash", "transfer", "card", "other"].includes(d.method), "اختر طريقة الدفع");
       const paidAt = date(d.paidAt || today);
       ensure(paidAt <= today, "لا يمكن تسجيل دفعة بتاريخ مستقبلي");
+      assertOpenPeriod(s,paidAt);
+      ensure(paidAt >= accountingStart(s), "اختر تاريخًا بعد بدء الحسابات");
       ensure((acc.payments || []).length < 2000, "سجل دفعات الزائر يحتاج ترحيلًا");
       acc.payments = [...(acc.payments || []), {
         id: c.requestId, amount: value, method: d.method, paidAt, notes: text(d.notes, 200),
@@ -491,6 +568,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       const payments = ((acc.payments || []) as Row[]).map((p) => ({ ...p }));
       const p = payments.find((x) => x.id === d.paymentId);
       ensure(p && !p.void, "الدفعة غير موجودة أو ملغاة");
+      if(s.financialPeriods.some(period=>period.closed && period.id===p.paidAt.slice(0,7))) p.reversalDate=today;
       Object.assign(p, { void: true, voidReason: required(d.reason, "سبب الإلغاء", 200), voidedAt: now, voidedBy: a.uid });
       acc.payments = payments;
       acc.updatedAt = now;
@@ -512,7 +590,7 @@ export function requestedServices(s: State, ids: unknown) {
   return [...new Set((ids as string[]) || [])].map((serviceId) => {
     const svc = list.find((x) => x.id === serviceId);
     ensure(svc, "إحدى الخدمات المختارة غير متاحة");
-    return { serviceId: svc.id, name: svc.name, billing: svc.billing, unit: svc.unit || "", price: Number(svc.price) };
+    return { serviceId: svc.id, name: svc.name, billing: svc.billing, unit: svc.unit || "", price: Number(svc.price), ...(svc.schedule?{schedule:readSchedule(svc.schedule)}:{}) };
   });
 }
 /** Prices the manager sets for this horse when reviewing the request. */
@@ -524,11 +602,11 @@ export function reviewedServices(s: State, value: unknown) {
     ensure(svc && svc.kind === "horse" && svc.id !== BOARDING_SERVICE_ID, "إحدى الخدمات غير موجودة");
     ensure(!seen.has(svc.id), "لا يمكن تكرار الخدمة");
     seen.add(svc.id);
-    return { serviceId: svc.id, name: svc.name, billing: svc.billing, unit: svc.unit || "", price: amount(x.price, "سعر " + svc.name) };
+    return { serviceId: svc.id, name: svc.name, billing: svc.billing, unit: svc.unit || "", price: amount(x.price, "سعر " + svc.name), ...(svc.schedule?{schedule:readSchedule(svc.schedule)}:{}) };
   });
 }
 /** Subscriptions a newly registered horse starts with, from the prices the owner approved. */
-export const subscriptionsFromRequest = (r: Row, month: string) =>
+export const subscriptionsFromRequest = (r: Row, month: string, instant?:string) =>
   ((r.services || []) as Row[]).map((x) => ({
-    serviceId: x.serviceId, name: x.name, billing: x.billing, unit: x.unit || "", history: [{ month, price: Number(x.price) }],
+    serviceId: x.serviceId, name: x.name, billing: x.billing, unit: x.unit || "", history: [{ month, price: Number(x.price) }], ...(instant?agreedSchedule(x.schedule,instant):{}),
   }));

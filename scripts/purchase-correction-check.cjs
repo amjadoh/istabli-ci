@@ -1,3 +1,4 @@
+// إسطبلي: مشتريات المخزون ضمن المصروفات في المالية.
 const assert = require("node:assert/strict"),
   { launchBrowser, startVite } = require("./ui-harness.cjs");
 const base = process.env.QA_BASE_URL || "http://127.0.0.1:5399";
@@ -23,7 +24,7 @@ const base = process.env.QA_BASE_URL || "http://127.0.0.1:5399";
       );
       await p
         .getByRole("navigation", { name: "التنقل الرئيسي" })
-        .getByRole("button", { name: "المصروفات", exact: true })
+        .getByRole("button", { name: "المالية", exact: true })
         .click();
       await p
         .getByRole("tab", { name: "مشتريات المخزون", exact: true })
@@ -45,9 +46,9 @@ const base = process.env.QA_BASE_URL || "http://127.0.0.1:5399";
         .getByRole("navigation", { name: "التنقل الرئيسي" })
         .getByRole("button", { name: "المخزون", exact: true })
         .click();
-      await p
+      await p.getByRole("button",{name:before.mealTypes[0].name,exact:true}).click();
+      await p.getByRole("dialog",{name:before.mealTypes[0].name,exact:true})
         .getByRole("button", { name: "سجل الحركات", exact: true })
-        .first()
         .click();
       await p
         .getByRole("button", { name: "تصحيح عملية الشراء", exact: true })

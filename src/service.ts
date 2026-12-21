@@ -596,11 +596,15 @@ export async function resendVerification() {
 export const verificationWaitSeconds = () => resendWaitSeconds(verificationSentAt, Date.now());
 export async function login() {
   authError = undefined;
-  ensure(auth, "خدمة Google غير مهيأة بعد. تواصل مع مدير الإسطبل");
+  ensure(auth, "خدمة Google غير مهيأة بعد. تواصل مع مالك الإسطبل");
   await persistentAuth!.ready;
   if (Capacitor.isNativePlatform()) {
     // تطبيق أندرويد: نافذة حسابات Google الأصلية تعيد رمز الهوية، ثم يدخل به Firebase داخل التطبيق.
-    const result = await nativeGoogleSignIn();
+    const result = await nativeGoogleSignIn().catch((error: unknown) => {
+      const message = (error as { message?: string })?.message || "";
+      if (/[\u0600-\u06ff]/.test(message) || (error as { code?: string })?.code === "auth/network-request-failed") throw error;
+      throw new Error("تعذر الدخول بحساب Google. أعد المحاولة أو ادخل بالبريد وكلمة المرور.");
+    });
     ensure(result.credential?.idToken, "لم يكتمل تسجيل الدخول");
     await signInWithCredential(auth, GoogleAuthProvider.credential(result.credential.idToken));
   } else {
@@ -643,7 +647,7 @@ const failureCode = (error: unknown) => String((error as { code?: unknown })?.co
  */
 export async function biometricLogin() {
   authError = undefined;
-  ensure(auth, "خدمة Google غير مهيأة بعد. تواصل مع مدير الإسطبل");
+  ensure(auth, "خدمة Google غير مهيأة بعد. تواصل مع مالك الإسطبل");
   const expected = deviceAccount();
   if (!expected) throw biometricFailure("biometric-unavailable");
   await persistentAuth!.ready;

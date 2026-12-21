@@ -36,7 +36,7 @@ for (let i = 0; i < 150 && !ready; i++) {
 }
 if (!ready) { console.error("✗ خادم واجهة الاختبار لم يعمل"); process.exit(1); }
 for (const check of ["ui-check", "startup-check", "auth-continuity-check", "tour-check", "help-check", "follow-up-check",
-  "feed-batches-check", "purchase-correction-check", "services-ui-check", "receipt-check", "feedback-check", "feedback-status-check",
+  "feed-batches-check", "purchase-correction-check", "services-ui-check", "round9-phone-check", "receipt-check", "feedback-check", "feedback-status-check",
   // إسطبلي (المرحلة ٣): شاشات ما قبل الدخول (الترحيب، الدليل، صفحة الإسطبل، الدعوة، المشرف، الشعار).
   "layers-ui-check",
   // إسطبلي: شاشة الدخول الواحدة (البريد وكلمة المرور، إنشاء حساب وتأكيد البريد، نسيت كلمة المرور، Google).

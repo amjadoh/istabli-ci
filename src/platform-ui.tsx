@@ -19,7 +19,8 @@ type StableRow = {
   page: string; pagePending: boolean; badges: string[]; horses: number; members: number;
 };
 type ReviewRow = { stableId: string; version: number; name: string; city: string; submittedAtMs: number | null };
-type Shown = { name: string; city: string; district: string; description: string; whatsapp: string; website: string };
+import {receptionLabel} from "../functions/src/layer-text";
+type Shown = { boardingPrice?:number|null; reception?:string; receptionDate?:string; name: string; city: string; district: string; description: string; whatsapp: string; website: string };
 type Review = { stableId: string; version: number; content: Shown; logo: string; cover: string; live: (Shown & { version: number }) | null };
 type Report = { kind?: ReportKind; id: string; tracking: string; text: string; path: string; email: string; status: string; resolution: string; createdAtMs: number | null };
 
@@ -47,7 +48,7 @@ const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
   <dl className="facts">{rows.filter(([, value]) => value !== "" && value != null).map(([label, value]) => <div key={label} style={{ display: "contents" }}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 );
 const shownRows = (c: Shown): [string, ReactNode][] => [
-  ["الاسم", c.name], ["المدينة", c.city], ["الحي", c.district], ["الوصف", c.description],
+  ["الاسم", c.name], ["المدينة", c.city], ["الحي", c.district], ["الوصف", c.description], ["سعر الإيواء الشهري",c.boardingPrice!=null?String(c.boardingPrice)+" ر.س":""],["حالة الاستقبال",receptionLabel(c.reception)],["تاريخ الحالة",c.receptionDate || ""],
   ["واتساب", c.whatsapp ? <a href={whatsappChatUrl(c.whatsapp)} target="_blank" rel="noopener noreferrer" dir="ltr">{c.whatsapp}</a> : "غير منشور"],
   ["الموقع", c.website ? <span dir="ltr">{c.website}</span> : ""],
 ];

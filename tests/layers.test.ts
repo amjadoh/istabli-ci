@@ -336,12 +336,16 @@ test("إسطبلي: names copied into other people's records are always clean te
 test("إسطبلي: role is checked before any collection read; requestId is a required string", () => {
   for (const action of Object.keys(needs)) {
     const memberAction = ["request.create", "request.accept", "profile.save", "booking.create", "booking.cancel", "booking.move"].includes(action);
+    // إسطبلي: طلب إضافة الخدمة والرد على عرضها للمالك وحده، ومراجعتها للمدير قبل قراءة أي مجموعة.
+    const ownerOnly = ["service.add.request","service.add.respond"].includes(action);
     for (const role of ["visitor", "owner", "viewer"] as const) {
-      if (memberAction) assert.doesNotThrow(() => assertActionAllowed({ role }, action), `${role} ${action}`);
+      if (action === "service.add.review") assert.throws(() => assertActionAllowed({role},action), /للمدير/);
+      else if (memberAction || (ownerOnly && role === "owner")) assert.doesNotThrow(() => assertActionAllowed({ role }, action), `${role} ${action}`);
       else assert.throws(() => assertActionAllowed({ role }, action), /للإدارة|غير متاحة/, `${role} ${action}`);
     }
     // إسطبلي: تُرفض أوامر التقارير والرواتب قبل تحميل المجموعات.
-    if (["finance.snapshot","finance.setup","finance.freeze-history","expense.salary.settle-history"].includes(action))
+    if (ownerOnly) assert.throws(() => assertActionAllowed({role:"employee"},action), /لمالك الخيل/);
+    else if (["finance.snapshot","finance.setup","finance.freeze-history","expense.salary.settle-history","service.add.review"].includes(action))
       assert.throws(() => assertActionAllowed({ role: "employee" }, action), /للمدير/);
     else assert.doesNotThrow(() => assertActionAllowed({ role: "employee" }, action));
   }

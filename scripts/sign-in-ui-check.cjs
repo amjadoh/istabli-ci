@@ -182,6 +182,20 @@ const plain = (text) => text.replace(/[⁦-⁩‎‏]/g, "");
       await page.getByRole("main", { name: "تأكيد البريد الإلكتروني", exact: true }).getByRole("heading", { name: "أكّد بريدك الإلكتروني", exact: true }).waitFor();
       assert.deepEqual((await page.evaluate(() => window.__layerQA())).filter((c) => c[0] === "join"), [], "حساب غير مؤكَّد لا ينضم لإسطبل");
 
+      // إسطبلي: نختبر شاشة التطبيق الأصلي عند غياب إضافة Google مع بقاء الدخول بالبريد متاحًا.
+      dialog=await start();
+      await page.evaluate(async () => {
+        const {Capacitor}=await import("/src/web/capacitor-core.ts");
+        Capacitor.isNativePlatform=()=>true;
+      });
+      await dialog.getByRole("button",{name:"إنشاء حساب جديد",exact:true}).click();
+      const alternative="الدخول بحساب Google غير متاح في هذه النسخة. ادخل بالبريد وكلمة المرور.";
+      await dialog.getByText(alternative,{exact:true}).waitFor();
+      assert.equal(await dialog.getByRole("button",{name:"تسجيل الدخول باستخدام Google",exact:true}).count(),0);
+      await dialog.getByRole("button",{name:"لديّ حساب: تسجيل الدخول",exact:true}).click();
+      await dialog.getByText(alternative,{exact:true}).waitFor();
+      assert.equal(await dialog.getByRole("button",{name:"تسجيل الدخول باستخدام Google",exact:true}).count(),0);
+      assert.equal(await dialog.getByRole("button",{name:"تسجيل الدخول",exact:true}).isEnabled(),true);
       assert.deepEqual(errors, [], "أخطاء في الصفحة");
       await context.close();
       passed.push(width);

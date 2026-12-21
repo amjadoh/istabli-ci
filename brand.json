@@ -14,7 +14,10 @@
       "accentInk": "#FFFFFF",
       "accentSoft": "#ECEBE8",
       "ok": "#3B7355",
-      "danger": "#AE3B29"
+      "danger": "#AE3B29",
+      "metalTop": "#FFFFFF",
+      "metalBottom": "#ECEBE8",
+      "metalEdge": "#A3A6AB"
     },
     "dark": {
       "paper": "#111214",
@@ -27,7 +30,10 @@
       "accentInk": "#FFFFFF",
       "accentSoft": "#232528",
       "ok": "#7FC79F",
-      "danger": "#F08F7C"
+      "danger": "#F08F7C",
+      "metalTop": "#34373B",
+      "metalBottom": "#1C1D20",
+      "metalEdge": "#D6DADF"
     }
   },
   "latinName": "ISTABLI"

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  PASSWORD_MIN, RESEND_SECONDS, RESET_SENT_TEXT, needsEmailVerification, tokenNeedsRefresh, passwordStrength, registerProblem, remembersDeviceAccount,
+  googleSignInAvailable, PASSWORD_MIN, RESEND_SECONDS, RESET_SENT_TEXT, needsEmailVerification, tokenNeedsRefresh, passwordStrength, registerProblem, remembersDeviceAccount,
   resendWaitSeconds, resetProblem, signInProblem, validEmail,
 } from "../src/account-auth";
 import { AUTH_ERRORS, errorText, OFFLINE_TEXT } from "../src/error-text";
@@ -82,4 +82,14 @@ test("sign-in errors become clear Arabic, and a wrong email reads exactly like a
 test("a disabled or revoked account signs out; a wrong password or a busy server never does", () => {
   for (const code of ["auth/user-disabled", "auth/user-token-expired", "auth/id-token-revoked", "auth/session-expired"]) assert.equal(authFailureAction(failure(code)), "sign-out", code);
   for (const code of ["auth/invalid-credential", "auth/too-many-requests", "auth/network-request-failed"]) assert.equal(authFailureAction(failure(code)), "retry", code);
+});
+
+test("يتاح دخول Google في المتصفح وفي التطبيق الذي يحمل الإضافة", () => {
+  const platform = (native: boolean, available: boolean) => ({
+    isNativePlatform: () => native,
+    isPluginAvailable: (name: string) => { assert.equal(name, "FirebaseAuthentication"); return available; },
+  });
+  assert.equal(googleSignInAvailable(platform(false, false)), true);
+  assert.equal(googleSignInAvailable(platform(true, true)), true);
+  assert.equal(googleSignInAvailable(platform(true, false)), false);
 });

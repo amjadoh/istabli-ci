@@ -46,6 +46,8 @@ export const eligiblePushUser = (u: Row) =>
   ["admin", "employee", "owner", "viewer"].includes(u.role) &&
   u.disabled === false &&
   u.membershipApproved === true;
+export const eligibleMessageMember = (u:Row) => !u.deleted && (eligiblePushUser(u) ||
+  (u.role === "visitor" && u.disabled === false && u.membershipApproved === true));
 export const eligiblePrimaryAdmin = (u: Row) =>
   eligiblePushUser(u) &&
   u.role === "admin" &&
@@ -55,7 +57,7 @@ export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
     ? alert.channel === "beta"
       ? eligiblePrimaryAdmin(u)
       : eligiblePushUser(u)
-    : alert.kind === "management_message" || alert.kind === "feedback_resolved"
+    : alert.kind === "management_message" ? eligibleMessageMember(u) : alert.kind === "feedback_resolved"
       ? eligiblePushUser(u)
     : eligibleStaff(u);
 export const allowedAlertKinds = (u: Row): AlertKind[] =>
@@ -63,7 +65,7 @@ export const allowedAlertKinds = (u: Row): AlertKind[] =>
     ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const]:[])]
     : eligiblePushUser(u)
       ? ["app_update", "management_message", "feedback_resolved"]
-      : [];
+      : eligibleMessageMember(u) ? ["management_message"] : [];
 /** At most three attempts within 24 hours; no seven-day platform retry policy. */
 export function deliveryDecision(row: Row, now = Date.now()) {
   if (["sent", "cancelled", "failed", "not_needed"].includes(row.deliveryState))

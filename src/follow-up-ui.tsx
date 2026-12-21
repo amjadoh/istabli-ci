@@ -28,11 +28,11 @@ export function TodayActions({followUp,showTotal=true,stockItems=[],onHorse,onIn
   const tasks: Task[] = [
     ...[...collections.overdue].sort((a,b)=>a.oldestDueDate.localeCompare(b.oldestDueDate)).map((row): Task => {
       const late = daysLate(today, row.oldestDueDate);
-      return { key: "o" + row.horseId, kind: "overdue", title: `تحصيل متأخرات ${row.horseName}`, detail: `${row.ownerName || "المالك"} · متأخر منذ ${daysText(late)}`,
+      return { key: "o" + row.horseId, kind: "overdue", title: `${FINANCE.late} · ${row.horseName}`, detail: `${row.ownerName || "المالك"} · متأخر منذ ${daysText(late)}`,
         tag: late > 30 ? "عاجل" : "مرتفع", tone: late > 30 ? "urgent" : "high", amount: row.amount, open: () => onHorse(row.horseId) };
     }),
     ...collections.dueToday.map((row): Task => ({ key: "t" + row.horseId, kind: "today",
-      title: row.boarding > 0 ? `تحصيل مستحق ${row.horseName}` : `تحصيل مصروف ${row.horseName}`,
+      title: `${FINANCE.today} · ${row.horseName}`,
       detail: row.ownerName || "فتح كشف الحساب", tag: "اليوم", tone: "today", amount: row.amount, open: () => onHorse(row.horseId) })),
     ...stockItems.map((item): Task => ({ key: "s" + item.id, kind: "stock", title: `توفير ${item.name}`, detail: item.message, tag: "مخزون", tone: "stock", open: () => onInventory(item.id) })),
     ...(pendingRequests.length ? [{ key: "requests", kind: "requests", title: "مراجعة طلبات تسجيل الخيل", detail: `${displayNumber(pendingRequests.length)} طلب بانتظار المتابعة`, tag: "طلبات", tone: "stock", open: onRequests } as Task] : []),
@@ -43,7 +43,7 @@ export function TodayActions({followUp,showTotal=true,stockItems=[],onHorse,onIn
     {!tasks.length?<p className="follow-up-empty"><CheckCircle2 size={19}/> لا توجد مهام مطلوبة اليوم حسب السجلات الحالية.</p>:<>
       <div className="task-banner">
         <span><b>{displayNumber(tasks.length)}</b> {tasks.length === 1 ? "مهمة بانتظارك اليوم" : "مهام بانتظارك اليوم"}</span>
-        {showTotal && <span>{FINANCE.taskCollection} <strong className="task-total">{displayAmount(collect)}</strong> ر.س</span>}
+        {showTotal && <span>الباقي على الملاك <strong className="task-total">{displayAmount(collect)}</strong> ر.س</span>}
       </div>
       <ul className="task-list">{tasks.map(task=><li key={task.key}>
         <button type="button" data-kind={task.kind} onClick={task.open}>
@@ -58,19 +58,20 @@ export function TodayActions({followUp,showTotal=true,stockItems=[],onHorse,onIn
 
 export function AccountReview({followUp,onObservation}:{followUp:OperationalFollowUp;onObservation:(observation:FollowUpObservation)=>void}) {
   const observations=followUp.observations;
+  if (!observations.length) return null;
   return <section className="card follow-up-card account-review" dir="rtl" aria-label="مراجعة بيانات الحسابات">
-    <details className="follow-up-collapse"><summary className="follow-up-heading"><h2>مراجعة بيانات الحسابات</h2>{!!observations.length&&<span className="follow-up-count">{displayNumber(observations.length)}</span>}</summary>
+    <details className="follow-up-collapse"><summary className="follow-up-heading"><h2>بيانات تحتاج مراجعة ({displayNumber(observations.length)})</h2></summary>
     <p className="follow-up-description">ملاحظات تساعدك على استكمال بيانات حسابات الشهر.</p>
-    {observations.length?<div className="follow-up-rows">{observations.map(item=><button className="follow-up-row review-observation" key={`${item.code}:${item.entity}:${item.id}`} onClick={()=>onObservation(item)}>
+    <div className="follow-up-rows">{observations.map(item=><button className="follow-up-row review-observation" key={`${item.code}:${item.entity}:${item.id}`} onClick={()=>onObservation(item)}>
       <span><b>{item.name}</b><small>{item.message}</small></span><span className="follow-up-review-tag">للمراجعة</span><ChevronLeft size={17}/>
-    </button>)}</div>:<p className="follow-up-empty"><CheckCircle2 size={19}/> لا توجد ملاحظات ظاهرة في فحوص البيانات الحالية.</p>}
+    </button>)}</div>
     </details>
   </section>;
 }
 
 export function CashForecast({forecast}:{forecast:OperationalFollowUp["forecast"]}) {
   return <section className="card follow-up-card cash-forecast" dir="rtl" aria-label="توقع التحصيل والمدفوعات">
-    <details className="follow-up-collapse"><summary className="follow-up-heading"><h2>توقع التحصيل والمدفوعات{!forecast.complete&&<small className="follow-up-incomplete-summary">تقدير غير مكتمل</small>}</h2><strong className={forecast.projectedMovement<0?"value-negative":"value-positive"}>{displayAmount(forecast.projectedMovement)} <small>ر.س</small></strong></summary>
+    <details className="follow-up-collapse"><summary className="follow-up-heading"><h2>توقع النقد بنهاية الشهر{!forecast.complete&&<small className="follow-up-incomplete-summary">تقدير غير مكتمل</small>}</h2><strong className={forecast.projectedMovement<0?"value-negative":"value-positive"}>{displayAmount(forecast.projectedMovement)} <small>ر.س</small></strong></summary>
     <p className="follow-up-description">حتى {displayDate(forecast.end)}</p>
     <p className="follow-up-description">إذا تم تحصيل المستحقات وسداد الالتزامات المعروفة حتى نهاية الشهر.</p>
     <div className={`follow-up-result ${forecast.projectedMovement<0?"negative":"positive"}`}><span>الفرق المتوقع بين التحصيل والمدفوعات</span><strong>{displayAmount(forecast.projectedMovement)} <small>ر.س</small></strong>{!forecast.complete&&<small>تقدير غير مكتمل؛ توجد بيانات تحتاج مراجعة.</small>}</div>

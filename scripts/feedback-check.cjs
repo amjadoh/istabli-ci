@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // Actual React screens; isolated fixtures. No GitHub, mail, production data or invites.
 // (إسطبلي: نصف البلاغات من فحص الأثيل receipt-feedback-check.cjs؛ نصف تصحيح الدفعات في receipt-check.cjs.)
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
@@ -21,13 +22,14 @@ async function pageFor(width,url){
   browser=await launchBrowser();
   for(const width of [320,390,430]){
    const page=await pageFor(width,'/tests/ui/app.html?scenario=feedback');
+   // إسطبلي: يفتح زر البلاغات صندوق البلاغات نفسه الذي تفتحه قائمة الحساب.
    const launch=page.locator('.feedback-launcher');await launch.waitFor();
    await check('Dedicated feedback lane never overlaps content or navigation '+width,async()=>{
     const b=await page.evaluate(()=>{const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return{top:r.top,bottom:r.bottom,left:r.left,right:r.right};};return{main:box('.app>main'),lane:box('.feedback-launcher-lane'),button:box('.feedback-launcher'),nav:box('.bottom-nav'),viewport:innerWidth,scroll:document.documentElement.scrollWidth};});
     assert.ok(b.main.bottom<=b.lane.top+1&&b.lane.bottom<=b.nav.top+1);assert.ok(b.button.left>=0&&b.button.right<width/2);assert.ok(b.scroll<=b.viewport+1);
     await page.screenshot({path:path.join(output,'feedback-home-'+width+'.png')});
    });
-   await launch.click();const modal=page.getByRole('dialog',{name:'بلاغات التطبيق',exact:true});
+   await launch.click();const modal=page.getByRole('dialog',{name:'صندوق البلاغات',exact:true});
    await modal.getByRole('button',{name:'فتح بلاغ',exact:true}).click();
    // إسطبلي: نوع البلاغ مطلوب قبل إرساله إلى إدارة المنصة.
    await modal.getByLabel('نوع البلاغ').selectOption('suggestion');
@@ -50,17 +52,17 @@ async function pageFor(width,url){
     assert.equal(saved.calls.filter(c=>c.action==='upload').length,2,'Retry must not reupload submitted files');
     assert.equal(new Set(saved.calls.map(c=>c.id)).size,1,'Ambiguous retry must keep the note id');
    });
-   await modal.getByRole('button',{name:'إغلاق',exact:true}).click();
+   await modal.getByRole('button',{name:/^(إغلاق|رجوع)$/}).click();
    await page.close();
   }
   // إسطبلي: مدخل «بلاغات التطبيق» في قائمة الحساب وقسم التعليمات رجعا مع اللوحة، للمدير فقط.
   const admin=await pageFor(390,'/tests/ui/app.html?scenario=feedback');
   await check('Administrator opens app reports from the account menu and finds their guide',async()=>{
    await admin.getByRole('button',{name:/حساب .*افتح المزيد/}).click();
-   await admin.getByRole('button',{name:'بلاغات التطبيق',exact:true}).click();
-   const modal=admin.getByRole('dialog',{name:'بلاغات التطبيق',exact:true});
+   await admin.getByRole('button',{name:'صندوق البلاغات',exact:true}).click();
+   const modal=admin.getByRole('dialog',{name:'صندوق البلاغات',exact:true});
    await modal.getByRole('button',{name:'فتح بلاغ',exact:true}).waitFor();
-   await modal.getByRole('button',{name:'إغلاق',exact:true}).click();
+   await modal.getByRole('button',{name:/^(إغلاق|رجوع)$/}).click();
    await admin.getByRole('button',{name:/حساب .*افتح المزيد/}).click();
    await admin.getByRole('button',{name:'التعليمات',exact:true}).click();
    const help=admin.getByRole('dialog',{name:'التعليمات',exact:true});
@@ -75,7 +77,7 @@ async function pageFor(width,url){
    await check('Non-admin has no app reports in the account menu or guide '+scenario,async()=>{
     await p.getByRole('button',{name:/حساب .*افتح المزيد/}).click();
     const menu=p.getByRole('navigation',{name:'المزيد وخيارات الحساب'});
-    assert.equal(await menu.getByRole('button',{name:'بلاغات التطبيق',exact:true}).count(),0);
+    assert.equal(await menu.getByRole('button',{name:'صندوق البلاغات',exact:true}).count(),0);
     await menu.getByRole('button',{name:'التعليمات',exact:true}).click();
     const help=p.getByRole('dialog',{name:'التعليمات',exact:true});
     await help.getByRole('navigation',{name:'أقسام التعليمات'}).waitFor();

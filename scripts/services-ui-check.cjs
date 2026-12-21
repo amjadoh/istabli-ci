@@ -26,8 +26,9 @@ const shots = process.env.QA_SCREENSHOTS || "";
     // إسطبلي: تلميح موجز للمدير عن تسعير الخدمات مع عزل اسم Walker.
     for (const width of [320, 390]) {
       const page = await open("admin", width);
-      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
-      await page.getByRole("button", { name: "الخدمات والحجوزات" }).click();
+      // إسطبلي: يفتح تبويب الخدمات خدمات اليوم أولًا، ومنها قائمة الخدمات.
+      await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"الخدمات",exact:true}).click();
+      await page.getByRole("group",{name:"أقسام الخدمات"}).getByRole("button",{name:"الخدمات",exact:true}).click();
       const tip = page.locator(".svc-tip").first();
       assert.equal((await tip.innerText()).replace(/\s+/g, " ").trim(),
         "حدّد أسعار الإيواء والتمشية الآلية (Walker) وغيرها من خدمات الخيل.");
@@ -143,8 +144,7 @@ const shots = process.env.QA_SCREENSHOTS || "";
 
     // Owner: free booking with the owner's horse; no fee wording is shown.
     const owner = await open("owner");
-    await owner.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
-    await owner.getByRole("button", { name: "الخدمات والحجز" }).click();
+    await owner.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"الخدمات",exact:true}).click();
     await owner.getByText("مجانية", { exact: false }).first().waitFor();
     await owner.getByRole("button", { name: "احجز موعدًا" }).first().click();
     await owner.locator(".svc-days button:not([disabled])").last().click();
@@ -169,8 +169,7 @@ const shots = process.env.QA_SCREENSHOTS || "";
     // والحجز الجديد موقوف حتى يسدد (والخادم يرفضه كذلك).
     for (const width of [320, 390]) {
       const promoted = await open("promoted", width);
-      await promoted.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
-      await promoted.getByRole("button", { name: "الخدمات والحجز" }).click();
+      await promoted.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"الخدمات",exact:true}).click();
       const blocked = promoted.locator(".svc-bad");
       await blocked.getByText("لا يمكنك حجز موعد جديد").waitFor();
       assert.match((await blocked.innerText()).replace(/\s+/g, " "), /بقيمة 150(\.00)? ر\.س من زياراتك السابقة، ويمكنك الحجز مباشرة بعد سدادها في الإسطبل\./);

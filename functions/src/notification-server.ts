@@ -14,6 +14,8 @@ import {
 import { emptyState, ensure, type State, type Collection } from "./domain";
 import { normalizeRecord, storageCollection } from "./records";
 import { consumeScheduledFeeding } from "./feeding-stock";
+import {recordDueServices} from "./service-schedule";
+import {closePeriods,refreshPeriod} from "./periods";
 import { previousFeedingDay } from "./feeding";
 import {
   collectionDueAlerts,
@@ -156,12 +158,26 @@ export function notificationFunctions(
         "mealTypes",
         "inventoryTransactions",
       ]);
+      const scheduled=before.horses.some(h=>h.services?.some((sub:{schedule?:unknown})=>sub.schedule));
+      if(scheduled){
+        const extra:Collection[]=["expenses","expensePayments","income","financialPeriods","settings"];
+        const loaded=await readState(tx,base,extra);
+        for(const name of extra)before[name]=loaded[name];
+      }
       const after = consumeScheduledFeeding(
         before,
         previousFeedingDay(today),
         now,
       );
-      saveChanges(tx, base, before, after, ["mealTypes", "inventoryTransactions"]);
+      const updates:Collection[]=["mealTypes","inventoryTransactions"];
+      if(scheduled){
+        recordDueServices(after,now);
+        if(JSON.stringify(after.horses)!==JSON.stringify(before.horses)){
+          closePeriods(after,today);refreshPeriod(after,today);
+          updates.push("horses","expenses","financialPeriods");
+        }
+      }
+      saveChanges(tx,base,before,after,updates);
     });
   }
   // رسائل الإدارة تُحفظ في صناديق المستلمين المختارين. مشغّل staffAlertPush يتولى إرسال إشعار الجهاز.
@@ -183,6 +199,15 @@ export function notificationFunctions(
       membership = await senderRef.get();
     // إسطبلي: العضوية في الإسطبل المطلوب أولاً (نفس الرفض لغير العضو وللإسطبل غير الموجود)، ثم صفة المدير أو نائبه فيه.
     resolveAccess(identity, membership.exists ? membership.data() : undefined);
+    if(request.data.action==="history") return db.runTransaction(async tx=>{
+      const sender=await tx.get(senderRef);
+      ensure(resolveAccess(identity,sender.data())==="admin","سجل الإشعارات للمدير ونائبه فقط");
+      const sent=await tx.get(db.collection(base+"/staffAlertEvents").where("kind","==","management_message").orderBy("createdAt","desc").limit(50));
+      return {items:sent.docs.map(doc=>{
+        const row=doc.data();
+        return {id:doc.id,body:String(row.body||""),createdAt:String(row.createdAt||""),recipientCount:Number(row.recipientCount||0)};
+      })};
+    });
     const input = validateManagementMessage(request.data, membership.data()),
       now = new Date().toISOString(),
       eventId = digest(`management_${senderId}_${input.requestId}`),

@@ -100,7 +100,7 @@ export function monthlyServiceLines(h: Row, stop: string): MonthlyLine[] {
   }
   return out;
 }
-export const activeCharge = (c: Row) => !c.cancelled;
+export const activeCharge = (c: Row) => !c.cancelled && !c.pending;
 export function chargeLabel(c: Row) {
   const q = Number(c.quantity || 1);
   return `${c.name}${q > 1 ? ` (${q} ${unitPlural(c.unit)})` : ""}`;

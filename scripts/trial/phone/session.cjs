@@ -107,7 +107,8 @@ async function openAccountMenu(p) {
 function landedState() {
   const text = (el) => (el && el.textContent || "").replace(/\s+/g, " ").trim();
   const loginAlert = text(document.querySelector('dialog[open] form[aria-label="تسجيل الدخول بالبريد وكلمة المرور"] [role=alert]'));
-  if (document.querySelector('nav[aria-label="التنقل الرئيسي"]')) {
+  // إسطبلي: للضيف شريط تنقل أيضًا؛ لا يثبت دخول الإسطبل إلا بظهور زر الحساب معه.
+  if (document.querySelector('nav[aria-label="التنقل الرئيسي"]') && document.querySelector(".account-menu-toggle")) {
     return { where: "app", stable: text(document.querySelector("header .brand b")), loginAlert };
   }
   const gate = document.querySelector("main.stable-gate");

@@ -23,7 +23,7 @@ export const pushCopy = {
   invite_used: ["قُبلت دعوة الإسطبل", "يمكنك مراجعة العضو في قائمة الأعضاء.", "members"],
 } as const;
 export type PushKind = keyof typeof pushCopy;
-export type PushEvent = { kind: PushKind; stableId: string; ownerId?: string; bookerId?:string; visitorId?: string; entityId?: string; recipientId?: string; slot?: string; inviteToken?: string };
+export type PushEvent = { kind: PushKind; serviceAddition?:boolean; stableId: string; ownerId?: string; bookerId?:string; visitorId?: string; entityId?: string; recipientId?: string; slot?: string; inviteToken?: string };
 export function bookingTransition(before: Record<string, any> | undefined, after: Record<string, any>): PushKind | undefined {
   if (before && (before.date !== after.date || before.time !== after.time)) {
     if (after.lastMoveByStaff && ["pending","confirmed"].includes(after.status)) return "booking_moved";
@@ -46,7 +46,7 @@ export function pushRecipients(event: PushEvent, members: Row[]) {
     if (event.recipientId && u.id !== event.recipientId) return false;
     if (["stock_empty","stock_low","collection_due"].includes(event.kind)) return !!event.recipientId && ["admin","employee"].includes(u.role);
     if (event.kind === "app_feedback") return !!event.recipientId && u.role === "admin";
-    if (event.kind === "management_message") return !!event.recipientId && ["admin","employee","owner","viewer"].includes(u.role);
+    if (event.kind === "management_message") return !!event.recipientId && ["admin","employee","owner","viewer","visitor"].includes(u.role);
     if (["boarding_offer","boarding_rejected","boarding_approved"].includes(event.kind))
       return ["owner","viewer","visitor"].includes(u.role) && (u.ownerRecordId || u.id) === event.ownerId &&
         (!!event.recipientId || u.role !== "viewer");
@@ -60,7 +60,10 @@ export function appointmentDue(b: Record<string, any>, now: number) {
   return b.status === "confirmed" && remaining > 0 && remaining <= 2 * 3600000;
 }
 export function pushMessage(event: PushEvent, userId: string, tag: string, ttl = 7200000) {
-  const [title,body,page] = pushCopy[event.kind];
+  const [defaultTitle,defaultBody,page] = pushCopy[event.kind];
+  const titles:Partial<Record<PushKind,string>>={boarding_new:"طلب إضافة خدمة",boarding_offer:"عرض خدمة بانتظار موافقتك",boarding_approved:"فُعّلت الخدمة للخيل",boarding_rejected:"رُفض طلب إضافة الخدمة"};
+  const title=event.serviceAddition?titles[event.kind]||defaultTitle:defaultTitle;
+  const body=event.serviceAddition?"افتح الطلبات لمراجعة التفاصيل.":defaultBody;
   return {notification:{title,body:event.kind === "booking_moved" && event.slot ? "موعدك الجديد يوم " + event.slot + "." : body},data:{stableId:event.stableId,userId,page,entityId:event.entityId || "",...(event.inviteToken ? {inviteToken:event.inviteToken} : {})},
     android:{priority:"high" as const, ttl, notification:{tag}}};
 }

@@ -165,18 +165,18 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
   });
   const boardingPush=onDocumentCreated({...opt,document:"stables/{sid}/registrationRequests/{id}"},async event=>{
     if(event.data?.data().status!=="pending") return;
-    await notify({kind:"boarding_new",stableId:event.params.sid,entityId:event.params.id},event.id,Infinity,event.time);
+    await notify({kind:"boarding_new",serviceAddition:event.data?.data().requestType==="service_add",stableId:event.params.sid,entityId:event.params.id},event.id,Infinity,event.time);
   });
   const boardingStatusPush = onDocumentUpdated({...opt,document:"stables/{sid}/registrationRequests/{id}"},async event=>{
     const after = event.data?.after.data();
-    if (!after || after.status === event.data?.before.data().status) return;
+    if (!after || after.declinedByOwner || after.status === event.data?.before.data().status) return;
     const kinds = {approved:"boarding_approved",rejected:"boarding_rejected",awaiting_owner_approval:"boarding_offer"} as const;
     const kind = kinds[after.status as keyof typeof kinds];
     if (!kind || (await event.data!.after.ref.get()).data()?.status !== after.status) return;
     // Existing requests predate applicantId. The create command's receipt records the original applicant.
     const activity = after.applicantId ? undefined : (await db.doc(stablePath(event.params.sid)+"/activities/"+event.params.id).get()).data();
     const recipientId = after.applicantId || (activity?.action === "request.create" ? activity.performedBy : undefined);
-    await notify({kind,stableId:event.params.sid,entityId:event.params.id,ownerId:after.ownerId,recipientId},
+    await notify({kind,serviceAddition:after.requestType==="service_add",stableId:event.params.sid,entityId:event.params.id,ownerId:after.ownerId,recipientId},
       event.id,Infinity,event.time);
   });
   const staffAlertPush = onDocumentCreated({...opt,document:"stables/{sid}/users/{uid}/staffAlerts/{id}"},async event=>{

@@ -344,3 +344,13 @@ test("each booker sees only their own bookings and account", () => {
   assert.equal(o.visitorAccounts.length, 0);
   assert.equal(o.bookingSlots.length, 1);
 });
+
+test("طرق تحصيل الزائر الأربع تحفظ الاسم الداخلي والمبلغ المدخل بالهللة",()=>{
+ for(const method of ["cash","transfer","card","other"]){
+   let s=base();
+   s.visitorAccounts=[{id:"v",visitorId:"v",charges:[{id:"charge",kind:"session",amount:150}],payments:[]}];
+   s=run(s,admin,"visitor.payment",{method,amount:125.50},"v");
+   assert.equal(s.visitorAccounts[0].payments[0].amount,125.50);
+   assert.equal(s.visitorAccounts[0].payments[0].method,method);
+ }
+});

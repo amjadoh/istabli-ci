@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // Real app UI with command-generated, isolated accounting fixtures only.
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const {launchBrowser,startVite}=require("./ui-harness.cjs");
@@ -16,6 +17,40 @@ async function fits(page,locator,width){
 (async()=>{
   server=await startVite(base,"/tests/ui/app.html",{error:"Follow-up fixture server did not start"});
   browser=await launchBrowser();
+  await check("ملاحظات الحسابات تفتح سجلها للمدير والموظف وتختفي عند اكتمال البيانات",async()=>{
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    await page.route("**/*", r=>new URL(r.request().url()).origin===new URL(base).origin?r.continue():r.abort());
+    await page.clock.install({time:new Date("2026-10-21T12:00:00Z")});
+    await page.addInitScript(v=>localStorage.setItem("stables.release.read."+v,"yes"),require("../package.json").version);
+    const home=page.getByRole("region",{name:"يحتاج إجراء اليوم",exact:true});
+    const review=home.getByRole("region",{name:"مراجعة بيانات الحسابات",exact:true});
+    for(const role of ["admin","employee"]){
+      const url=base+"/tests/ui/app.html?scenario=follow-up&role="+role;
+      await page.goto(url+"&review=1&incomplete=1");
+      await review.locator("summary").click();
+      const observations=review.getByRole("button");
+      assert.equal(clean(await review.locator("summary h2").innerText()),"بيانات تحتاج مراجعة ("+await observations.count()+")");
+      const before=await snapshot(page);
+      for(const [name,title] of [["خيل ملك خاص بلا تغذية","تعديل بيانات الخيل"],["صنف بلا سعر","تعديل صنف"]]){
+        await observations.filter({hasText:name}).first().click();
+        const form=page.getByRole("dialog",{name:title,exact:true});
+        assert.equal(await form.getByRole("textbox",{name:title==="تعديل صنف"?/^اسم الصنف/:/^اسم الخيل/}).inputValue(),name);
+        await form.getByRole("button",{name:"رجوع",exact:true}).click();
+      }
+      await observations.filter({hasText:"فترات"}).first().click();
+      const history=page.getByRole("dialog");await history.waitFor();
+      assert.match(await history.textContent(),/فترات سابقة دون أساس محفوظ/);
+      assert.match(await history.textContent(),/راجع سجلات الفترات السابقة/);
+      await history.getByRole("button",{name:"رجوع",exact:true}).click();
+      await observations.filter({hasText:"مصروف للمراجعة"}).first().click();
+      await page.waitForFunction(()=>document.activeElement?.id==="expense-review-expense");
+      assert.deepEqual(await snapshot(page),before);
+      await page.goto(url+"&clean=1");
+      await home.waitFor();
+      assert.equal(await review.count(),0);
+    }
+    await page.close();
+  });
   for(const width of [320,390,430]){
     const context=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
     await context.route("**/*",route=>new URL(route.request().url()).origin===new URL(base).origin?route.continue():route.abort());
@@ -24,42 +59,65 @@ async function fits(page,locator,width){
     const version=require("../package.json").version;
     await page.addInitScript(version=>localStorage.setItem("stables.release.read."+version,"yes"),version);
     await page.goto(base+"/tests/ui/app.html?scenario=follow-up");
-    const today=page.getByRole("region",{name:"مهام اليوم",exact:true});
-    const review=page.getByRole("region",{name:"مراجعة بيانات الحسابات",exact:true});
+    // إسطبلي: تعرض الرئيسية عدد الملاك، والتفصيل لكل خيل في الاستحقاقات، والتوقع في التقارير.
+    const nav=page.getByRole("navigation",{name:"التنقل الرئيسي"});
+    const today=page.getByRole("region",{name:"يحتاج إجراء اليوم",exact:true});
+    const collection=page.getByRole("region",{name:"تحصيل مستحقات الملاك",exact:true});
+    const review=today.getByRole("region",{name:"مراجعة بيانات الحسابات",exact:true});
     const forecast=page.getByRole("region",{name:"توقع التحصيل والمدفوعات",exact:true});
-    await page.locator(".daily-follow-up>summary").click();await today.waitFor();
+    const reports=async()=>{
+      await nav.getByRole("button",{name:"المالية",exact:true}).click();
+      await page.getByRole("group",{name:"أقسام المالية"}).getByRole("button",{name:"التقارير",exact:true}).click();
+    };
+    await today.waitFor();
     const baseline=await snapshot(page);
-    await check(`Today's follow-up is compact and fits ${width}px RTL`,async()=>{
-      for(const panel of [today,review,forecast])await fits(page,panel,width);
+    await check(`عرض بطاقات اليوم واتجاهها عند ${width} بكسل`,async()=>{
+      for(const panel of [today,review,collection])await fits(page,panel,width);
       assert.equal(await review.locator("details[open]").count(),0);
-      assert.equal(await forecast.locator("details[open]").count(),0);
-      assert.match(clean(await today.textContent()),/21\/10\/2026/);
-      assert.equal(await today.locator('button[data-kind="stock"]').count(),0,"Future stockout must not become an instruction to buy today");
-      assert.match(clean(await forecast.locator(".follow-up-collapse>summary").textContent()),/790\.00/);
-      await page.locator(".daily-follow-up").screenshot({path:path.join(output,`follow-up-${width}.png`)});
+      assert.match(clean(await collection.innerText()),/21\/10\/2026/);
+      assert.equal(clean(await today.getByRole("button",{name:/مخزون عاجل/}).locator("b").innerText()),"0");
+      await today.screenshot({path:path.join(output,`follow-up-${width}.png`)});
     });
-    await check(`Partial, prepaid and private horses are classified correctly at ${width}px`,async()=>{
-      const due=today.locator('button[data-kind="today"]');
-      const overdue=today.locator('button[data-kind="overdue"]');
-      // Both start-of-period boardings were due on the 1st; the vet bill is due with the next cycle, not today.
-      // إسطبلي: العدد والسداد على سطرين مستقلين مع وحدة المبلغ.
-      assert.match(await today.locator(".task-banner > span").nth(1).innerText(),/تحصيل اليوم.*ر.س/);
-      assert.match(clean(await today.locator(".task-total").textContent()),/1,550\.00/);
-      assert.equal(await due.count(),0);
+    await check(`تصنيف المستحقات لكل خيل عند ${width} بكسل`,async()=>{
+      await today.getByText("تفاصيل مهام اليوم",{exact:true}).click();
+      const tasks=today.getByRole("region",{name:"مهام اليوم",exact:true});
+      assert.match(clean(await tasks.locator(".task-banner").innerText()),/الباقي على الملاك\s+1,550\.00\s+ر.س/);
+      assert.equal(await tasks.locator('button[data-kind="stock"],button[data-kind="today"]').count(),0);
+      assert.equal(await tasks.locator('button[data-kind="overdue"]').count(),2);
+      for (const [horse,amount] of [["خيل دفعة جزئية","750.00"],["خيل استحقاق اليوم","800.00"]]){
+        const task=tasks.getByRole("button",{name:new RegExp(horse)});
+        assert.equal(await task.count(),1);
+        assert.equal(clean(await task.locator("strong").innerText()),amount);
+      }
+      assert.equal(await tasks.getByRole("button",{name:/خيل دفع مقدم|خيل ملك خاص/}).count(),0);
+      await tasks.getByRole("button",{name:/خيل دفعة جزئية/}).click();
+      const taskAccount=page.getByRole("dialog",{name:"كشف حساب الخيل",exact:true});
+      assert.match(await taskAccount.innerText(),/خيل دفعة جزئية/);
+      await taskAccount.getByRole("button",{name:"رجوع",exact:true}).click();
+      const late=today.getByRole("button",{name:/ملاك متأخرون/});
+      assert.equal(clean(await late.locator("b").innerText()),"1");
+      assert.equal(clean(await collection.locator(".hf-tiles > div").nth(0).locator("b").innerText()),"1,550.00");
+      assert.equal(clean(await collection.locator(".hf-tiles > div").nth(1).locator("b").innerText()),"0.00");
+      await late.click();
+      const cards=page.locator('[data-tour="collect-card"]');
+      const overdue=cards.filter({has:page.locator(".owner-dates .value-negative")});
       assert.equal(await overdue.count(),2);
-      assert.match(clean(await overdue.filter({hasText:"خيل دفعة جزئية"}).textContent()),/750\.00/);
-      assert.match(clean(await overdue.filter({hasText:"خيل استحقاق اليوم"}).textContent()),/800\.00/);
-      assert.equal(await today.getByRole("button",{name:/خيل استحقاق اليوم/}).count(),1);
-      assert.equal(await today.getByRole("button",{name:/خيل دفعة جزئية/}).count(),1,"The vet bill is not a task before its cycle is due");
-      assert.equal(await today.getByRole("button",{name:/خيل دفع مقدم|خيل ملك خاص/}).count(),0);
-      await overdue.filter({hasText:"خيل دفعة جزئية"}).click();
+      assert.equal(await cards.locator(".owner-dates").getByText(/مستحق اليوم/).count(),0);
+      for(const [name,amount] of [["خيل دفعة جزئية","750.00"],["خيل استحقاق اليوم","800.00"]]){
+        const card=overdue.filter({has:page.getByRole("heading",{name,exact:true})});
+        assert.equal(await card.count(),1);
+        assert.equal(clean(await card.locator(".value-negative").innerText()),"متأخر "+amount+" ر.س");
+      }
+      assert.equal(await overdue.filter({hasText:/خيل دفع مقدم|خيل ملك خاص/}).count(),0);
+      await overdue.filter({hasText:"خيل دفعة جزئية"}).getByRole("button",{name:"كشف الحساب",exact:true}).click();
       const account=page.getByRole("dialog",{name:"كشف حساب الخيل",exact:true});await account.waitFor();
       assert.match(clean(await account.textContent()),/خيل دفعة جزئية/);
-      await account.getByRole("button",{name:"إغلاق",exact:true}).click();
-      await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"الرئيسية",exact:true}).click();
+      await account.getByRole("button",{name:"رجوع",exact:true}).click();
     });
-    await check(`Forecast reconciles real payments once and stays independent from report month at ${width}px`,async()=>{
-      if(!await page.locator(".daily-follow-up").getAttribute("open"))await page.locator(".daily-follow-up>summary").click();
+    await check(`مطابقة توقع النقد للشهر المختار عند ${width} بكسل`,async()=>{
+      await reports();
+      assert.equal(await forecast.locator("details[open]").count(),0);
+      assert.match(clean(await forecast.locator("summary").first().innerText()),/790\.00/);
       await forecast.locator(".follow-up-collapse>summary").click();
       const text=clean(await forecast.textContent());
       for(const number of ["790.00","340.00","1,850.00","1,400.00"])assert.ok(text.includes(number),number);
@@ -75,23 +133,28 @@ async function fits(page,locator,width){
       await page.screenshot({path:path.join(output,`cash-forecast-${width}-bottom.png`)});
       // إسطبلي: منتقي الشهر ذو خيارات عربية وقيم شهرية ثابتة.
       await page.getByLabel("شهر التقرير",{exact:true}).selectOption("2026-09");
-      assert.match(clean(await forecast.locator(".follow-up-collapse>summary").textContent()),/790\.00/);
-      assert.match(clean(await today.textContent()),/21\/10\/2026/);
+      assert.equal(clean(await forecast.locator(".follow-up-collapse>summary strong").innerText()),"0.00 ر.س");
+      assert.match(clean(await forecast.innerText()),/30\/09\/2026/);
+      await page.getByLabel("شهر التقرير",{exact:true}).selectOption("2026-10");
+      assert.match(clean(await forecast.locator("summary").first().innerText()),/790\.00/);
+      await nav.getByRole("button",{name:"الرئيسية",exact:true}).click();
+      assert.match(clean(await collection.innerText()),/21\/10\/2026/);
     });
     await check(`Review actions open existing forms without changing accounts at ${width}px`,async()=>{
       await review.locator("summary").click();
       const observation=review.getByRole("button",{name:/خيل ملك خاص بلا تغذية/});await observation.waitFor();
       await observation.click();
       const form=page.getByRole("dialog");await form.waitFor();
-      await form.getByRole("button",{name:"إغلاق",exact:true}).click();
+      await form.getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
       assert.deepEqual(await snapshot(page),baseline,"Viewing daily follow-up or review changed saved accounts");
     });
     await check(`Inventory explains the exact providing date and preserves stock/financial records at ${width}px`,async()=>{
       await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"المخزون",exact:true}).click();
       const needs=page.getByRole("region",{name:"ملخص احتياج المخزون",exact:true});
-      const runway=page.getByRole("region",{name:"مدة توفر الصنف",exact:true});await runway.waitFor();
       // إسطبلي: الاحتياج صار حتى نهاية الشهر (كان حتى يوم 27): 21–31 أكتوبر لخيلين (4.4 ربطة) وخيل يدخل برنامجه آخر الشهر (0.8) = 5.2 ربطة × 30.
       assert.match(clean(await needs.textContent()),/156\.00/);
+      await page.getByRole("button",{name:"الرودس",exact:true}).click();
+      const runway=page.getByRole("region",{name:"مدة توفر الصنف",exact:true});await runway.waitFor();
       assert.match(clean(await runway.textContent()),/22\/10\/2026/);
       assert.doesNotMatch(clean(await runway.textContent()),/مدة التوريد|اشترِ قبل/);
       await fits(page,runway,width);
@@ -107,7 +170,9 @@ async function fits(page,locator,width){
     await page.clock.install({time:new Date("2026-10-21T12:00:00Z")});
     await page.addInitScript(version=>localStorage.setItem("stables.release.read."+version,"yes"),require("../package.json").version);
     await page.goto(base+"/tests/ui/app.html?scenario=follow-up&incomplete=1");
-    await page.locator(".daily-follow-up>summary").click();const panel=page.getByRole("region",{name:"توقع التحصيل والمدفوعات",exact:true});await panel.waitFor();
+    await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"المالية",exact:true}).click();
+    await page.getByRole("group",{name:"أقسام المالية"}).getByRole("button",{name:"التقارير",exact:true}).click();
+    const panel=page.getByRole("region",{name:"توقع التحصيل والمدفوعات",exact:true});await panel.waitFor();
     assert.equal(await panel.locator("details[open]").count(),0);
     assert.match(clean(await panel.locator(".follow-up-collapse>summary").textContent()),/تقدير غير مكتمل/);
     await fits(page,panel,320);

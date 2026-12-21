@@ -6,7 +6,10 @@ import {TERMS} from "../src/terms";
 import {join} from "node:path";
 
 test("أسماء الحسابات الملغاة لا تعود إلى الشاشات أو مساعدة التطبيق أو التنبيهات",()=>{
-  const retired=["عليك الآن","استحق حتى اليوم","الرصيد القائم","صافي الشهر","منها تكاليف غير مسددة",
+  // إسطبلي: اعتمد أمجد «صافي الشهر» و«سُدد» في النسخة ٤٩.
+  assert.equal(FINANCE.monthResult,"صافي الشهر");
+  assert.equal(FINANCE.settled,"سُدد");
+  const retired=["عليك الآن","استحق حتى اليوم","الرصيد القائم","نتيجة الشهر","منها تكاليف غير مسددة",
     "التزامات متأخرة من أشهر سابقة","سُدّد منه","إجمالي المستحقات","المتبقي على المالك","منه متأخر",
     "عليك حتى اليوم","باقٍ حتى اليوم","رصيد مقدم","إجمالي مبالغ التحصيل","رسوم الخدمات لهذا الشهر",
     "كشف حساب الخيل ودفعات المالك","إيراد كل خيل","قيمة التغذية","التغذية التقديرية","كشف الحساب وتسجيل دفعة","كشف الحساب والدفع","لم يستحق بعد"];
@@ -29,4 +32,11 @@ test("أسماء الحسابات الملغاة لا تعود إلى الشاش
   for(const [key,value] of Object.entries(FINANCE)) assert.equal(TERMS[key as keyof typeof FINANCE],value);
   scan("src");
   for(const path of ["functions/src/finance-terms.ts","functions/src/alerts.ts","functions/src/push-events.ts"])check(path);
+});
+
+test("المصطلحات المعتمدة في شاشات الخدمة والتصدير والمساعدة",()=>{
+  for(const file of ["src/App.tsx","src/services-ui.tsx","src/landing.tsx","src/export.ts","src/finance-ui.tsx","src/help-content.ts","src/release-notes.ts"]){
+    const body=readFileSync(file,"utf8").split("\n").filter(l=>!l.trim().startsWith("//")).join("\n");
+    assert.doesNotMatch(body,/(?<![\p{L}])(?:مسدد|صلاحية|دور|قريباً|قريبًا)(?![\p{L}])|الأعلاف|وجبات الخيل|الدفع الإلكتروني|مصروفات مستردة/u,file);
+  }
 });

@@ -1,3 +1,4 @@
+import { DecimalInput } from "./decimal-input";
 import { FINANCE } from "../functions/src/finance-terms";
 import {horseStatement} from "./owner-statement";
 import { TERMS } from "./terms";
@@ -16,9 +17,9 @@ const monthName = displayMonthName;
 /** Monthly service items carry their month (for example "المسبح 2026-11"); show the month by name. */
 const itemName = (x: any) => String(x.name || "").replace(/ (\d{4}-\d{2})$/, (_, m: string) => ` · ${monthName(m)}`);
 const methods: Record<string, string> = {
-  bank: "تحويل بنكي",
-  cash: "نقدي",
-  card: "شبكة",
+  bank: "تحويل",
+  cash: "نقدًا",
+  card: "بطاقة",
   other: "أخرى",
 };
 export function ReceiptDetails({ receipt: r, onCorrect, onVoid, children }: {
@@ -291,10 +292,10 @@ export function HorseAccount({
                     {!x.remaining
                       ? FINANCE.settled
                       : x.dueDate < today
-                        ? x.paid ? FINANCE.late + " · مسدد جزئيًا" : FINANCE.late
+                        ? x.paid ? FINANCE.late + " · سُدد جزئيًا" : FINANCE.late
                         : x.dueDate === today
-                          ? x.paid ? FINANCE.today + " · مسدد جزئيًا" : FINANCE.today
-                          : x.paid ? FINANCE.next + " · مسدد جزئيًا" : FINANCE.next}
+                          ? x.paid ? FINANCE.today + " · سُدد جزئيًا" : FINANCE.today
+                          : x.paid ? FINANCE.next + " · سُدد جزئيًا" : FINANCE.next}
                   </span>
                 </div>
                 <p className="small">
@@ -332,13 +333,13 @@ export function HorseAccount({
       ) : (
         <form onSubmit={(e) => void submit(e)}>
           <fieldset disabled={busy}>
-            {editing && <div className="notice"><b>تصحيح الدفعة · {money(editing.amount)} ر.س</b><p>يُحفظ السند الأصلي وتُسجل نسخة مصححة مرتبطة به. لتغيير الشهر الذي تخصه الدفعة اختر «دفع متأخرات» وحدد الشهر. إذا كان تاريخ التحصيل في شهر مقفل، تُسجل تسويته في الشهر الحالي.</p><label className="field"><span>سبب التصحيح</span><textarea required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label></div>}
+            {editing && <div className="notice"><b>تصحيح الدفعة · {money(editing.amount)} ر.س</b><p>يُحفظ السند الأصلي وتُسجل نسخة مصححة مرتبطة به. لتغيير الشهر الذي تخصه الدفعة اختر «سداد المتأخر» وحدد الشهر. إذا كان تاريخ التحصيل في شهر مقفل، تُسجل تسويته في الشهر الحالي.</p><label className="field"><span>سبب التصحيح</span><textarea required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label></div>}
             <legend>نوع الدفعة</legend>
             <div className="account-types">
               {[
-                ["partial", "دفع جزئي"],
-                ["monthly", "دفع استحقاق الشهر"],
-                ["arrears", "دفع متأخرات"],
+                ["partial", "سداد جزئي"],
+                ["monthly", "مستحق الشهر"],
+                ["arrears", "سداد المتأخر"],
               ].map(([key, label]) => (
                 <button
                   key={key}
@@ -358,7 +359,7 @@ export function HorseAccount({
             {monthlyLocked && (
               <p className="notice" role="status">
                 على المالك متأخرات {money(overdue(month).reduce((n, x) => n + x.remaining, 0))} ر.س؛
-                «دفع استحقاق الشهر» مقفل. حدد الأشهر المتأخرة والشهر الحالي من «دفع متأخرات».
+                «مستحق الشهر» مقفل. حدد الأشهر المتأخرة والشهر الحالي من «سداد المتأخر».
               </p>
             )}
             <label className="field">
@@ -393,7 +394,7 @@ export function HorseAccount({
                         onChange={(e) => selectMonths(m, e.target.checked)}
                       />
                       <span>
-                        {monthName(m)} · {editing && balance(m) === 0 ? "مسدد من دفعة أخرى" : `${money(balance(m))} ر.س`}
+                        {monthName(m)} · {editing && balance(m) === 0 ? "سُدد من دفعة أخرى" : `${money(balance(m))} ر.س`}
                       </span>
                     </label>
                   ))
@@ -404,8 +405,7 @@ export function HorseAccount({
             )}
             <label className="field">
               <span>المبلغ المستلم (ريال)</span>
-              <input
-                type="number"
+              <DecimalInput
                 min="0.01"
                 step="0.01"
                 max={paymentType === "arrears" && !editing ? plan.selectedBalance : 1000000}
@@ -441,7 +441,7 @@ export function HorseAccount({
               </select>
             </label>
             <label className="field">
-              <span>ملاحظة أو مرجع الحوالة (اختياري)</span>
+              <span>ملاحظة (اختياري)</span>
               <input
                 value={notes}
                 maxLength={500}

@@ -18,8 +18,8 @@ const GROUPS: Record<Audience, { label: string; pitch: string; cta: string; feat
     features: [
       { image: "stable-home", title: "لوحة المتابعة", text: `مهام اليوم والمتأخرات و${FINANCE.monthResult} أمامك فور فتح التطبيق.` },
       { image: "stable-horses", title: "الخيل والملّاك", text: "سجل لكل خيل ومالكه ونوع إيوائه، وكل مالك يتابع خيله بنفسه." },
-      { image: "stable-feed", title: "المخزون والتغذية", text: "مخزون الأعلاف ووجبات الخيل، مع تنبيه قبل نفاد الصنف." },
-      { image: "stable-expenses", title: "المصروفات", text: "الكهرباء والرواتب والأعلاف والبيطرة في مكان واحد، شهرًا بشهر." },
+      { image: "stable-feed", title: "المخزون والتغذية", text: "مخزون العلف وبرنامج التغذية لكل خيل، مع تنبيه قبل نفاد الصنف." },
+      { image: "stable-expenses", title: "المصروفات", text: "الكهرباء والرواتب والعلف والبيطرة في مكان واحد، شهرًا بشهر." },
       { image: "stable-collect", title: "التحصيل", text: "رسوم الإيواء تُحتسب تلقائيًا، وتعرف من سدّد ومن تأخّر." },
       { image: "visitor-stable", title: "صفحة إسطبلك", text: "صفحة عامة بشعارك وخدماتك وموقعك، يحجز منها الزوّار." },
     ],

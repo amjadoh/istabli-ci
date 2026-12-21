@@ -1,3 +1,4 @@
+import { recordedConsumption } from "./recorded-consumption";
 import { accountingView } from './accounting-boundary';
 import { money, nextMonth } from "./domain";
 import type { State, Row } from "./domain";
@@ -11,7 +12,7 @@ import {
 import { businessDay } from "./dates";
 import { horseAccount } from "./accounts";
 import { stayDays, boardingAmount } from "./boarding";
-import { activeReceipt, receiptCash } from "./receipt-cash";
+import { activeReceipt, receiptCash, visitorCash } from "./receipt-cash";
 import { serviceRevenue } from "./services";
 
 const collected = activeReceipt;
@@ -285,6 +286,7 @@ function calculateSummary(s: State, month: string) {
   const outstanding = money(rows.reduce((n, h) => n + h.outstanding, 0));
   return {
     month,
+    consumption: recordedConsumption(s, month),
     expected,
     recoveries,
     services,
@@ -320,4 +322,12 @@ function calculateSummary(s: State, month: string) {
     ).length,
     horses: rows,
   };
+}
+
+/** نتيجة الشهر المعتمدة. يُحتسب المخزون عند صرفه، وتسويات الزوار في شهر قيدها. */
+export function monthMovement(state:State,month:string,summary=financialSummary(state,month)){
+  const visitors=visitorCash(state,month);
+  const revenue=money(summary.revenue+visitors);
+  const cost=money(summary.other+(summary.consumption?.feed??0)+(summary.consumption?.manual??0));
+  return {visitors,revenue,cost,net:summary.consumption && !summary.consumption.incomplete?money(revenue-cost):null};
 }

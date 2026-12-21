@@ -70,6 +70,9 @@ export class FinanceBook {
     amount: number;
   }[] = [];
   issued = 0;
+  // إسطبلي: نسعّر الصرف اليدوي من أرصدة الفواتير في الدفتر المستقل، بالهللة.
+  manualCost = new Map<string,number>();
+  manualUse = new Map<string,{quantity:number; cents:number}>();
   hayThrough = "";
   hayUsed: {
     day: string;
@@ -138,9 +141,23 @@ export class FinanceBook {
       case "stock.purchase.correct":
         Object.assign(this.invoices.get(id)!, { quantity: d.amount, amount: cents(d.total) });
         break;
-      case "stock.move":
+      case "stock.move": {
         this.issued += d.amount;
+        let left = d.amount;
+        for (const [lot, invoice] of this.invoices) {
+          if (invoice.meal !== id || left <= 0) continue;
+          const used = this.manualUse.get(lot) || {quantity:0,cents:0};
+          const available = invoice.quantity-used.quantity;
+          if (!available) continue;
+          const take = Math.min(left,available);
+          const cost = Math.round((invoice.amount-used.cents)*take/available);
+          this.manualUse.set(lot,{quantity:used.quantity+take,cents:used.cents+cost});
+          this.manualCost.set(month,(this.manualCost.get(month)||0)+cost);
+          left -= take;
+        }
+        if(left) throw Error("تجاوز الصرف كمية الفواتير");
         break;
+      }
       case "service.save":
         this.services.set(id, { price: cents(d.ownerPrice ?? d.price), percent: d.policy?.percent || 0 });
         break;

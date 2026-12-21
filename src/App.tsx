@@ -1,9 +1,13 @@
+import { RoleNavigation, HorseIcon } from "./role-navigation";
+import { DecimalInput } from "./decimal-input";
 import { MonthSelect } from "./month-select";
 import { upcomingDues } from "../functions/src/upcoming-dues";
 import { displayUpcoming } from "./format";
 import { BRAND, brandAccentStyle } from "./brand";
+import { ReportDialog as Modal } from "./report-dialog";
+import { HorseNetReport } from './horse-net-report';
 import { MonthlyReports } from './monthly-dashboard';
-import { HomeFinance, CollectionHistory, IncomeStatement } from './home-finance';
+import { HomeFinance, CollectionHistory, MonthResult } from './home-finance';
 import { accountingStart } from '../functions/src/accounting-boundary';
 import { batchStockValue } from '../functions/src/feed-valuation';
 import './clear-light.css';
@@ -18,10 +22,11 @@ import { FeedingEditor, FeedingPlanSummary, feedingFormError } from "./feeding-e
 import { feedingAtDate, feedingOnDate, feedingMeasure, feedingUnitPrice, expenseFeedMeal, feedAvailable } from "../functions/src/feeding";
 import { useEffect, useMemo, useRef, useState, ReactNode } from "react";
 import { inventoryNeeds } from "../functions/src/inventory-needs";
+import { StockOverview } from "./stock-overview";
 import { InventoryDashboard, InventoryItemNeeds, InventoryRunwayPanel } from "./inventory-dashboard";
 import { inventoryRunway } from "../functions/src/inventory-runway";
 import { operationalFollowUp } from "../functions/src/follow-up";
-import { TodayActions, AccountReview, CashForecast } from "./follow-up-ui";
+import { AccountReview, CashForecast, TodayActions } from "./follow-up-ui";
 import {
   LayoutDashboard,
   Package,
@@ -99,12 +104,12 @@ import { HorseAccount, ReceiptDetails } from "./account-ui";
 import { FeedbackLauncher, FeedbackPanel } from "./feedback";
 import { HelpPanel } from "./help";
 import { horseAccount, cycleDueDate, paymentTiming } from "../functions/src/accounts";
-import { receiptCash } from "../functions/src/receipt-cash";
+import { ownerReceiptSummary, receiptCash, visitorCash } from "../functions/src/receipt-cash";
 import { FINANCE } from "../functions/src/finance-terms";
 import { isPrivateHorse } from "../functions/src/services";
 import { collectionStatements } from "./owner-statement";
-import { OwnerDueCard, CollectionCard } from "./owner-collection";
-import { financialSummary } from "../functions/src/finance";
+import { OwnerToday, OwnerDueCard, CollectionCard } from "./owner-collection";
+import { financialSummary, monthEnd } from "../functions/src/finance";
 import { emptyState } from "../functions/src/domain";
 import { costs, horseCost, expenseIsShared, isFeedPurchase, coveredFeedPlan } from "../functions/src/estimates";
 import { exportExcel, exportPdf, exportStatement } from "./export";
@@ -131,7 +136,9 @@ import { canPreview, previewState, PreviewSwitcher, PreviewBanner, PREVIEW_BLOCK
 import "./user-preview.css"; // مؤقت: تبديل المستخدم
 import { StoppedBookingNotices } from "./booking-stop";
 import { whatsappShareUrl, arrearsMessage } from "./whatsapp-messages";
-import { ServicesPage, BookingFlow, MyBookings, VisitorOwnAccount, HorseServicesPanel, RegistrationRequestForm, RequestReviewForm, RequestServicesSummary, requestServicesText, boardingDefaultPrice, type Act } from "./services-ui";
+import {dayServices} from "../functions/src/service-schedule";
+import { AddServiceRequest,ServiceRequestCard } from "./service-requests";
+import { PendingBookings, ServicesPage, BookingFlow, MyBookings, VisitorOwnAccount, HorseServicesPanel, RegistrationRequestForm, RequestReviewForm, RequestServicesSummary, requestServicesText, boardingDefaultPrice, type Act } from "./services-ui";
 import { stayDays } from "../functions/src/boarding";
 import {
   RELEASE_VERSION,
@@ -166,7 +173,7 @@ type Form = {
   extra?: ReactNode;
 };
 const roles: Record<string, string> = {
-  admin: "مدير الإسطبل",
+  admin: "مالك الإسطبل",
   employee: "موظف التشغيل",
   owner: "مالك خيل",
   viewer: "مشاهد",
@@ -191,18 +198,6 @@ const frequencies: [string, string][] = [
 ];
 const money = displayAmount;
 const today = () => businessDay(new Date().toISOString());
-const HorseIcon = ({ size = 22 }: { size?: number }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.6"
-  >
-    <path d="m5 20 2-7-3-2 6-7 3 2 4-3v5c4 4 4 8 2 12M7 13h5l-2 7M10 8h.1" />
-  </svg>
-);
 function Button({
   children,
   onClick,
@@ -276,6 +271,7 @@ export default function App() {
     [online, setOnline] = useState(navigator.onLine),
     // إسطبلي (المرحلة ٣): بطاقة الإسطبل المفتوح (المدينة والحالة والشعار)، ونافذة «بلّغ عن مشكلة».
     [card, setCard] = useState<StableCard | null>(null),
+    [stockItem, setStockItem] = useState(""),
     [cardVersion, setCardVersion] = useState(0),
     [reportOpen, setReportOpen] = useState(false);
   // إسطبلي: حساب لم يؤكَّد بريده لا يُسأل عنه الخادم (ولا عن كونه مشرفاً) قبل التأكيد.
@@ -362,7 +358,7 @@ export default function App() {
           setDetail(null);
           setSearch("");
           // إسطبلي: مرشحات القوائم من الإسطبل السابق لا تنتقل (كانت قائمة الخيل تبدو فارغة).
-          setHorseOwner("all"); setHorseFilter("all"); setArchived(false);
+          setStockItem(""); setHorseOwner("all"); setHorseFilter("all"); setArchived(false);
           setMonth(today().slice(0, 7)); setIncomeTab("pending");
           setLoginOpen(false);
           setAccountHorseId(null);
@@ -448,7 +444,13 @@ export default function App() {
   }, []);
   const stockNeeds = useMemo(() => inventoryNeeds(s, inventoryDay), [s, inventoryDay]);
   const followUp = useMemo(() => a?.dataReady && staff(a) ? operationalFollowUp(s, inventoryDay) : undefined, [s, inventoryDay, a?.dataReady, a?.role]);
+  const reportForecast=useMemo(()=>{
+    if(a?.role!=="admin" || tab!=="reports") return undefined;
+    return month===inventoryDay.slice(0,7)?followUp?.forecast:operationalFollowUp(s,monthEnd(month)).forecast;
+  },[a?.role,tab,s,month,inventoryDay,followUp]);
   const stockRunway = useMemo(() => a?.dataReady && staff(a) ? inventoryRunway(s, inventoryDay) : undefined, [s, inventoryDay, a?.dataReady, a?.role]);
+  const urgentStock = s.mealTypes.filter(item => !item.archived && (item.currentStock <= item.minThreshold ||
+    stockRunway?.items.some(row => row.id === item.id && row.needsProvidingDate && row.needsProvidingDate <= inventoryDay)));
   const isStaff = !!a && staff(a),
     isAdmin = a?.role === "admin",
     // المدير الأساسي لهذا الإسطبل: عضويته تحمل primary (يكتبها الخادم لمنشئ الإسطبل).
@@ -474,7 +476,11 @@ export default function App() {
     return collectionStatements(scope, inventoryDay);
   }, [s, a?.dataReady, ownerId, tab, inventoryDay]);
   const [pushTab,setPushTab] = useState("");
+  const pageHistory = useRef<string[]>([]);
+  useEffect(()=>{pageHistory.current=[];},[stables.current,a?.uid,a?.role]);
   const go = (page: string) => {
+    if(page !== tab) pageHistory.current.push(tab);
+    setStockItem("");
     setPushTab("");
     setAccountMenuOpen(false);
     setTab(page);
@@ -584,10 +590,10 @@ export default function App() {
       ),
       note: "رقم واتساب لا يظهر للناس إلا إذا اخترت إظهاره في «الصفحة العامة». تغييره أو مسحه هنا يسحب الرقم القديم من الصفحة المنشورة فورًا.",
     });
-  const newRequest = () =>
+  const newRequest = (waitlist=false) =>
     setDetail({
-      title: "طلب تسجيل خيل",
-      content: <RegistrationRequestForm state={s} act={act} onDone={() => setDetail(null)} needTerms={a?.role === "owner" || a?.role === "visitor"} />,
+      title: waitlist ? "الانضمام لقائمة الانتظار" : "طلب تسجيل خيل",
+      content: <RegistrationRequestForm waitlist={waitlist} state={s} act={act} onDone={() => setDetail(null)} needTerms={a?.role === "owner" || a?.role === "visitor"} />,
     });
   const ownerForm = (o?: Row) =>
     setForm({
@@ -693,6 +699,7 @@ export default function App() {
       title: m ? "تعديل صنف" : TERMS.registerItem,
       fields: [
         { name: "name", label: "اسم الصنف", required: true },
+        { name:"itemKind", label:"نوع الصنف", options:[["feed","علف"],["supply","مستلزمات تُصرف يدويًا"]] },
         {
           name: "unit",
           label: "وحدة الشراء والمخزون (مثل كيس 40 كجم)",
@@ -721,12 +728,12 @@ export default function App() {
       ],
       values: m
         ? {
-            ...m,
+            itemKind:"feed", ...m,
             feedingUnit: feedingMeasure(m).unit,
             feedingUnitsPerPurchaseUnit: feedingMeasure(m).unitsPerPurchaseUnit,
           }
         : {
-            unit: "كجم",
+            itemKind:"feed", unit: "كجم",
             feedingUnit: "كجم",
             feedingUnitsPerPurchaseUnit: 1,
             pricePerUnit: 0,
@@ -774,9 +781,9 @@ export default function App() {
           name: "method",
           label: TERMS.paymentMethod,
           options: [
-            ["bank", "تحويل بنكي"],
-            ["cash", "نقدي"],
-            ["card", "شبكة"],
+            ["bank", "تحويل"],
+            ["cash", "نقدًا"],
+            ["card", "بطاقة"],
             ["other", "أخرى"],
           ],
         },
@@ -1217,7 +1224,7 @@ export default function App() {
                           name: "exitReason",
                           label: "السبب",
                           options: [
-                            ["customer_request", "رغبة العميل"],
+                            ["customer_request", "رغبة المالك"],
                             ["death", "وفاة"],
                           ],
                         },
@@ -1265,7 +1272,7 @@ export default function App() {
     if (staff(a) || previewing) return;
     if (intent === "book") { setPushTab("book"); setTab("services"); return; }
     setTab("requests");
-    newRequest();
+    newRequest(intent==="wait");
   }, [a?.uid, a?.dataReady, stables.current, releaseOpen, tourOpen, route.name]);
   const collect = (h: Row) => {
     setDetail(null);
@@ -1346,42 +1353,24 @@ export default function App() {
     if(target.page === "income" && target.horseId){const horse=s.horses.find(h=>h.id===target.horseId);if(horse){go("income");collect(horse);}}
     else {go("inventory");if(target.mealTypeId)setSearch(s.mealTypes.find(m=>m.id===target.mealTypeId)?.name || "");}
   }, stables.uid);
-  const nav = isStaff
-    ? [
-        ["dashboard", "الرئيسية", LayoutDashboard],
-        ["horses", "الخيل", HorseIcon],
-        ["inventory", "المخزون", Package],
-        ["income", "التحصيل", Wallet],
-        ["expenses", "المصروفات", Receipt],
-      ]
-    : a?.role === "visitor"
-      ? [
-          ["services", "الخدمات", CalendarDays],
-          ["bookings", "حجوزاتي", ClipboardList],
-          // إسطبلي (المرحلة ٣): الزائر يطلب إيواء خيله ويتابع طلبه.
-          ["requests", "طلباتي", HorseIcon],
-          ["more", "حسابي", Users],
-        ]
-    : a?.role === "owner"
-      ? [
-          ["dashboard", "الرئيسية", LayoutDashboard],
-          ["horses", "خيلي", HorseIcon],
-          ["requests", "طلباتي", ClipboardList],
-          ["income", "التحصيل", Wallet],
-          ["more", "حسابي", Users],
-        ]
-      : [
-          ["dashboard", "الرئيسية", LayoutDashboard],
-          ["requests", "طلباتي", ClipboardList],
-          ["income", "التحصيل", Wallet],
-          ["more", "حسابي", Users],
-        ];
+  const openPage = (page: string) => {
+    if (page === "stables" || page === "directory") { navigate("/stables"); return; }
+    if (route.name !== "home") navigate("/");
+    if (page === "login") { setLoginOpen(true); return; }
+    if (page === "welcome") { setLoginOpen(false); return; }
+    go(page);
+    pageHistory.current=[];
+  };
+  const directoryPage = route.name === "stable" || route.name === "stables";
+  const navigation = (a || authPhase === "signed-out") &&
+    <RoleNavigation role={a?.role} active={directoryPage ? (a ? "stables" : "directory") : a ? tab : loginOpen ? "login" : "welcome"} onOpen={openPage}/>;
   const titles: Record<string, string> = {
     dashboard: ownerId ? "خيلك في لمحة" : "الإسطبل في لمحة.",
     horses: isStaff ? "الخيل." : "خيلي.",
     inventory: "المخزون.",
     income: "التحصيل.",
-    requests: "طلبات التسجيل.",
+    requests: "الطلبات.",
+    reports: "التقارير.",
     expenses: "المصروفات.",
     members: "الأعضاء.",
     owners: "الملاك.",
@@ -1420,9 +1409,9 @@ export default function App() {
   if (!a && authPhase === "unverified") return <VerifyEmailScreen email={stables.email} theme={theme} issue={authIssue || undefined} />;
   if (route.name !== "home")
     return <LayerRoutes
-      route={route}
+      route={route} navigation={navigation}
       theme={theme}
-      session={{ uid: stables.uid || "", email: stables.email, signedIn: !!stables.uid && authPhase !== "signed-out", restoring: authPhase === "restoring" && !stables.uid, stables: stables.list, membershipsReady: stables.membershipsReady === true, disabledStableIds: stables.disabledStableIds }}
+      session={{ uid: stables.uid || "", email: stables.email, signedIn: !!stables.uid && authPhase !== "signed-out", restoring: authPhase === "restoring" && !stables.uid, stables: stables.list, membershipsReady: stables.membershipsReady === true, current:stables.current, disabledStableIds: stables.disabledStableIds }}
       platform={<PlatformAdmin email={stables.email} uid={stables.uid || ""} />}
     />;
   if (opening) return <StartupScreen
@@ -1529,17 +1518,22 @@ export default function App() {
             {canPreview(rawActor, isPlatformAdmin) && (previewing /* مؤقت: تبديل المستخدم */
               ? <button onClick={()=>switchUser(null)}><Users size={18}/><span>رجوع لحسابي</span><ChevronLeft size={16}/></button>
               : <button onClick={()=>{setAccountMenuOpen(false);setDetail({title:"تبديل المستخدم",content:<PreviewSwitcher state={rawState} current={preview} onPick={switchUser} onBack={()=>switchUser(null)}/>});}}><Users size={18}/><span>تبديل المستخدم (مؤقت)</span><ChevronLeft size={16}/></button>)}
-            <button onClick={()=>{setAccountMenuOpen(false);setHelpOpen(true);}}><BookOpen size={18}/><span>التعليمات</span><ChevronLeft size={16}/></button>
-            <button onClick={startTour}><Compass size={18}/><span>جولة في التطبيق</span><ChevronLeft size={16}/></button>
+            {isStaff && <h3>إدارة الإسطبل</h3>}
             {isStaff && <button onClick={()=>go("owners")}><Users size={18}/><span>سجل الملاك</span><ChevronLeft size={16}/></button>}
-            {isStaff && <button onClick={()=>go("requests")}><ClipboardList size={18}/><span>طلبات تسجيل الخيل</span><ChevronLeft size={16}/></button>}
-            {a.role !== "visitor" && <button onClick={()=>go("services")}><CalendarDays size={18}/><span>{isStaff ? "الخدمات والحجوزات" : "الخدمات والحجز"}</span><ChevronLeft size={16}/></button>}
+            {isStaff && <button onClick={()=>go("requests")}><ClipboardList size={18}/><span>الطلبات</span><ChevronLeft size={16}/></button>}
             {isAdmin && <button onClick={()=>go("members")}><Users size={18}/><span>الأعضاء</span><ChevronLeft size={16}/></button>}
-            {isAdmin && <button onClick={()=>{setAccountMenuOpen(false);setFeedbackOpen(true);}}><MessageSquareText size={18}/><span>بلاغات التطبيق</span><ChevronLeft size={16}/></button>}
-            <button onClick={()=>go("notifications")}><Bell size={18}/><span>الإشعارات</span><ChevronLeft size={16}/></button>
             <button onClick={()=>go("activity")}><History size={18}/><span>سجل العمليات</span><ChevronLeft size={16}/></button>
+            <h3>التواصل</h3>
+            {isAdmin && !previewing && <button onClick={()=>go("notifications")}>إرسال إشعار للأعضاء</button>}
+            <button onClick={()=>go("notifications")}><Bell size={18}/><span>الإشعارات</span><ChevronLeft size={16}/></button>
+            {isAdmin && <button onClick={()=>{setAccountMenuOpen(false);setFeedbackOpen(true);}}><MessageSquareText size={18}/><span>صندوق البلاغات</span><ChevronLeft size={16}/></button>}
+            {!previewing && <button onClick={()=>{setAccountMenuOpen(false);setReportOpen(true);}}><span>إرسال بلاغ</span></button>}
+            <h3>الحساب والمساعدة</h3>
             <button onClick={()=>go("more")}><SlidersHorizontal size={18}/><span>بيانات حسابي والإعدادات</span><ChevronLeft size={16}/></button>
             {stables.list.length > 1 && !previewing && <button onClick={()=>{setAccountMenuOpen(false);selectStable(null);}}><Repeat size={18}/><span>تبديل الإسطبل</span><ChevronLeft size={16}/></button>}
+            <button onClick={()=>{setAccountMenuOpen(false);setHelpOpen(true);}}><BookOpen size={18}/><span>التعليمات</span><ChevronLeft size={16}/></button>
+            <button onClick={startTour}><Compass size={18}/><span>جولة في التطبيق</span><ChevronLeft size={16}/></button>
+            <button onClick={()=>{setAccountMenuOpen(false);navigate("/stables");}}><span>دليل الإسطبلات</span></button>
             <p className="session-note"><ShieldCheck size={16}/>جلسة الدخول محفوظة {displayNumber(7)} أيام</p>
             <button onClick={()=>void logout()}><LogOut size={18}/><span>تسجيل الخروج</span><ChevronLeft size={16}/></button>
           </nav>
@@ -1570,6 +1564,10 @@ export default function App() {
           </>
         ) : (
           <div className="content">
+            {tab !== (a.role==="visitor"?"services":"dashboard") && <button type="button" className="page-back" onClick={()=>{
+              setTab(pageHistory.current.pop() || (a.role==="visitor"?"services":"dashboard"));
+              setStockItem("");setSearch("");mainRef.current?.scrollTo({top:0});
+            }}>→ رجوع</button>}
             {a.dataReady === false && (
               <section className="card" role="status">
                 جارٍ تحميل سجلات الإسطبل…
@@ -1579,6 +1577,8 @@ export default function App() {
             {a.dataReady !== false && tab === "dashboard" && (
               <>
                 {heading(ownerId ? "أهلًا " + a.displayName.trim().split(/\s+/)[0] : "متابعة الإسطبل")}
+                {ownerId && s.registrationRequests.some(r=>r.ownerId===ownerId && r.status==="awaiting_owner_approval") &&
+                  <section className="card silver-feature"><h2>بانتظار موافقتك</h2><button className="button" onClick={()=>go("requests")}>مراجعة العروض</button></section>}
                 {ownerId && a.dataReady && <OwnerDueCard rows={statements} onStatement={() => {
                   const first = statements.find(row => row.due > 0)?.horse || statements[0]?.horse || s.horses.find(h => h.ownerId === ownerId && !isPrivateHorse(h));
                   if (first) collect(first);
@@ -1602,191 +1602,53 @@ export default function App() {
                     والمتوقف: الصفحة العامة والدعوات الجديدة وانضمام الزوار.
                   </p>
                 )}
-                {isStaff && followUp && (
-                  <TodayActions showTotal={isAdmin} followUp={followUp}
-                    stockItems={s.mealTypes.filter(m => Number(m.currentStock) <= Number(m.minThreshold || 0) || (stockRunway?.items.some(i => i.id === m.id && !!i.needsProvidingDate && i.needsProvidingDate <= inventoryDay))).map(m => ({ id: m.id, name: m.name, message: Number(m.currentStock) <= 0 ? "الصنف نافد" : stockRunway?.items.some(i => i.id === m.id && i.needsProvidingDate === inventoryDay) ? "الكمية لا تكفي وجبات اليوم" : "وصل إلى حد التنبيه" }))}
-                    onHorse={id => { const h = s.horses.find(h => h.id === id); if (h) { go("income"); collect(h); } }}
-                    onInventory={id => { go("inventory"); setSearch(s.mealTypes.find(m => m.id === id)?.name || ""); }}
-                    onRequests={() => go("requests")}
-                  />
-                )}
-                {!ownerId && a.role !== "employee" && <label className="period">
-                  الفترة{" "}
-                  <MonthSelect
-                    label="شهر التقرير"
-                    min={accountingStart(s).slice(0,7)||undefined}
-                    value={month}
-                    onChange={setMonth}
-                  />
-                </label>}
-                {isAdmin && (
-                  <>
-                    <HomeFinance
-                      state={s}
-                      month={month}
-                      onInventory={(id) => { go("inventory"); setSearch(s.mealTypes.find((m) => m.id === id)?.name || ""); }}
-                    />
-                    <details className="home-reports daily-follow-up">
-                      <summary>التقارير والمراجعة <small>تفاصيل الشهر والتوقعات والتصدير</small></summary>
-                      <div className="operations-strip">
-                        <button onClick={() => go("horses")}>{displayNumber(active.length)} خيل نشطة</button>
-                        <button onClick={() => go("requests")}>{displayNumber(pending.length)} طلبات</button>
-                        <button onClick={() => go("owners")}>سجل الملاك</button>
-                      </div>
-                      {followUp && <>
-                  <AccountReview followUp={followUp} onObservation={observation => {
-                    if (observation.entity === "horse") { const h=s.horses.find(h=>h.id===observation.id); if(h) horseForm(h); }
-                    else if (observation.entity === "meal") { const m=s.mealTypes.find(m=>m.id===observation.id); if(m) mealForm(m); }
-                    else if (observation.entity === "expense") { go("expenses"); setSearch(s.expenses.find(e=>e.id===observation.id)?.name || ""); }
-                    else if (isStaff) setDetail({ title: observation.name || "مراجعة الحسابات", content: <>
-                      <p>{observation.message}</p>
-                      {observation.code === "payable_history_incomplete" && <p>الفترات التي لا تتوفر لها حسابات محفوظة تحتاج مراجعة سجلاتها قبل اعتماد أرقامها. لا يعيد التطبيق حساب هذه الفترات أو تعديلها تلقائيًا.</p>}
-                    </> });
+                {isStaff && followUp && <section className="card silver-feature" aria-label="يحتاج إجراء اليوم">
+                  <h2>يحتاج إجراء اليوم</h2><div className="action-chips">
+                    <button onClick={()=>go("inventory")}><b>{displayNumber(urgentStock.length)}</b>مخزون عاجل</button>
+                    <button onClick={()=>{setIncomeTab("pending");go("income");}}><b>{displayNumber(new Set(followUp.collections.overdue.map(r=>s.horses.find(h=>h.id===r.horseId)?.ownerId || r.horseId)).size)}</b>ملاك متأخرون</button>
+                    <button onClick={()=>go("requests")}><b>{displayNumber(pending.length+s.bookings.filter(b=>b.status==="pending").length)}</b>طلبات</button>
+                    <button onClick={()=>{go("services");setPushTab("today");}}><b>{displayNumber(dayServices(s,inventoryDay).filter(x=>x.record.pending).length)}</b>خدمات للتأكيد</button>
+                  </div>
+                  <details className="follow-up-group">
+                    <summary>تفاصيل مهام اليوم</summary>
+                    <TodayActions followUp={followUp} showTotal={isAdmin}
+                      stockItems={urgentStock.map(item => ({ id:item.id, name:item.name,
+                        message:item.currentStock <= 0 ? "نفد" : item.currentStock <= item.minThreshold ? "بلغ حد التنبيه" : "لا يكفي اليوم" }))}
+                      onHorse={id => { const horse = s.horses.find(row => row.id === id); if (horse) collect(horse); }}
+                      onInventory={id => { go("inventory"); setStockItem(id); }}
+                      onRequests={() => go("requests")} />
+                  </details>
+                  <AccountReview followUp={followUp} onObservation={item => {
+                    if (item.entity === "horse") {
+                      const horse = s.horses.find(row => row.id === item.id);
+                      if (horse) horseForm(horse);
+                    } else if (item.entity === "meal") {
+                      const meal = s.mealTypes.find(row => row.id === item.id);
+                      if (meal) mealForm(meal);
+                    } else if (item.entity === "expense") {
+                      setMonth(item.period || inventoryDay.slice(0,7));
+                      setExpenseTab("other");
+                      go("expenses");
+                      requestAnimationFrame(() => document.getElementById("expense-" + item.id)?.focus());
+                    } else {
+                      setDetail({ title: item.name, content: <>
+                        <p>{item.message}</p>
+                        {item.code === "payable_history_incomplete" && <p>راجع سجلات الفترات السابقة قبل اعتماد أرقامها.</p>}
+                      </> });
+                    }
                   }} />
-                  <CashForecast forecast={followUp.forecast} />
-                      </>}
-                      <MonthlyReports
-                        state={s}
-                        month={month}
-                        onHorse={horseDetail}
-                        admin={isAdmin}
-                        onSave={() =>
-                      confirm(
-                        "حفظ تقرير الشهر",
-                        "يحفظ الأرقام الحالية وتفاصيل تكلفة كل خيل بتاريخ اليوم. لن تتغير هذه النسخة بتعديل الأسعار أو التسجيلات التالية. الحسابات وفق برنامج التغذية وأيام الإقامة وسياسة الإيواء المسجلة.",
-                        () =>
-                          execute({
-                            action: "finance.snapshot",
-                            data: { month },
-                          }),
-                      )
-                    }
-                      />
-                      <CollectionHistory state={s} />
-                      <div className="actions">
-                        <Button kind="outline" onClick={() => void run(() => exportExcel(s, month, isStaff), false)}><Download size={17} />Excel</Button>
-                        <Button kind="outline" onClick={() => void run(() => exportPdf(s, month), false)}><Download size={17} />PDF</Button>
-                      </div>
-                    </details>
-                    <IncomeStatement state={s} />
-                  </>
-                )}
-                {!isStaff && (
-                  <>
-                    <div className="dashboard-grid">
-                      <button
-                        className="stat dark"
-                        onClick={() => go("horses")}
-                      >
-                        <HorseIcon />
-                        <span>
-                          {isStaff ? "الخيل في الإسطبل" : "خيلك المسجلة"}
-                        </span>
-                        <strong>{displayNumber(active.length)}</strong>
-                        <small>
-                          عرض التفاصيل <ArrowUpLeft size={16} />
-                        </small>
-                      </button>
-                      {!ownerId && <button
-                        className="stat gold"
-                        onClick={() => go("income")}
-                      >
-                        <Wallet />
-                        <span>المبالغ المحصلة</span>
-                        <strong>{money(stats.collected)}</strong>
-                        <small>ريال سعودي · خلال الفترة</small>
-                      </button>}
-                      <button className="stat" onClick={() => go("requests")}>
-                        <ClipboardList />
-                        <span>{isStaff ? "طلبات تحتاج مراجعة" : "طلباتك"}</span>
-                        <strong>
-                          {displayNumber(isStaff ? pending.length : s.registrationRequests.length)}
-                        </strong>
-                        <small>
-                          متابعة التسجيل <ArrowUpLeft size={16} />
-                        </small>
-                      </button>
-                      {!ownerId && <button
-                        className="stat"
-                        onClick={() => go(isStaff ? "owners" : "income")}
-                      >
-                        <Users />
-                        <span>
-                          {isStaff ? "الملاك" : TERMS.expectedBoarding}
-                        </span>
-                        <strong>
-                          {isStaff
-                            ? new Set(active.map((h) => h.ownerId)).size
-                            : money(
-                                s.horses.reduce(
-                                  (sum, h) =>
-                                    sum + horseFinance(s, h, month).expected,
-                                  0,
-                                ),
-                              )}
-                        </strong>
-                        <small>
-                          {isStaff ? "أصحاب الخيل النشطة" : "ريال سعودي"}
-                        </small>
-                      </button>}
-                    </div>
-                  </>
-                )}
-                {!isStaff && (
-                  <>
-                <div className="section-heading compact">
-                  <h2>إجراء سريع</h2>
-                </div>
-                <div className="quick-actions">
-                  {isStaff ? (
-                    <>
-                      <Button onClick={() => horseForm()}>
-                        <Plus size={18} />
-                        إضافة خيل
-                      </Button>
-                      <Button onClick={() => go("inventory")}>
-                        <Package size={18} />
-                        حركة مخزون
-                      </Button>
-                      <Button onClick={() => go("income")}>
-                        <Wallet size={18} />
-                        تحصيل
-                      </Button>
-                    </>
-                  ) : (
-                    <Button kind="gold" onClick={newRequest}>
-                      <Plus size={18} />
-                      طلب تسجيل خيل
-                    </Button>
-                  )}
-                </div>
-                <CollectionHistory state={s} owner={!!ownerId} />
-                {!ownerId && <div className="actions">
-                  <Button
-                    kind="outline"
-                    onClick={() =>
-                      void run(() => exportExcel(s, month, isStaff), false)
-                    }
-                  >
-                    <Download size={17} />
-                    Excel
-                  </Button>
-                  <Button
-                    kind="outline"
-                    onClick={() => void run(() => exportPdf(s, month), false)}
-                  >
-                    <Download size={17} />
-                    PDF
-                  </Button>
-                </div>}
-                  </>
-                )}
+                </section>}
+                {isStaff && <HomeFinance stock={<StockOverview items={s.mealTypes} needs={stockNeeds} runway={stockRunway} onItem={id=>{go("inventory");setStockItem(id);}}/>} state={s} month={inventoryDay.slice(0,7)} admin={isAdmin}
+                  onReports={()=>go("reports")} />}
+                {ownerId && <OwnerToday state={s} ownerId={ownerId} day={inventoryDay} onServices={()=>go("services")}/>}
+                {ownerId && s.settings[0]?.whatsapp && <a className="button outline" target="_blank" rel="noopener noreferrer" href={whatsappShareUrl("السلام عليكم، لدي استفسار عن خيلي.",s.settings[0].whatsapp)}>تواصل مع الإسطبل عبر واتساب</a>}
+                {!isStaff && !ownerId && <CollectionHistory state={s}/>}
               </>
             )}
             {tab === "horses" && (
               <>
                 {heading(
-                  `${displayNumber(active.length)} خيل نشطة`,
+                  ownerId ? `خيلك المسجلة ${displayNumber(active.filter(horse => horse.ownerId === ownerId).length)} · طلباتك ${displayNumber(s.registrationRequests.filter(request => request.ownerId === ownerId).length)}` : `${displayNumber(active.length)} خيل نشطة`,
                   isStaff ? (
                     <button
                       className="round-add"
@@ -1797,6 +1659,12 @@ export default function App() {
                     </button>
                   ) : undefined,
                 )}
+                {ownerId && <CollectionHistory state={s} ownerId={ownerId}/>}
+                {ownerId && <div className="actions">
+                  <Button onClick={()=>newRequest()}>＋ تسجيل خيل</Button>
+                  <Button kind="outline" onClick={()=>go("requests")}>طلباتي</Button>
+                  <Button kind="outline" onClick={()=>{setIncomeTab("pending");go("income");}}>{FINANCE.ownerStatement}</Button>
+                </div>}
                 {searchBox}
                 {isStaff && (
                   <div className="actions">
@@ -1901,7 +1769,7 @@ export default function App() {
                                   ? `${FINANCE.today} ${money(dueToday)} ر.س`
                                   : future.length
                                     ? FINANCE.next + " " + displayUpcoming(future)
-                                    : "مسدد"}
+                                    : "سُدد"}
                             </b>
                           );
                         })()}
@@ -1925,18 +1793,20 @@ export default function App() {
                     <button
                       className="round-add"
                       aria-label="طلب تسجيل خيل"
-                      onClick={newRequest}
+                      onClick={()=>newRequest()}
                     >
                       <Plus />
                     </button>
                   ) : undefined,
                 )}
+                {isStaff && <PendingBookings state={s} stableName={name} act={act}/>}
+                {newestFirst(s.registrationRequests.filter(r=>r.requestType==="service_add")).map(r=><ServiceRequestCard key={r.id} request={r} actor={a} act={act}/>)}
                 {/* إسطبلي: الأحدث أولاً بتاريخ الإنشاء (كان بترتيب معرّفات عشوائية). */}
-                {newestFirst(s.registrationRequests)
+                {newestFirst(s.registrationRequests.filter(r=>r.requestType!=="service_add"))
                   .map((r) => (
                     <section className="card" key={r.id}>
                       <div className="spread">
-                        <h2>{r.horseName}</h2>
+                        <h2>{r.horseName}</h2>{r.waitlist && <span className="pill">قائمة الانتظار</span>}
                         <span
                           className={`pill ${r.status === "rejected" ? "red" : ""}`}
                         >
@@ -1977,7 +1847,7 @@ export default function App() {
                             مراجعة وتحديد الرسوم
                           </Button>
                         )}
-                      {!isStaff && r.status === "awaiting_owner_approval" && (
+                      {!isStaff && r.status === "awaiting_owner_approval" && (<>
                         <Button
                           kind="gold"
                           onClick={() =>
@@ -1991,7 +1861,8 @@ export default function App() {
                         >
                           موافقة وتسجيل الخيل
                         </Button>
-                      )}
+                        <Button kind="outline" onClick={()=>confirm("رفض عرض الإيواء","سيُغلق الطلب دون تسجيل الخيل أو إضافة رسوم.",()=>execute({action:"request.accept",id:r.id,data:{decision:"decline"}}))}>رفض العرض</Button>
+                      </>)}
                     </section>
                   ))}
                 {!s.registrationRequests.length && (
@@ -2001,9 +1872,9 @@ export default function App() {
             )}
             {tab === "services" && a && (a.role === "visitor"
               ? <>{heading("احجز موعدك في الإسطبل")}<BookingFlow state={s} actor={a} act={act} mode="visitor" /></>
-              : <>{heading(isStaff ? "الخدمات وحجوزات الملاك والزوار" : "احجز موعدًا لك ولخيلك")}<ServicesPage key={pushTab} initialTab={pushTab} stableName={name} state={s} actor={a} act={act} /></>)}
-            {tab === "bookings" && a?.role === "visitor" && <>{heading("مواعيدك في الإسطبل")}<MyBookings state={s} act={act} /></>}
-            {tab === "notifications" && <NotificationsPanel notifications={notifications} canCompose={isAdmin && !previewing} users={s.users}/>}
+              : <>{heading(isStaff ? "الخدمات وحجوزات الملاك والزوار" : "احجز موعدًا لك ولخيلك")}{ownerId && <AddServiceRequest state={s} actor={a} act={act}/>}<ServicesPage key={pushTab} initialTab={pushTab} stableName={name} state={s} actor={a} act={act} /></>)}
+            {tab === "bookings" && a?.role === "visitor" && <>{heading("مواعيدك في الإسطبل")}<MyBookings state={s} act={act} /><Button kind="outline" onClick={() => go("requests")}>طلباتي</Button></>}
+            {tab === "notifications" && <>{!previewing && !isStaff && <button className="button" onClick={()=>setReportOpen(true)}>إرسال بلاغ أو ملاحظة للإسطبل</button>}<NotificationsPanel key={(stables.current||"")+":"+a.uid} notifications={notifications} canCompose={isAdmin && !previewing} users={s.users} lateOwners={(followUp?.collections.overdue || []).map(r=>s.horses.find(h=>h.id===r.horseId)?.ownerId)}/></>}
             {tab === "inventory" && isStaff && (
               <>
                 {heading(
@@ -2016,31 +1887,32 @@ export default function App() {
                     <Plus />
                   </button>,
                 )}
-                <InventoryDashboard needs={stockNeeds} />
                 {searchBox}
-                {filtered(s.mealTypes, ["name"]).map((m) => (
-                  <section className="card" key={m.id}>
+                <InventoryDashboard needs={stockNeeds}/>
+                <StockOverview items={filtered(s.mealTypes,["name"])} needs={stockNeeds} runway={stockRunway} detail onItem={setStockItem}/>
+                {s.mealTypes.filter(m=>m.id===stockItem && !form && !detail).map((m) => (
+                  <Modal title={m.name} key={m.id} close={()=>setStockItem("")}>
                     <div className="spread">
-                      <h2>{m.name}</h2>
+                      <span>حالة المخزون</span>
                       <span hidden={m.currentStock>m.minThreshold && stockNeeds.items.find(i=>i.id===m.id)!.shortage<=0 && !stockNeeds.items.find(i=>i.id===m.id)!.unscheduled.length}
                         className={`pill ${m.currentStock <= m.minThreshold || stockNeeds.items.find(i => i.id === m.id)!.shortage > 0 ? "red" : ""}`}
                       >
                         {m.currentStock <= 0 ? "نافد" : stockNeeds.items.find(i => i.id === m.id)!.shortage > 0 ? "يحتاج شراء" : stockNeeds.items.find(i => i.id === m.id)!.unscheduled.length ? "مواعيد غير مكتملة" : m.currentStock <= m.minThreshold ? "منخفض" : ""}
                       </span>
                     </div>
-                    <InventoryItemNeeds item={stockNeeds.items.find(i => i.id === m.id)!} end={stockNeeds.end} />
-                    {stockRunway?.items.find(i => i.id === m.id) && <InventoryRunwayPanel name={m.name} item={stockRunway.items.find(i => i.id === m.id)!} today={inventoryDay} horizonEnd={stockRunway.horizonEnd} />}
+                    {m.itemKind!=="supply" && <InventoryItemNeeds item={stockNeeds.items.find(i => i.id === m.id)!} end={stockNeeds.end} />}
+                    {m.itemKind!=="supply" && stockRunway?.items.find(i => i.id === m.id) && <InventoryRunwayPanel name={m.name} item={stockRunway.items.find(i => i.id === m.id)!} today={inventoryDay} horizonEnd={stockRunway.horizonEnd} />}
                     <p className="muted">
                       حد التنبيه {displayQuantity(m.minThreshold)} · آخر سعر شراء للوحدة{" "}
                       {displayPrice(m.pricePerUnit)} ر.س
                     </p>
-                    <p className="muted small">
+                    {m.itemKind==="supply" ? <p>يُصرف هذا الصنف يدويًا.</p> : <><p className="muted small">
                       وحدة الشراء: {m.unit} · تحتوي{" "}
                       {displayQuantity(feedingMeasure(m).unitsPerPurchaseUnit)}{" "}
                       {feedingMeasure(m).unit} · سعر {feedingMeasure(m).unit}:{" "}
                       {displayPrice(feedingUnitPrice(m))} ر.س
                     </p>
-                    <p className="muted small">{m.autoFeedingFrom ? <>الخصم التلقائي مفعّل من {displayDate(m.autoFeedingFrom)}</> : "الخصم التلقائي غير مفعّل؛ أكد الموجود فعليًا أولًا"}</p>
+                    <p className="muted small">{m.autoFeedingFrom ? <>الخصم التلقائي مفعّل من {displayDate(m.autoFeedingFrom)}</> : "الخصم التلقائي غير مفعّل؛ أكد الموجود فعليًا أولًا"}</p></>}
                     {m.feedBatches && <div className="notice"><p>قيمة المخزون المسعّر المتبقي: {money(batchStockValue(m).value)} ر.س · الصرف من أقدم دفعة.</p>
                       {m.feedBatches.filter((b:any)=>b.remaining>0).map((b:any)=><p key={b.id}>{b.unvalued?'رصيد غير مسعّر':'دفعة شراء'}: {displayQuantity(b.remaining)} {m.unit} · {b.unvalued?'القيمة تحتاج اعتمادًا':`${money(b.remainingCents/100)} ر.س`}
                         {b.unvalued && isAdmin && <Button kind="outline" onClick={()=>valueOpening(m,b.id)}>اعتماد قيمة الرصيد</Button>}</p>)}
@@ -2109,11 +1981,43 @@ export default function App() {
                         حذف
                       </button>
                     </div>
-                  </section>
+                  </Modal>
                 ))}
                 {!s.mealTypes.length && <Empty />}
               </>
             )}
+            {isStaff && ["expenses","income","reports"].includes(tab) && <div className="tabs" role="group" aria-label="أقسام المالية">
+              {([["expenses","المصروفات"],["income","الدفعات المستلمة"],...(isAdmin?[["reports","التقارير"]]:[])]).map(([key,label])=>
+                <button key={key} aria-pressed={tab===key} className={tab===key?"selected":""}
+                  onClick={()=>{if(key==="income")setIncomeTab("collected");go(key);}}>{label}</button>)}
+            </div>}
+            {isAdmin && tab==="reports" && <>
+              <MonthSelect label="شهر التقرير" max={inventoryDay.slice(0,7)} value={month} onChange={setMonth}/>
+              <MonthResult state={s} month={month} report/>
+              <HorseNetReport state={s} month={month}/>
+              {reportForecast && <CashForecast forecast={reportForecast}/>}
+              <CollectionHistory state={s} through={monthEnd(month)}/>
+              <MonthlyReports
+                        state={s}
+                        month={month}
+                        admin={isAdmin}
+                        onSave={() =>
+                      confirm(
+                        "حفظ تقرير الشهر",
+                        "يحفظ الأرقام الحالية وتفاصيل تكلفة كل خيل بتاريخ اليوم. لن تتغير هذه النسخة بتعديل الأسعار أو التسجيلات التالية. تُحسب تكلفة المخزون من الصرف المسجل.",
+                        () =>
+                          execute({
+                            action: "finance.snapshot",
+                            data: { month },
+                          }),
+                      )
+                    }
+                      />
+              <div className="actions">
+                        <Button kind="outline" onClick={() => void run(() => exportExcel(s, month, isStaff), false)}><Download size={17} />Excel</Button>
+                        <Button kind="outline" onClick={() => void run(() => exportPdf(s, month), false)}><Download size={17} />PDF</Button>
+                      </div>
+            </>}
             {tab === "income" && (
               <>
                 {heading(
@@ -2122,7 +2026,7 @@ export default function App() {
                 {a.role !== "employee" && <div className="income-summary">
                   <span>التحصيل في {displayMonth(month)}</span>
                   <strong>
-                    {money(stats.collected)} <small>ر.س</small>
+                    {money(stats.collected+(isAdmin?visitorCash(s,month):0))} <small>ر.س</small>
                   </strong>
                 </div>}
                 {searchBox}
@@ -2140,6 +2044,9 @@ export default function App() {
                     المحصل
                   </button>
                 </div>
+                {incomeTab==="collected" && isStaff && <section className="card"><h2>دفعات الزوار</h2>
+                  {s.visitorAccounts.flatMap(account=>(account.payments || []).filter((p:Row)=>!p.void && businessDay(p.paidAt).startsWith(month)).map((p:Row)=><p key={account.id+":"+p.id}>{account.displayName} · {displayDate(p.paidAt)} · {money(p.amount)} ر.س</p>))}
+                  </section>}
                 {incomeTab === "pending"
                   ? statements.filter(row => [row.horse.name,row.horse.ownerName].some(text => String(text || "").includes(search)))
                     .map(row => <CollectionCard key={row.horse.id} row={row} owner={!!ownerId} open={() => collect(row.horse)} />)
@@ -2204,7 +2111,7 @@ export default function App() {
                   {s.inventoryTransactions.filter(t=>t.movementKind==="purchase"&&(t.costPeriod||businessDay(t.paidAt).slice(0,7))===month).sort((a,b)=>String(b.paidAt).localeCompare(String(a.paidAt))).map(t=>{
                     const latest=s.inventoryTransactions.find(x=>x.id===(t.latestCorrectionId||t.id))||t;
                     return <section className="card" key={t.id}>
-                      <div className="spread"><h2>شراء {t.mealName}</h2><span className="pill">مسدد بالكامل</span></div>
+                      <div className="spread"><h2>شراء {t.mealName}</h2><span className="pill">سُدد بالكامل</span></div>
                       <p>الكمية: {displayQuantity(latest.correctedQuantity??t.amount)} {t.unit}</p>
                       <div className="spread"><span>إجمالي المدفوع</span><b>{money(latest.correctedTotal??t.total)} ر.س</b></div>
                       <p className="muted small">تاريخ الشراء والسداد: {displayDate(t.paidAt)}</p>
@@ -2224,8 +2131,8 @@ export default function App() {
                     المغلق.
                   </p>
                 )}
-                {expenseState.expenses.filter(e=>!e.accountChargeOnly && !isFeedPurchase(expenseState,e)).map((e) => (
-                  <section className="card" key={e.id}>
+                {expenseState.expenses.filter(e=>!e.accountChargeOnly && !isFeedPurchase(expenseState,e)).sort((a,b)=>Number(expensePaid(s,a.id,month)>=expensePlan(s,a,month))-Number(expensePaid(s,b.id,month)>=expensePlan(s,b,month))).map((e) => (
+                  <section className="card" key={e.id} id={"expense-" + e.id} tabIndex={-1}>
                     <div className="spread">
                       <h2>{e.name}</h2>
                       <b>{money(e.cost)} ر.س</b>
@@ -2261,10 +2168,10 @@ export default function App() {
                     )}
                     <div className="payment-summary">
                       <span>
-                        المسدد: {money(expensePaid(s, e.id, month))}{" "}
+                        سُدد: {money(expensePaid(s, e.id, month))}{" "}
                         ر.س
                       </span>
-                      {expensePlan(s,e,month)<=expensePaid(s,e.id,month)?<b>مسدد بالكامل</b>:<b>
+                      {expensePlan(s,e,month)<=expensePaid(s,e.id,month)?<b>سُدد بالكامل</b>:<b>
                         متبقي{" "}
                         {money(
                           Math.max(
@@ -2453,9 +2360,7 @@ export default function App() {
                       <p className="muted">
                         إجمالي التحصيل المسجل:{" "}
                         {money(
-                          s.income
-                            .filter((i) => i.ownerId === o.id)
-                            .reduce((sum, i) => sum + Number(i.amount || 0), 0),
+                          ownerReceiptSummary(s, o.id).total,
                         )}{" "}
                         ر.س
                       </p>
@@ -2761,24 +2666,7 @@ export default function App() {
       </main>
       <FeedbackLauncher visible={!!isAdmin && a?.dataReady === true && !feedbackOpen && !helpOpen && !form && !detail && !accountHorseId && !releaseOpen && !accountMenuOpen && !busy && !tourOpen} onOpen={()=>setFeedbackOpen(true)}/>
       {tourOpen && (a || authPhase === "signed-out") && <ProductTour steps={tourSteps(a).filter(step => step.id !== "switch" || canPreview(rawActor, isPlatformAdmin))} name={a?.displayName || ""} prepare={prepareTourStep} onClose={closeTour} />}
-      {a && (
-        <nav className="bottom-nav" aria-label="التنقل الرئيسي">
-          {nav.map(([key, label, Icon]) => {
-            const I = Icon as typeof LayoutDashboard;
-            return (
-              <button
-                key={String(key)}
-                data-tour-tab={String(key)}
-                className={tab === key ? "active" : ""}
-                onClick={() => go(String(key))}
-              >
-                <I size={22} />
-                <span>{String(label)}</span>
-              </button>
-            );
-          })}
-        </nav>
-      )}
+      {navigation}
       {toast && (
         <div className="toast" role="status">
           <Check size={18} />
@@ -2820,7 +2708,7 @@ export default function App() {
       )}
       {reportOpen && a && <ReportSheet key={a.uid + ":" + stables.current} memberships={[{ id: stables.current!, name, role: a.role }]} close={() => setReportOpen(false)} />}
       {helpOpen && a && <Modal title="التعليمات" close={()=>setHelpOpen(false)}><HelpPanel primary={isPrimaryAdmin} role={a.role}/></Modal>}
-      {feedbackOpen && isAdmin && a?.dataReady && <Modal title="بلاغات التطبيق" close={()=>{if(!busy)setFeedbackOpen(false);}}><FeedbackPanel primary={isAdmin} actor={a} onBusy={setBusy}/></Modal>}
+      {feedbackOpen && isAdmin && a?.dataReady && <Modal title="صندوق البلاغات" close={()=>{if(!busy)setFeedbackOpen(false);}}><FeedbackPanel primary={isAdmin} actor={a} onBusy={setBusy}/></Modal>}
       {deviceLogin?.expired && !renewDismissed && !loginOpen && (
         <Modal title="جدّد دخولك ببصمتك" close={() => { if (!busy) setRenewDismissed(true); }}>
           <RenewSessionPanel account={deviceLogin.account} busy={busy} error={renewError} onRenew={() => void fingerprintLogin()} onOther={otherAccount} />
@@ -2831,7 +2719,7 @@ export default function App() {
           {/* إسطبلي: شاشة الدخول الواحدة (البريد وكلمة المرور، إنشاء حساب، نسيت كلمة المرور، Google، ثم البصمة). */}
           <SignInPanel
             intro="سجّل دخولك للوصول إلى لوحة المعلومات وطلبات الخيل."
-            note="عضو في إسطبل؟ ادخل بالحساب الذي انضممت به (بكلمة مرور أو بحساب Google). صاحب إسطبل جديد؟ ادخل ثم أنشئ إسطبلك."
+            note="عضو في إسطبل؟ ادخل بالحساب الذي انضممت به (بكلمة مرور أو بحساب Google). مالك إسطبل جديد؟ ادخل ثم أنشئ إسطبلك."
             disabled={busy} notice={error} onBusy={setSignInBusy}
             biometric={deviceLogin && <BiometricLoginOption account={deviceLogin.account} busy={busy || signInBusy} onLogin={() => void fingerprintLogin()} onOther={otherAccount} />}
             onDemo={async (account) => {
@@ -2931,40 +2819,6 @@ function MenuLink({
       {!!count && <b className="pill">{displayNumber(count)}</b>}
       <ChevronLeft size={18} />
     </button>
-  );
-}
-function Modal({
-  title,
-  children,
-  close,
-}: {
-  title: string;
-  children: ReactNode;
-  close: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-    return () => ref.current?.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      dir="rtl"
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-      aria-label={title}
-    >
-      <div className="modal-heading">
-        <h2>{title}</h2>
-        <button className="icon-button" onClick={close} aria-label="إغلاق">
-          <X />
-        </button>
-      </div>
-      <div className="modal-body">{children}</div>
-    </dialog>
   );
 }
 function FormView({
@@ -3119,13 +2973,15 @@ function FormView({
                 value={v[f.name] ?? ""}
                 onChange={(e) => update(f.name, e.target.value)}
               />
+            ) : f.type === "number" ? (
+              <DecimalInput required={f.required} min={f.min} max={f.max} step={f.step ?? 0.01}
+                value={v[f.name] ?? ""} onChange={(e) => update(f.name, e.target.value)} />
             ) : (
               <input
                 type={f.type || "text"}
                 required={f.required}
                 min={f.min}
                 max={f.max}
-                step={f.type === "number" ? f.step ?? 0.01 : undefined}
                 maxLength={f.type === "text" || !f.type ? 500 : undefined}
                 value={v[f.name] ?? ""}
                 onChange={(e) => update(f.name, e.target.value)}
@@ -3133,7 +2989,7 @@ function FormView({
             )}
           </label>
         ))}
-      {form.feeding && <FeedingEditor plans={v.feeding || []} meals={state.mealTypes} month={today().slice(0,7)} onChange={plans=>update("feeding",plans)} />}
+      {form.feeding && <FeedingEditor plans={v.feeding || []} meals={state.mealTypes.filter(m=>m.itemKind!=="supply")} month={today().slice(0,7)} onChange={plans=>update("feeding",plans)} />}
       {form.horses && v.allocationScope === "selected" && (
         <fieldset>
           <legend>ربط المصروف بالخيل</legend>

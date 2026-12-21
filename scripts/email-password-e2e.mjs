@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // إسطبلي: الدخول بالبريد وكلمة المرور على التطبيق الحقيقي ومحاكي Firebase الحقيقي (الدخول، القواعد، وظائف الخادم).
 // يُشغَّل داخل emulators:exec بعد ui-e2e (scripts/test-all.mjs)، أو وحده:
 //   EMULATOR_CONFIG=../firebase.ui.json firebase emulators:exec --config firebase.ui.json --project demo-stables \
@@ -8,7 +9,7 @@
 //   • الخروج والدخول من جديد بكلمة المرور، كلمة مرور خطأ، و«نسيت كلمة المرور؟» برسالة واحدة ورمز لا يصدر إلا لبريد مسجَّل.
 //   • زوايا الاستيلاء على الحساب: التسجيل ببريد الغير، دخول صاحب البريد بـGoogle بعده، عضو أضافه المدير ببريده،
 //     وإعادة تعيين كلمة المرور التي تؤكد البريد.
-// منافذ 247xx فقط، ومتصفح واحد. لا يتصل بأي مشروع حقيقي.
+// إسطبلي: متصفح واحد على منافذ الاختبار المحلية، والوسيط على المنفذ 24711.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -16,13 +17,16 @@ import { join, resolve } from "node:path";
 import { root } from "./env.mjs";
 import { startProxy } from "./serve.mjs";
 
-const CONFIG = "firebase.ui.json", PROJECT = "demo-stables", PORT = 24711;
+// إسطبلي: يقبل الفحص إعدادي المحاكي المحليين فقط.
+const CONFIG = process.env.EMULATOR_CONFIG === "../firebase.json" ? "firebase.json" : "firebase.ui.json";
+const PROJECT = "demo-stables", PORT = 24711;
 const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = resolve(root, process.env.UI_E2E_OUTPUT || ".qa-results/e2e");
 const BRAND = JSON.parse(readFileSync(join(root, "brand.json"), "utf8")).name;
 const emulators = JSON.parse(readFileSync(join(root, CONFIG), "utf8")).emulators;
 const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST || "", authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || "";
-if (!firestoreHost.endsWith(`:${emulators.firestore.port}`) || !authHost.endsWith(`:${emulators.auth.port}`)) {
+const localHost = (host, port) => ["127.0.0.1", "localhost", "[::1]"].some(name => host === `${name}:${port}`);
+if (!localHost(firestoreHost, emulators.firestore.port) || !localHost(authHost, emulators.auth.port)) {
   console.error(`✗ يعمل هذا الفحص داخل emulators:exec --config ${CONFIG} فقط`);
   process.exit(1);
 }
@@ -126,7 +130,7 @@ const dismissIntro = async () => {
   for (let i = 0, quiet = 0; i < 30 && quiet < 3; i++) {
     const release = page.getByRole("dialog", { name: /^ما الجديد في/ }), skip = page.locator(".tour-skip");
     if (await skip.isVisible()) { await skip.click(); quiet = 0; }
-    else if (await release.isVisible()) { await release.getByRole("button", { name: "إغلاق", exact: true }).click(); quiet = 0; }
+    else if (await release.isVisible()) { await release.getByRole("button", {name:/^(إغلاق|رجوع)$/}).click(); quiet = 0; }
     else quiet++;
     await sleep(350);
   }
@@ -232,7 +236,8 @@ try {
     await create.getByLabel("وصف الإسطبل وخدماته").fill("إيواء وتدريب ودروس ركوب للمبتدئين");
     await create.getByLabel("رابط موقع الإسطبل على الخريطة").fill("https://www.google.com/maps?q=24.713600,46.675300");
     await create.getByRole("button", { name: "إنشاء الإسطبل", exact: true }).click();
-    await mainNav().waitFor({ timeout: 60000 });
+    // إسطبلي: لصاحب الإسطبل شريط خاص، وننتظر زر الخيل حتى يكتمل دخوله.
+    await mainNav().getByRole("button", { name: "الخيل", exact: true }).waitFor({ timeout: 60000 });
     await dismissIntro();
     await shot("stable-created");
     const made = await eventually(async () => { const docs = (await db.collection("stables").where("name", "==", STABLE_NAME).get()).docs; assert.equal(docs.length, 1); return docs[0]; });
@@ -263,7 +268,8 @@ try {
     await dialog.getByRole("alert").filter({ hasText: "البريد الإلكتروني أو كلمة المرور غير صحيحة" }).waitFor();
     await dialog.getByLabel("كلمة المرور", { exact: true }).fill(PASSWORD);
     await dialog.getByRole("button", { name: "تسجيل الدخول", exact: true }).click();
-    await mainNav().waitFor({ timeout: 60000 });
+    // إسطبلي: لصاحب الإسطبل شريط خاص، وننتظر زر الخيل حتى يكتمل دخوله.
+    await mainNav().getByRole("button", { name: "الخيل", exact: true }).waitFor({ timeout: 60000 });
     assert.equal(await verifyScreen().count(), 0);
     await dismissIntro();
     await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();

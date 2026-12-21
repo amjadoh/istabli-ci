@@ -1,0 +1,70 @@
+import {ensure,type Row,type State} from "./domain";
+import {accountingStart} from "./accounting-boundary";
+import {refreshAccountBalance} from "./accounts";
+import {businessDay} from "./dates";
+import {horsePresentOn} from "./feeding";
+import {addDays,DAY_NAMES,MAX_SERVICE_CHARGES,slotStart,subscriptionPrice,validTime,weekday} from "./services";
+
+export type Schedule={mode:"auto"|"confirm";days:number[];time:string};
+export function readSchedule(input:any):Schedule|null {
+  if(!input)return null;
+  ensure(["auto","confirm"].includes(input.mode) && validTime(input.time) && Array.isArray(input.days)
+    && input.days.length>0 && input.days.length<=7 && input.days.every((d:unknown)=>Number.isInteger(d) && Number(d)>=0 && Number(d)<=6),"اختر أيام الخدمة وموعدها وطريقة متابعتها");
+  return {mode:input.mode,days:[...new Set<number>(input.days)].sort((a,b)=>a-b),time:input.time};
+}
+export const scheduleLabel=(s?:Schedule|null)=>s ? s.days.map(d=>DAY_NAMES[d]).join("، ")+" · "+s.time+" · "+
+  (s.mode==="auto"?"تُحسب بمرور الموعد ما لم يُسجّل أنها لم تتم":"تُحسب بعد تأكيد الفريق") : "";
+export function agreedSchedule(schedule:Schedule|null|undefined,instant:string){
+  if(!schedule)return {};
+  const today=businessDay(instant);
+  return {schedule:{...schedule},nextServiceDay:slotStart(today,schedule.time)<Date.parse(instant)?addDays(today,1):today};
+}
+
+/** تُستدعى داخل معاملة الإسطبل. لكل خيل وخدمة ويوم سجل واحد، ويبقى تاريخ التنفيذ مستقلًا عن تاريخ القيد. */
+export function recordDueServices(s:State,instant:string){
+  const today=businessDay(instant),start=accountingStart(s),now=Date.parse(instant);
+  for(const horse of s.horses){
+    let charged=false;
+    for(const sub of horse.services||[]){
+      const plan:Schedule|undefined=sub.schedule;
+      if(!plan || !sub.nextServiceDay)continue;
+      let day=String(sub.nextServiceDay);
+      if(start && day<start)day=start;
+      // لا تتقدم نقطة المتابعة قبل أن يُسجَّل الموعد أو يتبين أنه خارج أيام الاتفاق.
+      for(;day<=today;day=addDays(day,1)){
+        const at=slotStart(day,plan.time);
+        if(sub.scheduleEndsAt && at>=Date.parse(sub.scheduleEndsAt)){
+          delete sub.schedule;delete sub.nextServiceDay;delete sub.scheduleEndsAt;break;
+        }
+        if(at>now)break;
+        const price=subscriptionPrice(sub,day.slice(0,7));
+        if(price===null || !plan.days.includes(weekday(day)) || !horsePresentOn(horse,day))continue;
+        const records:Row[]=horse.serviceCharges ||= [];
+        const id="schedule_"+sub.serviceId+"_"+day;
+        if(records.some(c=>c.id===id))continue;
+        ensure(records.length<MAX_SERVICE_CHARGES,"اكتمل سجل خدمات الخيل؛ راجع الإدارة قبل تسجيل خدمة أخرى");
+        const pending=plan.mode==="confirm",perUse=sub.billing==="per_use";
+        const closed=s.financialPeriods.some(p=>p.closed && p.id===day.slice(0,7));
+        const row={id,source:"scheduled",serviceId:sub.serviceId,name:sub.name,unit:sub.unit||"",billing:sub.billing,
+          date:closed?today:day,scheduledFor:day,time:plan.time,mode:plan.mode,pending,quantity:1,unitPrice:price,
+          amount:!pending && perUse?price:0,version:0,createdAt:instant};
+        records.push(row);charged=true;
+        // عند بدء شهر جديد قد تنتظر الفترة السابقة الإغلاق قبل أول مزامنة. أضف الموعد إلى أساسها وحده.
+        if(day.slice(0,7)<today.slice(0,7) && !closed){
+          const period=s.financialPeriods.find(p=>!p.closed && p.id<=day.slice(0,7));
+          const prior=period?.basis?.horses?.find((h:Row)=>h.id===horse.id);
+          if(prior && !(prior.serviceCharges||[]).some((c:Row)=>c.id===id))(prior.serviceCharges ||= []).push({...row});
+        }
+      }
+      if(sub.schedule)sub.nextServiceDay=day;
+    }
+    if(charged){
+      horse.updatedAt=instant;
+      if(horse.accountVersion)refreshAccountBalance(s,horse,today,instant);
+    }
+  }
+}
+export function dayServices(s:State,day:string){
+  return s.horses.flatMap(horse=>(horse.serviceCharges||[]).filter((r:Row)=>r.source==="scheduled" && r.scheduledFor===day)
+    .map((record:Row)=>({horse,record}))) as {horse:Row;record:Row}[];
+}

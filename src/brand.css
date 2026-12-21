@@ -44,6 +44,22 @@ html[data-theme] .startup-content :is(h1,p) { color: var(--opening-ink); }
   width: 100%; background: var(--surface-2); border: 1.5px solid var(--brand-edge);
   color: var(--ink) !important; font-weight: 700;
 }
-.app.clear-light dialog:has(.release-notes) .modal-heading .icon-button {
+.app.clear-light dialog:has(.release-notes) .modal-heading [aria-label="رجوع"] {
   border: 1.5px solid var(--brand-edge); outline-color: var(--brand-edge);
 }
+
+.app.clear-light :is(.card,.hf-card,.horse-card,.inventory-dashboard){
+  border:1px solid color-mix(in srgb,var(--metal-edge) 22%,var(--line));
+  border-radius:20px;
+  background:radial-gradient(130% 120% at 15% 0%,var(--metal-top),var(--surface-2) 55%,var(--metal-bottom));
+  box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 8%,transparent);
+}
+.app.clear-light .silver-feature{border-color:color-mix(in srgb,var(--metal-edge) 55%,var(--line))}
+.app.clear-light .page-back,.app.clear-light .layer-back{position:sticky;top:0;z-index:2;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px 14px}
+.app.clear-light .action-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:6px}
+.app.clear-light .action-chips button{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:6px;font:inherit}
+.app.clear-light .action-chips b,.app.clear-light .hf-tiles span{display:block}
+.app.clear-light .account-popover h3{margin:8px 10px 0;font-size:.85rem}
+.app.clear-light .movement-line progress{accent-color:var(--brand-edge)}
+.app.clear-light .bottom-nav{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
+.app.clear-light .modal-heading{position:sticky;top:0;z-index:2;background:var(--surface)}

@@ -5,6 +5,7 @@ import {
   type State,
   type Actor,
 } from "../../functions/src/domain";
+import {agreedSchedule,recordDueServices} from "../../functions/src/service-schedule";
 import { accountRevision } from "../../functions/src/accounts";
 import { horseFinance } from "../../functions/src/finance";
 import { businessDay } from "../../functions/src/dates";
@@ -225,6 +226,12 @@ if (new URLSearchParams(location.search).get("scenario") === "follow-up") {
     // label its cash forecast as incomplete even when the card is collapsed.
     s.expenses.find(expense=>expense.id===salaryId)!.startMonth="2026-09";
   }
+  if (new URLSearchParams(location.search).has("review")) {
+    s.mealTypes.push({id:"unpriced", name:"صنف بلا سعر", unit:"كجم", currentStock:2, pricePerUnit:0});
+    s.expenses.push({id:"review-expense", name:"مصروف للمراجعة", cost:-1, frequency:"once", incurredAt:"2026-10-21", horseIds:[]});
+  }
+  if (new URLSearchParams(location.search).has("clean")) s = emptyState();
+  if (new URLSearchParams(location.search).get("role") === "employee") a.role = "employee";
 }
 type StartupProgress = { stage: "session" | "access" | "data" | "maintenance" | "ready"; completed: number; total: number };
 export type StableMembership = { id: string; name: string; role: string };
@@ -302,6 +309,13 @@ if(new URLSearchParams(location.search).get("scenario")==="services"){
     s.expenses.push({id:"owner_vet", name:"زيارة بيطرية", frequency:"once", incurredAt:"2026-10-10", allocations:{qa_horse:99.99}});
     s.horses.push({id:"qa_paid",name:"خيل مسدد",ownerId:horse.ownerId,ownerName:horse.ownerName,
       status:"boarding",dueDate:"2026-11-01",entryDate:"2026-11-01",boardingFee:212.46,feeding:[]});
+  }
+  if(new URLSearchParams(location.search).has("serviceDay")){
+    const day=businessDay(now), schedule={mode:"confirm" as const,days:[new Date(day+"T12:00:00Z").getUTCDay()],time:"08:00"};
+    const horse=s.horses.find(h=>h.id==="qa_horse")!;
+    Object.assign(horse.services.find((x:any)=>x.serviceId==="walker"),agreedSchedule(schedule,day+"T00:00:00Z"));
+    recordDueServices(s,now);
+    run("service.save",{kind:"horse",name:"خدمة اختبار إضافية",billing:"per_use",unit:"session",price:125.5,inRegistration:true},"service_qa_extra");
   }
   const role=new URLSearchParams(location.search).get("role");
   if(role==="owner"){a.uid="qa_owner_user";a.ownerRecordId="qa_owner";a.role="owner";a.displayName="مالك تجريبي";}

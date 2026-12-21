@@ -220,7 +220,14 @@ export function matchesSearch(input: string, ...texts: string[]): boolean {
 }
 
 // ---------- الصفحة العامة ----------
+export type Reception = "" | "open" | "wait" | "full";
+export const receptionLabel = (value: unknown) => value === "open" ? "فيه أماكن للإيواء" : value === "wait" ? "قائمة انتظار" : value === "full" ? "مكتمل حاليًا" : "لم تُحدّد حالة الاستقبال";
+export function readReception(value:unknown):Reception {
+  if(value === "open" || value === "wait" || value === "full" || value === "") return value;
+  throw new Error("اختر حالة الاستقبال");
+}
 export type PageContent = {
+  reception?:Reception; receptionDate?:string; boardingPrice?:number|null;
   name: string; city: string; district: string; description: string;
   whatsapp: string; website: string; logo: boolean; cover: boolean;
   /** إسطبلي: رابط موقع الإسطبل على خرائط Google (اختياري في النسخ القديمة). */
@@ -238,7 +245,7 @@ export function publicServices(services: Record<string, any>[]): PublicService[]
 /** الحقول الوحيدة المسموح وجودها في publicStables/{id}. أي حقل غيرها يُفشل الفحوص. */
 export const PUBLIC_STABLE_KEYS = [
   "name", "city", "district", "description", "whatsapp", "website", "logo", "cover", "badges",
-  "services", "version", "cityKey", "nameKey", "keywords", "publishedAt", "mapUrl",
+  "services", "version", "cityKey", "nameKey", "keywords", "publishedAt", "mapUrl", "reception", "receptionDate", "boardingPrice",
 ] as const;
 /** النسخة العامة: تُبنى من النسخة التي راجعها المشرف بالذات، بحقول مسموحة صراحة فقط. */
 export function publicDocument(content: PageContent, version: number, badges: string[], services: PublicService[], publishedAt: unknown) {
@@ -250,6 +257,9 @@ export function publicDocument(content: PageContent, version: number, badges: st
     whatsapp: content.whatsapp,
     website: content.website,
     mapUrl: content.mapUrl || "",
+    boardingPrice: typeof content.boardingPrice==="number" && Number.isFinite(content.boardingPrice) && content.boardingPrice>=0 ? content.boardingPrice : null,
+    reception: readReception(content.reception ?? ""),
+    receptionDate: content.reception && /^\d{4}-\d{2}-\d{2}$/.test(content.receptionDate || "") ? content.receptionDate : "",
     logo: content.logo ? version : 0,
     cover: content.cover ? version : 0,
     badges,
@@ -262,7 +272,7 @@ export function publicDocument(content: PageContent, version: number, badges: st
   };
 }
 export type PageState = {
-  options: { description: string; publishWhatsapp: boolean; website: string; cover: number; mapUrl?: string };
+  options: { description: string; publishWhatsapp: boolean; website: string; cover: number; mapUrl?: string; reception?:Reception; receptionDate?:string };
   lastVersion: number;
   request: null | { version: number; status: "pending" | "rejected" | "withdrawn"; reason?: string };
   live: null | { version: number };
@@ -300,9 +310,9 @@ export const DEFAULT_TRANSPARENCY =
 export const reportPath = (value: unknown) =>
   typeof value === "string" ? value.slice(0, 60).replace(/\/(i|s)\/[^/]+/g, "/$1/…") : "";
 
-export const REPORT_KINDS = { problem: "مشكلة", suggestion: "اقتراح" } as const;
+export const REPORT_KINDS = { problem: "مشكلة", suggestion: "اقتراح", note:"ملاحظة" } as const;
 export type ReportKind = keyof typeof REPORT_KINDS;
 export function reportKind(value: unknown): ReportKind {
-  if (value !== "problem" && value !== "suggestion") throw new InputError("اختر نوع البلاغ");
+  if (value !== "problem" && value !== "suggestion" && value !== "note") throw new InputError("اختر نوع البلاغ");
   return value;
 }

@@ -258,6 +258,10 @@ export function correctFeedBatch(
       }
     }
   }
+  for (const movement of s.inventoryTransactions.filter(t => t.movementKind === "manual_issue" && t.mealTypeId === meal.id)) {
+    for (const part of (movement.batchPortions || []) as FeedPortion[])
+      if (part.batchId === id) active.push({ movement, portion: movement, part });
+  }
   let allocatedQuantity = 0,
     allocatedCents = 0;
   const activeQuantity = stockPrecision(
@@ -277,14 +281,16 @@ export function correctFeedBatch(
       delta = next - part.valueCents;
     allocatedCents = cumulative;
     if (!delta) continue;
+    const manual = movement.movementKind === "manual_issue";
+    const issueDay = manual ? businessDay(movement.createdAt) : movement.feedingDate;
     changes.push({
-      id: `${movement.id}:${portion.horseId}`,
-      horseId: portion.horseId,
-      date: movement.feedingDate,
+      id: manual ? movement.id : `${movement.id}:${portion.horseId}`,
+      ...(manual ? { manualIssueId: movement.id } : { horseId: portion.horseId }),
+      date: issueDay,
       previousCents: part.valueCents,
       valueCents: next,
       closedPeriod: s.financialPeriods.some(
-        (p) => p.id === movement.feedingDate.slice(0, 7) && p.closed,
+        (p) => p.id === issueDay.slice(0, 7) && p.closed,
       ),
     });
     part.valueCents = next;

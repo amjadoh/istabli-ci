@@ -2,6 +2,9 @@
 // القائمة مغلقة: أي أمر ليس هنا يُرفض. اختبار العزل بين الإسطبلات يمر على كل مفاتيحها.
 import type { Collection } from "./domain";
 export const needs: Record<string, Collection[]> = {
+  "service.add.request":["horses","services","registrationRequests"],
+  "service.add.review":["services","registrationRequests"],
+  "service.add.respond":["services","registrationRequests"],
   "owner.save": ["owners", "horses"],
   // إسطبلي: الزائر المقبول طلبه يحصل على سجل مالك؛ تُقرأ سجلات الملاك كي لا يتكرر.
   "request.accept": ["registrationRequests", "horses", "owners"],
@@ -33,7 +36,7 @@ export const needs: Record<string, Collection[]> = {
     "mealTypes",
     "income",
     "expensePayments",
-    "financialReports",
+    "financialReports", "visitorAccounts",
   ],
   "income.collect": ["horses", "expenses", "income"],
   "income.pay": ["horses", "expenses", "income"],
@@ -47,7 +50,7 @@ export const needs: Record<string, Collection[]> = {
   "request.create": ["services", "registrationRequests"],
   "request.review": ["registrationRequests", "services"],
   // إسطبلي: إيقاف خدمة حجز يلغي حجوزاتها القادمة ويُنقص عدادات مواعيدها في نفس المعاملة.
-  "service.save": ["services", "bookings", "bookingSlots"],
+  "service.save": ["services", "bookings", "bookingSlots", "horses"],
   "horse.services.save": ["services"],
   "service.record": ["services"],
   "service.record.cancel": [],
@@ -56,8 +59,8 @@ export const needs: Record<string, Collection[]> = {
   "booking.cancel": ["bookings", "bookingSlots", "visitorAccounts"],
   "booking.move": ["services", "bookings", "bookingSlots", "visitorAccounts"],
   "booking.attendance": ["bookings", "visitorAccounts"],
-  "visitor.payment": ["visitorAccounts"],
-  "visitor.payment.void": ["visitorAccounts"],
+  "visitor.payment": ["visitorAccounts","financialPeriods","settings"],
+  "visitor.payment.void": ["visitorAccounts","financialPeriods"],
 };
 // Financial mutations and rollover must see one transactional basis.
 for (const action of [
@@ -86,6 +89,7 @@ for (const action of [
   "income.correct",
   "income.void",
   "income.collect",
+  "service.performance", "service.add.review", "service.add.respond",
   "horse.services.save",
   "service.record",
   "service.record.cancel",

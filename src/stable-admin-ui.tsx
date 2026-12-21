@@ -70,7 +70,7 @@ export function SampleDataControl({ active, onChanged }: { active: boolean; onCh
       {asking && (
         <div className="notice" role="alertdialog" aria-label={active ? "تأكيد مسح البيانات التجريبية" : "تأكيد إضافة البيانات التجريبية"}>
           <p>{active
-            ? "تُحذف الخيل والملاك والأعلاف والمصاريف والخدمات والحجوزات التجريبية. ما عدّلته منها يبقى كما هو."
+            ? "تُحذف الخيل والملاك والعلف والمصاريف والخدمات والحجوزات التجريبية. ما عدّلته منها يبقى كما هو."
             : "تُضاف خيل وملاك وأعلاف ومصاريف وخدمات وحجوزات موسومة «تجريبي» لترى التطبيق ممتلئًا. تمسحها متى شئت من هنا."}</p>
           <div className="actions">
             <button type="button" className="button gold" disabled={busy} onClick={() => void run()}>{busy ? "جارٍ التنفيذ…" : active ? "امسحها" : "أضفها"}</button>
@@ -188,12 +188,13 @@ const PAGE_STATE: Record<string, string> = { draft: "مسودة", pending: "با
 /** الصفحة العامة: ما يُنشر يُؤخذ من بيانات الإسطبل (الاسم، المدينة، الشعار) ومن هذه الشاشة، ولا يظهر للناس إلا بعد اعتماد إدارة المنصة. */
 export function PagePanel({ stableId, logo = "", onEditIdentity }: { stableId: string; logo?: string; onEditIdentity: () => void }) {
   const [info, setInfo] = useState<PageInfo | null>(null);
+  const [reception,setReception] = useState("");
   const [description, setDescription] = useState(""), [publishWhatsapp, setPublishWhatsapp] = useState(false), [website, setWebsite] = useState(""), [mapUrl, setMapUrl] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [done, setDone] = useState(""), [confirm, setConfirm] = useState<"" | "withdraw" | "contact">("");
   const load = async (fill: boolean) => {
     const next = await pageInfo();
     setInfo(next);
-    if (fill) { setDescription(next.page.options.description); setPublishWhatsapp(next.page.options.publishWhatsapp); setWebsite(next.page.options.website); setMapUrl(next.page.options.mapUrl || ""); }
+    if (fill) { setReception(next.page.options.reception || ""); setDescription(next.page.options.description); setPublishWhatsapp(next.page.options.publishWhatsapp); setWebsite(next.page.options.website); setMapUrl(next.page.options.mapUrl || ""); }
   };
   useEffect(() => { load(true).catch((e) => setError(errorText(e))); }, [stableId]);
   const work = async (fn: () => Promise<unknown>, message: string) => {
@@ -204,7 +205,7 @@ export function PagePanel({ stableId, logo = "", onEditIdentity }: { stableId: s
   if (!info) return error ? <p className="notice" role="alert">{error}</p> : <p className="muted" role="status">جارٍ التحميل…</p>;
   const { page, stable } = info;
   const state = page.live ? "published" : page.hidden ? (page.hidden.by === "manager" ? "withdrawn" : "hidden") : page.request?.status === "pending" ? "pending" : "draft";
-  const save = () => pageCommand("save", { description: description.trim(), publishWhatsapp, website: website.trim(), mapUrl: mapUrl.trim() });
+  const save = () => pageCommand("save", { reception, description: description.trim(), publishWhatsapp, website: website.trim(), mapUrl: mapUrl.trim() });
   const link = publicPageLink(shareOrigin(), stableId);
   return (
     <div dir="rtl">
@@ -222,7 +223,10 @@ export function PagePanel({ stableId, logo = "", onEditIdentity }: { stableId: s
         <div><b><bdi dir="auto">{stable.name}</bdi></b><small>{[stable.city, stable.district].filter(Boolean).join(" · ") || "أضف المدينة من بيانات الإسطبل"}</small></div>
       </div>
       <p className="muted small">الاسم والمدينة والشعار من «بيانات الإسطبل». <button type="button" className="text-link" onClick={onEditIdentity}>تعديل بيانات الإسطبل</button></p>
-      <label className="field"><span>وصف قصير لإسطبلك</span>
+      <label className="field"><span>حالة الاستقبال</span><select value={reception} onChange={e=>setReception(e.target.value)}>
+        <option value="">لم تُحدّد</option><option value="open">فيه أماكن للإيواء</option><option value="wait">قائمة انتظار</option><option value="full">مكتمل حاليًا</option>
+      </select></label>
+      <label className="field"><span>التعريف بالإسطبل</span>
         <textarea value={description} maxLength={400} placeholder="مثال: إيواء وتدريب ودروس ركوب للمبتدئين" onChange={(event) => setDescription(event.target.value)} /></label>
       {info.cover && <img className="cover-preview" src={info.cover} alt="صورة الغلاف" />}
       <ImagePick label="صورة الغلاف" value={info.cover} maxSide={1280} hint="اختيارية. صورة عريضة للإسطبل تظهر أعلى صفحته."

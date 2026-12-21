@@ -11,7 +11,7 @@ import { ImagePick, StableAvatar } from "./layers-ui";
 import "./stable-gate.css";
 
 const ROLE_LABELS: Record<string, string> = {
-  admin: "مدير الإسطبل",
+  admin: "مالك الإسطبل",
   employee: "موظف التشغيل",
   owner: "مالك خيل",
   viewer: "مشاهد",
@@ -110,7 +110,7 @@ export function StableGate({
   }
   const invited = (
     <p className="muted small stable-gate-invited">
-      عضو مدعو لإسطبل قائم؟ افتح رابط الدعوة الذي أرسله لك، أو اطلب من مدير الإسطبل إضافة بريدك
+      عضو مدعو لإسطبل قائم؟ افتح رابط الدعوة الذي أرسله لك، أو اطلب من مالك الإسطبل إضافة بريدك
       {stables.email ? <> <bdi dir="ltr" className="ltr">{stables.email}</bdi></> : null} ثم افتح التطبيق من جديد.
     </p>
   );

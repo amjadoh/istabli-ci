@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // إسطبلي (المرحلة ٣): فحص شاشات ما قبل الدخول بمقاس الجوال، ببيانات مصطنعة داخل المتصفح (بلا خادم).
 // الترحيب بثلاثة اختيارات، دليل الإسطبلات والبحث، صفحة الإسطبل العامة، رابط الدعوة، «عن إسطبلي»، البلاغ،
 // شعار الإسطبل عند الإنشاء (يُصغَّر في المتصفح)، روابط الدعوة والصفحة العامة للمدير، ولوحة المشرف.
@@ -80,17 +81,17 @@ if (require.main !== module) return;
       await page.getByRole("button", {name:"إرسال بلاغ أو اقتراح"}).click();
       await changing.getByText("الجهة المستلمة · إدارة المنصة", {exact:true}).waitFor();
 
-      // إسطبلي: اختر المدينة قبل تحميل صفحة أخرى، ثم ابحث وعد من صفحة النتيجة.
+      // إسطبلي: البحث باسم الإسطبل مستقل عن حقل الخدمة، ويُحفظ مع المدينة عند الرجوع.
       await open("directory-paged", "/stables");
       await page.getByRole("button", { name: "الرياض", exact: true }).click();
       await page.getByRole("button", { name: "عرض المزيد" }).click();
       await page.locator(".directory-card").nth(1).waitFor();
       assert.ok((await page.locator(".directory-card").allTextContents()).every(text => text.includes("الرياض")));
-      await page.getByRole("searchbox").fill("الواحة");
+      await page.getByRole("searchbox",{name:"ابحث باسم الإسطبل أو المدينة",exact:true}).fill("الواحة");
       await page.getByRole("button", { name: "بحث", exact: true }).click();
       await page.locator(".directory-card", { hasText: "الواحة" }).click();
       await page.goBack();
-      assert.equal(await page.getByRole("searchbox").inputValue(), "الواحة");
+      assert.equal(await page.getByRole("searchbox",{name:"ابحث باسم الإسطبل أو المدينة",exact:true}).inputValue(), "الواحة");
       assert.equal(await page.getByRole("button", { name: "الرياض", exact: true }).getAttribute("aria-pressed"), "true");
       const layerCalls = () => page.evaluate(() => window.__layerQA());
 
@@ -151,8 +152,11 @@ if (require.main !== module) return;
       await stablePanel.getByRole("button", { name: /^سجّل إسطبلك مجانًا/ }).click();
       await page.getByRole("dialog", { name: /^أهلًا بك في/ }).waitFor();
       assert.equal(await page.evaluate(() => sessionStorage.getItem("stables.intent")), "stable");
-      assert.equal(await page.getByRole("navigation", { name: "التنقل الرئيسي" }).count(), 0, "الاختيار لا يمنح دخولاً");
-      await page.getByRole("dialog", { name: /^أهلًا بك في/ }).getByRole("button", { name: "إغلاق" }).click();
+      // إسطبلي: بعد اختيار الفئة يبقى شريط الضيف كاملًا ولا يظهر حساب عضو أو تبويب داخلي.
+      assert.deepEqual(await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button").allTextContents(),
+        ["الترحيب","دليل الإسطبلات","الدخول"]);
+      assert.equal(await page.locator(".account-menu-toggle").count(),0);
+      await page.getByRole("dialog", { name: /^أهلًا بك في/ }).getByRole("button", {name:/^(إغلاق|رجوع)$/}).click();
       await tile("مالك الخيل").click();
       await welcome.locator('[data-panel="owner"]').getByRole("button", { name: /^ادخل لمتابعة خيلك/ }).waitFor();
       assert.equal(await welcome.locator('[data-panel="stable"]').count(), 0, "فئة واحدة مفتوحة");
@@ -173,10 +177,10 @@ if (require.main !== module) return;
       await list.getByRole("button", { name: /الصافنات/ }).click();
       await page.goBack();
       assert.equal(await city.getByText("جدة").getAttribute("aria-pressed"), "true");
-      await page.getByRole("searchbox").fill("الواحة");
+      await page.getByRole("searchbox",{name:"ابحث باسم الإسطبل أو المدينة",exact:true}).fill("الواحة");
       await page.getByRole("button", {name:"بحث", exact:true}).click();
       await page.getByText("لا نتائج", {exact:true}).waitFor();
-      await page.getByRole("searchbox").fill("");
+      await page.getByRole("searchbox",{name:"ابحث باسم الإسطبل أو المدينة",exact:true}).fill("");
       await city.getByText("الكل").click();
       await list.getByRole("listitem").nth(2).waitFor();
       await fits("الدليل"); await shot("directory");
@@ -233,7 +237,7 @@ if (require.main !== module) return;
       await page.getByRole("button", { name: "احجز زيارتك", exact: true }).click();
       await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).waitFor();
       assert.deepEqual((await layerCalls()).filter((c) => c[0] === "join"), []);
-      await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).getByRole("button", { name: "إغلاق" }).click();
+      await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).getByRole("button", {name:/^(إغلاق|رجوع)$/}).click();
       await page.evaluate(() => { history.pushState({}, "", "/s/qa_public_b"); dispatchEvent(new PopStateEvent("popstate")); });
       await page.getByRole("heading", { name: "مربط الصافنات", exact: true }).waitFor();
       assert.equal(await page.getByRole("link", { name: /تواصل عبر واتساب/ }).count(), 0, "لا زر واتساب لمن لم ينشر رقمه");
@@ -366,7 +370,8 @@ if (require.main !== module) return;
       await pageSheet.getByText("مسودة", { exact: true }).waitFor();
       await pageSheet.getByRole("button", { name: "إرسال للمراجعة", exact: true }).click();
       await pageSheet.getByRole("alert").filter({ hasText: "اكتب وصفًا قصيرًا" }).waitFor();
-      await pageSheet.getByLabel("وصف قصير لإسطبلك").fill("إيواء ودروس ركوب");
+      // إسطبلي: اسم حقل وصف الصفحة العامة «التعريف بالإسطبل».
+      await pageSheet.getByLabel("التعريف بالإسطبل",{exact:true}).fill("إيواء ودروس ركوب");
       await pageSheet.getByRole("button", { name: "إرسال للمراجعة", exact: true }).click();
       await pageSheet.getByText("بانتظار المراجعة", { exact: true }).waitFor();
       await fits("الصفحة العامة"); await shot("page-panel");
@@ -378,7 +383,7 @@ if (require.main !== module) return;
       // إسطبلي: «تعديل بيانات الإسطبل» يفتح «بيانات الإسطبل» نفسها (كان يغلق اللوحة فقط).
       await pageSheet.getByRole("button", { name: "تعديل بيانات الإسطبل", exact: true }).click();
       await page.getByRole("dialog", { name: "بيانات الإسطبل", exact: true }).getByLabel("اسم الإسطبل").waitFor();
-      await page.getByRole("dialog", { name: "بيانات الإسطبل", exact: true }).getByRole("button", { name: "إغلاق" }).click();
+      await page.getByRole("dialog", { name: "بيانات الإسطبل", exact: true }).getByRole("button", {name:/^(إغلاق|رجوع)$/}).click();
       await open("stable-create");
       await page.getByRole("button", { name: "أنا مالك خيل ووصلني رابط دعوة", exact: true }).click();
       const owner = page.getByRole("main", { name: "مالك خيل", exact: true });
@@ -417,7 +422,7 @@ if (require.main !== module) return;
       await badges.getByRole("button", { name: "حفظ الشارات", exact: true }).click();
       await badges.getByRole("alert").filter({ hasText: "الحد 3 شارات" }).waitFor();
       assert.equal(await badges.getByLabel("الشارات").inputValue(), "أ1، ب2، ج3، د4");
-      await badges.getByRole("button", { name: "إغلاق" }).click();
+      await badges.getByRole("button", {name:/^(إغلاق|رجوع)$/}).click();
       await page.getByRole("tab", { name: "سطر الشفافية", exact: true }).waitFor();
 
       // ---- إسطبلي: «بيانات الإسطبل» للمدير الأساسي: الشعار يظهر بعد حفظه، و«جرّب ببيانات تجريبية» بتأكيد وشريط ----

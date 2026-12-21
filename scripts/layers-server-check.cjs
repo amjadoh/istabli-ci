@@ -378,7 +378,9 @@ async function main() {
     same(v1.version, 1);
     same(await changes(), [`platformInbox/page_${A}_1`, `platformReviews/${A}`, `platformReviews/${A}/images/cover`, `platformReviews/${A}/images/logo`, `stables/${A}`, `stables/${A}/page/state`].sort());
     const review1 = await read(`platformReviews/${A}`);
-    same(review1.content, { name: "إسطبل الواحة", city: "الرياض", district: "العمارية", description: "إيواء ودروس ركوب", whatsapp: "", website: "https://example.org/waha", logo: true, cover: true },
+    // إسطبلي (الجولة ٩): النسخة تحمل حالة الاستقبال وتاريخها وسعر الإيواء المنشور (فارغة هنا)، وواتساب يبقى فارغًا دون اختيار صريح.
+    same(review1.content, { name: "إسطبل الواحة", city: "الرياض", district: "العمارية", description: "إيواء ودروس ركوب", whatsapp: "", website: "https://example.org/waha", logo: true, cover: true,
+      reception: "", receptionDate: "", boardingPrice: null },
       "رقم واتساب لا يدخل النسخة إلا باختيار صريح");
     same([(await read(`stables/${A}`)).page, await exists(`publicStables/${A}`)], [{ state: "pending", pending: true }, false], "المدير لا ينشر صفحته دون موافقة");
     // غير المشرف لا يعتمد، ولا مدير الإسطبل نفسه.

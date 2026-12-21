@@ -3,7 +3,7 @@
 // يشغّل معالج الخادم الحقيقي على سجلات معزولة في الذاكرة. لا حسابات حقيقية ولا اتصال شبكة.
 // إسطبلي (المرحلة ٢): الرسالة داخل إسطبل واحد (stables/{stableId}/)، والمرسل مديره الأساسي (primary في عضويته) لا بريد ثابت.
 const assert=require('node:assert/strict');const {notificationFunctions}=require('../functions/lib/notification-server');
-class DB{constructor(){this.rows=new Map();}doc(path){const db=this;return {path,id:path.split('/').pop(),get:async()=>db.snap(path),update:async v=>{assert.ok(db.rows.has(path));db.rows.set(path,{...db.rows.get(path),...structuredClone(v)});},delete:async()=>db.rows.delete(path)};}snap(path){return {exists:this.rows.has(path),id:path.split('/').pop(),ref:this.doc(path),data:()=>structuredClone(this.rows.get(path))};}collection(path){const db=this;let filters=[];return{where(f,op,v){filters.push([f,op,v]);return this;},limit(){return this;},get:async()=>{const docs=[...db.rows.keys()].filter(p=>p.startsWith(path+'/')&&p.split('/').length===path.split('/').length+1).map(p=>db.snap(p)).filter(s=>filters.every(([f,op,v])=>op==='=='?s.data()[f]===v:v.includes(s.data()[f])));return {docs,size:docs.length};}};}async runTransaction(fn){return fn({get:async r=>r.path?this.snap(r.path):r.get(),update:(r,v)=>r.update(v),set:(r,v)=>this.rows.set(r.path,structuredClone(v)),create:(r,v)=>{assert.ok(!this.rows.has(r.path));this.rows.set(r.path,structuredClone(v));}});}}
+class DB{constructor(){this.rows=new Map();}doc(path){const db=this;return {path,id:path.split('/').pop(),get:async()=>db.snap(path),update:async v=>{assert.ok(db.rows.has(path));db.rows.set(path,{...db.rows.get(path),...structuredClone(v)});},delete:async()=>db.rows.delete(path)};}snap(path){return {exists:this.rows.has(path),id:path.split('/').pop(),ref:this.doc(path),data:()=>structuredClone(this.rows.get(path))};}collection(path){const db=this;let filters=[],sort=null,cap=Infinity;return{where(f,op,v){filters.push([f,op,v]);return this;},orderBy(f,dir){sort=[f,dir];return this;},limit(n){cap=n;return this;},get:async()=>{const docs=[...db.rows.keys()].filter(p=>p.startsWith(path+'/')&&p.split('/').length===path.split('/').length+1).map(p=>db.snap(p)).filter(s=>filters.every(([f,op,v])=>op==='=='?s.data()[f]===v:v.includes(s.data()[f])));if(sort)docs.sort((a,b)=>String(a.data()[sort[0]]).localeCompare(String(b.data()[sort[0]]))*(sort[1]==="desc"?-1:1));return {docs:docs.slice(0,cap),size:Math.min(cap,docs.length)};}};}async runTransaction(fn){return fn({get:async r=>r.path?this.snap(r.path):r.get(),update:(r,v)=>r.update(v),set:(r,v)=>this.rows.set(r.path,structuredClone(v)),create:(r,v)=>{assert.ok(!this.rows.has(r.path));this.rows.set(r.path,structuredClone(v));}});}}
 (async()=>{
 const A='stable_aaaa',B='stable_bbbb',member=(email,role,extra={})=>({email,role,disabled:false,membershipApproved:true,...extra});
 const db=new DB();
@@ -30,4 +30,11 @@ result=await denied.sendManagementMessage.run({auth:{uid:'second'},data:{stableI
 assert.equal(result.recipients,1);assert.equal(result.duplicate,false,'نفس معرّف الطلب في إسطبل آخر طلب مستقل');
 assert.equal(alertsOf(B,'other-owner').length,1);assert.equal(alertsOf(A,'owner').length,2);
 assert.ok([...db.rows.keys()].every(p=>p.startsWith('stables/')),'لا شيء يُكتب خارج الإسطبلات');
+// إسطبلي: التاريخ للمدير في الإسطبل المطلوب، ولا يخرج منه معرّف أي مستلم.
+const history=(client,uid,stableId)=>client.sendManagementMessage.run({auth:{uid},data:{action:"history",stableId}});
+const h=await history(denied,"second",B);
+assert.deepEqual(h.items.map(x=>x.body),["رسالة الإسطبل الثاني"]);
+assert.deepEqual(Object.keys(h.items[0]).sort(),["body","createdAt","id","recipientCount"]);
+await assert.rejects(()=>history(manual,"primary",B),/غير مسجل/);
+await assert.rejects(()=>history(ownerSender,"owner",A),/للمدير/);
 console.log('PASS management messages stay inside the requested stable: a primary manager of one stable is nobody in another');})().catch(e=>{console.error(e);process.exitCode=1;});

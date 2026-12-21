@@ -1,3 +1,4 @@
+// إسطبلي (الجولة ٩): نوافذ التطبيق تُغلق بزر «→ رجوع» بدل «إغلاق» (قرار النموذج المعتمد)، والنوافذ الأخرى ما زالت بـ«إغلاق»؛ الفحص يقبل الاسمين ويضغط الزر نفسه.
 // First-run app tour on the real UI with isolated sample data: shown once, skippable, spotlights live controls, fits RTL phones.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const { launchBrowser, startVite } = require("./ui-harness.cjs");
@@ -126,7 +127,7 @@ async function fits(page, width) {
         await first.page.waitForTimeout(500);
         assert.equal(await tour(first.page).count(), 0, "the tour waits until the release notes are closed");
         await first.page.screenshot({ path: path.join(output, `tour-after-release-notes-${width}.png`) });
-        await release.getByRole("button", { name: "إغلاق", exact: true }).click();
+        await release.getByRole("button", {name:/^(إغلاق|رجوع)$/}).click();
         await tour(first.page).waitFor();
         assert.equal(await release.count(), 0, "the release notes are closed before the tour starts");
         assert.deepEqual(first.errors, []);

@@ -1,3 +1,4 @@
+import {receptionLabel} from "../functions/src/layer-text";
 import { ReportKindSelect } from "./report-kind";
 import type { ReportKind } from "../functions/src/layer-text";
 // إسطبلي (المرحلة ٣): شاشات ما قبل الدخول للإسطبل.
@@ -12,20 +13,21 @@ import { biometricLogin, deviceLoginAccount, errorText, forgetDeviceLogin, login
 import { SignInPanel } from "./sign-in-ui";
 import { BiometricLoginOption, useBiometricStatus } from "./session-renew-ui";
 import {
-  acceptInvite, aboutTransparency, getPublicStable, joinAsVisitor, listPublicCities, listPublicStables, previewInvite, publicImage,
+  askPublicStable, acceptInvite, aboutTransparency, getPublicStable, joinAsVisitor, listPublicCities, listPublicStables, previewInvite, publicImage,
   reportMemberships, reportProblem, type PublicStable,
 } from "./layer-service";
 import {
   INVITE_ROLE_LABELS, isInAppBrowser, monogram, publicPageLink, safeHttps, shareOrigin, sharePageMessage, whatsappChatUrl,
   whatsappShareUrl, type Route,
+  isCurrentOwnerStable,
 } from "./layer-links";
 import { afterEnter, navigate, startIntent } from "./router";
 import { IMAGE_ACCEPT, resizeImage } from "./image-resize";
-import { displayAmount, displayNumber } from "./format";
+import { displayAmount, displayDate, displayNumber } from "./format";
 import { TermsConsent, TermsPublic, NO_TERMS, type Consent } from "./terms-ui";
 import "./layers.css";
 
-export type LayerSession = { uid: string; email: string; signedIn: boolean; restoring: boolean; membershipsReady: boolean; disabledStableIds?: string[]; stables: StableMembership[] };
+export type LayerSession = { uid: string; email: string; signedIn: boolean; restoring: boolean; membershipsReady: boolean; current?:string|null; disabledStableIds?: string[]; stables: StableMembership[] };
 
 /** شعار الإسطبل، أو حرفه الأول إن لم يرفع شعاراً. زخرفي: اسم الإسطبل مكتوب بجانبه دائماً. */
 export function StableAvatar({ name, logo, size = "" }: { name: string; logo?: string; size?: "" | "small" | "large" }) {
@@ -108,7 +110,7 @@ export function LoginDialog({ close, reason }: { close: (signedIn: boolean) => v
 }
 
 /** إطار شاشات ما قبل الدخول: رأس بهوية إسطبلي وزر الدخول أو الحساب. */
-function LayerShell({ theme, session, onLogin, children }: { theme: string; session: LayerSession; onLogin: () => void; children: ReactNode }) {
+function LayerShell({ theme, session, onLogin, children, navigation }: { navigation?:ReactNode; theme: string; session: LayerSession; onLogin: () => void; children: ReactNode }) {
   return (
     <div className={`app clear-light theme-${theme}`} style={brandAccentStyle(theme)} dir="rtl">
       <header>
@@ -123,6 +125,7 @@ function LayerShell({ theme, session, onLogin, children }: { theme: string; sess
         )}
       </header>
       <main><div className="content layer">{children}</div></main>
+      {navigation}
     </div>
   );
 }
@@ -160,15 +163,19 @@ export const WhatsappShare = ({ text, phone, label = "مشاركة واتساب"
 );
 
 // إسطبلي: حالة الدليل (كلمة البحث، ما حُمّل، موضع التمرير) تبقى عند الرجوع من صفحة إسطبل. في الذاكرة فقط.
+const directoryFilters = {service:"",openOnly:false};
 const directoryMemory: { city: string; typed: string; search: string; items: PublicStable[] | null; next: unknown | null; scroll: number } =
   { city: "", typed: "", search: "", items: null, next: null, scroll: 0 };
 /** دليل الإسطبلات: الصفحة المشتركة بين الإسطبلات. تُتصفح بلا تسجيل دخول، وبصفحات محدودة. */
-function Directory({ onReport }: { onReport: () => void }) {
+function Directory({ onReport, memberships=[], current }: { onReport: () => void; memberships?:StableMembership[]; current?:string|null }) {
   const restored = useRef(directoryMemory.items !== null);
   const [typed, setTyped] = useState(directoryMemory.typed), [search, setSearch] = useState(directoryMemory.search);
   const [items, setItems] = useState<PublicStable[] | null>(directoryMemory.items), [next, setNext] = useState<unknown | null>(directoryMemory.next);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [city, setCity] = useState(directoryMemory.city);
+  const [service,setService] = useState(directoryFilters.service), [openOnly,setOpenOnly] = useState(directoryFilters.openOnly);
+  useEffect(()=>{Object.assign(directoryFilters,{service,openOnly});},[service,openOnly]);
+  const shown = items?.filter(s=>(!openOnly || s.reception==="open") && (!service.trim() || (s.services.some(x=>x.name.includes(service.trim())) || (s.boardingPrice!=null && "الإيواء".includes(service.trim())))));
   const [cities, setCities] = useState<string[]>([]), [cityError, setCityError] = useState(false);
   const [attempt, retryCities] = useState(0);
   useEffect(() => {
@@ -227,11 +234,13 @@ function Directory({ onReport }: { onReport: () => void }) {
         {["", ...cities].map(name => <button type="button" key={name} aria-pressed={name === city}
           onClick={() => { if (name !== city) { setItems(null); setNext(null); setCity(name); } }}>{name || "الكل"}</button>)}
       </div>
+      <label className="field"><span>الخدمة</span><input type="search" value={service} onChange={e=>setService(e.target.value)} placeholder="ابحث باسم الخدمة"/></label>
+      <label className="check-row"><input type="checkbox" checked={openOnly} onChange={e=>setOpenOnly(e.target.checked)}/>فيه أماكن للإيواء</label>
       {cityError && <button className="text-link" onClick={() => retryCities(n => n + 1)}>تعذر تحميل المدن. أعد المحاولة</button>}
       <p className="muted small">مرتبة حسب المدينة ثم الاسم.</p>
       {error && <p className="notice" role="alert">{error} <button type="button" className="text-link" onClick={() => void load(search)}>إعادة المحاولة</button></p>}
       {items === null && !error && <p className="empty-state" role="status">جارٍ التحميل…</p>}
-      {items && items.length === 0 && !next && (search || city ? (
+      {shown && shown.length === 0 && !next && (search || city || service || openOnly ? (
         <p className="empty-state"><b>لا نتائج</b>جرّب اسمًا آخر أو اسم المدينة.</p>
       ) : (
         <div className="empty-state">
@@ -239,19 +248,24 @@ function Directory({ onReport }: { onReport: () => void }) {
           <button type="button" className="button gold" onClick={() => { startIntent.set("stable"); navigate("/"); }}>سجّل إسطبلك</button>
         </div>
       ))}
-      {items && items.length > 0 && (
+      {shown && shown.length > 0 && (
         <ul className="directory-list" aria-label="الإسطبلات المنشورة">
-          {items.map((stable) => (
+          {shown.map((stable) => (
             <li key={stable.id}>
               <button type="button" className="directory-card" data-stable={stable.id} onClick={() => navigate(`/s/${stable.id}`)}>
                 <PublicLogo stable={stable} />
                 <span>
                   <b><bdi dir="auto">{stable.name}</bdi></b>
                   <small>{place(stable)}</small>
-                  {stable.description && <p>{stable.description}</p>}
+                  {isCurrentOwnerStable(stable.id,current,memberships) && <span className="pill">إسطبلك</span>}
+                  <small>{receptionLabel(stable.reception)} {stable.receptionDate && displayDate(stable.receptionDate)}</small>
+                  {stable.description && <span>{stable.description}</span>}
+                  {stable.boardingPrice!=null && <small>الإيواء · {displayAmount(stable.boardingPrice)} ر.س شهريًا</small>}
+                  {stable.services.map(x=><small key={x.name}>{x.name} · {displayAmount(x.visitorPrice)} ر.س</small>)}
                   {stable.badges.length > 0 && <span className="badges">{stable.badges.map((badge) => <span className="pill" key={badge}>{badge}</span>)}</span>}
                 </span>
               </button>
+              {safeHttps(stable.mapUrl || "") && <a className="action-link" href={safeHttps(stable.mapUrl || "")} target="_blank" rel="noopener noreferrer">الموقع على الخريطة</a>}
             </li>
           ))}
         </ul>
@@ -278,7 +292,7 @@ function reportTargets(memberships: StableMembership[], pageId?: string): Report
 const targetKey = (t: ReportTarget) => t.destination + ":" + (t.stableId || "");
 
 export function ReportSheet({ close, memberships }: { close: () => void; memberships: StableMembership[] }) {
-  return <ReportForm targets={reportTargets(memberships)} close={close} />;
+  return <ReportForm targets={reportTargets(memberships)} close={close} memberPhoto />;
 }
 
 function PublicReportSheet({ session, pageId, close }: { session: LayerSession; pageId?: string; close: () => void }) {
@@ -307,7 +321,8 @@ function PublicReportSheet({ session, pageId, close }: { session: LayerSession; 
   return <ReportForm targets={checked.targets} ready={membershipsReady && checked.index === stables && checked.pageId === pageId} close={close} />;
 }
 
-function ReportForm({ targets, close, ready = true }: { targets: ReportTarget[]; close: () => void; ready?: boolean }) {
+function ReportForm({ targets, close, ready = true, memberPhoto=false }: { targets: ReportTarget[]; close: () => void; ready?: boolean; memberPhoto?:boolean }) {
+  const [photo,setPhoto]=useState<string|null>(null);
   const [selection, selectTarget] = useState(() => targets.length === 1 ? targetKey(targets[0]) : "");
   const target = targets.find(t => targetKey(t) === selection);
   const [kind, setKind] = useState<ReportKind | "">("");
@@ -319,7 +334,7 @@ function ReportForm({ targets, close, ready = true }: { targets: ReportTarget[];
     if (text.trim().length < 5) { setError("اكتب ما حدث وماذا كنت تحاول أن تفعل"); return; }
     setBusy(true); setError("");
     try {
-      const { tracking } = await reportProblem(requestId.current, text.trim(), location.pathname, kind, target.destination, target.stableId);
+      const { tracking } = await reportProblem(requestId.current, text.trim(), location.pathname, kind, target.destination, target.stableId, memberPhoto && target.destination==="stable" ? photo || undefined : undefined);
       setReceipt({ tracking, label: target.label });
     }
     catch (e) { setError(errorText(e)); }
@@ -338,13 +353,14 @@ function ReportForm({ targets, close, ready = true }: { targets: ReportTarget[];
         <>
           <fieldset disabled={busy || !ready} className="report-fields">
           <ReportKindSelect value={kind} onChange={setKind} />
+          {memberPhoto && target?.destination==="stable" && <ImagePick label="إرفاق صورة" maxSide={1024} value={photo || ""} onChange={setPhoto} onError={setError}/>}
           {targets.length > 1 || !target ? <label className="field"><span>الجهة المستلمة</span>
             <select value={target ? selection : ""} onChange={e => selectTarget(e.target.value)}>
               <option value="" disabled>اختر الجهة المستلمة</option>
               {targets.map(t => <option key={targetKey(t)} value={targetKey(t)}>{t.label}</option>)}
             </select></label> : <p className="muted">الجهة المستلمة · {target.label}</p>}
           <label className="field">
-            <span>{kind === "suggestion" ? "ما اقتراحك؟" : "ماذا حدث؟"}</span>
+            <span>{kind === "suggestion" ? "ما اقتراحك؟" : kind==="note" ? "ما ملاحظتك؟" : "ماذا حدث؟"}</span>
             <textarea value={text} maxLength={1000} placeholder={kind === "suggestion" ? "اكتب اقتراحك" : "صف المشكلة باختصار"} onChange={(event) => setText(event.target.value)} />
           </label>
           </fieldset>
@@ -359,6 +375,8 @@ function ReportForm({ targets, close, ready = true }: { targets: ReportTarget[];
 /** صفحة الإسطبل العامة: معلوماته المعتمدة، خدمات الحجز للاطلاع، وأزرار الزيارة وطلب الإيواء والتواصل. */
 function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: () => void; id: string; session: LayerSession; requireLogin: (reason: string, then: () => void) => void }) {
   const [stable, setStable] = useState<PublicStable | null | undefined>(undefined);
+  const [ask,setAsk]=useState(false),[question,setQuestion]=useState(""),[tracking,setTracking]=useState("");
+  const questionId=useRef(crypto.randomUUID());
   const [cover, setCover] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
   useEffect(() => {
     let alive = true;
@@ -380,9 +398,10 @@ function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: (
       </div>
     );
   const membership = session.stables.find((x) => x.id === id);
+  const currentOwner = isCurrentOwnerStable(id,session.current,session.stables);
   const link = publicPageLink(shareOrigin(), id), website = safeHttps(stable.website), mapUrl = safeHttps(stable.mapUrl || "");
   // الدخول للإسطبل: من له عضوية يفتحه كما هو؛ وغيره ينضم زائراً (بعد تسجيل الدخول) ثم يُفتح له.
-  const enter = (then: "" | "request" | "book") => {
+  const enter = (then: "" | "request" | "wait" | "book") => {
     const run = async () => {
       if (busy) return;
       setBusy(true); setError("");
@@ -394,10 +413,10 @@ function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: (
       finally { setBusy(false); }
     };
     if (session.signedIn) void run();
-    else requireLogin(then === "request" ? "سجّل دخولك لترسل طلب إيواء خيلك لهذا الإسطبل." : "سجّل دخولك لتحجز زيارتك في هذا الإسطبل.", () => void run());
+    else requireLogin(then === "wait" || then === "request" ? "سجّل دخولك لترسل طلب إيواء خيلك لهذا الإسطبل." : "سجّل دخولك لتحجز زيارتك في هذا الإسطبل.", () => void run());
   };
   const canBook = stable.services.length > 0 && (!membership || ["visitor", "owner", "viewer"].includes(membership.role));
-  const canRequest = !membership || membership.role === "visitor";
+  const canRequest = !membership || ["visitor","owner"].includes(membership.role);
   return (
     <>
       {cover && <img className="public-cover" src={cover} alt={`صورة ${stable.name}`} />}
@@ -412,6 +431,9 @@ function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: (
       </div>
       {cover && <BackLink to="/stables" label="الإسطبلات" />}
       <p className="public-description">{stable.description}</p>
+      {currentOwner && <span className="pill">إسطبلك</span>}
+      {stable.boardingPrice!=null && <p>الإيواء · {displayAmount(stable.boardingPrice)} ر.س شهريًا</p>}
+      <p>{receptionLabel(stable.reception)} {stable.receptionDate && displayDate(stable.receptionDate)}</p>
       {error && <p className="notice" role="alert">{error}</p>}
       <section className="card" aria-label="خدمات الحجز">
         <h2>الخدمات</h2>
@@ -432,7 +454,22 @@ function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: (
           {/* إسطبلي: الزر لا يعد بحجز حين لا خدمات حجز. */}
           {busy ? "لحظة…" : canBook ? "احجز زيارتك" : membership ? "ادخل الإسطبل" : "انضم كزائر"}
         </button>
-        {canRequest && <button type="button" className="button outline" disabled={busy} onClick={() => enter("request")}>اطلب إيواء خيلك</button>}
+        {canRequest && <button type="button" className="button outline" disabled={busy || (stable.reception==="full" && !currentOwner)} onClick={() => enter(!currentOwner && stable.reception==="wait"?"wait":"request")}>{currentOwner?"＋ تسجيل خيل جديد هنا":stable.reception==="wait"?"انضم لقائمة الانتظار":stable.reception==="full"?"مكتمل حاليًا":"اطلب إيواء خيلك"}</button>}
+        <button type="button" className="button outline" onClick={()=>{setError("");if(tracking){setTracking("");setQuestion("");questionId.current=crypto.randomUUID();}setAsk(true);}}>اسأل الإسطبل</button>
+        {ask && <Sheet title={"اسأل "+stable.name} close={()=>{if(!busy)setAsk(false);}}>
+          {tracking ? <p role="status">وصل استفسارك إلى إدارة الإسطبل. رقم المتابعة {tracking}</p> : <>
+            <label className="field">استفسارك<textarea value={question} maxLength={1000} onChange={e=>setQuestion(e.target.value)}/></label>
+            <button className="button" disabled={busy || question.trim().length<5} onClick={()=>{
+              const send=async()=>{setBusy(true);setError("");try{
+                const answer=await askPublicStable(id,questionId.current,question.trim());setTracking(answer.tracking);
+              }catch(e){setError(errorText(e));}finally{setBusy(false);}};
+              if(session.signedIn) void send();else requireLogin("سجّل دخولك لترسل استفسارك إلى الإسطبل.",()=>void send());
+            }}>إرسال داخل التطبيق</button>
+            {stable.whatsapp && <a className="button outline" href={whatsappShareUrl(question,stable.whatsapp)} target="_blank" rel="noopener noreferrer">اسأل عبر واتساب</a>}
+            <p className="muted">عند الإرسال عبر واتساب يظهر رقمك للإسطبل.</p>
+            {error && <p role="alert">{error}</p>}
+          </>}
+        </Sheet>}
         {stable.whatsapp && (
           <a className="button outline" href={whatsappChatUrl(stable.whatsapp)} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> تواصل عبر واتساب</a>
         )}
@@ -532,7 +569,7 @@ function AboutPage({ onReport }: { onReport: () => void }) {
       <h1>عن {BRAND.name}</h1>
       <p className="muted">{BRAND.tagline}</p>
       <section className="card">
-        <p>صاحب الإسطبل يدير خيله وملاكه وحساباته وخدماته في مساحة خاصة بإسطبله، لا يراها إسطبل آخر.</p>
+        <p>مالك الإسطبل يدير خيله وملاكه وحساباته وخدماته في مساحة خاصة بإسطبله، لا يراها إسطبل آخر.</p>
         <p>مالك الخيل يتابع خيله وحسابه برابط دعوة من إسطبله، أو يطلب إيواء خيله من صفحة الإسطبل.</p>
         <p>والزائر يتصفح الإسطبلات وخدماتها ويحجز زيارته.</p>
       </section>
@@ -547,7 +584,7 @@ function AboutPage({ onReport }: { onReport: () => void }) {
 }
 
 /** كل مسارات ما قبل الدخول. platform تُمرَّر من التطبيق كي لا تُحمَّل لوحة المشرف إلا لمن يفتحها. */
-export function LayerRoutes({ route, theme, session, platform }: { route: Exclude<Route, { name: "home" }>; theme: string; session: LayerSession; platform: ReactNode }) {
+export function LayerRoutes({ route, theme, session, platform, navigation }: { navigation?:ReactNode; route: Exclude<Route, { name: "home" }>; theme: string; session: LayerSession; platform: ReactNode }) {
   const [reportAt, setReportAt] = useState<string>(() => history.state?.reportAt || "");
   const [loginReason, setLoginReason] = useState<string | null>(null);
   // ما طلبه الزائر قبل تسجيل الدخول يُنفَّذ مرة واحدة بعد أن يدخل (في نفس الصفحة).
@@ -571,8 +608,8 @@ export function LayerRoutes({ route, theme, session, platform }: { route: Exclud
     if (!signedIn) { pending.current = null; closeReport(); }
   };
   return (
-    <LayerShell theme={theme} session={session} onLogin={() => { pending.current = null; setLoginReason(""); }}>
-      {route.name === "stables" && <Directory onReport={openReport} />}
+    <LayerShell navigation={navigation} theme={theme} session={session} onLogin={() => { pending.current = null; setLoginReason(""); }}>
+      {route.name === "stables" && <Directory onReport={openReport} memberships={session.stables} current={session.current}/>}
       {reportAt === location.pathname && session.signedIn && <PublicReportSheet key={session.uid + ":" + reportAt} session={session} pageId={route.name === "stable" && !session.disabledStableIds?.includes(route.id) ? route.id : undefined} close={closeReport} />}
       {route.name === "stable" && <PublicStablePage onReport={openReport} key={route.id} id={route.id} session={session} requireLogin={requireLogin} />}
       {route.name === "invite" && <InviteScreen key={route.token} token={route.token} session={session} onLogin={(reason) => { pending.current = null; setLoginReason(reason); }} />}

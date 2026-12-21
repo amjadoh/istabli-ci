@@ -84,7 +84,7 @@
 .svc-horse>.button{margin-top:10px}
 .svc-record{background:var(--paper,#f1f1f2);border-radius:14px;padding:12px;margin-top:10px}
 .svc-req{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;border-bottom:1px solid var(--line,#e5e6dd)}
-.svc-req input[type="number"]{width:100%;min-height:40px;border:1px solid var(--line,#d1cbbd);border-radius:10px;padding:6px 8px;background:var(--surface,#fcfcfd);color:var(--ink,#202224);font:inherit;text-align:left}
+.svc-req input[inputmode="decimal"]{width:100%;min-height:40px;border:1px solid var(--line,#d1cbbd);border-radius:10px;padding:6px 8px;background:var(--surface,#fcfcfd);color:var(--ink,#202224);font:inherit;text-align:left}
 .svc-charge{padding:8px 0;border-bottom:1px solid var(--line,#e5e6dd);font-size:13px}
 .svc-strike{text-decoration:line-through;opacity:.6}
 .svc-link{border:0;background:none;padding:4px 0;color:var(--coral,#a54d3e);font:inherit;font-size:12px;text-decoration:underline}

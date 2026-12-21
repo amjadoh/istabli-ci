@@ -188,7 +188,8 @@ test("monthly payment works only without arrears; arrears may include the collec
   const clear = seed();
   clear.horses[0].entryDate = "2026-10-01";
   clear.horses[0].dueDate = "2026-10-01";
-  assert.throws(() => pay(clear, { paymentType: "monthly", amount: 100 }), /استحقاق الشهر/);
+  // إسطبلي: توحيد المصطلحات (البند ٤٣): «مستحق الشهر» بدل «استحقاق الشهر».
+  assert.throws(() => pay(clear, { paymentType: "monthly", amount: 100 }), /مستحق الشهر/);
   const monthly = pay(clear, { paymentType: "monthly", amount: 700 });
   assert.equal(horseAccount(monthly, monthly.horses[0], today).outstanding, 0);
   const s = pay(seed(), { paymentType: "arrears", periods: ["2026-09", "2026-10"], amount: 1000 });

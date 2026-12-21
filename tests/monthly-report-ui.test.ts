@@ -8,7 +8,8 @@ import { MonthlyReports } from "../src/monthly-dashboard";
 test("إسطبلي: تعرض النسخة المحفوظة مجموعها الأصلي وتمنع تكرار الحفظ في الشهر المفتوح", () => {
   const month = "2026-11", state = emptyState();
   const render = () => renderToStaticMarkup(createElement(MonthlyReports, {
-    state, month, admin: true, onHorse() {}, onSave() {},
+    // إسطبلي: صافي كل خيل أصبح تقريرًا مستقلًا، وحفظ تقرير الشهر بقي هنا.
+    state, month, admin: true, onSave() {},
   }));
   state.financialReports.push({ id: "2026-10", summary: { plannedPayments: 250 } });
   assert.match(render(), /حفظ تقرير الشهر/);
@@ -16,4 +17,11 @@ test("إسطبلي: تعرض النسخة المحفوظة مجموعها الأ
   const saved = render();
   assert.match(saved, /125\.75/);
   assert.doesNotMatch(saved, /حفظ تقرير الشهر|وقت الإغلاق/);
+
+  // إسطبلي: عند حفظ صافي الشهر يبقى مجموع الالتزامات الأصلي ظاهرًا معه بالهللة.
+  state.financialReports[1].summary.movement = { net: 83.50 };
+  const withMovement = render();
+  assert.match(withMovement, /صافي الشهر عند الحفظ[^<]*83\.50/);
+  assert.match(withMovement, /مجموع الالتزامات المقدرة عند الحفظ <b>[^<]*125\.75/);
+  assert.doesNotMatch(withMovement, /حفظ تقرير الشهر/);
 });

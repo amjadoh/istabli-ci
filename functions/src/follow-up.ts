@@ -2,6 +2,7 @@ import { groupDues, upcomingDues, type DatedDue } from "./upcoming-dues";
 import { date, money, type Row, type State } from "./domain";
 import { horseAccount, type AccountItem } from "./accounts";
 import { receiptCash, activeReceipt } from "./receipt-cash";
+import { visitorCash } from "./receipt-cash";
 import { businessDay } from "./dates";
 import { expensePeriodState, expensePaid, financialSummary, monthEnd } from "./finance";
 import { expenseShares, isFeedPurchase, monthlyExpense } from "./estimates";
@@ -10,6 +11,7 @@ import { feedingAtDate, horsePresentOn } from "./feeding";
 export type FollowUpObservation = {
   code: string;
   entity: "horse" | "meal" | "expense" | "finance";
+  period?: string;
   id: string;
   name: string;
   message: string;
@@ -179,7 +181,7 @@ export function operationalFollowUp(state: State, today: string) {
   });
   const asOfState: State = { ...ledgerState, expensePayments: paymentsThroughToday };
   const actual = {
-    collected: sum(receipts.filter(receipt => inRange(receipt.collectedAt, start, today)).map(receipt => Number(receipt.amount))),
+    collected: money(sum(receipts.filter(receipt => inRange(receipt.collectedAt, start, today)).map(receipt => Number(receipt.amount)))+visitorCash(state,month,today)),
     paid: sum(paymentsThroughToday.filter(payment => inRange(payment.paidAt, start, today)).map(payment => Number(payment.amount || 0))),
     net: 0,
   };
@@ -202,7 +204,7 @@ export function operationalFollowUp(state: State, today: string) {
       if (isFeedPurchase(definitions, expense) && expense.frequency !== "once") continue;
       if (!validAmount(expense.purchaseAdjustment ? Math.abs(Number(expense.cost)) : expense.cost) || expense.frequency === "once" && !validDay(expense.incurredAt || expense.createdAt)) {
         payableAmountsComplete = false;
-        observe({ code: "expense_cost_missing", entity: "expense", id: expense.id, name: expense.name || "مصروف",
+        observe({ code: "expense_cost_missing", entity: "expense", period, id: expense.id, name: expense.name || "مصروف",
           message: "مبلغ المصروف أو تاريخ استحقاقه غير مكتمل؛ توقع المدفوعات يحتاج مراجعة هذا السجل" });
         continue;
       }

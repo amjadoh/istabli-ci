@@ -168,14 +168,18 @@ const roleNames: Record<string, string> = {
   employee: "موظف",
   owner: "مالك خيل",
   viewer: "مشاهد",
+  visitor: "زائر",
 };
-function ManagementMessageComposer({ users }: { users: Row[] }) {
+function ManagementMessageComposer({ users, lateOwners }: { users: Row[]; lateOwners:string[] }) {
   const recipients = useMemo(
-      // إسطبلي: نفس شرط الخادم للمستلم (الزوار لا تصلهم رسائل الإدارة؛ كان اختيارهم يُفشل الإرسال كله).
+      // إسطبلي: المجموعات والمعاينة مبنية على نفس قائمة المستلمين المقبولين في الخادم.
       () => users.filter(messageRecipient),
       [users],
     ),
-    [selected, setSelected] = useState<string[]>([]),
+    [picked, setSelected] = useState<string[]>([]),
+    selected=recipients.filter(u=>picked.includes(u.id)).map(u=>u.id),
+    [history,setHistory]=useState<Row[]|null>(null),
+    [loadingHistory,setLoadingHistory]=useState(false),
     [body, setBody] = useState(""),
     [search, setSearch] = useState(""),
     [pickerOpen, setPickerOpen] = useState(false),
@@ -204,6 +208,14 @@ function ManagementMessageComposer({ users }: { users: Row[] }) {
         ? current.filter((value) => value !== id)
         : [...current, id],
     );
+  async function showHistory(){
+    if (!services || loadingHistory) return;
+    setLoadingHistory(true);setError("");
+    try{
+      const result=await httpsCallable<{action:string;stableId:string},{items:Row[]}>(services.functions,"sendManagementMessage")({action:"history",stableId:services.stableId});
+      setHistory(result.data.items);
+    }catch(e){setError(errorText(e));}finally{setLoadingHistory(false);}
+  }
   async function sendMessage() {
     if (!ready || !services) return;
     setBusy(true);
@@ -216,6 +228,7 @@ function ManagementMessageComposer({ users }: { users: Row[] }) {
       )({ recipientIds: selected, body: body.trim(), requestId: requestId.current, stableId: services.stableId });
       const count = Number((response.data as any)?.recipients || selected.length);
       setPreviewOpen(false);
+      setHistory(null);
       setNotice(`تمت إضافة الرسالة إلى إشعارات ${displayNumber(count)} من الأعضاء`);
       setSelected([]);
       setBody("");
@@ -233,7 +246,12 @@ function ManagementMessageComposer({ users }: { users: Row[] }) {
         <span className="pill primary-only"><ShieldCheck size={15}/> المدير ونائبه</span>
       </div>
       <div className="field">
-        <span>المستلمون</span>
+        <span>المستلمون</span><div className="tabs">
+          {["كل الأعضاء","كل الملاك","الملاك المتأخرون","الموظفون","مالك محدد"].map((label,i)=><button type="button" key={label} onClick={()=>{
+            if(i===4){setSelected([]);setPickerOpen(true);return;}
+            setSelected(recipients.filter(u=>i===0 || (i===1 && u.role==="owner") || (i===2 && u.role==="owner" && lateOwners.includes(u.ownerRecordId||u.id)) || (i===3 && u.role==="employee")).map(u=>u.id));
+          }}>{label}</button>)}
+        </div>
         <button
           className="recipient-picker-button"
           type="button"
@@ -274,6 +292,11 @@ function ManagementMessageComposer({ users }: { users: Row[] }) {
           ))}
         </div>
       )}
+      <label className="field">نوع الرسالة<select defaultValue="" onChange={e=>setBody(e.target.value)}>
+        <option value="">اختر نصًا لتعديله</option><option value="تعميم من إدارة الإسطبل: ">تعميم</option>
+        <option value="نرجو مراجعة كشف حساب خيلك والمبلغ المستحق.">تذكير بالسداد</option>
+        <option value="لديك تحديث بشأن خيلك. يرجى التواصل مع إدارة الإسطبل.">تنبيه عن خيل</option>
+      </select></label>
       <span className="field-label">عنوان الإشعار</span>
       <div className="management-message-title"><ShieldCheck size={17}/> رسالة من إدارة الإسطبل</div>
       <label className="field">
@@ -285,6 +308,8 @@ function ManagementMessageComposer({ users }: { users: Row[] }) {
         <button className="button outline" type="button" disabled={!ready || busy} onClick={() => setPreviewOpen(true)}><Eye size={17}/> معاينة</button>
         <button className="button gold" type="button" disabled={!ready || busy} onClick={() => setPreviewOpen(true)}><Send size={17}/> إرسال الإشعار</button>
       </div>
+      <button type="button" className="text-link" disabled={loadingHistory} onClick={()=>void showHistory()}>المرسل سابقًا</button>
+      {history && <section aria-label="المرسل سابقًا">{history.length ? history.map(row=><p key={row.id}>{row.body}<small> · {displayDate(row.createdAt)} · عدد المستلمين {displayNumber(row.recipientCount)}</small></p>):<p>لا توجد إشعارات مرسلة بعد.</p>}</section>}
       {notice && <p className="notice success" role="status">{notice}</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
       <dialog aria-labelledby="management-message-preview-title" ref={dialog} onCancel={(e) => {e.preventDefault();setPreviewOpen(false);}}>
@@ -304,15 +329,15 @@ function ManagementMessageComposer({ users }: { users: Row[] }) {
 export function NotificationsPanel({
   notifications: n,
   canCompose = false,
-  users = [],
+  users = [], lateOwners=[],
 }: {
   notifications: ReturnType<typeof useStaffNotifications>;
   canCompose?: boolean;
-  users?: Row[];
+  users?: Row[]; lateOwners?:string[];
 }) {
   return (
     <section className="notification-page" dir="rtl">
-      {canCompose && <ManagementMessageComposer users={users}/>}
+      {canCompose && <ManagementMessageComposer users={users} lateOwners={lateOwners}/>}
       <div className="card">
         <div className="spread">
           <h2>تنبيهاتك</h2>

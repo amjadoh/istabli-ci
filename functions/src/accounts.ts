@@ -68,7 +68,9 @@ export function horseAccount(
     count = 0;
   // مفتاح دورة الإيواء اليومي قد يقع بعد الخروج في الشهر نفسه.
   const withinStay = (key: string) => key <= stop || (key <= horizon &&
-    key.slice(0, 7) === stop.slice(0, 7) && boardingTerms(h, key.slice(0, 7)).policy === "per_day");
+    key.slice(0, 7) === stop.slice(0, 7) &&
+    (boardingTerms(h, key.slice(0,7)).policy === "per_day" ||
+      (businessDay(h.accountAnchor || h.dueDate) <= stop && cycleDueDate(h,key) <= stop)));
   while (
     !privateHorse &&
     /^\d{4}-\d{2}-\d{2}$/.test(cursor) &&

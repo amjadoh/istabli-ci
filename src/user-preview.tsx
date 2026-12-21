@@ -47,7 +47,7 @@ export function PreviewSwitcher({ state, current, onPick, onBack }: {
   return (
     <div dir="rtl" className="preview-switcher">
       <p className="muted small">للمشاهدة فقط، ولا تُنفَّذ أي عملية. ميزة مؤقتة للتجربة.</p>
-      <button type="button" className="list-link" onClick={onBack}><span>حسابي (مدير الإسطبل)</span>{!current && <b className="pill">الحالي</b>}</button>
+      <button type="button" className="list-link" onClick={onBack}><span>حسابي (مالك الإسطبل)</span>{!current && <b className="pill">الحالي</b>}</button>
       <h3>الملاك</h3>
       {owners.length ? owners.map((o) => (
         <button type="button" key={o.ownerId} data-owner={o.ownerId} className="list-link" onClick={() => onPick({ kind: "owner", ownerId: o.ownerId, name: o.name })}>

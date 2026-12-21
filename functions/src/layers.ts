@@ -4,6 +4,9 @@
 // كل وظيفة تتحقق من الحساب (بريد مؤكَّد) ثم من عضوية الحساب في الإسطبل المطلوب داخل معاملتها. الاستثناءات الموثّقة:
 // معاينة الدعوة (تكفي معرفة الرمز)، قبول الدعوة (الرمز + حساب موثّق)، الانضمام كزائر (إسطبل منشور فقط)،
 // مشرف المنصة (بريده من إعداد الخادم)، والبلاغ (أي حساب موثّق).
+import {createHash} from "node:crypto";
+import {readReception} from "./layer-text";
+import {businessDay as receptionDay} from "./dates";
 import { Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { ensure } from "./domain";
@@ -332,7 +335,9 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
             live = options.publishWhatsapp ? null : await tx.get(db.doc(publicPath(stableId)));
           // إسطبلي: إلغاء «أظهر رقم واتساب» يسحب الرقم من الصفحة المنشورة فوراً (كان يبقى ظاهراً حتى اعتماد نسخة جديدة).
           if (live?.exists && live.data()?.whatsapp) tx.update(live.ref, { whatsapp: "" });
-          writePage(tx, stableId, { ...page, options: { ...page.options, ...options } });
+          const reception = request.data?.reception === undefined ? page.options.reception || "" : readReception(request.data.reception);
+          const receptionDate = reception === (page.options.reception || "") ? page.options.receptionDate || "" : receptionDay(new Date().toISOString());
+          writePage(tx, stableId, { ...page, options: { ...page.options, ...options, reception, receptionDate } });
           return { ok: true };
         });
       }
@@ -350,10 +355,13 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           ensure(stable.city, "اكتب مدينة الإسطبل من «بيانات الإسطبل» أولًا");
           ensure(page.options.description, "اكتب وصفًا قصيرًا لإسطبلك أولًا");
           ensure(!page.options.publishWhatsapp || settings.whatsapp, "اكتب رقم واتساب الإسطبل في «بيانات الإسطبل» أولًا، أو ألغِ خيار إظهاره");
+          const catalogue=(await tx.get(db.doc(base+"/services/boarding"))).data();
           const version = page.lastVersion + 1, now = new Date();
           const content: PageContent = {
             name: String(stable.name || ""), city: String(stable.city), district: String(stable.district || ""),
             description: page.options.description, whatsapp: page.options.publishWhatsapp ? String(settings.whatsapp) : "",
+            reception:page.options.reception || "", receptionDate:page.options.receptionDate || "",
+            boardingPrice: catalogue?.active!==false && typeof catalogue?.price==="number" ? catalogue.price : null,
             website: page.options.website, logo: logo.exists, cover: cover.exists, ...(page.options.mapUrl ? { mapUrl: page.options.mapUrl } : {}),
           };
           // إسطبلي: نسخة مطابقة للمنشورة تماماً (نصاً وصوراً) لا تُرسل للمراجعة من جديد.
@@ -362,8 +370,8 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
             const liveImages = await Promise.all((["logo", "cover"] as const).map((kind) => tx.get(db.doc(publicImagePath(stableId, kind)))));
             const sameImage = (file: FirebaseFirestore.DocumentSnapshot, published: FirebaseFirestore.DocumentSnapshot) =>
               file.exists === published.exists && (!file.exists || Buffer.from(file.data()!.data).equals(Buffer.from(published.data()!.data)));
-            const same = (["name", "city", "district", "description", "whatsapp", "website", "mapUrl"] as const).every((key) => String(live[key] || "") === String(content[key] || ""))
-              && sameImage(logo, liveImages[0]) && sameImage(cover, liveImages[1]);
+            const same = (["name", "city", "district", "description", "whatsapp", "website", "mapUrl", "reception", "receptionDate"] as const).every((key) => String(live[key] || "") === String(content[key] || ""))
+              && (live.boardingPrice ?? null)===(content.boardingPrice ?? null) && sameImage(logo, liveImages[0]) && sameImage(cover, liveImages[1]);
             ensure(!same, "صفحتك المنشورة مطابقة لهذه النسخة؛ عدّل شيئًا ثم أرسله للمراجعة");
           }
           tx.set(db.doc(reviewPath(stableId)), { stableId, version, content, submittedAt: Timestamp.fromDate(now) });
@@ -525,6 +533,8 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       const shown = (c: Record<string, any>) => ({
         name: String(c.name || ""), city: String(c.city || ""), district: String(c.district || ""), description: String(c.description || ""), mapUrl: String(c.mapUrl || ""),
         whatsapp: String(c.whatsapp || ""), website: String(c.website || ""),
+        boardingPrice:typeof c.boardingPrice==="number"?c.boardingPrice:null,
+        reception: readReception(c.reception || ""), receptionDate: String(c.receptionDate || ""),
       });
       return {
         stableId, version: Number(version), content: shown(content),
@@ -689,6 +699,10 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       const destination = data.destination;
       if (destination === undefined) throw new InputError("حدّث التطبيق ثم اختر جهة البلاغ وأعد الإرسال");
       if (destination !== "platform" && destination !== "stable") throw new InputError("اختر جهة البلاغ");
+      const inquiry = data.action === "inquiry";
+      const photo=data.image ? decodeImage(data.image) : null;
+      ensure(!photo || (destination==="stable" && !inquiry),"يمكن إرفاق الصورة في بلاغ الإسطبل");
+      if(inquiry) ensure(context && destination==="stable" && data.kind==="note", "اختر إسطبلًا منشورًا لإرسال الاستفسار");
       const kind = reportKind(data.kind);
       const requestId = cleanRequestId(data.requestId), uid = who.u.uid, now = Date.now(), day = dayKey(now);
       const usage = db.doc(`platformReportUsage/${uid}_${day}`);
@@ -701,7 +715,13 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
         }
         const member = sid ? (await tx.get(db.doc(memberPath(sid, uid)))).data() : undefined;
         const guest = !member || member.deleted === true;
-        if (!guest) {
+        ensure(!photo || (!guest && member.membershipApproved===true),"إرفاق الصور متاح لأعضاء الإسطبل النشطين");
+        if (inquiry) {
+          ensure(!member?.disabled, "عضويتك في هذا الإسطبل موقوفة");
+          if(!guest) resolveAccess(who.identity,member);
+          const [published,stable] = await Promise.all([tx.get(db.doc(publicPath(sid))), tx.get(db.doc(stablePath(sid)))]);
+          ensure(published.exists && stable.exists && !isSuspended(stable.data()), "هذا الإسطبل غير متاح للاستفسارات");
+        } else if (!guest) {
           ensure(!member.disabled, "عضويتك في هذا الإسطبل موقوفة. تواصل مع الإدارة لمراجعتها");
           const expected = resolveAccess(who.identity, member) === "admin" ? "platform" : "stable";
           ensure(destination === expected, "اختر جهة البلاغ الخاصة بعضويتك");
@@ -744,7 +764,13 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
         const createdAt = new Date(now).toISOString();
         for (const {ref, count} of counts) tx.set(ref, {count});
         if (managers) {
-          tx.create(ref, { destination, kind, text, tracking, status: "new", createdAt, syncState: "queued", files: [],
+          const files=[];
+          if(photo){
+            const bytes=Buffer.from(photo.bytes), extension=photo.contentType==="image/jpeg"?"jpg":photo.contentType.split("/")[1];
+            files.push({index:0,name:"صورة البلاغ."+extension,extension,mime:photo.contentType,size:bytes.length,chunks:1,sha256:createHash("sha256").update(bytes).digest("hex")});
+            tx.create(ref.collection("files").doc("0").collection("chunks").doc("0"),{base64:bytes.toString("base64")});
+          }
+          tx.create(ref, { destination, kind, ...(inquiry ? { inquiry:true } : {}), text, tracking, status: "new", createdAt, syncState: "queued", files,
             createdBy: uid, createdByName: safeName(member?.deleted ? undefined : member?.displayName, safeName(who.u.displayName, "زائر")), title: text.slice(0, 80) });
           for (const manager of managers.docs) {
             const u = manager.data();

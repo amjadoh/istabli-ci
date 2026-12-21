@@ -546,3 +546,457 @@ npx firebase emulators:exec --config firebase.json --project demo-stables --only
 - اجتازت اختبارات المنطق الـ٥٢٧ التشغيل بالتتابع. في بيانات الريان ليوم ٢٧ نوفمبر طابق مجموع «القادم» ما في صور السامسونج. على «ريح الشمال» ٣٬٣١٦٫٦٦ ر.س حتى اليوم، والقادم له ١٬٦٠٠٫٠٠ ر.س. «نجمة الصحراء» مسددة حتى اليوم، والقادم لها ٢١٢٫٤٦ ر.س. يجتمع المبلغان في ٣٠ نوفمبر بإجمالي ١٬٨١٢٫٤٦ ر.س.
 - اجتازت مجموعات الواجهة الـ١٦ التشغيل عبر `node scripts/test-all.mjs --ui`، وهو المدخل الذي يستدعيه `npm test -- --ui`. استُخدم المدخل مباشرة لعدم توفر أمر `npm` في جلسة ويندوز. أقل نسبة تباين بين العناصر النصية التي قاسها فحص الجوال ١٥٫٣٧:١ في الداكن و١٣٫٥٤:١ في الفاتح.
 - اجتاز التطبيق المبني في `.test-dist` خطوات `ui-e2e.mjs` الـ١٥٩ على محاكي `demo-stables` ببيانات التجربة، ومنها مطابقة أسطر رئيسية المالك مع البطاقات وفتح كشف الحساب. استخدم محاكي وظائف الخادم إصدار Node 24 المتاح محليًا. تبقى معاينة هذه الحفظة على السامسونج الفعلي عند أمجد.
+
+## الجولة التاسعة
+
+**نسخة مراجعة السامسونج، فوق `f3c9ee2` على `agent/codex-round9-work`.** فُتحت شخصيات النموذج الخمس في المتصفح من النسخة الثابتة `prototype-v49-snapshot.html`. انتقل الملف المتغير إلى النسخة ٥٠ أثناء العمل. مرجع هذا التسليم هو النسخة ٤٩ والقرارات حتى البند ٤٢.
+
+### تغطية البنود
+
+فحص الهاتف المذكور في الجدول هو `scripts/round9-phone-check.cjs`. يشغّل واجهة التطبيق في Chrome بعرض ٣٩٠ × ٨٤٤ مع بيانات مصطنعة. ملفات اختبارات المنطق المذكورة بأسمائها المختصرة موجودة تحت `tests/` بامتداد `.test.ts`.
+
+| البند | الحالة | السلوك وحدود التغطية | الفحص |
+|---|---|---|---|
+| أ١ · الهللات | منفّذ | تقبل حقول المبالغ الأرقام العربية والفارسية واللاتينية. حُفظ السند المكتوب «١٢٥٫٥٠» بمبلغ ١٢٥٫٥٠ ر.س، ويُرفض الإدخال الملتبس. | `round9-input` وفحص الهاتف |
+| أ٢ · إجمالي التحصيل | منفّذ | يجمع سجل المالك السندات السارية. يحتفظ كشف حركة النقد بتسوية الإلغاء المرتبطة بشهر مغلق. | `round9-receipts`، `receipt-changes` |
+| أ٣ · دين الخيل بعد الخروج | منفّذ | يبقى المستحق حتى الخروج في حساب المالك، ويشمل شهر الخروج إذا وقع موعد الدورة بعد يوم الخروج. يُحفظ المقدّم أيضًا. | `round9-accounts`، `three-month-finance` |
+| أ٤ · عرض الإيواء | منفّذ | اختُبر عرض إيواء بـ٩٠٠ مع سعر دليل ٧٥٠، وعرض ثانٍ بإيواء ٧٥٠ وخدمة شهرية ١٥٠. حُفظت مكونات كل عرض كما وافق عليه المالك. | `round9-accounts` |
+| أ٥ · المقدّم في السند | منفّذ | سند بـ١٢٥٫٥٠ مقابل دين قدره ١٠٠ يعرض ٢٥٫٥٠ مقدّمًا. اختُبر أيضًا استمرار الرصيد بعد خروج الخيل. | `round9-accounts`، `three-month-finance` |
+| أ٦ · تكلفة العلف والمستلزمات | منفّذ | تقيس خطة التغذية الاحتياج. تعرض الحركة المالية تكلفة العلف المصروف بالفعل، وتضيف الصرف اليدوي من المخزون. ينبه التقرير عند نقص التسعير. | `round9-consumption`، `feeding-stock`، `three-month-finance` |
+| أ٧ · السعر وصافي الشهر | منفّذ | تعديل سعر الإيواء في الدليل يحفظ رسوم الاتفاق السابق. يزيد الشراء قيمة المخزون وتدخل تكلفته في نتيجة الشهر عند الصرف. | `round9-consumption`، `round9-service-schedule` |
+| أ٨ · آخر دفعة | منفّذ | تظهر آخر دفعة صحيحة للمالك بحسب تاريخ التحصيل، وحالة فارغة لمن لم يسجّل دفعة. | `round9-receipts` |
+| ب١ · تبويبات المدير والموظف | منفّذ | الرئيسية، الخيل، المخزون، الخدمات، المالية. | `round9-screens` وفحص الهاتف للشخصيتين |
+| ب٢ · اللوحة | منفّذ | إجراء اليوم، تحصيل الملاك، حركة الشهر للمدير، ثم المخزون. تُحسب أسماء الملاك مرة واحدة، ويشمل عداد التأكيد الخدمات المعلّقة فقط. يرى الموظف مبالغ التحصيل. | `round9-screens`، `round9-service-schedule` وفحص الهاتف |
+| ب٣ · المالية والتقارير | منفّذ | تفتح المالية على المصروفات، ثم الدفعات والتقارير. يعرض التقرير الفترة والصافي والدخل والتكلفة، ثم الخيل وتوقع النقد والتحصيل لستة أشهر، ثم الحفظ والتصدير. يفتح عنوان حركة الشهر التقارير مباشرة. | `monthly-report-ui`، `round9-receipts` وفحص الهاتف |
+| ب٤ · صافي كل خيل | منفّذ | أربعة صفوف تبدأ بأكبر عجز، وسطر للملك الخاص. في القائمة الكاملة بحث وتصفية وترتيب، ويفتح اختيار الخيل دخله وتكلفته. تبقى خيل الخروج في نتائج شهرها. | `round9-screens`، `horse-finance-period` وفحص فتح التقرير على الهاتف |
+| ب٥ · المخزون | منفّذ | جدول احتياج العلف والمتوفر، ولوحة مستقلة للمستلزمات يتغير لونها عند حد التنبيه. يفتح اسم الصنف تفاصيله وتظهر طريقة صرفه. | `round9-screens`، `round9-consumption` وفحص الهاتف |
+| ب٦ · تنفيذ الخدمات المجدولة | جزئي | يسجّل الخادم الموعد تلقائيًا أو ينتظر التأكيد وفق الاتفاق. يستطيع المدير أو النائب أو الموظف التصحيح أو اختيار «لم تتم». تُعالج المواعيد عند دورة المزامنة بالساعة أو عند عملية مالية ذات صلة. بقي الإيقاف المؤقت لمجموعة مواعيد والتعديل الجماعي. | `round9-service-schedule` وفحص الهاتف للمدير والموظف |
+| ب٧ · الطلبات | منفّذ | تجمع الشاشة التسجيل وإضافة الخدمات والحجوزات. موافقة المدير على السعر المتفق عليه تفعّل الخدمة، والعرض المالي المعدّل ينتظر المالك. يستطيع المالك قبول عرض الإيواء أو رفضه. | `round9-service-requests`، `round9-accounts`، `services` وفحص الهاتف |
+| ب٨ · مجموعات القائمة | منفّذ | إدارة الإسطبل، التواصل، الحساب والمساعدة. يتوفر دليل الإسطبلات في المجموعة الأخيرة. | فحص الأنواع والبناء. يغطي فحص الهاتف فتح الدليل من تبويب المالك. |
+| ب٩ · الإشعارات والبلاغات | منفّذ | اختيار المستلمين والنوع والمعاينة وسجل المرسل. يرفق العضو صورة ببلاغ إسطبله، ويتابعه المدير ويغلقه من «تمت المعالجة». يبقى التحقق من وصول الإشعار إلى الجهاز. | `management-message`، `report-routing`، `round9-directory` و`scripts/management-message-check.cjs` |
+| ب١٠ · الرجوع الثابت | جزئي | شريط ثابت داخل التطبيق وفي صفحات الدليل، ورجوع أعلى تفاصيل التقارير وأسفل قائمة الخيل. بعض النوافذ القديمة تستخدم زر الإغلاق. لم يُختبر موضع الرجوع بعد التمرير في كل نافذة. | البناء وفحص تنقل الهاتف. بقيت مراجعة التمرير على السامسونج. |
+| ج١ · رئيسية مالك الخيل | منفّذ | يظهر العرض المنتظر عند وجوده، ثم المستحق وتفصيل المتأخر والقادم، ثم خدمات اليوم والتواصل عبر واتساب عند توفر رقم الإسطبل. | `owner-statement`، `round9-accounts`، `round9-service-schedule` وفحص الهاتف |
+| ج٢ · تبويبات مالك الخيل | منفّذ | الرئيسية، خيلي، الإسطبلات، الخدمات، حسابي. «طلباتي» وتسجيل خيل جديد داخل «خيلي». | `round9-screens` وفحص إرسال طلب خدمة وفتحه من «خيلي» |
+| ج٣ · تبويبات الزائر | منفّذ | الخدمات، حجوزاتي، الإسطبلات، حسابي. يفتح الزائر طلباته من «حجوزاتي». | `round9-screens`، `services` وفحص الهاتف |
+| ج٤ · تبويبات الضيف | منفّذ | الترحيب، دليل الإسطبلات، الدخول. تبدأ الرحلة من شاشة الترحيب. | `round9-screens` وفحص الهاتف |
+| ج٥ · دليل الإسطبلات | جزئي | بحث وتصفية بالمدينة والخدمة وتوفر الإيواء. تعرض البطاقة الشعار والموقع والخريطة والتعريف والسعة المؤرخة والأسعار المنشورة. شارة «إسطبلك» للعضوية الحالية. تعمل إجراءات الإيواء والانتظار والسؤال والحجز من صفحة الإسطبل. بقي إتاحتها مباشرة على بطاقات النتائج كما في النموذج. تعمل تصفيتا الخدمة والسعة على الصفحات المحمّلة، ويمكن تحميل المزيد. | `round9-directory` وفحص فتح الدليل ورابط الخريطة على الهاتف |
+| ج٦ · طرق السداد | منفّذ | نقدًا، تحويل، بطاقة، أخرى. تُسجّل الطريقة مع السند، وأُزيلت عبارات التحويل التي استبعدها أمجد. | `services`، `finance-terms`، `round9-accounts` وفحص الهاتف |
+
+### الأثر المحتمل على أرقام الخادم الحقيقي
+
+لم تُقرأ بيانات المشروع الحقيقي ولم يُنشر الفرع. الأمثلة من الاختبار، وتقدير الأثر الفعلي يحتاج إلى السند أو حركة المخزون المعنية.
+
+- **الهللات.** إذا حُفظت ١٢٥٫٥٠ على أنها ١٢٬٥٥٠ فالزيادة لذلك السجل ١٢٬٤٢٤٫٥٠ ر.س. يحمي التصحيح الإدخال الجديد. يحتاج أي سند قديم متضرر إلى مطابقته مع مصدره ثم تصحيحه بسند مرتبط.
+- **التحصيل وآخر دفعة.** إذا وُجد سند ملغى أو مستبدل، كان يمكن أن يظهر للمالك إجمالي أعلى أو تاريخ دفعة مضلل. صار التجميع يتبع السندات السارية، وتبقى تسوية الشهر المغلق بتاريخها.
+- **الخروج والمقدّم.** كان الحساب قد ينخفض بعد أرشفة خيل قبل موعد دورته. يحفظ الحساب دين شهر الخروج والمقدّم المسجّل. في عينة بلغ الدين ١٬٥٠٠ ر.س قبل الخروج وبعده.
+- **العرض والسند.** اجتاز الأساس فحص عرض الإيواء المباشر بـ٩٠٠ وفحص عرض المقدّم في السند. لم يتكرر الخطأ المبلغ عنه في هذين المسارين، ولا توجد قرينة على تأثر سجل حي بعينه. تغطي الجولة أيضًا عرض الإيواء مع خدمة شهرية، وبقاء المقدّم بعد الخروج.
+- **الصرف والصافي.** مبلغ ٢٬٦٠٤ المخطط و٢٬٣٤٤ المصروف من العلف و٢٬٧٠٢ مع المستلزمات في مثال المراجعة يقيس كل منها شيئًا مختلفًا. تُحسب النتيجة من الصرف المسجل بما فيه المستلزمات. تعطي الحركات القديمة بلا تسعير موثّق نتيجة غير مكتملة. تظل الفترات المغلقة على أرقامها المحفوظة.
+- **دفعات الزوار.** ظهر في التدقيق أن حركة الشهر لم تشمل دفعات الزوار باتساق. في اختبار مستقل دخلت دفعة قدرها ١٢٥٫٥٠ وتسوية سالبة قدرها ٢٥، فأصبحت حركة نوفمبر ١٠٠٫٥٠ ر.س. تدخل دفعات الزوار في حركة الشهر والتقرير الجديد المحفوظ.
+
+### التحقق وحدوده
+
+نجح فحص TypeScript للواجهة وبناء وظائف الخادم وبناء واجهة Vite. اجتاز ٥٥٤ اختبار منطق ووحدة في ٧٨ ملفًا، منها تدقيق مالي لثلاثة أشهر مقابل دفتر مستقل. واجتازت اختبارات جلسة الهاتف العشرة وفحص إرسال رسائل الإدارة داخل الإسطبل. اجتازت الشخصيات الخمس فحص المتصفح، وشمل قبول خدمة معلّقة، وفتح التقارير والمخزون، وطلب خدمة من حساب المالك، وفتح الخريطة، وحفظ سند بهللات عربية. حذّر البناء من حجم ملف الواجهة الرئيسي، وبلغ نحو ٤٠٤ كيلوبايت بعد الضغط.
+
+لم تُشغّل حزمة فحوص الواجهة السابقة كاملة. اختُبر مسار الهاتف المضاف لهذه الجولة مباشرة.
+
+أضيفت حالات عزل إلى `scripts/isolation-server-check.cjs`. اختبرت الفحوص المحلية رفض العملية قبل قراءة المجموعات، وانتماء الخيل والطلب والبلاغ إلى الإسطبل المعني. التزامًا بقيد الجولة لم يُشغّل محاكي Firebase أو الفحص المتكامل `npm test`. بقي التحقق على المحاكي من القواعد والفهارس ومن تنفيذ الوظائف معًا، وعلى جهاز فعلي من وصول الإشعارات.
+
+تأخذ الواجهة الفضية ألوانها من `brand.json`. لم تُجر مقارنة مرئية لكل شاشات النسخة ٤٩ في الوضعين الفاتح والداكن. تحتاج نماذج تجهيز الإسطبل والشراء ومصروف الخيل أيضًا إلى مطابقة شاشة بشاشة. بقيت المقترحات التي لم يعتمدها السجل ولم يضفها النموذج خارج التنفيذ، ومنها رحلة مستقلة لوكيل المالك ومستلم الدعوة، وأقسام إضافية للجرس وعرض مستقل للتذكير الآلي بالمتأخرات. لم يُغيّر موعد بدء استحقاق الإيواء عند التسجيل.
+
+### ما يجربه أمجد على السامسونج أولًا
+
+1. **المالية وكشف المالك.** سجّل دفعة تجريبية بـ١٢٥٫٥٠، وافتح السند ثم ألغِه. راجع آخر دفعة والإجمالي، ثم جرّب خروج خيل عليه دين أو له مقدّم.
+2. **لوحة المدير ثم الموظف.** قارن مبالغ الملاك وعدّاد خدمات التأكيد. افتح صافي كل خيل من حركة الشهر، وابحث عن خيل خرج في الشهر ثم جرّب الرجوع بعد التمرير.
+3. **المخزون والخدمات.** افتح صنف علف ثم صنف مستلزمات. جرّب صرف مستلزم ومراجعة الصافي، ثم صحّح خدمة مجدولة بـ«لم تتم».
+4. **رحلة المالك والزائر.** راجع عرضًا معدّلًا ثم افتح الدليل والخريطة وحالة الاستقبال. أرسل بلاغًا تجريبيًا بصورة، وعالجه من صندوق المدير وتحقق من وصول إشعار المعالجة.
+
+## الجولة ٩ب
+
+بدأت الجولة من `b33eb13` على الفرع `agent/codex-round9-work`. أُعيد أولًا فحص التبويبات الذي كان يتوقف عند السطر ١١٣. أصبح الفحص يفتح «الخدمات» و«المالية» من الشريط، ثم يفحص المصروفات والدفعات وأثر كل عملية من مكانها الحالي.
+
+- تظهر بطاقة «بيانات تحتاج مراجعة (العدد)» في «يحتاج إجراء اليوم» لمالك الإسطبل ونائبه والموظف عند وجود ملاحظة. يفتح الضغط على الملاحظة نموذج الخيل أو الصنف، أو ينقل إلى المصروف في فترته. وتفتح ملاحظة الفترات السابقة شرح الحسابات الناقصة. بقيت التقارير خالية من قائمة المراجعة.
+- إذا غابت إضافة `FirebaseAuthentication` في التطبيق الأصلي، يظهر في نافذتي الدخول والتسجيل سطر «الدخول بحساب Google غير متاح في هذه النسخة. ادخل بالبريد وكلمة المرور.» ويختفي زر Google. واختبار الوحدة يثبت أن إخفاق الإضافة برسالة إنجليزية يعطي المستخدم إجراءً واضحًا بالعربية.
+- كشفت الفحوص القديمة غياب تفاصيل مهام اليوم، وملخص احتياج المخزون، ومدخل كشوف الخيل وعدّادي الخيل والطلبات في «خيلي». أُعيدت هذه العناصر إلى شاشاتها، وصُحّح إطار زر الرجوع. وصُحّح فحص جلسة الهاتف حتى لا يعدّ شريط الضيف دليلًا على دخول الإسطبل.
+
+### الفحوص المعدّلة
+
+تشير أرقام الأسطر إلى النسخة المسلّمة. يجمع السطر الواحد الخطوات التابعة للحالة نفسها.
+
+| الملف | السطر | سبب التغيير وما يفحصه | نوع التغيير |
+|---|---:|---|---|
+| [scripts/feed-batches-check.cjs](scripts/feed-batches-check.cjs#L29) | ٢٩ | الشراء من المالية ثم التحقق من قيمة أقدم دفعة وتكلفة العلف في ملف الخيل. | سلوك جديد في الجولة التاسعة |
+| [scripts/feedback-check.cjs](scripts/feedback-check.cjs#L25) | ٢٥ | فتح صندوق البلاغات من الزر وفحص المرفقات وإعادة المحاولة. | سلوك جديد في الجولة التاسعة |
+| [scripts/feedback-check.cjs](scripts/feedback-check.cjs#L60) | ٦٠ | فتح المدير صندوق البلاغات من القائمة ثم دليل البلاغات. | سلوك جديد في الجولة التاسعة |
+| [scripts/feedback-check.cjs](scripts/feedback-check.cjs#L77) | ٧٧ | التحقق من غياب مدخل الصندوق ودليله عن الموظف ومالك الخيل. | سلوك جديد في الجولة التاسعة |
+| [scripts/follow-up-check.cjs](scripts/follow-up-check.cjs#L20) | ٢٠ | اختبار العدد وإخفاء البطاقة، وفتح الخيل والصنف والمصروف وملاحظة الفترة من حسابي المدير والموظف، ومقارنة السجلات قبل الفتح وبعده. | إصلاح غياب بطاقة المراجعة |
+| [scripts/follow-up-check.cjs](scripts/follow-up-check.cjs#L74) | ٧٤ | اتجاه بطاقات اليوم وحجمها وتاريخ الاحتساب وعدد الأصناف العاجلة. | سلوك جديد في الجولة التاسعة |
+| [scripts/follow-up-check.cjs](scripts/follow-up-check.cjs#L81) | ٨١ | مالك واحد له خيلان متأخران، بمبلغي ٧٥٠ و٨٠٠ ر.س، ويُفحص استبعاد الخيل الخاص والمدفوع مقدمًا من المتأخر. | إصلاح غياب تفاصيل مهام اليوم وتحديث المسار |
+| [scripts/follow-up-check.cjs](scripts/follow-up-check.cjs#L117) | ١١٧ | مطابقة توقع أكتوبر ومكوناته، ثم اختيار سبتمبر والعودة إلى أكتوبر ومطابقة تاريخ الرئيسية. | سلوك جديد في الجولة التاسعة |
+| [scripts/follow-up-check.cjs](scripts/follow-up-check.cjs#L143) | ١٤٣ | فتح الملاحظة من الرئيسة ثم الرجوع من نموذج الخيل والتحقق من ثبات الحسابات. | إصلاح غياب بطاقة المراجعة |
+| [scripts/follow-up-check.cjs](scripts/follow-up-check.cjs#L151) | ١٥١ | مبلغ الاحتياج في ملخص المخزون وتاريخ توفر العلف داخل الصنف، وتبقى الحسابات مطابقة للعينة. | إصلاح غياب الملخص وتحديث المسار |
+| [scripts/follow-up-check.cjs](scripts/follow-up-check.cjs#L166) | ١٦٦ | تنبيه الفترات الناقصة ظاهر في عنوان التوقع قبل فتح تفاصيله ضمن التقارير. | سلوك جديد في الجولة التاسعة |
+| [scripts/layers-ui-check.cjs](scripts/layers-ui-check.cjs#L84) | ٨٤ | تحديد حقل البحث باسم الإسطبل عند تحميل المزيد ثم الرجوع من النتيجة. | سلوك جديد في الجولة التاسعة |
+| [scripts/layers-ui-check.cjs](scripts/layers-ui-check.cjs#L155) | ١٥٥ | تظهر تبويبات الضيف الثلاثة بعد اختيار فئته ويظل زر حساب العضو غائبًا. | سلوك جديد في الجولة التاسعة |
+| [scripts/layers-ui-check.cjs](scripts/layers-ui-check.cjs#L180) | ١٨٠ | البحث داخل المدينة ومسح البحث في الحقل المسمى، بعد إضافة حقل مستقل للخدمة. | سلوك جديد في الجولة التاسعة |
+| [scripts/layers-ui-check.cjs](scripts/layers-ui-check.cjs#L373) | ٣٧٣ | كتابة وصف الصفحة العامة في «التعريف بالإسطبل» بعد التحقق من رفض الوصف الناقص. | سلوك جديد في الجولة التاسعة |
+| [scripts/mobile-design-check.cjs](scripts/mobile-design-check.cjs#L33) | ٣٣ | فحص عنوان المهمة وشارة «عاجل» عند كل عرض من ٣٢٠ إلى ٤٣٠ بكسل في المظهرين بعد فتح تفاصيل المهام. | إصلاح غياب تفاصيل مهام اليوم |
+| [scripts/mobile-design-check.cjs](scripts/mobile-design-check.cjs#L118) | ١١٨ | مطابقة مسميات استحقاق الملاك وطريقة احتساب صرف المخزون، ثم التحقق من وحدة المتوفر والاحتياج في ثلاثة أصناف. | سلوك جديد في الجولة التاسعة |
+| [scripts/mobile-design-check.cjs](scripts/mobile-design-check.cjs#L137) | ١٣٧ | فحص الشهر العربي وحد الشهر الجاري والانتقال سنة إلى الخلف ثم العودة إلى الشهر نفسه. | سلوك جديد في الجولة التاسعة |
+| [scripts/mobile-design-check.cjs](scripts/mobile-design-check.cjs#L149) | ١٤٩ | يبدأ عرض المالك بالمستحق ثم خدمات اليوم، وتظهر حالة الخيل المسدد في تفصيل المبلغ. | سلوك جديد في الجولة التاسعة |
+| [scripts/mobile-design-check.cjs](scripts/mobile-design-check.cjs#L195) | ١٩٥ | مطابقة عددي الخيل والطلبات، وفتح التسجيل والطلبات وسجل الدفعات وكشف كل خيل من «خيلي». | إصلاح غياب مدخل الكشف والعدّادين |
+| [scripts/mobile-design-check.cjs](scripts/mobile-design-check.cjs#L214) | ٢١٤ | فحص لون إطار زر الرجوع وحدوده في نافذة التحديث في المظهرين. | إصلاح تنسيق زر الرجوع، بشرط الاختبار السابق |
+| [scripts/mobile-design-check.cjs](scripts/mobile-design-check.cjs#L219) | ٢١٩ | فتح المتأخرات من الرئيسية والتحقق من مبلغ كل خيل وتاريخه واسم مالكه. | سلوك جديد في الجولة التاسعة |
+| [scripts/mobile-design-check.cjs](scripts/mobile-design-check.cjs#L234) | ٢٣٤ | قياس تباين تبويب الخدمات النشط بعد فتح الخدمات من الشريط الرئيسي. | سلوك جديد في الجولة التاسعة |
+| [scripts/purchase-correction-check.cjs](scripts/purchase-correction-check.cjs#L27) | ٢٧ | فتح عملية الشراء من المالية ثم فتح حركات الصنف نفسه لتصحيح الفاتورة ومطابقة الكمية والمبلغ. | سلوك جديد في الجولة التاسعة |
+| [scripts/role-ui-check.cjs](scripts/role-ui-check.cjs#L26) | ٢٦ | فتح كل تبويب للصفات الست والتحقق من عرضه، ثم العودة من دليل الإسطبلات. | سلوك جديد في الجولة التاسعة |
+| [scripts/role-ui-check.cjs](scripts/role-ui-check.cjs#L34) | ٣٤ | التحقق من ظهور الأعضاء وصندوق البلاغات وسجل الملاك والطلبات للأعضاء المعنيين. | سلوك جديد في الجولة التاسعة |
+| [scripts/role-ui-check.cjs](scripts/role-ui-check.cjs#L52) | ٥٢ | فتح صندوق المدير والتحقق من التصفية حسب النوع. | سلوك جديد في الجولة التاسعة |
+| [scripts/role-ui-check.cjs](scripts/role-ui-check.cjs#L61) | ٦١ | فتح الخدمات من مدخل كل صفة والتحقق من اقتصار إضافة الخدمة على المدير. | سلوك جديد في الجولة التاسعة |
+| [scripts/role-ui-check.cjs](scripts/role-ui-check.cjs#L68) | ٦٨ | مطابقة الحركة المالية والمصروفات والتقارير وشهر التقرير للمدير والموظف، ثم فتح سجل الملاك والطلبات. | سلوك جديد في الجولة التاسعة |
+| [scripts/services-ui-check.cjs](scripts/services-ui-check.cjs#L29) | ٢٩ | فحص قائمة الخدمات من تبويب الخدمات ثم فتح تفاصيلها من «أقسام الخدمات». | سلوك جديد في الجولة التاسعة |
+| [scripts/services-ui-check.cjs](scripts/services-ui-check.cjs#L147) | ١٤٧ | حجز مالك الخيل من تبويب الخدمات مع فحص سعره والخيل المرتبط بالحجز. | سلوك جديد في الجولة التاسعة |
+| [scripts/services-ui-check.cjs](scripts/services-ui-check.cjs#L172) | ١٧٢ | فتح تبويب الخدمات لمالك سبق أن حجز كزائر والتحقق من الحجز السابق ورسومه. | سلوك جديد في الجولة التاسعة |
+| [scripts/sign-in-ui-check.cjs](scripts/sign-in-ui-check.cjs#L185) | ١٨٥ | فتح نموذجي التسجيل والدخول بغياب إضافة Google، والتحقق من النص البديل وإتاحة زر البريد. | إصلاح دخول أندرويد |
+| [scripts/startup-check.cjs](scripts/startup-check.cjs#L65) | ٦٥ | فحص خلو حساب المالك بعد اكتمال التحميل ثم خلو سجل الدفعات في «خيلي». | سلوك جديد في الجولة التاسعة |
+| [scripts/trial/phone/session.cjs](scripts/trial/phone/session.cjs#L110) | ١١٠ | فحص رفض كلمة المرور يميز شاشة الضيف عن الإسطبل المفتوح بوجود زر الحساب. | إصلاح أداة اختبار الهاتف |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L109) | ١٠٩ | التبويبات الخمسة وترتيبها وعرضها على ثلاثة مقاسات بعد انتقال المصروفات والدفعات إلى المالية. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L185) | ١٨٥ | شراء المخزون من المالية وشارة «سُدد بالكامل»، مع التحقق من الكمية ومصروف واحد ودفعة واحدة. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L235) | ٢٣٥ | سداد المصروف من المالية مع التحقق من عدم تسجيل دفعة من المالك. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L269) | ٢٦٩ | فتح كشف الحساب من بطاقة الملاك المتأخرين، فحص توزيع الدفعتين والمقدّم وتواريخ الاستحقاق. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L382) | ٣٨٢ | فتح الصنف قبل مطابقة الكمية ومتابعة نافذتي التفعيل والمطابقة بالاسم، مع ثبات الدفعات والمصروفات. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L399) | ٣٩٩ | الرجوع من نافذة الصنف قبل فتح التنبيهات وفحص إعداداتها. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L411) | ٤١١ | فتح المصروف المغلق من المالية والتحقق من بقاء أرقام شهره عند سداد جزء منه. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L495) | ٤٩٥ | فتح الكشف من بطاقة الملاك المتأخرين والتحقق من أن إعادة المحاولة تحفظ دفعة واحدة. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L569) | ٥٦٩ | تتضمن قائمة المستلمين الزائر المنضم وتستبعد العضو المعطل، مع معاينة الرسالة للمالك المختار. | سلوك جديد في الجولة التاسعة |
+| [scripts/ui-check.cjs](scripts/ui-check.cjs#L713) | ٧١٣ | التحقق من مبلغ الشراء وتاريخ نهاية الشهر في الملخص، ومن الكميات في الجدول وتفصيل استهلاك الخيل الثمانية في نافذة الصنف. | إصلاح غياب ملخص احتياج المخزون وتحديث المسار |
+| [tests/account-auth.test.ts](tests/account-auth.test.ts#L87) | ٨٧ | تغطية المتصفح والتطبيق الأصلي بنسختيه مع الإضافة وبدونها. | إصلاح دخول أندرويد |
+| [tests/startup-service.test.ts](tests/startup-service.test.ts#L812) | ٨١٢ | فشل محاولتي الدخول الأصلي برسالة إنجليزية، يتحقق الاختبار من الإرشاد العربي ومن عدم بدء جلسة. | إصلاح دخول أندرويد |
+
+### نتيجة التشغيل
+
+اجتازت مجموعات الواجهة السبع عشرة التشغيل الكامل، ورمز الخروج `0`. تشمل النتيجة حالات جلسة الهاتف الست عشرة، وفحص الشاشات للصفات الست، وعرض عناوين المهام عند كل عرض من ٣٢٠ إلى ٤٣٠ بكسل في المظهرين.
+
+تعذّر تشغيل برنامج `npm` من بيئة Windows المتاحة. شُغّل أمر الاختبار المسجّل في `package.json` مباشرةً بصيغة `node scripts/test-all.mjs --ui`، وهي نقطة التشغيل التي يستدعيها `npm test -- --ui`. استُخدم Chrome المحلي وبيانات اختبار مصطنعة. لم يُشغّل محاكي Firebase، ولم تُبنَ نسخة أندرويد أو تُختبر على جهاز سامسونج فعلي.
+
+نجح فحص الأنواع `tsc --noEmit`. ونجحت الاختبارات الـ٧١ في ملفات `account-auth` و`startup-service` و`follow-up` و`round9-screens`، بلا إخفاق أو تخطٍّ.
+
+<details>
+<summary>سجل تشغيل حزمة الواجهة كاملًا كما خرج من الفحوص</summary>
+
+```text
+━━ واجهة: ui-check
+PASS RTL release notes fit 320px with a fixed reachable close button
+PASS Release dismissal persists and five navigation entries fit 320px
+PASS RTL release notes fit 390px with a fixed reachable close button
+PASS Release dismissal persists and five navigation entries fit 390px
+PASS Account name opens More and private horse hides collection balances
+PASS Purchase UI changes quantity and creates exactly one expense and payment
+PASS Expense UI records vendor payment without receiving owner money
+PASS Monthly then partial collection settles old debt and retains advance credit
+PASS Monthly feeding validates its two appointments and saves the exact schedule
+PASS Inventory activation and actual reconciliation change quantities without duplicating cash
+PASS Web notifications show the approved collection time without device-only push options
+PASS RTL release notes fit 430px with a fixed reachable close button
+PASS Release dismissal persists and five navigation entries fit 430px
+PASS Closed expense UI shows original definitions and records a later settlement without changing its closed month
+PASS Retrying after a saved receipt loses its network acknowledgement cannot collect the same amount twice
+PASS Owner sees inbox without device-only push options or staff collection and inventory preferences
+PASS The primary manager and deputy can preview a manual notification for selected recipients
+PASS The stable gate creates or picks a stable, and switching never shows another stable's data
+PASS Signing in and out never shows the «saved» message
+PASS Restoring a saved session never offers Google sign-in
+PASS Interrupted session verification recovers without another Google sign-in
+PASS Inventory planning, fractions, kg conversion, purchase and month-end rollover at 320px
+PASS Inventory planning, fractions, kg conversion, purchase and month-end rollover at 390px
+PASS Inventory planning, fractions, kg conversion, purchase and month-end rollover at 430px
+
+━━ واجهة: startup-check
+PASS Branded startup fits RTL at 320px without a sign-in or financial-data flash
+PASS Branded startup fits RTL at 390px without a sign-in or financial-data flash
+PASS Branded startup fits RTL at 430px without a sign-in or financial-data flash
+PASS Fast startup opens immediately after its actual prerequisites
+PASS المالك ينتظر اكتمال الحساب قبل عبارة الخلو
+PASS Horse deep links wait for complete financial data and open details stay current
+PASS Authentication waiting keeps data hidden and offers recovery without a Google flash
+PASS Authentication blocked keeps data hidden and offers recovery without a Google flash
+
+━━ واجهة: auth-continuity-check
+PASS Firebase session survives a full browser process restart without network
+PASS Failed token refresh keeps the authenticated user
+PASS Connection recovery refreshes the same account without Google sign-in
+PASS Explicit sign-out remains signed out after process restart
+PASS Reproduced previous forced-local-storage failure deleting the saved session
+PASS IndexedDB persistence survives restart when localStorage is unavailable
+PASS Local storage fallback survives restart when IndexedDB is unavailable
+PASS Unavailable durable storage blocks sign-in instead of accepting a memory-only session
+
+━━ واجهة: tour-check
+PASS tour 320
+PASS tour 390
+PASS tour 430
+
+━━ واجهة: help-check
+PASS guide navigation, fields, inventory and width 320
+PASS guide navigation, fields, inventory and width 390
+PASS guide navigation, fields, inventory and width 430
+
+━━ واجهة: follow-up-check
+PASS ملاحظات الحسابات تفتح سجلها للمدير والموظف وتختفي عند اكتمال البيانات
+PASS عرض بطاقات اليوم واتجاهها عند 320 بكسل
+PASS تصنيف المستحقات لكل خيل عند 320 بكسل
+PASS مطابقة توقع النقد للشهر المختار عند 320 بكسل
+PASS Review actions open existing forms without changing accounts at 320px
+PASS Inventory explains the exact providing date and preserves stock/financial records at 320px
+PASS عرض بطاقات اليوم واتجاهها عند 390 بكسل
+PASS تصنيف المستحقات لكل خيل عند 390 بكسل
+PASS مطابقة توقع النقد للشهر المختار عند 390 بكسل
+PASS Review actions open existing forms without changing accounts at 390px
+PASS Inventory explains the exact providing date and preserves stock/financial records at 390px
+PASS عرض بطاقات اليوم واتجاهها عند 430 بكسل
+PASS تصنيف المستحقات لكل خيل عند 430 بكسل
+PASS مطابقة توقع النقد للشهر المختار عند 430 بكسل
+PASS Review actions open existing forms without changing accounts at 430px
+PASS Inventory explains the exact providing date and preserves stock/financial records at 430px
+PASS Incomplete historical commitments are disclosed before expanding the forecast
+
+━━ واجهة: feed-batches-check
+PASS expenses-only FIFO purchase, horse cost 60, stock 120, and no duplicate cash 320
+PASS expenses-only FIFO purchase, horse cost 60, stock 120, and no duplicate cash 390
+PASS expenses-only FIFO purchase, horse cost 60, stock 120, and no duplicate cash 430
+
+━━ واجهة: purchase-correction-check
+PASS purchase correction actual UI and balances 320
+PASS purchase correction actual UI and balances 390
+PASS purchase correction actual UI and balances 430
+
+━━ واجهة: services-ui-check
+PASS services UI: catalogue text, RTL Walker, owner and visitor booking, horse services
+
+━━ واجهة: round9-phone-check
+اجتاز المستخدم الرئيسية / الخيل / المخزون / الخدمات / المالية
+اجتاز المستخدم الرئيسية / الخيل / المخزون / الخدمات / المالية
+اجتاز المستخدم الرئيسية / خيلي / الإسطبلات / الخدمات / حسابي
+اجتاز المستخدم الخدمات / حجوزاتي / الإسطبلات / حسابي
+اجتاز المستخدم الترحيب / دليل الإسطبلات / الدخول
+حُفظت ١٢٥٫٥٠ ر.س بالهللة
+
+━━ واجهة: receipt-check
+PASS Receipt correction, required reason, void and balances fit RTL 320
+PASS Receipt correction, required reason, void and balances fit RTL 390
+PASS Receipt correction, required reason, void and balances fit RTL 430
+PASS Employee may record payments but cannot correct or void
+
+━━ واجهة: feedback-check
+PASS Dedicated feedback lane never overlaps content or navigation 320
+PASS Attachments preview/remove and ambiguous submit retry are safe 320
+PASS Dedicated feedback lane never overlaps content or navigation 390
+PASS Attachments preview/remove and ambiguous submit retry are safe 390
+PASS Dedicated feedback lane never overlaps content or navigation 430
+PASS Attachments preview/remove and ambiguous submit retry are safe 430
+PASS Administrator opens app reports from the account menu and finds their guide
+PASS Non-admin cannot see feedback launcher feedback-employee
+PASS Non-admin has no app reports in the account menu or guide feedback-employee
+PASS Non-admin cannot see feedback launcher owner-alerts
+PASS Non-admin has no app reports in the account menu or guide owner-alerts
+
+━━ واجهة: feedback-status-check
+PASS primary status resolution note, reopen and fit 320
+PASS primary status resolution note, reopen and fit 390
+PASS primary status resolution note, reopen and fit 430
+PASS secondary administrators follow the status but cannot change it
+
+━━ واجهة: layers-ui-check
+PASS role screens primary
+PASS role screens deputy
+PASS role screens employee
+PASS role screens owner
+PASS role screens viewer
+PASS role screens visitor
+PASS dark: task titles 320–430px, minimum text contrast 15.37:1
+PASS light: task titles 320–430px, minimum text contrast 13.54:1
+PASS pre-entry layers UI at widths 320, 390: welcome choices, directory + search, public page, invite, about, report, platform, logo resize, invites and page panels
+
+━━ واجهة: sign-in-ui-check
+PASS sign-in UI at widths 320, 390: email + password, Arabic validation and errors, create account → verify screen → continue, resend cooldown, neutral password reset, Google still offered, same panel before entering a stable
+
+━━ واجهة: update-ui-check
+PASS the update card never appears on the web and nothing is fetched
+PASS an available update downloads with progress and opens the installer at 320
+PASS an available update downloads with progress and opens the installer at 390
+PASS an available update downloads with progress and opens the installer at 430
+PASS the installed version is reported as the latest only after a manual check
+PASS an invalid or unreachable manifest never downloads and shows a clear message on manual check only
+PASS a failed download never opens the installer and can be retried
+
+━━ واجهة: trial/phone/session-check
+✓ بوابة اختيار الإسطبل (سبب الانهيار): خروج من زر البوابة · button-logout: gate /tests/ui/app.html زر خروج ظاهر ← done: landing /tests/ui/app.html
+✓ شاشة الفتح البطيئة «فتح إسطبلي»: ينتظر ثم يخرج · dismiss: app /tests/ui/app.html نافذة «ما الجديد في إسطبلي 0.3.4؟» ← open-menu: app /tests/ui/app.html ← menu-logout: app /tests/ui/app.html قائمة الحساب مفتوحة ← done: landing /tests/ui/app.html
+✓ داخل الإسطبل وقائمة الحساب متروكة مفتوحة · زر الحساب مغطّى، menu-logout: app /tests/ui/app.html قائمة الحساب مفتوحة ← done: landing /tests/ui/app.html
+✓ نافذة «ما الجديد» ونافذة التعليمات فوق التطبيق · dismiss: app /tests/ui/app.html نافذة «ما الجديد في إسطبلي 0.3.4؟» ← open-menu: app /tests/ui/app.html ← menu-logout: app /tests/ui/app.html قائمة الحساب مفتوحة ← done: landing /tests/ui/app.html
+✓ جولة التطبيق تغطي الشاشة · dismiss: app /tests/ui/app.html نافذة «جولة في التطبيق» جولة ← open-menu: app /tests/ui/app.html ← menu-logout: app /tests/ui/app.html قائمة الحساب مفتوحة ← done: landing /tests/ui/app.html
+✓ تعذر التحقق من الجلسة: زر الخروج في الشاشة · button-logout: loading /tests/ui/app.html زر خروج ظاهر ← done: landing /tests/ui/app.html
+✓ الرئيسية أصلًا: لا يضغط شيئًا
+✓ حالة لا خروج منها: رسالة واضحة بدل انهيار مبهم · تعذر الوصول للصفحة الرئيسية بلا حساب خلال 4 ث. آخر حالة: loading /tests/ui/app.html · الأفعال: لا شيء
+✓ قائمة الحساب بعد الجولة، ورسالة واضحة في البوابة
+✓ readState على كل شاشة يطابق الفعل المتوقع
+✓ دخول بكلمة مرور خطأ: رسالة التطبيق نفسها بدل انتظار 90 ث · التطبيق رفض الدخول: البريد الإلكتروني أو كلمة المرور غير صحيحة
+✓ بريد غير مؤكَّد (شاشة بنفس كلاس البوابة): رسالة واضحة · الحساب pending@example.test واقف عند «تأكيد البريد الإلكتروني» (بريده غير مؤكَّد)
+✓ حساب مؤكَّد بلا إسطبل: «أنشئ إسطبلك» تُعرف، وفتح الإسطبل يرمي فورًا، والخروج منها يرجع للرئيسية · إنشاء إسطبل · الحساب ما له إسطبل (الشاشة: «إنشاء إسطبل»)
+✓ بوابة فيها إسطبلان: يفتح الإسطبل المطلوب بالاسم · مربط الفهد
+✓ بوابة: اسم إسطبل غير موجود يرمي برسالة فيها الموجود
+✓ داخل إسطبل وطُلب غيره بلا «تبديل الإسطبل»: رسالة باسم الزر
+16/16 نجح
+
+✓ نجحت كل الفحوص
+```
+
+</details>
+
+## الجولة ٩ج
+
+بدأت الجولة من `8c2da85` على الفرع `agent/codex-round9-work`. سجل التشغيل السابق ٧٢ إخفاقًا في مرحلة الحسابات الأربعة. تضم الجداول الفحوص المعدلة والفحوص التي أخفقت تبعًا لخطوة سابقة.
+
+### الأخطاء الحقيقية
+
+- في قائمة مستلمي إشعار الإدارة ظهرت صفة الزائر باسمها التقني. أُضيف اسم الصفة العربي إلى قائمة العرض والبحث في `src/notifications.tsx`.
+- بعد سداد جزء من حساب الزائر، كان نجاح العملية يترك المبلغ فارغًا. وكان فتح الحساب قبل إلغاء سند يحفظ قيمة قديمة في الحقل. في `src/services-ui.tsx` يأخذ النموذج الباقي من سجل الحساب حتى يعدله المستخدم، ويحتفظ بما أدخله عند تعذر الإرسال. يفحص اختبار المحاكي دفعة قدرها ٢٠ ريالًا، ثم ٤٠ ريالًا، وإعادة إرسال السند وإلغاءه.
+- في `src/monthly-dashboard.tsx` كان وجود صافي الشهر يخفي مجموع الالتزامات المقدرة في التقرير المحفوظ. يظهر الرقمان الآن متى وُجدا، ويحتفظ التقرير القديم بالرقم المسجل فيه.
+
+### فحوص التنقل بحسب الحساب
+
+| الفحص | الملف | سبب التغيير أو الإخفاق السابق | التصنيف |
+|---|---|---|---|
+| الزائر · الشريط · الخدمات | `scripts/ui-e2e.mjs` | للزائر عنوان يختلف عن عنوان خدمات المالك والإدارة. | مسار الجولة التاسعة |
+| الزائر · الشريط · حجوزاتي | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الزائر · الشريط · الإسطبلات | `scripts/ui-e2e.mjs` | تفتح صفحة الدليل ويُفحص عنوانها. | مسار الجولة التاسعة |
+| الزائر · الشريط · حسابي | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الزائر · القائمة · سجل العمليات | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الزائر · القائمة · الإشعارات | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الزائر · القائمة · إرسال بلاغ | `scripts/ui-e2e.mjs` | يُفحص عنوان نافذة إرسال البلاغ، ثم تُغلق قبل فتح القائمة مجددًا. | مسار الجولة التاسعة |
+| الزائر · القائمة · بيانات حسابي والإعدادات | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| الزائر · القائمة · التعليمات | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| الزائر · القائمة · جولة في التطبيق | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| الزائر · القائمة · دليل الإسطبلات | `scripts/ui-e2e.mjs` | يفتح الدليل برأس مستقل، ثم يعود العضو إلى الإسطبل. | مسار الجولة التاسعة |
+| مالك الخيل · الشريط · الرئيسية | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الخيل · الشريط · خيلي | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الخيل · الشريط · الإسطبلات | `scripts/ui-e2e.mjs` | تفتح صفحة الدليل ويُفحص عنوانها. | مسار الجولة التاسعة |
+| مالك الخيل · الشريط · الخدمات | `scripts/ui-e2e.mjs` | للزائر عنوان يختلف عن عنوان خدمات المالك والإدارة. | مسار الجولة التاسعة |
+| مالك الخيل · الشريط · حسابي | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الخيل · القائمة · سجل العمليات | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الخيل · القائمة · الإشعارات | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الخيل · القائمة · إرسال بلاغ | `scripts/ui-e2e.mjs` | يُفحص عنوان نافذة إرسال البلاغ، ثم تُغلق قبل فتح القائمة مجددًا. | مسار الجولة التاسعة |
+| مالك الخيل · القائمة · بيانات حسابي والإعدادات | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| مالك الخيل · القائمة · التعليمات | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| مالك الخيل · القائمة · جولة في التطبيق | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| مالك الخيل · القائمة · دليل الإسطبلات | `scripts/ui-e2e.mjs` | يفتح الدليل برأس مستقل، ثم يعود العضو إلى الإسطبل. | مسار الجولة التاسعة |
+| مالك الإسطبل · الشريط · الرئيسية | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الإسطبل · الشريط · الخيل | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الإسطبل · الشريط · المخزون | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الإسطبل · الشريط · الخدمات | `scripts/ui-e2e.mjs` | للزائر عنوان يختلف عن عنوان خدمات المالك والإدارة. | مسار الجولة التاسعة |
+| مالك الإسطبل · الشريط · المالية | `scripts/ui-e2e.mjs` | يفتح الشريط قسم المصروفات وتُفحص وجهته. | مسار الجولة التاسعة |
+| مالك الإسطبل · القائمة · سجل الملاك | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الإسطبل · القائمة · الطلبات | `scripts/ui-e2e.mjs` | انتقلت مراجعة الطلبات إلى هذا الاسم في القائمة. | مسار الجولة التاسعة |
+| مالك الإسطبل · القائمة · الأعضاء | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الإسطبل · القائمة · سجل العمليات | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الإسطبل · القائمة · إرسال إشعار للأعضاء | `scripts/ui-e2e.mjs` | تُفحص شاشة الإشعارات عند فتحها من مدخل الإرسال. | مسار الجولة التاسعة |
+| مالك الإسطبل · القائمة · الإشعارات | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| مالك الإسطبل · القائمة · صندوق البلاغات | `scripts/ui-e2e.mjs` | تُفتح النافذة باسم صندوق البلاغات وتُغلق قبل متابعة الفحص. | مسار الجولة التاسعة |
+| مالك الإسطبل · القائمة · إرسال بلاغ | `scripts/ui-e2e.mjs` | يُفحص عنوان نافذة إرسال البلاغ، ثم تُغلق قبل فتح القائمة مجددًا. | مسار الجولة التاسعة |
+| مالك الإسطبل · القائمة · بيانات حسابي والإعدادات | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| مالك الإسطبل · القائمة · التعليمات | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| مالك الإسطبل · القائمة · جولة في التطبيق | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| مالك الإسطبل · القائمة · دليل الإسطبلات | `scripts/ui-e2e.mjs` | يفتح الدليل برأس مستقل، ثم يعود العضو إلى الإسطبل. | مسار الجولة التاسعة |
+| الموظف · الشريط · الرئيسية | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الموظف · الشريط · الخيل | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الموظف · الشريط · المخزون | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الموظف · الشريط · الخدمات | `scripts/ui-e2e.mjs` | للزائر عنوان يختلف عن عنوان خدمات المالك والإدارة. | مسار الجولة التاسعة |
+| الموظف · الشريط · المالية | `scripts/ui-e2e.mjs` | يفتح الشريط قسم المصروفات وتُفحص وجهته. | مسار الجولة التاسعة |
+| الموظف · القائمة · سجل الملاك | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الموظف · القائمة · الطلبات | `scripts/ui-e2e.mjs` | انتقلت مراجعة الطلبات إلى هذا الاسم في القائمة. | مسار الجولة التاسعة |
+| الموظف · القائمة · سجل العمليات | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الموظف · القائمة · الإشعارات | `scripts/ui-e2e.mjs` | تُفحص الوجهة نفسها ضمن التنقل الحالي للحساب. | تحقق من المسار المشترك |
+| الموظف · القائمة · إرسال بلاغ | `scripts/ui-e2e.mjs` | يُفحص عنوان نافذة إرسال البلاغ، ثم تُغلق قبل فتح القائمة مجددًا. | مسار الجولة التاسعة |
+| الموظف · القائمة · بيانات حسابي والإعدادات | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| الموظف · القائمة · التعليمات | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| الموظف · القائمة · جولة في التطبيق | `scripts/ui-e2e.mjs` | يُغلق ما فُتح قبله وتُفحص وجهته داخل الإسطبل. | مسار الجولة التاسعة |
+| الموظف · القائمة · دليل الإسطبلات | `scripts/ui-e2e.mjs` | يفتح الدليل برأس مستقل، ثم يعود العضو إلى الإسطبل. | مسار الجولة التاسعة |
+
+### فحوص العمليات والعزل
+
+| الفحص | الملف | سبب التغيير أو الإخفاق السابق | التصنيف |
+|---|---|---|---|
+| حجز موعدي ركوب للزائر | `scripts/ui-e2e.mjs` | يفتح الزائر الخدمات من الشريط بعد العودة من الدليل. | مسار الجولة التاسعة |
+| ترتيب حجوزات الزائر | `scripts/ui-e2e.mjs` | تقرأ القائمة الحجوزات التي أنشأها الفحص السابق. | أثر فحص سابق |
+| تغيير موعد الزائر | `scripts/ui-e2e.mjs` | ينقل الحجز نفسه ويتحقق من الموعدين وسعة كل منهما. | أثر فحص سابق |
+| إلغاء حجز معلق | `scripts/ui-e2e.mjs` | يلغي الحجز المعلق الذي سبق إنشاؤه ويتحقق من الرسوم. | أثر فحص سابق |
+| مطابقة خيل المالك ومستحقاته بالهللة | `scripts/ui-e2e.mjs` | انتقل العدّ إلى خيلي، ومنه تفتح الكشوف. تطابق التفاصيل مستحقات الرئيسية بالهللة. | مسار الجولة التاسعة |
+| حجز المالك بخيله | `scripts/ui-e2e.mjs` | انتقل مدخل الحجز إلى الخدمات في الشريط. | مسار الجولة التاسعة |
+| عرض حجز المالك | `scripts/ui-e2e.mjs` | يقرأ الفحص الحجز الذي أنشأه المالك من قسم حجوزاتي. | أثر فحص سابق |
+| عرض طلب المالك قيد المراجعة | `scripts/ui-e2e.mjs` | انتقل زر طلباتي إلى خيلي. | مسار الجولة التاسعة |
+| مراجعة طلب تسجيل الخيل وإرسال الرسوم | `scripts/ui-e2e.mjs` | تفتح القائمة الطلبات باسمها المعتمد، ثم يراجع الاختبار الرسوم في سجل الطلب. | مسار الجولة التاسعة |
+| معاينة إشعار المالك وإرساله | `scripts/ui-e2e.mjs` | تعود القائمة للعمل بعد إغلاق النوافذ السابقة، وتبقى مطابقة المستلم والنص. | أثر فحص سابق |
+| إرسال إشعار إلى جميع الأعضاء النشطين | `scripts/ui-e2e.mjs` | كان اسم صفة الزائر تقنيًا. يتحقق الفحص من عرض الصفات بالعربية ومن عدد المستلمين في السجل. | خطأ أُصلح |
+| إرسال بلاغ بمرفق | `scripts/ui-e2e.mjs` | يفتح صندوق البلاغات ثم يتحقق من الملف المحفوظ وتنبيه البلاغ. | مسار الجولة التاسعة |
+| تسجيل معالجة البلاغ | `scripts/ui-e2e.mjs` | يتابع البلاغ نفسه داخل صندوق البلاغات ويطابق سجل المعالجة. | مسار الجولة التاسعة |
+| إضافة خدمة حجز | `scripts/ui-e2e.mjs` | انتقل تعريف الخدمة إلى قسم الخدمات داخل شاشة الخدمات. | مسار الجولة التاسعة |
+| ترتيب الحجوزات المعلقة للموظف | `scripts/ui-e2e.mjs` | تفتح الحجوزات من الخدمات ثم تفحص ترتيب الطلبات. | مسار الجولة التاسعة |
+| تأكيد حجز ورفض آخر | `scripts/ui-e2e.mjs` | تعمل على الحجزين الفعليين وتطابق حالة كل حجز وعدد الأماكن. | أثر فحص سابق |
+| تغيير موعد مؤكد | `scripts/ui-e2e.mjs` | تتحقق من الموعد الجديد ورسالة واتساب بعد التأكيد. | أثر فحص سابق |
+| منع تسجيل الحضور قبل الموعد | `scripts/ui-e2e.mjs` | تحتاج هذه الخطوة إلى حجز مؤكد في موعد مستقبلي. | أثر فحص سابق |
+| حجز زيارة حضورية للزائر | `scripts/ui-e2e.mjs` | تعتمد على خدمة الزيارة التي سجلها مالك الإسطبل. | أثر فحص سابق |
+| عرض حسابات الزوار | `scripts/ui-e2e.mjs` | يُفتح حساب الزائر بعد الحجز وتتحقق الخطوة من رصيده. | أثر فحص سابق |
+| موافقة المالك وتسجيل الخيل | `scripts/ui-e2e.mjs` | يصل المالك إلى العرض من خيلي ثم طلباتي. | مسار الجولة التاسعة |
+| وصول إشعار الإدارة إلى المالك | `scripts/ui-e2e.mjs` | تتحقق من إشعار الإدارة الذي أُرسل في الخطوات السابقة. | أثر فحص سابق |
+| عرض الموعد المؤكد بعد تغييره | `scripts/ui-e2e.mjs` | تصل إلى حجوزاتي من الخدمات ثم تقرأ الموعد المحفوظ. | مسار الجولة التاسعة |
+| رسوم إلغاء الزيارة المتأخر | `scripts/ui-e2e.mjs` | تحتاج هذه الخطوة إلى حجز زيارة مؤكد. | أثر فحص سابق |
+| منع الحجز حتى سداد الرسوم | `scripts/ui-e2e.mjs` | تطابق المنع في الخدمات مع رسم الإلغاء في حسابي. | أثر فحص سابق |
+| سداد الزائر الجزئي وإعادة محاولة السند | `scripts/ui-e2e.mjs` | بعد نجاح الدفعة تعود قيمة الحقل إلى الباقي من سجل الحساب، وتُحفظ المسودة عند فشل الإرسال. | خطأ أُصلح |
+| الحجز للزائر ولخيل المالك في موعد واحد | `scripts/ui-e2e.mjs` | تحتاج إلى خدمة حجز صالحة وتفحص المكانين والحجز الملغى. | أثر فحص سابق |
+| تسجيل رسوم الغياب مرة واحدة | `scripts/ui-e2e.mjs` | تحتاج إلى سجل الحجز السابق لقراءة اسم الزائر والتحقق من رسم واحد. | أثر فحص سابق |
+| خروج الموظف إلى شاشة الضيف | `scripts/ui-e2e.mjs` | للضيف ثلاثة أزرار بعد الخروج، وتختفي بيانات العضو ورسالة الحفظ. | مسار الجولة التاسعة |
+| تجديد الموافقة عند تغير السعر | `scripts/ui-e2e.mjs` | لا يتاح فحص تغير السعر قبل سداد رصيد الزائر. بقي شرط الموافقة على السعر الجديد. | أثر فحص سابق |
+| مراجعة إيقاف الخدمة وإلغاء سند محدد | `scripts/ui-e2e.mjs` | يبدأ من فهرس الخدمات ثم يراجع الحجوزات المتأثرة والسند المحدد. | مسار الجولة التاسعة |
+| منع الحجز بعد إلغاء السند | `scripts/ui-e2e.mjs` | تحتاج هذه الخطوة إلى إلغاء السند المحدد وعودة الباقي. | أثر فحص سابق |
+| تسجيل استخدامين بالسعر الخاص للخيل | `scripts/ui-e2e.mjs` | يحتاج التسجيل إلى خدمة محفوظة وسعر خاص بالخيل. | أثر فحص سابق |
+| إلغاء استخدام وإيقاف الخدمة | `scripts/ui-e2e.mjs` | تفتح الخدمة من فهرس الخدمات بعد إلغاء الاستخدام ومطابقة المبلغ. | مسار الجولة التاسعة |
+| حفظ خدمة شهرية وتعديل خدمة حجز | `scripts/ui-e2e.mjs` | يفتح فهرس الخدمات من الشريط ثم يتحقق من الجدول والسعر بعد التعديل. | مسار الجولة التاسعة |
+| توزيع مصروف الخيل والسداد الجزئي وإلغاؤه | `scripts/ui-e2e.mjs` | تفتح المصروفات من المالية، ويطابق الفحص المبلغ المعروض بعد إلغاء السداد. | مسار الجولة التاسعة |
+| تعديل مصروف تشغيلي وحذفه | `scripts/ui-e2e.mjs` | تفتح المصروفات من المالية ويُطابق إجمالي الشهر قبل التعديل وبعد الحذف. | مسار الجولة التاسعة |
+| حفظ مجموع مصروفات الشهر في التقرير | `scripts/ui-e2e.mjs` | انتقل الحفظ إلى التقارير، وعاد مجموع الالتزامات المحفوظ إلى جانب صافي الشهر. | خطأ أُصلح |
+| إخراج الخيل وإعادته واستعادة فترات إقامته | `scripts/ui-e2e.mjs` | تبدأ من بطاقة الخيل ثم تطابق سجل الإقامة بعد العودة. | أثر فحص سابق |
+| تعديل الصنف واعتماد قيمته وصرفه وحذفه | `scripts/ui-e2e.mjs` | تفتح تفاصيل الصنف من اسمه ثم تطابق الكمية والقيمة وحركات المخزون. | مسار الجولة التاسعة |
+| حفظ شروط الإسطبل وإزالتها | `scripts/ui-e2e.mjs` | تفتح الإعدادات بعد إغلاق تفاصيل الصنف وتراجع نسخ الشروط. | أثر فحص سابق |
+| عزل خيل الإسطبل الثاني وحساباته | `scripts/ui-e2e.mjs` | تفتح المالية وتراجع المصروفات والدفعات المستلمة في الإسطبل الثاني. | مسار الجولة التاسعة |
+| عزل خيل المالك في الإسطبل الأول | `scripts/ui-e2e.mjs` | تفتح جميع وجهات المالك ومنها الدليل والخدمات وتراقب أسماء خيل الإسطبل الثاني. | مسار الجولة التاسعة |
+| إنشاء إسطبل ثالث فارغ | `scripts/ui-e2e.mjs` | استُبدل الحد العددي القديم بمطابقة جميع سجلات خيل الإسطبل الأول قبل الإنشاء وبعده. | تصحيح مرجع العزل |
+| خيارات الضيف وفتح الدليل | `scripts/ui-e2e.mjs` | تُفحص أزرار الضيف الثلاثة مع خيارات الترحيب والإسطبلات المنشورة. | مسار الجولة التاسعة |
+| انضمام الزائر من الصفحة العامة | `scripts/ui-e2e.mjs` | يُفحص ترتيب شريط الزائر الجديد وتبقى مطابقة العضويتين وفحص الوجهة. | مسار الجولة التاسعة |
+| الاحتفاظ بزيارة الزائر بعد انتقاله إلى صفة مالك | `scripts/ui-e2e.mjs` | تفتح الزيارة السابقة من الخدمات ثم حجوزاتي بعد تغير الصفة. | مسار الجولة التاسعة |
+| دخول مشرف المنصة ومطابقة عدادات الوارد | `scripts/ui-e2e.mjs` | تُفحص عدادات الوارد بعد وصول بلاغ الإسطبل خلال التشغيل نفسه. | أثر فحص سابق |
+| اختيار إعداد منافذ الواجهة والبريد | `scripts/ui-e2e.mjs` و`scripts/email-password-e2e.mjs` | يختبر الأمر المنفرد منافذ firebase.json، ويختبر التشغيل الكامل منافذ firebase.ui.json. يُتحقق من مضيف المحاكي قبل قراءة البيانات. | إصلاح إعداد الفحص |
+| تسجيل الدخول بحسابات التجربة | `scripts/ui-e2e.mjs` | يبدأ فحص الدخول عند ظهور زر حساب العضو. للضيف شريط خاص به أيضًا. | مسار الجولة التاسعة |
+| وصول الزائر إلى طلباته | `scripts/ui-e2e.mjs` | يصل من حجوزاتي إلى طلباتي ويتحقق من عنوان الطلبات. | مسار الجولة التاسعة |
+| خصوصية مالية الموظف في الرئيسية | `scripts/ui-e2e.mjs` | يرى الموظف متابعة مستحقات الملاك. نتحقق من غياب حركة الشهر والرواتب والتقارير في الرئيسية الفعلية. | مسار الجولة التاسعة |
+| مراجعة إيقاف خدمة الحجز | `scripts/ui-e2e.mjs` | يصل من فهرس الخدمات إلى تعديل الخدمة، ثم يُختبر تغير قائمة الحجوزات أثناء المراجعة. | مسار الجولة التاسعة |
+| السعر الافتراضي للإيواء وسعر الخدمة الخاص بالخيل | `scripts/ui-e2e.mjs` | يُفتح فهرس الخدمات من الشريط لمراجعة سعري الإيواء والخدمة. | مسار الجولة التاسعة |
+| إنشاء الإسطبل والدخول مجددًا بالبريد | `scripts/email-password-e2e.mjs` | يُنتظر زر الخيل في شريط مالك الإسطبل بعد إنشاء الإسطبل وبعد الدخول بكلمة المرور. | مسار الجولة التاسعة |
+| صفة الزائر عند اختيار المستلمين | `scripts/ui-check.cjs` | يتحقق من نص الصفة بالعربية في قائمة المستلمين عند المعاينة بحساب المالك ونائبه. | خطأ أُصلح |
+| عرض تقرير الشهر المحفوظ | `tests/monthly-report-ui.test.ts` | يتحقق من اجتماع صافي الشهر ومجموع الالتزامات ومن منع الحفظ المكرر، ويشمل تقريرًا قديمًا فيه مبلغ واحد. | خطأ أُصلح |
+
+### نتيجة التشغيل
+
+| التشغيل | النتيجة |
+|---|---|
+| مرحلة التطبيق على منافذ firebase.json | ١٦٦ من ١٦٦ للتطبيق، و١٠ من ١٠ للدخول بالبريد، ورمز الخروج ٠ |
+| فحص الأنواع وبناء وظائف الخادم والواجهة | نجحت |
+| اختبارات المنطق وتجربة الجوال | ٥٥٦ من ٥٥٦ للمنطق، و١٠ من ١٠ لسكربتات الجوال |
+| عزل قواعد البيانات | ٣٩٠٩ حالات رفض و١٧١ حالة سماح ضمن فحص عزل الإسطبلات |
+| عزل وظائف الخادم | ٩١١ تحققًا في فحص عزل الوظائف |
+| الحجز المتزامن ومقارنة الخادم بالمنطق | ٤ جولات حجز و٢٠٠ عملية، وصفر اختلاف |
+| مجموعات الواجهة | اجتازت المجموعات السبع عشرة الفحص |
+| إعادة مرحلة التطبيق على منافذ firebase.ui.json | ١٦٦ من ١٦٦ للتطبيق، و١٠ من ١٠ للدخول بالبريد |
+| التشغيل الكامل | شُغّل `node scripts/test-all.mjs` مرة واحدة، وانتهى بالرمز ٠ |
+
+استخدم التشغيل محاكي `demo-stables` وJava 21 ومتصفح Edge. استعمل محاكي وظائف الخادم Node 24 المتاح في الجهاز، بينما يطلب ملف الحزمة Node 22. تعذر الوصول إلى برنامجي npm وnpx في بيئة التنفيذ، فاستُدعيت أداة Firebase المثبتة محليًا. استدعى غلاف محلي مؤقت أمر `tsc` المعرّف في حزمة وظائف الخادم عند خطوة البناء. وعولج تعذر قراءة اسم مستخدم ويندوز لأداة tsx عند اختيار مجلدها المؤقت.
+
+في المحاولة التشخيصية ظهرت ستة إخفاقات بعد تحديث المسارات. بعد إصلاحها اجتازت المرحلة التشغيلين على بيانات جديدة، بما فيها الفحوص التابعة لسداد الزيارة. وفي أثناء التهيئة رُفض بدء محاولة مكررة لأن منافذ الاختبار كانت مشغولة، فاستُكمل التشغيل القائم.
