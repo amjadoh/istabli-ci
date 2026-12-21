@@ -2953,6 +2953,7 @@ export const en = {
   "ownerTransferKeepsAmount": "Stays with {currentOwner}: {amount} SAR outstanding. {newOwner} starts from zero today.",
   "ownerTransferKeepsBookings": "Stay in {currentOwner}'s name: upcoming bookings with fees ({count}). {newOwner} starts from zero today.",
   "ownerTransferKeepsPrepaid": "What {currentOwner} paid in advance stays as their advance payment, and {newOwner} starts from zero today.",
+  "ownerTransferCancelsPending": "Pending booking requests in {currentOwner}'s name ({count}) are canceled at transfer with no fee, and they are notified.",
   "ownerTransferSettleNote": "The app does not move money between owners: settle the account with the owner, and the app records your choice.",
   "expenseOwnerQuestion": "Which owner is this expense recorded on?",
   "expenseOwnerPrevious": "The owner on the expense date (previous)",

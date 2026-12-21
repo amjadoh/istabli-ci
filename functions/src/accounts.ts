@@ -72,7 +72,7 @@ export const correctionAdvanceLimit = (original: Row) => original.accountVersion
 export const ALL_OWNERS = "*";
 /** فترات الملاك السابقين للخيل، تُحفظ عند نقل ملكيته (horse.save مع ownerTransfer).
  *  إسطبلي (T-091، خصوصية): مكانها مجموعة `ownerPeriods` (وثيقة بمعرّف الخيل، للإدارة والموظف)، لا وثيقة الخيل التي يقرؤها مالكه الجديد.
- *  `h.ownerPeriods` قراءة لوثائق قديمة فقط؛ أول حفظ للخيل ينقلها. */
+ *  `h.ownerPeriods` قراءة لوثائق قديمة فقط؛ أول أمر يقرأ الخيل ينقلها (migrateOwnerPeriods). */
 export const ownerPeriodsOf = (s: { ownerPeriods?: Row[] } | undefined, h: Row) =>
   (((s?.ownerPeriods || []).find((x) => x.id === h?.id)?.periods || h?.ownerPeriods || []) as Row[]);
 const PRIOR_OWNERS = "\u0000prior";

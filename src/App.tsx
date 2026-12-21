@@ -15,7 +15,7 @@ import { displayUpcoming } from "./format";
 import { BRAND, brandAccentStyle } from "./brand";
 import { ReportDialog as Modal, TopLayerStatus } from "./report-dialog";
 // إسطبلي (الجولة ٣٢، المسار F2): قواعد خالصة للنماذج والطلبات والإخفاء (تُختبر مباشرة).
-import { formDirty, singleChoice, expenseKindPatch, expenseOwnerField, horseExpenseFields, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, type RuleField } from "./app-rules";
+import { formDirty, singleChoice, expenseKindPatch, expenseOwnerField, expensePreviousOwners as previousOwnersOf, horseExpenseFields, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, type RuleField } from "./app-rules";
 import { canDeleteMealType, canRemoveMember } from "../functions/src/visibility-guards";
 import { HorseNetReport } from './horse-net-report';
 import { MonthlyReports } from './monthly-dashboard';
@@ -120,7 +120,7 @@ import { leaveStable, stableCard, type StableCard } from "./layer-service";
 import { FeeFromQuestion, feeFromValue, termsChanged } from "./fee-from";
 import { scheduledFee } from "../functions/src/fee-change";
 import { boardingTerms, billingStartDay } from "../functions/src/boarding";
-import { BillingStartQuestion, InfoTip, PrivateConversionNotice, OwnerTransferQuestion, horseOwnerLock, horseOwnerOptions, ownerChangeWarning, billingStartDate, defaultBillingMonth, followArrival, savedHorseBilling, horseFormPayload } from "./billing-start";
+import { BillingStartQuestion, InfoTip, PrivateConversionNotice, OwnerTransferQuestion, ownerTransferPendingNotice, horseOwnerLock, horseOwnerOptions, ownerChangeWarning, billingStartDate, defaultBillingMonth, followArrival, savedHorseBilling, horseFormPayload } from "./billing-start";
 import { stableSetup, defaultHorseTiming } from "../functions/src/stable-setup";
 import { StableSetupForm } from "./stable-setup";
 import { countText, newestFirst } from "./list-order";
@@ -1073,12 +1073,8 @@ function AppScreens() {
       submit: (d) => execute({ action: "feeding.skip", id: h.id, data: d }),
     });
   };
-  /** إسطبلي (G-10): الخيل المختارة لمصروف «على المالك» التي كانت يوم المصروف باسم مالك سابق (فيُسأل على أي مالك يُسجَّل). */
-  const expensePreviousOwners = (v: Record<string, any>) => v.expenseKind !== "owner_charge" ? [] :
-    ((v.horseIds || []) as string[]).flatMap((horseId) => {
-      const h = s.horses.find((x) => x.id === horseId), previous = h && ownerOnDate(s, h, String(v.incurredAt || ""));
-      return h && previous ? [{ previous: previous.name, current: String(h.ownerName || "") }] : [];
-    });
+  /** إسطبلي (G-10): القاعدة في app-rules (expensePreviousOwners)، ومعها إخفاء السؤال لمصروف له حصة نقل محفوظة. */
+  const expensePreviousOwners = (v: Record<string, any>) => previousOwnersOf(s, v);
   const expenseForm = (e?: Row) =>
     setForm({
       title: e ? message("editExpense") : message("newExpense"),
@@ -3356,6 +3352,8 @@ function FormView({
       {form.extraBelow}
       {/* إسطبلي (D-021، T-091 وT-036): تغيير مالك خيل عليه مبلغ أو حجز برسوم: سؤال «ينتقل للمالك الجديد أو يبقى على الحالي» والأثر تحته. */}
       {ownerMove && <OwnerTransferQuestion state={state} values={{ ...v, ...lockedValues }} update={update} today={today()} role={form.ownerChangeRole} />}
+      {/* إسطبلي (T-091، مراجعة): طلبات الحجز المعلّقة باسم المالك الحالي تُلغى عند النقل؛ تنبيه بذلك قبل الحفظ (ولو بلا سؤال «ينتقل أو يبقى»). */}
+      {form.ownerChangeRole && ownerTransferPendingNotice(state, { ...v, ...lockedValues }) && <p className="notice warning" role="status">{ownerTransferPendingNotice(state, { ...v, ...lockedValues })}</p>}
       <button
         className="button gold"
         type="submit"

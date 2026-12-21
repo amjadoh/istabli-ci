@@ -88,3 +88,16 @@ test("G-06: خيل يدفع آخر الشهر: البيطري مع «مستحق 
   assert.deepEqual(statement.upcoming, [{ date: "2026-11-30", amount: 1000 }]);
   assert.deepEqual([horseStatement(s, h, "2026-11-30").dueToday, horseStatement(s, h, "2026-12-01").late], [1400, 1400]);
 });
+
+test("G-06 (مراجعة): آخر يوم في الشهر يبقى البيطري ضمن «مستحق نوفمبر» في بطاقة مالك الخيل (كان يسقط منها يوم 30 نوفمبر فقط)", () => {
+  const s = stable();
+  const card = (day: string) => { const t = ownerMonthTotals(collectionStatements(s, day), day); return [t.total, t.late, t.due]; };
+  assert.deepEqual(card("2026-11-29"), [400, 0, 400]);
+  assert.deepEqual(card("2026-11-30"), [400, 0, 400]);
+  const html = plain(renderToStaticMarkup(createElement(OwnerDueCard, { rows: collectionStatements(s, "2026-11-30"), onStatement: () => {}, day: "2026-11-30" })));
+  assert.match(html, /المتبقي حتى نهاية الشهر 400\.00 ر\.س/);
+  assert.match(html, /علاج بيطري 400\.00 ر\.س/);
+  // والكشف «حتى اليوم» في اليوم نفسه كما هو: خارج «المتبقي»، رقمًا مستقلًا.
+  const statement = horseStatement(s, s.horses[0], "2026-11-30");
+  assert.deepEqual([statement.due, statement.incurred, statement.components.length], [0, 400, 0]);
+});

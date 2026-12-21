@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { Row, State } from "../functions/src/domain";
 import { applyCommand, prepareFinancialCommand, HORSE_CHANGED_SINCE_OPENED, HORSE_OWNER_LOCKED_STAFF, horseOwnerLockedForStaff, statementHorizon } from "../functions/src/domain";
 import { hasReceipts } from "../functions/src/accounts";
-import { keepRemaining, ownerTransferNeed } from "../functions/src/owner-transfer";
+import { keepRemaining, ownerTransferNeed, pendingTransferRequests } from "../functions/src/owner-transfer";
 import { businessDay } from "../functions/src/dates";
 import { feeFromValue, termsChanged } from "./fee-from";
 import { horseAccount, cycleDueDate, endOfMonth } from "../functions/src/accounts";
@@ -397,6 +397,17 @@ export function ownerChangeWarning(state: State, values: Vals, today: string, ro
   const key = choice === "move" ? (amount && bookings ? "ownerTransferMovesAll" : amount ? "ownerTransferMovesAmount" : bookings ? "ownerTransferMovesBookings" : "ownerTransferMovesPrepaid")
     : (amount && bookings ? "ownerTransferKeepsAll" : amount ? "ownerTransferKeepsAmount" : bookings ? "ownerTransferKeepsBookings" : "ownerTransferKeepsPrepaid");
   return t(key, info.params);
+}
+/** إسطبلي (T-091، مراجعة): تغيير مالك خيل له طلبات حجز معلّقة باسم مالكه الحالي: تُلغى عند النقل بلا رسوم، فيُنبَّه بذلك قبل الحفظ.
+ *  مستقل عن سؤال «ينتقل أو يبقى»: السؤال يعدّ الحجوزات المؤكدة برسوم فقط. بلا تغيير مالك أو بلا طلبات معلّقة: "". */
+export function ownerTransferPendingNotice(state: State, values: Vals): string {
+  const old = values.id ? state.horses.find((h) => h.id === values.id) : undefined;
+  const next = String(values.ownerId || "");
+  if (!old || !next || next === String(old.ownerId || "")) return "";
+  const count = pendingTransferRequests(state, old).length;
+  if (!count) return "";
+  const name = old.ownerName || state.owners.find((o) => o.id === old.ownerId)?.displayName || "";
+  return t("ownerTransferCancelsPending", { currentOwner: name, count: formatNumber(count) });
 }
 /** إسطبلي (D-021): سؤال نقل الملكية في نموذج الخيل لمالك الإسطبل أو نائبه، والأثر تحته (T-036). */
 export function OwnerTransferQuestion({ state, values, update, today, role }: { state: State; values: Vals; update: (name: string, value: unknown) => void; today: string; role?: string }) {

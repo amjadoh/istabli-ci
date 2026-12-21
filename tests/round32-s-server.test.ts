@@ -264,7 +264,7 @@ test("B-05 وصياغة الجولة ٣٢: لا «ملك خاص» ولا «سُ�
   const all = Object.values(serverMessages).map((m) => m.ar).join("\n");
   assert.match(all, /مصروفات خيل «ملك الإسطبل» على الإسطبل ولا تُضاف على المالك/);
   assert.doesNotMatch(all, /سُدّد|سُدد|متأخرات/);
-  assert.match(all, /فيه دفعة مسجلة من رسوم إيواء هذا الشهر/);
+  assert.match(all, /توجد دفعة مسجلة من رسوم إيواء هذا الشهر/);
   assert.match(all, /على المالك متأخر؛/);
 });
 

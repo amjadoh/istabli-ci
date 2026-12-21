@@ -9,7 +9,7 @@ import { stayDays } from "./boarding";
 import { businessDay } from "./dates";
 import type { Row, State } from "./domain";
 import { money, statementHorizon } from "./domain";
-import { bookingFollowsHorse, isPrivateHorse, OPEN_BOOKING, recordedCharges } from "./services";
+import { bookingFollowsHorse, isPrivateHorse, recordedCharges } from "./services";
 
 export type OwnerTransferChoice = "move" | "keep";
 export const OWNER_TRANSFER_CHOICES: OwnerTransferChoice[] = ["move", "keep"];
@@ -25,12 +25,19 @@ export const PREVIOUS_OWNER_UNKNOWN = "هذا المالك ليس مالكًا �
 export const EXPENSE_OWNER_CHOICES = ["previous", "current"];
 export const EXPENSE_OWNER_INVALID = "اختيار المالك الذي يتحمل المصروف غير صحيح.";
 export const EXPENSE_OWNER_NO_PREVIOUS = "لا يوجد مالك سابق لهذا الخيل في تاريخ المصروف.";
+/** إسطبلي (G-10، مراجعة): مصروف كان مسجلًا وقت نقل الملكية وله حصة نقل محفوظة: لا يُختار عليه مالك، فلا تضيع حصة النقل ولا تنتقل. */
+export const EXPENSE_OWNER_TRANSFER_FIXED = "حُدّد من يتحمل هذا المصروف عند نقل ملكية الخيل، ولا يمكن تغيير المالك الذي يتحمله.";
 
 const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
 /** المالك السابق الذي كان الخيل باسمه يوم `day`، أو null إن كان يومها باسم مالكه الحالي (أو بلا نقل ملكية بعده). */
 export function ownerOnDate(s: Pick<State, "ownerPeriods">, h: Row, day: string) {
   const p = ownerPeriodsOf(s, h).find((p) => !!day && day < String(p.from || ""));
   return p && String(p.ownerId) !== String(h.ownerId ?? "") ? { id: String(p.ownerId), name: String(p.ownerName || "") } : null;
+}
+/** هل للمصروف حصة محفوظة من نقل ملكية (بند في فترة مالك سابق غير معلَّم `assigned`)؟ */
+export function expenseHasTransferShare(s: Pick<State, "ownerPeriods" | "horses">, expenseId: string) {
+  const key = "expense_" + expenseId;
+  return (s.horses || []).some((h) => ownerPeriodsOf(s, h).some((p) => ((p.items || []) as Row[]).some((x) => x.id === key && !x.assigned)));
 }
 /** يضع حصة كل خيل من مصروف «على المالك» على مالكه السابق (choice = previous) أو يعيدها لمالكه الحالي، ويحدّث ملخص وثيقة الخيل.
  *  البند المضاف معلَّم (`assigned`) فيُزال ويُعاد عند تعديل المصروف أو حذفه، ولا يمس حصص النقل نفسها. */
@@ -71,15 +78,35 @@ export function assignExpenseOwner(s: State, expense: Row, choice: string, now: 
     h.updatedAt = now;
   }
 }
+/** إسطبلي (T-091، خصوصية، مراجعة): وثيقة خيل قديمة ما زالت تحمل `ownerPeriods` (اسم المالك السابق ومعرّفه وحصصه، ويقرؤها مالكه الحالي)
+ *  تُنقل لمجموعة `ownerPeriods` مع أول أمر يقرأ الخيل، ويبقى على الخيل الملخص بلا أسماء. كان النقل عند نقل الملكية التالي فقط. */
+export function migrateOwnerPeriods(s: State) {
+  for (const h of s.horses) {
+    if (!Array.isArray(h.ownerPeriods)) continue;
+    const periods = ownerPeriodsOf(s, h);
+    if (periods.length && !(s.ownerPeriods || []).some((x) => x.id === h.id)) s.ownerPeriods = [...(s.ownerPeriods || []), { id: h.id, periods }];
+    delete h.ownerPeriods;
+    const prior = priorOwnerShares(periods, String(h.ownerId ?? ""));
+    if (prior) h.priorOwnerShares = prior; else delete h.priorOwnerShares;
+  }
+}
 const dayBefore = (day: string) => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
 const daysInMonth = (month: string) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 
 /** حجوزات الخيل اللي أموالها على كشفه أو بتصير عليه (نفس قاعدة «الحجز يتبع الخيل»)، والمعلّق برسوم لحساب السؤال. */
 export const transferBookings = (s: Pick<State, "bookings">, horseId: string) =>
   ((s.bookings || []) as Row[]).filter((b) => b.horseId === horseId && b.who === "owner" && bookingFollowsHorse(b));
-/** الحجوزات الجاية اللي عليها فلوس (مؤكد أو معلّق برسوم، ما انسجل حضوره). هي اللي تتبع الاختيار وتنعد في التنبيه. */
+/** إسطبلي (T-091، مراجعة): حجوزات بقيت باسم مالك أسبق من المالك المنقول منه («keep» في نقل سابق، bookingIds في فترته). لا تتبع نقلًا
+ *  لاحقًا: تبقى باسم صاحبها ورسومها على كشفه، ولا تُعدّ في سؤال النقل. كان: النقل التالي يضمّها لفترة المالك الأوسط أو ينقلها للجديد. */
+export const bookingsKeptByPrevious = (s: Pick<State, "ownerPeriods">, old: Row) =>
+  new Set(ownerPeriodsOf(s, old).filter((p) => String(p.ownerId) !== String(old.ownerId ?? "")).flatMap((p) => ((p.bookingIds || []) as unknown[]).map(String)));
+/** الحجوزات الجاية المؤكدة اللي عليها فلوس (ما انسجل حضورها). هي اللي تتبع الاختيار وتنعد في السؤال والتنبيه.
+ *  إسطبلي (T-091، مراجعة): المعلّق ما ينعد: ينلغى وقت النقل في الخيارين (pendingTransferRequests)، فما «ينتقل» ولا «يبقى». */
 export const upcomingFeeBookings = (s: Pick<State, "bookings">, horseId: string) =>
-  ((s.bookings || []) as Row[]).filter((b) => b.horseId === horseId && b.who === "owner" && OPEN_BOOKING.includes(b.status) && cents(b.price) > 0);
+  ((s.bookings || []) as Row[]).filter((b) => b.horseId === horseId && b.who === "owner" && b.status === "confirmed" && cents(b.price) > 0);
+/** طلبات الحجز المعلّقة باسم المالك المنقول منه: تُلغى عند النقل بلا رسوم ويُبلَّغ بها (cancelPendingOnTransfer). للتنبيه في نموذج الخيل. */
+export const pendingTransferRequests = (s: Pick<State, "bookings">, old: Row) =>
+  ((s.bookings || []) as Row[]).filter((b) => b.horseId === old.id && b.who === "owner" && b.status === "pending" && String(b.ownerId ?? "") === String(old.ownerId ?? ""));
 
 /** أيام إقامة الخيل في الشهر قبل يوم النقل (يوم النقل للمالك الجديد، مثل يوم الخروج D-106). */
 function daysBefore(h: Row, month: string, day: string) {
@@ -122,7 +149,8 @@ export function ownerTransferNeed(s: State, old: Row, day: string) {
   if (isPrivateHorse(old)) return { amount: 0, bookings: 0, items: 0, prepaid: false, needed: false };
   const account = horseAccount(s, old, day, statementHorizon(s, old, day));
   const amount = money(account.items.reduce((n, x) => n + x.remaining, 0));
-  const bookings = upcomingFeeBookings(s, old.id).length;
+  const kept = bookingsKeptByPrevious(s, old);
+  const bookings = upcomingFeeBookings(s, old.id).filter((b) => !kept.has(String(b.id))).length;
   const keep = keepSharesOf(s, old, account.items, day, statementHorizon(s, old, day));
   const prepaid = account.credit > 0 || account.items.some((x) => x.paid > 0 && cents(x.amount) > 0 &&
     keep.get(x.id)! < cents(x.amount));
@@ -158,7 +186,8 @@ export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferCho
     return { id: x.id, kind: x.kind, dueDate: x.dueDate, name: x.name, amount: share / 100,
       ...(x.expenseId ? { expenseId: x.expenseId } : {}), ...(x.cycleKey ? { cycleKey: x.cycleKey } : {}) };
   }).filter((x) => cents(x.amount) > 0);
-  const bookingIds = choice === "keep" ? transferBookings(s, old.id).map((b) => String(b.id)) : [];
+  const kept = bookingsKeptByPrevious(s, old);
+  const bookingIds = choice === "keep" ? transferBookings(s, old.id).map((b) => String(b.id)).filter((x) => !kept.has(x)) : [];
   const paidBefore = account.receipts.length > 0;
   if (!items.length && !bookingIds.length && !paidBefore) return null;
   return { ownerId: String(old.ownerId ?? ""), ownerName: String(old.ownerName || ""), until: dayBefore(day), from: day, choice,

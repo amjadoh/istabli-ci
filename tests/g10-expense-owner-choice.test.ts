@@ -5,9 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyCommand, emptyState, visibleState, type Actor, type State } from "../functions/src/domain";
 import { horseAccount, ALL_OWNERS } from "../functions/src/accounts";
-import { EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, TRANSFERRED_ACCOUNT, ownerOnDate } from "../functions/src/owner-transfer";
+import { EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, TRANSFERRED_ACCOUNT, expenseHasTransferShare, ownerOnDate } from "../functions/src/owner-transfer";
 import { serverMessageKey } from "../functions/src/server-messages";
-import { horseExpenseFields, horseExpensePayload, horseExpenseValues } from "../src/app-rules";
+import { expensePreviousOwners, horseExpenseFields, horseExpensePayload, horseExpenseValues } from "../src/app-rules";
 
 const admin: Actor = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" };
 const staff: Actor = { uid: "st", role: "employee", displayName: "سالم" };
@@ -96,4 +96,42 @@ test("G-10 النموذج: السؤال يظهر فقط لمصروف على ال
   assert.equal(horseExpensePayload(H, { ...values, chargedTo: "owner", incurredAt: "2026-11-10", billedOwner: "current" }, previous).billedOwner, "current");
   assert.equal(horseExpensePayload(H, { ...values, chargedTo: "owner", incurredAt: "2026-11-20" }, previous).billedOwner, undefined);
   assert.equal(horseExpensePayload(H, { ...values, chargedTo: "stable", incurredAt: "2026-11-10" }, previous).billedOwner, undefined);
+});
+
+// إسطبلي (G-10، مراجعة ٢١ ديسمبر): مصروف كان مسجلًا قبل النقل وله حصة نقل محفوظة (غير معلَّمة assigned): تعديله لا يسأل «على أي مالك؟»،
+// والخادم يرفض أي اختيار عليه، فلا تضيع حصة النقل ولا تنتقل.
+function withOldExpense(choice = "keep"): { s: State; id: string } {
+  let s: State = emptyState();
+  s.owners = [{ id: "o1", displayName: "فهد" }, { id: "o2", displayName: "سعد" }];
+  const data = { name: "نجمة", status: "boarding", entryDate: "2026-10-01", dueDate: "2026-10-01", boardingFee: 1000, billingPolicy: "full_month", paymentTiming: "end", feeding: [] };
+  s = applyCommand(s, admin, { action: "horse.save", requestId: H, data: { ...data, ownerId: "o1" } }, at("2026-10-01"));
+  s = applyCommand(s, admin, { action: "expense.save", requestId: "g10_old" + ++seq, data: { name: "علاج بيطري", cost: 400.55, frequency: "once",
+    allocationScope: "selected", horseIds: [H], expenseKind: "operating", chargedTo: "owner", incurredAt: "2026-11-10" } }, at("2026-11-12"));
+  const id = s.expenses.at(-1)!.id;
+  s = applyCommand(s, admin, { action: "horse.save", id: H, requestId: "g10_oldt" + ++seq, data: { ...data, ownerId: "o2", ownerTransfer: choice } }, at("2026-11-15"));
+  return { s, id };
+}
+
+test("G-10 (مراجعة): مصروف له حصة نقل محفوظة: الخادم يرفض اختيار المالك عليه، وتعديله بلا اختيار يُبقي الحصة على المالك القديم", () => {
+  const { s, id } = withOldExpense();
+  assert.equal(expenseHasTransferShare(s, id), true);
+  assert.deepEqual([expenseOn(s, "o1"), expenseOn(s)], [[["علاج بيطري", 400.55, 400.55]], []]);
+  for (const billedOwner of ["previous", "current"])
+    assert.throws(() => vet(s, { billedOwner }, admin, id), new RegExp(EXPENSE_OWNER_TRANSFER_FIXED), billedOwner);
+  assert.ok(serverMessageKey(EXPENSE_OWNER_TRANSFER_FIXED));
+  // تعديل المبلغ بلا اختيار: يبقى على فهد بالمبلغ الجديد، ولا شيء على سعد.
+  const edited = vet(s, { cost: 300 }, admin, id);
+  assert.deepEqual([expenseOn(edited, "o1"), expenseOn(edited)], [[["علاج بيطري", 300, 300]], []]);
+  assert.equal(edited.expenses.find((e) => e.id === id)!.billedOwner, undefined);
+  // مصروف بلا حصة نقل (أُدخل بعد النقل): الاختيار يبقى متاحًا كما كان.
+  const fresh = vet(s, { billedOwner: "previous", name: "تطعيم" });
+  assert.equal(expenseHasTransferShare(fresh, fresh.expenses.at(-1)!.id), false);
+});
+
+test("G-10 (مراجعة) النموذج: تعديل مصروف له حصة نقل محفوظة لا يعرض السؤال ولا يرسل اختيارًا، والمصروف الجديد بتاريخ قبل النقل يعرضه", () => {
+  const { s, id } = withOldExpense();
+  const values = { expenseKind: "owner_charge", horseIds: [H], incurredAt: "2026-11-10" };
+  assert.deepEqual(expensePreviousOwners(s, { ...values, id }), []);
+  assert.deepEqual(expensePreviousOwners(s, values), [{ previous: "فهد", current: "سعد" }]);
+  assert.deepEqual(expensePreviousOwners(s, { ...values, expenseKind: "operating" }), []);
 });

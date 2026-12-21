@@ -15,7 +15,7 @@ import {
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
 import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, ownerPeriodsOf, priorOwnerShares } from "./accounts";
-import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, assignExpenseOwner, ownerOnDate, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, type OwnerTransferChoice } from "./owner-transfer";
+import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { stockWindow } from "./stock-values";
 import {
@@ -1035,12 +1035,14 @@ export function applyCommand(
       if (ownerChanged && transferChoice === "keep" && transferPeriod)
         for (const b of s.bookings || [])
           if (transferPeriod.bookingIds.includes(String(b.id)) && OPEN_BOOKING.includes(b.status)) Object.assign(b, { keptWithOwner: true, updatedAt: now });
+      const keptByPrevious = ownerChanged ? bookingsKeptByPrevious(s, old!) : new Set<string>();
       if (ownerChanged && transferChoice === "move")
         for (const b of s.bookings || [])
           // إسطبلي (الجولة ٣٢، الإصلاح، R-1/R-2): وكل حجز أمواله على كشف الخيل (حضر، لم يحضر برسوم ولو أُلغيت، إلغاء متأخر)؛ كان المؤكد وحده،
           // فيبقى حجز «لم يحضر» باسم المالك السابق فيقرؤه (القواعد تتبع ownerId) ويُشعَر بإلغاء رسوم صارت على كشف غيره.
           // إسطبلي (T-036): عدد التنبيه في النموذج يعدّ الحجوزات الجاية برسوم (upcomingFeeBookings في owner-transfer.ts).
-          if (b.horseId === id && bookingFollowsHorse(b))
+          // إسطبلي (T-091، مراجعة): حجز بقي باسم مالك أسبق («keep» في نقل سابق) لا ينتقل: يبقى له ورسومه على كشفه.
+          if (b.horseId === id && bookingFollowsHorse(b) && !keptByPrevious.has(String(b.id)))
             Object.assign(b, { ownerId: owner.id, ownerName: owner.displayName || "", ownerChangedAt: now, updatedAt: now });
       // إسطبلي (الجولة ٢٩، مراجعة ن-4): طلب تغيير الموعد المفتوح يُغلق إن تغيّر موعد الخيل أو حالته أو مالكه.
       closeStaleTimingRequests(s, id, now);
@@ -1554,6 +1556,8 @@ export function applyCommand(
       const ownerChoiceRaw = d.billedOwner === undefined ? old?.billedOwner : d.billedOwner;
       const ownerChoice = ownerChoiceRaw === undefined || ownerChoiceRaw === null || ownerChoiceRaw === "" ? "" : String(ownerChoiceRaw);
       ensure(!ownerChoice || EXPENSE_OWNER_CHOICES.includes(ownerChoice), EXPENSE_OWNER_INVALID);
+      // إسطبلي (G-10، مراجعة): مصروف له حصة نقل محفوظة (كان مسجلًا وقت النقل) لا يُختار عليه مالك: حصة النقل تبقى كما هي.
+      ensure(!ownerChoice || !old || !expenseHasTransferShare(s, id!), EXPENSE_OWNER_TRANSFER_FIXED);
       if (ownerChoice === "previous") {
         const incurred = d.frequency === "once" ? date(d.incurredAt || old?.incurredAt || businessDay(old?.createdAt) || today) : "";
         ensure(finalChargedTo === "owner" && ids.some((i) => ownerOnDate(s, find(s, "horses", i), incurred)), EXPENSE_OWNER_NO_PREVIOUS);
@@ -2026,6 +2030,8 @@ export function applyCommand(
   if (financialActions.has(c.action)||["finance.setup","expense.start","expense.salary.settle-history"].includes(c.action)) refreshPeriod(s, today);
   // إسطبلي (D-021): كشف كل مالك سابق لخيل تغيّر في هالأمر يتحدّث في سجل نشاطه (يقراه من التطبيق). بس للأوامر اللي تقرأ الخيل والدفعات،
   // عشان الكشف ينحسب من الدفعات كلها مو من جزء منها.
+  // إسطبلي (T-091، خصوصية): الأوامر التي تقرأ الخيل تقرأ معه مجموعة ownerPeriods (operate-needs)، فتُنقل إليها فترات الوثائق القديمة.
+  if (operateNeeds[c.action]?.includes("horses") && operateNeeds[c.action]?.includes("ownerPeriods")) migrateOwnerPeriods(s);
   if (operateNeeds[c.action]?.includes("horses") && operateNeeds[c.action]?.includes("income")) refreshTransferredAccounts(input, s, today, now);
   s.activities.push({
     id: c.requestId,

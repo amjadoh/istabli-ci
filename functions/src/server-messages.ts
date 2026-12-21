@@ -709,6 +709,10 @@ export const serverMessages = {
     "ar": "لا يوجد مالك سابق لهذا الخيل في تاريخ المصروف.",
     "en": "This horse had no previous owner on the expense date."
   },
+  "expenseOwnerTransferFixed": {
+    "ar": "حُدّد من يتحمل هذا المصروف عند نقل ملكية الخيل، ولا يمكن تغيير المالك الذي يتحمله.",
+    "en": "Who bears this expense was set when the horse's ownership was transferred; the owner who bears it cannot be changed."
+  },
   "choosePrepaidExit": {
     "ar": "رسوم إيواء شهر الخروج مدفوعة؛ اختر: المتبقي دفعة مقدّمة للمالك، أو لا يُسترد شيء ويُحتسب الشهر كاملًا",
     "en": "The checkout month's boarding fees are paid. Choose: keep the rest as an advance payment for the owner, or refund nothing and charge the full month."
@@ -1945,7 +1949,7 @@ export const serverMessages = {
   accountingStartAfterBoarding: { ar: "حُسبت رسوم إيواء على خيل قبل هذا الشهر؛ لا تبدأ الحسابات بعد أول شهر إيواء محسوب", en: "Boarding fees are charged on horses before this month. Accounts cannot start after the first charged boarding month." },
   // إسطبلي (الجولة ٣٠، ق-3): «تسري الرسوم الجديدة من شهر».
   feeFromInvalid: { ar: "حدد الشهر الذي تسري منه الرسوم الجديدة: هذا الشهر أو شهر بعده خلال سنة", en: "Choose the month the new fees apply from: this month or a later one within a year." },
-  feeFromCurrentPaid: { ar: "فيه دفعة مسجلة من رسوم إيواء هذا الشهر أو خدماته الشهرية؛ تسري الرسوم الجديدة من الشهر القادم أو بعده", en: "A payment is recorded against this month's boarding fee or monthly services. New fees can apply from next month or later." },
+  feeFromCurrentPaid: { ar: "توجد دفعة مسجلة من رسوم إيواء هذا الشهر أو خدماته الشهرية؛ تسري الرسوم الجديدة من الشهر القادم أو بعده", en: "A payment is recorded against this month's boarding fee or monthly services. New fees can apply from next month or later." },
   feeFromCurrentDue: { ar: "حلّ موعد رسوم إيواء هذا الشهر؛ تسري الرسوم الجديدة من الشهر القادم أو بعده", en: "This month's boarding fee is already due. New fees can apply from next month or later." },
   // إسطبلي (الجولة ٣٠، م٧-١): «إيقاف مؤقت» لخدمة شهرية على خيل.
   pauseOwnerOnly: { ar: "إيقاف خدمات الخيل مؤقتًا لمالك الإسطبل فقط", en: "Only the stable owner can pause a horse's services." },
@@ -1955,7 +1959,7 @@ export const serverMessages = {
   pauseOverlap: { ar: "مدة الإيقاف تتداخل مع إيقاف آخر لهذه الخدمة", en: "These dates overlap another pause of this service." },
   pauseNotMonthly: { ar: "الإيقاف المؤقت للخدمات الشهرية المشترك فيها الخيل فقط", en: "Only a monthly service this horse is subscribed to can be paused." },
   pauseRuleMissing: { ar: "اختر: تبقى الرسوم كاملة أو تُخصم أيام الإيقاف", en: "Choose: full fee stays, or paused days deducted." },
-  pausePaidMonth: { ar: "فيه دفعة مسجلة من رسوم هذه الخدمة لشهر في مدة الإيقاف؛ اختر «تبقى الرسوم كاملة» أو مدة تبدأ بعده", en: "A payment is recorded against this service's fee for a month in the pause. Choose “Full fee stays” or dates after that month." },
+  pausePaidMonth: { ar: "توجد دفعة مسجلة من رسوم هذه الخدمة لشهر في مدة الإيقاف؛ اختر «تبقى الرسوم كاملة» أو مدة تبدأ بعده", en: "A payment is recorded against this service's fee for a month in the pause. Choose “Full fee stays” or dates after that month." },
   pauseNotFound: { ar: "الإيقاف غير موجود أو انتهى", en: "This pause doesn't exist or has ended." },
   pauseLimit: { ar: "اكتمل سجل إيقافات هذه الخدمة؛ تواصل مع الدعم قبل إيقاف آخر", en: "This service's pause record is full. Contact support before adding another pause." },
   requestChooseDueTiming: { ar: "اختر موعد استحقاق رسوم الإيواء: أول كل شهر أو آخر كل شهر", en: "Choose the boarding fee due date: start or end of each month." },

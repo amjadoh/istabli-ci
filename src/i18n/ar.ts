@@ -2952,6 +2952,7 @@ export const ar = {
   "ownerTransferKeepsAmount": "يبقى على {currentOwner}: المتبقي {amount} ر.س. ويبدأ {newOwner} من صفر من اليوم.",
   "ownerTransferKeepsBookings": "تبقى باسم {currentOwner}: {count} من الحجوزات القادمة برسوم. ويبدأ {newOwner} من صفر من اليوم.",
   "ownerTransferKeepsPrepaid": "يبقى ما دفعه {currentOwner} عن الأيام القادمة دفعةً مقدّمة له، ويبدأ {newOwner} من صفر من اليوم.",
+  "ownerTransferCancelsPending": "تُلغى عند النقل طلبات الحجز المعلّقة باسم {currentOwner} ({count}) بلا رسوم، ويصله إشعار بذلك.",
   "ownerTransferSettleNote": "لا يحوّل التطبيق المال بين الملاك: صفِّ الحساب مع المالك، ويسجّل التطبيق اختيارك.",
   "expenseOwnerQuestion": "على أي مالك يُسجَّل المصروف؟",
   "expenseOwnerPrevious": "المالك في تاريخ المصروف (السابق)",

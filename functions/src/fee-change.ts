@@ -6,7 +6,7 @@ import { ALL_OWNERS, horseAccount } from "./accounts";
 import { boardingTerms } from "./boarding";
 
 export const FEE_FROM_INVALID = "حدد الشهر الذي تسري منه الرسوم الجديدة: هذا الشهر أو شهر بعده خلال سنة";
-export const FEE_FROM_CURRENT_PAID = "فيه دفعة مسجلة من رسوم إيواء هذا الشهر أو خدماته الشهرية؛ تسري الرسوم الجديدة من الشهر القادم أو بعده";
+export const FEE_FROM_CURRENT_PAID = "توجد دفعة مسجلة من رسوم إيواء هذا الشهر أو خدماته الشهرية؛ تسري الرسوم الجديدة من الشهر القادم أو بعده";
 export const FEE_FROM_CURRENT_DUE = "حلّ موعد رسوم إيواء هذا الشهر؛ تسري الرسوم الجديدة من الشهر القادم أو بعده";
 /** أبعد شهر سريان: سنة بعد الشهر الحالي. */
 export const FEE_FROM_MONTHS_AHEAD = 12;

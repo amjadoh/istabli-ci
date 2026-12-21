@@ -8,6 +8,9 @@ import { needs } from "../functions/src/operate-needs";
 import { bookingEvent, bookingHolder, bookingTransition, pushMessage } from "../functions/src/push-events";
 import { bookingOwnerChanged } from "../functions/src/service-commands";
 import { accountingStartShift } from "../functions/src/accounting-start-shift";
+import { ownerTransferNeed } from "../functions/src/owner-transfer";
+import { ownerChangeWarning, ownerTransferPendingNotice } from "../src/billing-start";
+import { readFileSync } from "node:fs";
 
 const admin: Actor = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" };
 const H = "t091_horse";
@@ -215,4 +218,81 @@ test("T-091 ثبات: أي تاريخ نقل وأي خيار وأي دفعة (و
       cases++;
     }
   assert.equal(cases, 640);
+});
+
+test("T-091 (مراجعة) نقلان: حجز بقي باسم المالك الأول («keep») لا يتبع النقل الثاني: يبقى باسمه ورسومه على كشفه، ولا يُعدّ في سؤال النقل الثاني", () => {
+  const moveTo = (s: State, ownerId: string, day: string, choice: string) => {
+    const h = horse(s);
+    return applyCommand(s, admin, { action: "horse.save", id: H, requestId: "t091_n" + ++seq, data: { name: h.name, ownerId, status: h.status, entryDate: h.entryDate,
+      dueDate: h.dueDate, boardingFee: h.boardingFee, billingPolicy: h.billingPolicy, paymentTiming: h.paymentTiming, feeding: [], ownerTransfer: choice } }, at(day));
+  };
+  const start = withBookings();
+  start.owners.push({ id: "o3", displayName: "ناصر" });
+  start.bookings = start.bookings.filter((b) => b.id === "t091_b1").map((b) => ({ ...b, date: "2026-12-28" }));
+  start.bookingSlots = [{ id: "ride_2026-12-28", serviceId: "ride", date: "2026-12-28", counts: { "17:00": 1 } }];
+  const first = moveTo(start, "o2", "2026-11-15", "keep");
+  assert.deepEqual([book(first, "t091_b1").ownerId, book(first, "t091_b1").keptWithOwner], ["o1", true]);
+  // سعد (المالك الثاني) ليس له حجز: سؤال نقله لا يعدّ حجز فهد.
+  assert.equal(ownerTransferNeed(first, horse(first), "2026-12-10").bookings, 0);
+  for (const choice of ["keep", "move"]) {
+    let s = moveTo(first, "o3", "2026-12-10", choice);
+    assert.deepEqual([book(s, "t091_b1").ownerId, book(s, "t091_b1").status], ["o1", "confirmed"], choice + ": الحجز يبقى باسم فهد");
+    assert.deepEqual(ownerPeriodsOf(s, horse(s)).filter((p) => (p.bookingIds || []).length).map((p) => [p.ownerId, p.bookingIds]), [["o1", ["t091_b1"]]], choice);
+    s = act(s, admin, "booking.attendance", "t091_b1", { attended: true }, "2026-12-28T15:00:00Z");
+    const fee = (owner?: string) => horseAccount(s, horse(s), "2026-12-31", undefined, owner).items.filter((x) => x.kind === "service").map((x) => x.amount);
+    assert.deepEqual([fee("o1"), fee("o2"), fee()], [[200], [], []], choice + ": رسوم الجلسة 200 على فهد وحده");
+  }
+});
+
+test("T-091 (مراجعة) خصوصية: وثيقة خيل قديمة عليها ownerPeriods تُنقل للمجموعة مع أول أمر يقرأ الخيل (دفعة أو حفظ عادي)، لا عند نقل الملكية التالي فقط", () => {
+  const s = transfer(stable("full_month"), "keep", "2026-11-15");
+  const legacy = structuredClone(s);
+  legacy.horses[0].ownerPeriods = legacy.ownerPeriods[0].periods;
+  delete legacy.horses[0].priorOwnerShares;
+  legacy.ownerPeriods = [];
+  assert.ok(JSON.stringify(visibleState(legacy, newOwner).horses).includes("فهد"), "الشكل القديم يكشف اسم المالك القديم للجديد");
+  const h = horse(legacy);
+  const commands: [string, State][] = [
+    ["دفعة", pay(legacy, 100, "2026-12-31")],
+    ["حفظ عادي", applyCommand(legacy, admin, { action: "horse.save", id: H, requestId: "t091_plain", data: { name: h.name, ownerId: "o2", status: h.status,
+      entryDate: h.entryDate, dueDate: h.dueDate, boardingFee: h.boardingFee, billingPolicy: h.billingPolicy, paymentTiming: h.paymentTiming, feeding: [], notes: "ملاحظة" } }, at("2026-12-20"))],
+  ];
+  for (const [label, after] of commands) {
+    assert.equal(horse(after).ownerPeriods, undefined, label);
+    assert.deepEqual(after.ownerPeriods.map((x) => [x.id, x.periods.map((p: any) => p.ownerId)]), [[H, ["o1"]]], label);
+    const mine = visibleState(after, newOwner);
+    assert.ok(!JSON.stringify(mine.horses).includes("فهد") && !JSON.stringify(mine.horses).includes("o1"), label + ": وثيقة الخيل بلا بيانات المالك القديم");
+    assert.deepEqual(horse(after).priorOwnerShares, horse(s).priorOwnerShares, label);
+    // كشف المالك القديم لم يتغير بالنقل للمجموعة.
+    assert.equal(horseAccount(after, horse(after), "2026-11-30", undefined, "o1").outstanding, horseAccount(s, horse(s), "2026-11-30", undefined, "o1").outstanding, label);
+  }
+});
+
+test("T-091 (مراجعة) سؤال النقل يعدّ الحجوزات المؤكدة برسوم فقط؛ الطلب المعلّق يُلغى عند النقل، فلا يُسأل عنه ويُنبَّه بإلغائه", () => {
+  // خيل ليس عليه مبلغ (يبدأ احتسابه لاحقًا) وله طلب معلّق برسوم فقط.
+  let s: State = emptyState();
+  s.owners = [{ id: "o1", displayName: "فهد" }, { id: "o2", displayName: "سعد" }];
+  s = applyCommand(s, admin, { action: "horse.save", requestId: H, data: { name: "نجمة", ownerId: "o1", status: "boarding",
+    entryDate: "2026-12-01", dueDate: "2027-01-01", boardingFee: 1000, billingPolicy: "full_month", paymentTiming: "end", feeding: [] } }, at("2026-11-10"));
+  s.services = [structuredClone(ride)];
+  const booking = (id: string, status: string, date: string) => ({ id, who: "owner", horseId: H, horseName: "نجمة", ownerId: "o1", ownerName: "فهد", status, price: 200,
+    date, time: "17:00", duration: 60, serviceId: "ride", serviceName: "ركوب", policy: ride.policy, createdBy: "u1" });
+  s.bookings = [booking("t091_p1", "pending", "2026-12-22")];
+  s.bookingSlots = [{ id: "ride_2026-12-22", serviceId: "ride", date: "2026-12-22", counts: { "17:00": 1 } }];
+  const values = { ...horse(s), ownerId: "o2" };
+  assert.deepEqual([ownerTransferNeed(s, horse(s), "2026-11-20").bookings, ownerTransferNeed(s, horse(s), "2026-11-20").needed], [0, false]);
+  assert.equal(ownerChangeWarning(s, values, "2026-11-20", "admin"), "", "لا سؤال «ينتقل أو يبقى» لطلب معلّق وحده");
+  assert.equal(ownerTransferPendingNotice(s, values), "تُلغى عند النقل طلبات الحجز المعلّقة باسم فهد (1) بلا رسوم، ويصله إشعار بذلك.");
+  assert.equal(ownerTransferPendingNotice(s, horse(s)), "", "المالك لم يتغير");
+  // الحفظ بلا اختيار يمر، والطلب يُلغى.
+  const h = horse(s);
+  const moved = applyCommand(s, admin, { action: "horse.save", id: H, requestId: "t091_pend", data: { name: h.name, ownerId: "o2", status: h.status,
+    entryDate: h.entryDate, dueDate: h.dueDate, boardingFee: h.boardingFee, billingPolicy: h.billingPolicy, paymentTiming: h.paymentTiming, feeding: [] } }, at("2026-11-20"));
+  assert.deepEqual([horse(moved).ownerId, book(moved, "t091_p1").status, book(moved, "t091_p1").ownerTransferred], ["o2", "cancelled", true]);
+  // مع حجز مؤكد برسوم: العدّ 1 (المؤكد وحده)، والتنبيه عن المعلّق يبقى.
+  s.bookings.push(booking("t091_c1", "confirmed", "2026-12-23"));
+  assert.deepEqual([ownerTransferNeed(s, horse(s), "2026-11-20").bookings, ownerTransferNeed(s, horse(s), "2026-11-20").needed], [1, true]);
+  assert.match(ownerChangeWarning(s, { ...values, ownerTransfer: "move" }, "2026-11-20", "admin"), /تنتقل إلى سعد: 1 من الحجوزات القادمة برسوم/);
+  assert.match(ownerTransferPendingNotice(s, values), /\(1\)/);
+  assert.match(readFileSync("src/App.tsx", "utf8"), /ownerTransferPendingNotice\(state, \{ \.\.\.v, \.\.\.lockedValues \}\)/);
 });

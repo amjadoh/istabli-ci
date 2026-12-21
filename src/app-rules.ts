@@ -1,6 +1,7 @@
 // إسطبلي (الجولة ٣٢، المسار F2): قواعد خالصة تستعملها App.tsx (بلا React ولا CSS)، فتُختبر مباشرة.
 import { t } from "./i18n";
 import type { Row, State } from "../functions/src/domain";
+import { expenseHasTransferShare, ownerOnDate } from "../functions/src/owner-transfer";
 import { isPrivateHorse } from "../functions/src/services";
 import { requestsToReview } from "../functions/src/follow-up";
 
@@ -51,6 +52,15 @@ export function expenseOwnerField(previous: (v: Record<string, any>) => string, 
     hidden: (v) => !previous(v),
     hintFor: (v) => previous(v) ? t("expenseOwnerHint", { previous: previous(v), current: current(v) }) : "",
   };
+}
+/** إسطبلي (G-10): الخيل المختارة لمصروف «على المالك» التي كانت يوم المصروف باسم مالك سابق (فيُسأل على أي مالك يُسجَّل).
+ *  مراجعة: تعديل مصروف له حصة نقل محفوظة (`v.id`) لا يسأل: حصة النقل تبقى كما هي، والخادم يرفض الاختيار عليه. */
+export function expensePreviousOwners(s: Pick<State, "horses" | "ownerPeriods">, v: Record<string, any>) {
+  if (v.expenseKind !== "owner_charge" || (v.id && expenseHasTransferShare(s, String(v.id)))) return [];
+  return ((v.horseIds || []) as string[]).flatMap((horseId) => {
+    const h = s.horses.find((x) => x.id === horseId), previous = h && ownerOnDate(s, h, String(v.incurredAt || ""));
+    return h && previous ? [{ previous: previous.name, current: String(h.ownerName || "") }] : [];
+  });
 }
 export function horseExpenseFields(horse: Row, previousOwner: (day: string) => string = () => ""): RuleField[] {
   const stableOwned = isPrivateHorse(horse);

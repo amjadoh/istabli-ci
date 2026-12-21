@@ -81,7 +81,7 @@ export const PAUSE_PAST_MONTH = "الإيقاف يبدأ من الشهر الح�
 export const PAUSE_OVERLAP = "مدة الإيقاف تتداخل مع إيقاف آخر لهذه الخدمة";
 export const PAUSE_NOT_MONTHLY = "الإيقاف المؤقت للخدمات الشهرية المشترك فيها الخيل فقط";
 export const PAUSE_RULE_MISSING = "اختر: تبقى الرسوم كاملة أو تُخصم أيام الإيقاف";
-export const PAUSE_PAID_MONTH = "فيه دفعة مسجلة من رسوم هذه الخدمة لشهر في مدة الإيقاف؛ اختر «تبقى الرسوم كاملة» أو مدة تبدأ بعده";
+export const PAUSE_PAID_MONTH = "توجد دفعة مسجلة من رسوم هذه الخدمة لشهر في مدة الإيقاف؛ اختر «تبقى الرسوم كاملة» أو مدة تبدأ بعده";
 export const PAUSE_NOT_FOUND = "الإيقاف غير موجود أو انتهى";
 /** إسطبلي (الجولة ٣١، م١٤). */
 export const PAUSE_RESUME_CLOSED = "إنهاء الإيقاف اليوم يغيّر رسوم شهر مقفل؛ التقارير المقفلة لا تتغير";

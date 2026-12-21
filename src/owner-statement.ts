@@ -8,7 +8,7 @@ import { groupDues, upcomingDues } from "../functions/src/upcoming-dues";
 import { openingItemName } from "./item-names";
 
 /** `through`: آخر يوم تنحسب بنوده في المكوّنات و`monthDue` (D-025: بطاقة مالك الخيل لين نهاية الشهر). الافتراضي اليوم (الكشف ولوحة الإدارة). */
-export function splitStatement(items: AccountItem[], horse: Row, day: string, through = day) {
+export function splitStatement(items: AccountItem[], horse: Row, day: string, through = day, monthCard = through !== day) {
   let late = 0, dueToday = 0, monthDue = 0, incurred = 0;
   type Part = {name: string; amount: number; count: number; unit: string};
   const parts = {
@@ -26,7 +26,8 @@ export function splitStatement(items: AccountItem[], horse: Row, day: string, th
     if (item.dueDate > through) {
       if (!incurredExpense(item, through) || item.incurredAt! > day) continue;
       incurred += cents;
-      if (through === day) continue;
+      // `monthCard`: بطاقة «حتى نهاية الشهر» تضمّه إلى «مستحق {الشهر}» حتى في آخر يوم من الشهر (المدى = اليوم)، والكشف «حتى اليوم» لا.
+      if (!monthCard) continue;
     }
     if (item.dueDate < day) late += cents;
     else monthDue += cents;
@@ -74,7 +75,7 @@ export function horseStatement(state: State, horse: Row, day: string, account = 
   }
   // إسطبلي (D-025، قرار أمجد ٢١ ديسمبر): بطاقة مالك الخيل «المتبقي حتى نهاية الشهر» = «متأخر» + «مستحق {الشهر}» (موعده من اليوم لين آخر
   // الشهر). مبلغ موعده الشهر الجاي ما يدخل (D2).
-  const toMonthEnd = splitStatement(account.items, horse, day, endOfMonth(day));
+  const toMonthEnd = splitStatement(account.items, horse, day, endOfMonth(day), true);
   const monthCard = { late: toMonthEnd.late, due: toMonthEnd.monthDue, total: money(toMonthEnd.late + toMonthEnd.monthDue), components: toMonthEnd.components,
     upcoming: duesAfterMonth(state, horse, day, upcoming) };
   return { horse, ...split, upcoming, balance: account.outstanding, credit: account.credit, monthCard };
