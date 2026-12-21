@@ -1,0 +1,84 @@
+// إسطبلي (الجولة ٢٦، D27 وD14 وD29): «سداد المتأخر» لا يعرض «دفعة مقدّمة»، والزر المعطّل يقول السبب وما العمل،
+// وحقل سبب الإلغاء إلزامي؛ وكل رقم في بطاقة الخيل وكشفه يقول مداه، و«تم السداد» بمعنى واحد.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { applyCommand, emptyState, type Actor } from "../functions/src/domain";
+import { planPayment } from "../functions/src/accounts";
+import { paymentBlockReason, previewShowsCredit, horseCardFigures, accountToDateText, statementTotalsLabels, type PaymentBlockInput } from "../src/account-labels";
+import { ar } from "../src/i18n/ar";
+import { en } from "../src/i18n/en";
+
+const admin: Actor = { uid: "admin", role: "admin", displayName: "مدير" };
+const plain = (text: string) => text.replace(/[⁦-⁩]/g, "");
+
+function lateHorse() {
+  let s = emptyState();
+  s.owners = [{ id: "o", displayName: "مالك" }];
+  s = applyCommand(s, admin, { action: "horse.save", requestId: "r26_d27_h", data: {
+    name: "خيل", ownerId: "o", status: "boarding", entryDate: "2026-09-01", dueDate: "2026-09-01", boardingFee: 1000,
+    billingPolicy: "full_month", paymentTiming: "end", feeding: [] } }, "2026-11-30T09:00:00Z");
+  return { s, h: s.horses[0] };
+}
+
+test("D27: «سداد المتأخر» بمبلغ أكبر من الأشهر المحددة: قبل كانت المعاينة تعرض «دفعة مقدّمة»، وبعد لا تعرضها والزر يقول السبب", () => {
+  const { s, h } = lateHorse();
+  // سبتمبر وأكتوبر متأخران (1,000 لكل شهر). حُدد سبتمبر فقط ودُفع 1,500.
+  const plan = planPayment(s, h, { paymentType: "arrears", paidAt: "2026-11-30", amount: 1500, periods: ["2026-09"] }, "2026-11-30");
+  assert.equal(plan.selectedBalance, 1000);
+  assert.ok(plan.advance > 0, "قبل: الحساب يقدّر زيادة كانت تظهر «دفعة مقدّمة» في المعاينة");
+  assert.equal(previewShowsCredit("arrears", plan.advance), false);
+  assert.equal(previewShowsCredit("partial", 500), true);
+  const base: PaymentBlockInput = { validDate: true, paidAt: "2026-11-30", today: "2026-11-30", amount: 1500, editing: false,
+    reason: "", paymentType: "arrears", selectedMonths: 1, selectedBalance: plan.selectedBalance };
+  assert.equal(plain(paymentBlockReason(base)),
+    "المبلغ أكبر من مجموع الأشهر المحددة (1,000.00 ر.س). حدد أشهرًا أخرى، أو أنقص المبلغ، أو اختر «سداد جزئي» ليُحفظ الزائد دفعة مقدّمة.");
+  assert.equal(paymentBlockReason({ ...base, amount: 1000 }), "");
+  assert.equal(paymentBlockReason({ ...base, selectedMonths: 0 }), "حدد شهرًا واحدًا على الأقل من القائمة أعلاه.");
+  assert.equal(paymentBlockReason({ ...base, amount: 0 }), "أدخل المبلغ المستلم.");
+  assert.equal(paymentBlockReason({ ...base, validDate: false }), "أدخل تاريخ استلام الدفعة ليُفعَّل الحفظ.");
+  assert.equal(paymentBlockReason({ ...base, paidAt: "2026-12-01" }), "تاريخ استلام الدفعة بعد اليوم. اختر اليوم أو تاريخًا قبله.");
+  assert.equal(paymentBlockReason({ ...base, editing: true, amount: 1000 }), "اكتب سبب التصحيح ليُفعَّل الحفظ.");
+  // التصحيح لا يُقيَّد بمجموع الأشهر (كما في شرط التعطيل نفسه).
+  assert.equal(paymentBlockReason({ ...base, editing: true, reason: "خطأ" }), "");
+});
+
+test("D27: النموذج يربط السبب بالزر، ويخفي «دفعة مقدّمة» في سداد المتأخر، ويعلّم سبب الإلغاء والتصحيح إلزاميين", () => {
+  const ui = readFileSync("src/account-ui.tsx", "utf8");
+  assert.match(ui, /aria-describedby=\{blockReason \? "payment-block-reason" : undefined\}/);
+  assert.match(ui, /previewShowsCredit\(paymentType, plan\.advance\)/);
+  assert.doesNotMatch(ui, /\{plan\.advance > 0 && \(/);
+  assert.match(ui, /t\("reasonForCancellationRequired"\)\}<\/span><textarea required aria-required="true"/);
+  assert.match(ui, /t\("reasonForCorrectionRequired"\)\}<\/span><textarea required aria-required="true"/);
+  assert.equal(ar.reasonForCancellationRequired, "سبب الإلغاء (إلزامي)");
+  assert.equal(en.reasonForCancellationRequired, "Reason for cancellation (required)");
+});
+
+test("D14: بطاقة الخيل: أرقام الشهر بشهرها، والمتبقي بمداه، وسطر الحالة «الحساب حتى اليوم» بلا «تم السداد»", () => {
+  const f = { privateHorse: false, revenue: 1000, total: 400, cash: 1500, outstanding: 2000 };
+  const rows = horseCardFigures(f, "2026-11", true).map(([label, value]) => [plain(label), value]);
+  assert.deepEqual(rows, [["دخل الخيل في نوفمبر 2026", 1000], ["تكلفة رعايته في نوفمبر 2026", 400],
+    ["الدفعات المستلمة في نوفمبر 2026", 1500], ["المتبقي على هذا الخيل حتى نهاية نوفمبر 2026", 2000]]);
+  assert.deepEqual(horseCardFigures({ ...f, privateHorse: true }, "2026-11", false), []);
+  // إسطبلي (الجولة ٢٦، الفحص بالعين): المبلغ وعملته بمسافة لا تنكسر، حتى لا تبقى «ر.س» وحدها في سطر في بطاقة الخيل.
+  assert.equal(plain(accountToDateText(2000, 0, "")), "الحساب حتى اليوم: متأخر 2,000.00 ر.س");
+  assert.equal(plain(accountToDateText(0, 500, "")), "الحساب حتى اليوم: مستحق اليوم 500.00 ر.س");
+  assert.match(plain(accountToDateText(0, 0, "700.00 ر.س في 30/11/2026")), /700\.00 ر\.س في 30\/11\/2026$/);
+  // قبل: خيل لا متبقي عليه كان يقول «تم السداد» ولو لم يُسجَّل له سداد. بعد: «لا متبقي».
+  assert.equal(accountToDateText(0, 0, ""), "الحساب حتى اليوم: لا متبقي");
+  const app = readFileSync("src/App.tsx", "utf8");
+  assert.doesNotMatch(app, /: message\("paid3"\)\}/);
+  assert.match(app, /horseCardFigures\(f, month, isAdmin\)/);
+  // إسطبلي (الجولة ٢٦، الفحص بالعين): الاسم ينتهي بسنة الشهر، فبينه وبين المبلغ نقطتان لا مسافة وحدها.
+  assert.match(app, /\{label\}: \{money\(value\)\}/);
+  assert.doesNotMatch(app, /\{label\} \{money\(value\)\}/);
+});
+
+test("D29: مجموعا كشف الحساب: «مستحق مسجل حتى نهاية الشهر» و«الدفعات المستلمة حتى اليوم» بدل «تم السداد»", () => {
+  const labels = statementTotalsLabels("2026-11-30");
+  assert.equal(plain(labels.charged), "مستحق مسجل حتى نهاية نوفمبر 2026");
+  assert.match(plain(labels.paid), /^الدفعات المستلمة حتى \S*2026\S*$/);
+  const ui = readFileSync("src/account-ui.tsx", "utf8");
+  assert.match(ui, /\{totalsLabels\.paid\} <b>\{money\(account\.paid\)\}<\/b>/);
+  assert.doesNotMatch(ui, /\{t\("paid3"\)\} <b>\{money\(account\.paid\)\}/);
+});
