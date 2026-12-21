@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، المراجعة المستقلة): التحقق بالاختبار من ملاحظات Codex على الإصلاحين الثامن والتاسع (dl/r31g-codex-review.md، 5388f40..b09d514).
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // الفاشل عمدًا = ملاحظة مؤكدة (هدف للمنفّذ)، والناجح = مرفوضة أو تثبت السلوك الصحيح. Cx٧-٢ مكرر د٧-ع١ وCx٧-٦ مكرر د٧-ع٢ (round31-review-pass7)،
 // ولكلٍّ هنا الوجه الجديد الذي ذكره Codex. القسم «تحقق ملاحظات Codex، الدورة السابعة» في dl/r31-review.md، والأرقام في سطور [r31-cx7].
 import { test } from "node:test";
@@ -73,8 +74,8 @@ test("Cx٧-١ (مؤكد، صنف ١، فاشل عمدًا): مقارنة الم�
 // مالك رسوم حجز لم يطلبه).
 test("Cx٧-٢ (أُصلح): حجز فهد المعلّق: الموظف لا يغيّر المالك؛ وبعد تغيير مالك الإسطبل لا يؤكد الطلب أحد، والتأكيد يقرأ الخيل", () => {
   const { s, id } = booked(false);
-  const moved = result(() => edit(s, { ownerId: "saad" }, "2026-12-10", employee));
-  const byAdmin = edit(s, { ownerId: "saad" }, "2026-12-10");
+  const moved = result(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee));
+  const byAdmin = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const confirms = [result(() => run(byAdmin, employee, "booking.review", { decision: "confirm" }, id)), result(() => run(byAdmin, admin, "booking.review", { decision: "confirm" }, id))];
   const needs = readFileSync("functions/src/operate-needs.ts", "utf8");
   seen("Cx٧-٢ [الموظف يغيّر المالك؛ التأكيد بعد تغيير مالك الإسطبل: الموظف، مالك الإسطبل؛ فهد/سعد]", [moved, confirms, [ownerClaim(byAdmin, "fahad", "2027-01-02"), ownerClaim(byAdmin, "saad", "2027-01-02")]]);

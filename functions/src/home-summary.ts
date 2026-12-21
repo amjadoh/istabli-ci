@@ -1,9 +1,9 @@
 import { visitorRevenue } from "./receipt-cash";
 import { groupDues, type DatedDue } from "./upcoming-dues";
-import type { State } from "./domain";
+import type { Row, State } from "./domain";
 import { money, nextMonth } from "./domain";
 import { accountingView, accountingStart } from "./accounting-boundary";
-import { horseAccount } from "./accounts";
+import { horseAccount, ownerPeriodsOf } from "./accounts";
 import { financialSummary } from "./finance";
 import { inventoryNeeds } from "./inventory-needs";
 import { isPrivateHorse } from "./services";
@@ -16,8 +16,12 @@ export function ownerReceivablesToDate(input: State, today: string) {
   const future: DatedDue[] = [];
   const lateOwners = new Map<string,{name:string; amount:number}>();
   let dueToday = 0;
-  for (const h of s.horses.filter((h) => !isPrivateHorse(h))) {
-    const account = horseAccount(s, h, today);
+  // إسطبلي (D-021): خيل انتقلت ملكيته: كشف المالك الحالي وكشف كل مالك سابق بقي عليه شي، كلٌّ باسمه.
+  const views = (h: Row) => [{ id: String(h.ownerId || ""), name: h.ownerName as string | undefined, key: undefined as string | undefined },
+    ...[...new Map(ownerPeriodsOf(h).filter((p) => String(p.ownerId) !== String(h.ownerId)).map((p) => [String(p.ownerId), String(p.ownerName || "")])).entries()]
+      .map(([id, name]) => ({ id, name, key: id }))];
+  for (const h of s.horses.filter((h) => !isPrivateHorse(h))) for (const view of views(h)) {
+    const account = horseAccount(s, h, today, undefined, view.key);
     credit = money(credit + account.credit);
     for (const item of account.items) {
       if (item.dueDate <= today) {
@@ -25,8 +29,8 @@ export function ownerReceivablesToDate(input: State, today: string) {
         collected += item.paid;
         if (item.dueDate === today) dueToday += item.remaining;
         if (item.dueDate < today && item.remaining > 0) {
-          const key = h.ownerId || h.id;
-          const row = lateOwners.get(key) || {name:h.ownerName || s.owners.find(o=>o.id===key)?.displayName || "مالك",amount:0};
+          const key = view.id || h.id;
+          const row = lateOwners.get(key) || {name:view.name || s.owners.find(o=>o.id===key)?.displayName || "مالك",amount:0};
           row.amount = money(row.amount + item.remaining);
           lateOwners.set(key,row);
         }

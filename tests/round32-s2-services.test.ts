@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣٢، المسار S2: واجهة الخدمات): تأكيد «لم يحضر» و«حضر» وإلغاء رسوم عدم الحضور (C-01، الصف 189 وأحكام المدير)،
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // ورفض الحجز بسبب (C-13)، وحجز مالك الخيل (C-39، الصف 177)، و«حجوزاتي» بعد نقل الخيل (N-09)، ووحدات الأسعار (C-06، الصف 67)،
 // و«تنتظر التأكيد» والعنوان (C-09، الصف 65)، والمعلّق من أيام سابقة (C-02)، و«لم تتم» (V-10)، والمبالغ بمنزلتين (E-16).
 import { test } from "node:test";
@@ -244,7 +245,7 @@ test("N-09: «حجوزاتي» تعرض حجز الخيل لمالكه الحا�
   const saad: Actor = { uid: "u_saad", role: "owner", displayName: "سعد", ownerRecordId: "saad" };
   assert.deepEqual(visibleState(s, fahad).bookings.map((b) => b.id), [id]);
   const h = s.horses.find((x) => x.id === H)!;
-  s = run(s, admin, "horse.save", { ...h, ownerId: "saad" }, H);
+  s = run(s, admin, "horse.save", { ...h, ownerId: "saad", ownerTransfer: "move" }, H);
   assert.deepEqual(visibleState(s, fahad).bookings.map((b) => b.id), [], "المالك السابق");
   const mine = visibleState(s, saad);
   assert.deepEqual(mine.bookings.map((b) => b.id), [id], "المالك الحالي");

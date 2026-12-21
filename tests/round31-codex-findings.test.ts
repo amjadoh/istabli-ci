@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، تحقق من مراجعة Codex للجولات ٢٧–٣٠، dl/r27-30-codex-review.md): كل ملاحظة اختبار بسيناريو المراجعة نفسه
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // وبأرقامها، عبر أوامر الخادم نفسها (applyCommand). كل اختبار يفرض السلوك الصحيح، فالاختبار الفاشل = ملاحظة مؤكدة حتى تُصلح.
 // النتيجة والحكم في dl/r31-verify.md، وقرارات المدير في dl/r31-items.md (الجولة ٣١: الإصلاح).
 // إسطبلي (الجولة ٣١، قرار المدير م١/م٢/م٥/م٨): «income.collect» متوقف على الخادم. السند القديم يبقى ممكنًا في بيانات محفوظة، فالمساعد
@@ -932,12 +933,12 @@ test("الإصلاح الرابع A: الموظف لا يغيّر لأي مال�
   // (ولو لم يحل موعد شيء)؛ كان يُرفض هنا بالحارس A (600). والنموذج يعرض الرسالة نفسها قبل الحفظ.
   // إسطبلي (الجولة ٣٢، N-04، الصف 3): نص الرسالة المعتمد يذكر الحجز برسوم أيضًا (كان: «…بنود في كشف الحساب لمالك الإسطبل أو نائبه.»).
   const OWNER_LOCKED = "تغيير مالك خيل له بنود في كشف الحساب أو حجز برسوم لمالك الإسطبل أو نائبه.";
-  rejects(() => edit(s, { ownerId: "saad" }, "2026-12-20", employee), OWNER_LOCKED);
-  assert.equal(horseFormCheck(s, { ...horse(s), ownerId: "saad" }, "2026-12-20", "employee").problem, OWNER_LOCKED);
+  rejects(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-20", employee), OWNER_LOCKED);
+  assert.equal(horseFormCheck(s, { ...horse(s), ownerId: "saad", ownerTransfer: "move" }, "2026-12-20", "employee").problem, OWNER_LOCKED);
   assert.equal(renderServerMessage(describeServerMessage(changesDue("600.00")), "en"),
     "This change alters an amount recorded in the statement (SAR 600.00). Ask the stable owner or deputy stable owner to make it.");
   // مالك الإسطبل يحفظه: فهد 600 ← 0، وسعد 0 ← 600.
-  const moved = edit(s, { ownerId: "saad" }, "2026-12-20");
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-20");
   assert.deepEqual([dueOf(moved, "fahad", "2026-12-20"), dueOf(moved, "saad", "2026-12-20")], [0, 600]);
   // ارتفاع: «بعدد أيام الإقامة» من 16 يناير مع المسبح 310 شهريًا (160 حلّت)، وتصحيح الدخول إلى 1 يناير يرفعه إلى 310 (الفرق 150).
   let p = add(stable(false, { services: [{ id: "pool", kind: "horse", name: "المسبح", billing: "monthly", price: 310, unit: "" }] } as Partial<State>),

@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، الإصلاح العاشر): أحكام المنسق ١–٥ على الدورة السابعة (round31-review-pass7 وround31-codex-pass7). أوامر الخادم نفسها
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // (applyCommand)، وما يعرضه النموذج ويرسله (src/billing-start، وApp.tsx، وservices-ui). التفاصيل في dl/r31-report.md، قسم «الإصلاح العاشر».
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -132,7 +133,7 @@ test("١: تعديلات الموظف المشروعة تُقبل على خيل 
   seen("١ [أنواع البنود؛ النتائج]", [kinds, out]);
   assert.deepEqual(kinds, ["boarding", "expense", "opening", "service"]);
   for (const k of Object.keys(edits)) assert.equal(out[k], "قُبل، المبالغ كما هي", k);
-  assert.equal(result(() => edit(s, { ownerId: "saad" }, "2026-12-13", employee)), HORSE_OWNER_LOCKED_STAFF);
+  assert.equal(result(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-13", employee)), HORSE_OWNER_LOCKED_STAFF);
 });
 
 // ——— ٢ و٣: التحويل إلى «ملك الإسطبل» ———
@@ -195,7 +196,7 @@ test("٤ (Cx٧-٥): النموذج يرسل من الحالة الحية عند 
 
 test("٥ (د٧-ع١ / Cx٧-٢): طلب حجز من مالك سابق لا يُؤكَّد لأي عضو، والتأكيد يقرأ الخيل؛ والطلب من المالك الحالي يُؤكَّد", () => {
   const { s, id } = booked(false);
-  const moved = edit(s, { ownerId: "saad" }, "2026-12-10");
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const out = [result(() => run(moved, admin, "booking.review", { decision: "confirm" }, id)), result(() => run(moved, deputy, "booking.review", { decision: "confirm" }, id)),
     result(() => run(moved, employee, "booking.review", { decision: "confirm" }, id)), bookingOwnerChanged(moved, moved.bookings.find((b) => b.id === id)!)];
   // الرفض يبقى متاحًا، والمالك الحالي يطلب ويُؤكَّد طلبه.
@@ -220,9 +221,9 @@ test("٥ (د٧-ع١ / Cx٧-٢): طلب حجز من مالك سابق لا يُؤ
 test("٥: الحجز المؤكد يعيده فهد «معلّقًا» بتغيير موعده: يبقى القفل، ولا يُؤكَّد بعد تغيير مالك الإسطبل للمالك", () => {
   const { s, id } = booked(true);
   const moved = run(s, fahad, "booking.move", { date: "2027-01-03", time: "17:00" }, id);
-  const out = [moved.bookings.find((b) => b.id === id)!.status, result(() => edit(moved, { ownerId: "saad" }, "2026-12-10", employee)),
+  const out = [moved.bookings.find((b) => b.id === id)!.status, result(() => edit(moved, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee)),
     horseOwnerLock(visibleState(moved, employee), horse(moved), "2026-12-10", "employee"),
-    result(() => run(edit(moved, { ownerId: "saad" }, "2026-12-10"), admin, "booking.review", { decision: "confirm" }, id))];
+    result(() => run(edit(moved, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10"), admin, "booking.review", { decision: "confirm" }, id))];
   seen("٥ [بعد النقل: الحالة، الموظف، النموذج، التأكيد بعد تغيير المالك]", out);
   assert.deepEqual(out, ["pending", HORSE_OWNER_LOCKED_STAFF, HORSE_OWNER_LOCKED_STAFF, BOOKING_OWNER_CHANGED]);
 });
@@ -239,5 +240,5 @@ test("٥: قفل المالك للموظف يعدّ الطلب المعلّق ب
   // إسطبلي (الجولة ٣٣، مراجعة ٦): والإخراج يقرأ المؤكد والمعلّق كذلك (EXIT_CANCELS_BOOKING) بالاستعلام نفسه لكل حالة؛ كان استعلام المؤكد نصًّا.
   assert.ok(index.includes(`for (const status of EXIT_CANCELS_BOOKING)`));
   // ومالك الإسطبل ونائبه يغيّران المالك والطلب معلّق (حسب التصميم).
-  assert.equal(horse(edit(s, { ownerId: "saad" }, "2026-12-10", deputy)).ownerId, "saad");
+  assert.equal(horse(edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", deputy)).ownerId, "saad");
 });

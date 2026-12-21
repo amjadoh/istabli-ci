@@ -46,3 +46,21 @@ test("D-017: بيطري 300 «على الإسطبل»: تكلفة بس، وما 
   assert.equal(after.revenue, before.revenue);
   assert.equal(after.cost - before.cost, 300);
 });
+
+// إسطبلي (D-017، دفعة ٢١ ديسمبر): قائمة الدخل في الرئيسية تعرض «مصروفات على المالك» مثل التقرير: إيراد وتكلفة بنفس المبلغ، والصافي صفر،
+// فرقم الإيراد يطابق بين الشاشتين. مثال القرار: بيطري 300 على المالك.
+test("D-017: قائمة الدخل: الإيراد يطابق التقرير (فيه استرداد 300)، وسطر «مصروفات على المالك» 300، والصافي ما تغيّر", async () => {
+  const { incomeStatement } = await import("../functions/src/home-summary");
+  const base = stable(), s = vet(base, "owner");
+  const report = monthMovement(s, "2026-10", financialSummary(s, "2026-10", "2026-10-31"));
+  const home = incomeStatement(s, "2026-10", "2026-10"), before = incomeStatement(base, "2026-10", "2026-10");
+  assert.equal(home.revenue, report.revenue, "إيراد قائمة الدخل = إيراد التقرير");
+  assert.equal(home.recoveries, 300);
+  assert.equal(home.revenue - before.revenue, 300);
+  assert.equal(home.net, before.net, "الصافي صفر من الفاتورة");
+  // على الإسطبل: ما فيه استرداد، والتكلفة تنقص الصافي 300.
+  const stableBill = incomeStatement(vet(base, "stable"), "2026-10", "2026-10");
+  assert.equal(stableBill.recoveries, 0);
+  assert.equal(stableBill.revenue, before.revenue);
+  assert.equal(Math.round((before.net - stableBill.net) * 100), 30000);
+});

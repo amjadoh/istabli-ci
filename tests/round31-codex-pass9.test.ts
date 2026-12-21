@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، مراجعة): التحقق بالاختبار من ملاحظات Codex التاسعة (dl/r31i-codex-review.md، الفرق 7f22ac5..cd5dafe). Codex لم يشغّل شيئًا.
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // الثلاث كلها خارج الجولة (سلوك قائم قبل الجولة ٣١، الإيداعات 316a099 و5a28186 و86815eb)، وكلها صنف ٢، فتُعلَّم todo بصفوف الجولة ٣٢.
 // إسطبلي (الجولة ٣٢): نُفّذت الصفوف N-08 وN-09 وN-10، فأُزيل todo وأُعيدت كتابة التأكيدات بالأحكام.
 // الوقائع (الأرقام) مثبتة في سطور [r31-cx9] قبل التأكيد المتوقع.
@@ -64,7 +65,7 @@ const saad: Actor = { uid: "u_saad", role: "owner", displayName: "سعد", owner
 test("Cx٩-٢ (مؤكد، صنف ٢، خارج الجولة، بحكم المدير): بعد نقل الخيل إلى سعد وعدم الحضور، الرسوم 75 على سعد، وفهد لا يرى الحجز وسعد يراه", () => {
   const { s, id } = booked("2027-01-02");
   const { boardingHistory: _h, accountCycles: _c, priorBoarding: _p, openingBalance: _o, ...h } = s.horses.find((x) => x.id === H)!;
-  const moved = applyCommand(s, admin, { action: "horse.save", id: H, requestId: "cx9_move_owner", data: { ...h, ownerId: "saad" } }, at("2026-12-10"));
+  const moved = applyCommand(s, admin, { action: "horse.save", id: H, requestId: "cx9_move_owner", data: { ...h, ownerId: "saad", ownerTransfer: "move" } }, at("2026-12-10"));
   const after = run(moved, employee, "booking.attendance", { attended: false }, id, "2027-01-02T14:05:00Z");
   const fahadView = visibleState(after, fahad).bookings.find((b) => b.id === id);
   const facts = [claim(after, "fahad", "2027-01-02"), claim(after, "saad", "2027-01-02"), fahadView?.status, fahadView?.fee,

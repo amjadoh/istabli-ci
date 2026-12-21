@@ -250,8 +250,11 @@ test("D-09: رسائل الخطأ role=\"alert\" في ملفات المسار ب
     assert.match(tag, /className="(notice error|notice warning|value-negative)"/, tag);
 });
 
-test("مراجعة ٨: تعليق حكم قائد الجولة فوق عدّ الحجوزات المؤكدة، بلا تغيير في السلوك", () => {
-  assert.match(read("src/billing-start.tsx"), /\/\/ مراجعة ٨: حكم قائد الجولة ٣٣، بلا تغيير\.\r?\n  const count = \(\(state as Partial<State>\)\.bookings \|\| \[\]\)\.filter\(\(b\) => b\.horseId === old\.id && b\.status === "confirmed"\)\.length;/);
+// إسطبلي (D-021، T-036، ٢١ ديسمبر): حكم قائد الجولة ٣٣ (عدّ كل مؤكد) انلغى: التنبيه يعدّ الحجوزات الجاية برسوم بدالة الخادم نفسها.
+test("مراجعة ٨ (انلغت بـT-036): التنبيه يعدّ الحجوزات بدالة الخادم (ownerTransferNeed)، لا عدّ المؤكد في الواجهة", () => {
+  const ui = read("src/billing-start.tsx");
+  assert.match(ui, /const need = ownerTransferNeed\(state, old, today\);/);
+  assert.doesNotMatch(ui, /b\.status === "confirmed"\)\.length/);
 });
 
 test("مربعات بطاقة الخيل بعملتها «ر.س» كبقية المربعات، وأزرار «شراء <صنف>» تلتف (B-40)", () => {

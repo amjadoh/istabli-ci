@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٢٩، ق-4): «طلب تغيير موعد الدفع». مالك الخيل أو وكيله يطلبه فقط حين يكون موعد الإسطبل
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // «يختاره مالك الخيل (أول الشهر أو آخره)»، ومالك الإسطبل يقبله أو يرفضه، والموافقة تسري من أول شهر لم يحل موعده بلا أثر رجعي.
 // اليوم ٢٧ نوفمبر ٢٠٢٦.
 import { test } from "node:test";
@@ -247,7 +248,7 @@ test("ن-4: تغيّر موعد الخيل أو حالته أو مالكه بع�
   const changes: [string, (s: State) => State][] = [
     ["الموعد", (s) => run(s, admin, "horse.save", { ...s.horses[0], paymentTiming: "start" }, "horse1")],
     ["الإخراج", (s) => run(s, admin, "horse.checkout", { exitReason: "customer_request", exitDate: TODAY }, "horse1")],
-    ["المالك", (s) => run(s, admin, "horse.save", { ...s.horses[0], ownerId: "o2" }, "horse1")],
+    ["المالك", (s) => run(s, admin, "horse.save", { ...s.horses[0], ownerId: "o2", ownerTransfer: "move" }, "horse1")],
   ];
   for (const [name, change] of changes) {
     let s = ask(stable());

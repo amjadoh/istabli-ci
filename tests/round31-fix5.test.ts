@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، الإصلاح الخامس): أحكام المدير ١–٩ على مراجعة الدورة الرابعة (round31-review-pass4) وملاحظات Codex الرابعة
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // (round31-codex-pass4). كل اختبار بأوامر الخادم نفسها (applyCommand) وبفحص النموذج نفسه (src/billing-start).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -54,7 +55,7 @@ test("الحكم ١ (E): البصمة من حقول النموذج: تسجيل �
   // إعادة الفتح تُقبل.
   assert.equal(horse(saveForm(cleared, { ...formOf(horse(cleared)), notes: "ملاحظة" }, "2026-11-04")).notes, "ملاحظة");
   // أمر يغيّر حقلًا من النموذج (تغيير المالك) يُفشل النموذج القديم كذلك.
-  const moved = saveForm(cleared, { ...formOf(horse(cleared)), ownerId: "saad" }, "2026-11-04");
+  const moved = saveForm(cleared, { ...formOf(horse(cleared)), ownerId: "saad", ownerTransfer: "move" }, "2026-11-04");
   assert.equal(tryRun(() => saveForm(moved, { ...formOf(horse(cleared)), notes: "ب" }, "2026-11-05")).error, HORSE_CHANGED_SINCE_OPENED);
 });
 

@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، الإصلاح الحادي عشر): أحكام المنسق على الدورة الثامنة (round31-review-pass8 وround31-codex-pass8): ١ د٨-ع١ (حلّ الموعد
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // داخل قاعدة الموظف)، ٢ د٨-ع٢ / Cx٨-١ (المالك السابق لا يلغي ولا ينقل)، ٣ Cx٨-٤ (التأكيد يعيد شروط الخيل). التفاصيل في dl/r31-report.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -88,7 +89,7 @@ test("١: تغيّر الموعد في الجهة نفسها من اليوم ي�
 
 test("٢ (د٨-ع٢ / Cx٨-١): بعد نقل الخيل يُرفض إلغاء المالك السابق ووكيله وتغيير موعده؛ والإدارة كما هي، ولا رسوم على سعد", () => {
   const { s, id } = booked(true);
-  const moved = edit(s, { ownerId: "saad" }, "2026-12-10");
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const late = "2027-01-02T09:00:00Z";
   const out = [result(() => run(moved, fahad, "booking.cancel", { expectedFee: 75 }, id, late)), result(() => run(moved, fahadAgent, "booking.cancel", { expectedFee: 75 }, id, late)),
     result(() => run(moved, fahad, "booking.cancel", {}, id)), result(() => run(moved, fahad, "booking.move", { date: "2027-01-03", time: "17:00" }, id)),
@@ -104,7 +105,7 @@ test("٢ (د٨-ع٢ / Cx٨-١): بعد نقل الخيل يُرفض إلغاء �
   assert.deepEqual(out, ["يمكنك إلغاء حجوزاتك فقط", "يمكنك إلغاء حجوزاتك فقط", "يمكنك إلغاء حجوزاتك فقط", "يمكنك تعديل حجوزاتك فقط", "قُبل"]);
   // والطلب المعلّق يبقى باسم فهد بعد النقل، فيُرفض إلغاؤه ونقله له ولوكيله بالرسالة نفسها كما كان.
   const pending = booked(false);
-  const pendingMoved = edit(pending.s, { ownerId: "saad" }, "2026-12-10");
+  const pendingMoved = edit(pending.s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   assert.deepEqual([result(() => run(pendingMoved, fahad, "booking.cancel", {}, pending.id)), result(() => run(pendingMoved, fahadAgent, "booking.cancel", {}, pending.id)),
     result(() => run(pendingMoved, fahad, "booking.move", { date: "2027-01-03", time: "17:00" }, pending.id))],
   [BOOKING_HORSE_NOT_YOURS, BOOKING_HORSE_NOT_YOURS, BOOKING_HORSE_NOT_YOURS]);
@@ -121,7 +122,7 @@ test("٢: المالك الحالي يلغي حجزه وينقله كما كان
   const { s, id } = booked(true);
   assert.equal(run(s, fahad, "booking.cancel", {}, id).bookings.find((b) => b.id === id)!.status, "cancelled");
   assert.equal(run(s, fahad, "booking.move", { date: "2027-01-03", time: "17:00" }, id).bookings.find((b) => b.id === id)!.status, "pending");
-  const moved = edit(s, { ownerId: "saad" }, "2026-12-10");
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const b = moved.bookings.find((x) => x.id === id)!;
   const fahadView = visibleState(moved, fahad);
   // إسطبلي (الجولة ٣٢، N-09، حكم المدير): الحجز المؤكد انتقل مع الخيل إلى سعد: لا يظهر لفهد، ويظهر لسعد حجزًا له (لا «تغيّر المالك»).
@@ -162,7 +163,7 @@ test("٣: «ملك الإسطبل» لحجز برسوم لا يُؤكَّد (ب�
     bookingHorseProblem({ id: "x", status: "private" }, 0), bookingHorseProblem({ id: "x", status: "boarding" }, 150)],
   ["الخيل خارج الإسطبل", "الخيل ملك الإسطبل؛ لا يمكن احتساب رسوم الحجز عليه", "", ""]);
   // وطلب مالك سابق: السبب نفسه في الخادم والواجهة.
-  const moved = edit(s, { ownerId: "saad" }, "2026-12-10");
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   assert.equal(bookingConfirmProblem(moved, moved.bookings.find((b) => b.id === id)!), BOOKING_OWNER_CHANGED);
   const src = readFileSync("functions/src/service-commands.ts", "utf8");
   assert.ok(src.includes("const horseProblem = bookingHorseProblem(find(s, \"horses\", booker.horseId), price);"));

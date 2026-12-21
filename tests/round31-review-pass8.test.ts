@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، مراجعة، الدورة الثامنة): هجوم مستقل على الإصلاح العاشر (d5b1333..9f76795) وتفاعله مع الإصلاحين الثامن والتاسع.
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // أوامر الخادم نفسها (applyCommand)، وما يعرضه النموذج (src/billing-start) وما تعرضه قائمة الحجوزات (bookingOwnerChanged). الأرقام في سطور [r31-p8].
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -139,14 +140,14 @@ test("د٨-٥ (سليم): التأكيد بعد تغيّر المالك لا ي�
   const visitorActor: Actor = { uid: "v_1", role: "visitor", displayName: "زائر" };
   let t = Object.assign(s, { visitorAccounts: [{ id: "v_1", uid: "v_1", name: "زائر", phone: "0500000000", charges: [], payments: [] }] }) as State;
   const v = tryRun(() => run(t, visitorActor, "booking.create", { serviceId: "p8_svc_ride", who: "visitor", date: "2027-01-03", time: "17:00", acceptPolicy: true, expectedPrice: 150 }));
-  const moved = edit(v.state || t, { ownerId: "saad" }, "2026-12-10");
+  const moved = edit(v.state || t, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const visitorId = v.state && v.state.bookings[v.state.bookings.length - 1].id;
   const visitorConfirm = visitorId ? result(() => run(moved, employee, "booking.review", { decision: "confirm" }, visitorId)) : "لا حجز زائر: " + v.error;
   // حجز من الإدارة لخيل سعد بعد النقل: مؤكد عند الإنشاء، فلا مراجعة.
   const staffMade = run(moved, employee, "booking.create", { serviceId: "p8_svc_ride", horseId: H, date: "2027-01-04", time: "17:00", acceptPolicy: true, expectedPrice: 150 });
   const sb = staffMade.bookings[staffMade.bookings.length - 1];
   // عاد الخيل إلى فهد: يُؤكَّد طلبه.
-  const back = edit(moved, { ownerId: "fahad" }, "2026-12-10");
+  const back = edit(moved, { ownerId: "fahad", ownerTransfer: "move" }, "2026-12-10");
   const backConfirm = result(() => run(back, employee, "booking.review", { decision: "confirm" }, id));
   const fahadBooking = moved.bookings.find((x) => x.id === id)!;
   const ui = [bookingOwnerChanged(visibleState(moved, employee), fahadBooking), bookingOwnerChanged(visibleState(back, employee), fahadBooking)];
@@ -160,7 +161,7 @@ test("د٨-٥ (سليم): التأكيد بعد تغيّر المالك لا ي�
 // إسطبلي (الجولة ٣١، مراجعة، الدورة الثامنة): صنف ١ (عضو يعمل خارج عضويته: فهد لم يعد مالك الخيل ويسجّل مبلغًا على كشف سعد)، فيبقى فاشلًا.
 test("د٨-٦ (عيب، صنف ١، يحتاج حكمًا، فاشل عمدًا): بعد نقل الخيل من فهد إلى سعد يلغي فهد حجزه المؤكد إلغاءً متأخرًا فتقع رسوم الإلغاء 75 على سعد، وسعد لا يملك إلغاءه", () => {
   const { s, id } = booked(true);
-  const moved = edit(s, { ownerId: "saad" }, "2026-12-10");
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const late = "2027-01-02T09:00:00Z"; // قبل الموعد بأقل من 12 ساعة
   const bySaad = result(() => run(moved, saad, "booking.cancel", { expectedFee: 75 }, id, late));
   const byFahad = tryRun(() => run(moved, fahad, "booking.cancel", { expectedFee: 75 }, id, late));
@@ -176,7 +177,7 @@ test("د٨-٦ (عيب، صنف ١، يحتاج حكمًا، فاشل عمدًا)
 test("د٨-٧ (سليم): قفل المالك والتحويل بالحجز المفتوح: الموظف يرفض الطلب ثم يغيّر المالك بلا رسوم على أحد؛ والحجز المجاني والملغي لا يمنعان التحويل", () => {
   const { s, id } = booked(false);
   const rejected = run(s, employee, "booking.review", { decision: "reject" }, id);
-  const after = tryRun(() => edit(rejected, { ownerId: "saad" }, "2026-12-10", employee));
+  const after = tryRun(() => edit(rejected, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee));
   const lock = [horseOwnerLock(visibleState(s, employee), horse(s), "2026-12-10", "employee") || "للتعديل",
     horseOwnerLock(visibleState(rejected, employee), horse(rejected), "2026-12-10", "employee") || "للتعديل"];
   const conv = [privateConversionProblem(s, horse(s), "2026-12-10"), privateConversionProblem(rejected, horse(rejected), "2026-12-10") || "لا سبب",

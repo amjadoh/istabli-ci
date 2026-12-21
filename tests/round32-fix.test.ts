@@ -38,7 +38,7 @@ const book = (s: State, date: string, time: string, a: Actor = employee, now = "
 };
 const changeOwner = (s: State, owner: string, day = "2026-12-12") => {
   const { boardingHistory: _h, accountCycles: _c, priorBoarding: _p, openingBalance: _o, ...h } = horse(s);
-  return applyCommand(s, admin, { action: "horse.save", id: H, requestId: `r32f_owner_${++n}`, data: { ...h, ownerId: owner } }, at(day));
+  return applyCommand(s, admin, { action: "horse.save", id: H, requestId: `r32f_owner_${++n}`, data: { ...h, ownerId: owner, ownerTransfer: "move" } }, at(day));
 };
 const members = [
   { id: "u_fahad", role: "owner", ownerRecordId: "fahad", disabled: false, membershipApproved: true },
@@ -139,10 +139,11 @@ test("R-4: تنبيه تغيير المالك يظهر لأي بند مسجل غ
   const h: Row = { id: "a", name: "خيل a", ownerId: "o1", ownerName: "فهد", status: "boarding", entryDate: month + "-01", dueDate: month + "-01",
     paymentTiming: "end", billingPolicy: "full_month", boardingFee: 1000 };
   s.horses = [h];
-  assert.match(ownerChangeWarning(s, { ...h, ownerId: "o2" }, today, "admin"),
-    /سينتقل كشف حساب «خيل a» كله إلى سعد: المتبقي على هذا الخيل 1,000\.00 ر\.س\. ولن يراه فهد بعد الحفظ\./);
-  s.bookings = [{ id: "b1", horseId: "a", status: "confirmed" }];
-  assert.match(ownerChangeWarning(s, { ...h, ownerId: "o2" }, today, "admin"), /المتبقي على هذا الخيل 1,000\.00 ر\.س، و1 من الحجوزات المؤكدة/);
+  // إسطبلي (D-021، T-036): النص صار أثر اختيار مالك الإسطبل («move» هنا)، والحجز ينعد لو عليه رسوم.
+  assert.match(ownerChangeWarning(s, { ...h, ownerId: "o2", ownerTransfer: "move" }, today, "admin"),
+    /ينتقل إلى سعد: المتبقي على هذا الخيل 1,000\.00 ر\.س\. ويبقى لدى فهد ما دفعه فقط\./);
+  s.bookings = [{ id: "b1", horseId: "a", who: "owner", status: "confirmed", price: 100 }];
+  assert.match(ownerChangeWarning(s, { ...h, ownerId: "o2", ownerTransfer: "move" }, today, "admin"), /المتبقي على هذا الخيل 1,000\.00 ر\.س، و1 من الحجوزات القادمة برسوم/);
 });
 
 test("R-5: «حجوزاتي» تعرض سطر خروج الخيل للحجز الذي ألغاه الإخراج (horseLeft من الخادم)", () => {

@@ -194,3 +194,13 @@ test("T-036: تنبيه تغيير المالك ينحسب من نفس الاخ�
   assert.equal(ownerChangeWarning(s, values, DAY, "employee"), "", "للإدارة وحدها");
   assert.equal(ownerChangeWarning(s, { ...horse(s) }, DAY, "admin"), "", "المالك ما تغيّر");
 });
+
+test("D-021: لوحة مستحقات الملاك بعد «keep» تجمع الاثنين: القديم باسمه والجديد باسمه، والمجموع ما تغيّر", async () => {
+  const { ownerReceivablesToDate } = await import("../functions/src/home-summary");
+  const before = ownerReceivablesToDate(stable(), "2026-12-15");
+  const s = transfer(stable(), "keep");
+  const after = ownerReceivablesToDate(s, "2026-12-15");
+  assert.equal(after.due, before.due);
+  assert.equal(after.outstanding, before.outstanding);
+  assert.deepEqual(after.lateOwners.map((x) => [x.name, x.amount]), [["فهد", 2000]]);
+});

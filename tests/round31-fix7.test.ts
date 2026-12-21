@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، الإصلاح السابع): أحكام المدير ١–٦ على ملاحظات Codex الخامسة (round31-codex-pass5). أوامر الخادم نفسها (applyCommand)،
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // وفحص النموذج نفسه (src/billing-start)، وجدول أوامر الإنشاء في dl/r31-report.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -41,7 +42,7 @@ const vet = { name: "بيطري", cost: 300, frequency: "once", allocationScope:
 test("الحكم ١ (Cx٥-٢): الموظف لا يغيّر مالك خيل له بنود في كشفه؛ فهد يبقى 900 وسعد 0، والنموذج يعرض المالك للقراءة بالسبب", () => {
   let s = add(stable(), {}, "2026-12-01");
   s = applyCommand(s, admin, { action: "expense.save", requestId: "f7_vet", data: vet }, at("2026-12-05"));
-  const r = tryRun(() => edit(s, { ownerId: "saad" }, "2026-12-10", employee));
+  const r = tryRun(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee));
   seen("الحكم ١ [فهد، سعد، الحفظ]", [ownerClaim(s, "fahad", "2026-12-10"), ownerClaim(s, "saad", "2026-12-10"), r.error || "قُبل"]);
   assert.equal(r.error, HORSE_OWNER_LOCKED_STAFF);
   assert.deepEqual([ownerClaim(s, "fahad", "2026-12-10"), ownerClaim(s, "saad", "2026-12-10")], [900, 0]);
@@ -51,12 +52,12 @@ test("الحكم ١ (Cx٥-٢): الموظف لا يغيّر مالك خيل له
   assert.equal(horseOwnerLock(s, horse(s), "2026-12-10", "employee"), HORSE_OWNER_LOCKED_STAFF);
   assert.equal(horseOwnerLock(s, horse(s), "2026-12-10", "admin"), "", "مالك الإسطبل يرى الحقل للتعديل");
   // مالك الإسطبل ونائبه كما هما.
-  assert.equal(horse(edit(s, { ownerId: "saad" }, "2026-12-10", deputy)).ownerId, "saad");
+  assert.equal(horse(edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", deputy)).ownerId, "saad");
   // الموظف يحدد المالك عند الإنشاء، ويغيّره ما دام الخيل بلا أي بند (يبدأ احتسابه الشهر القادم).
   const fresh = add(stable(), { boardingFee: 600, dueDate: "2027-01-01" }, "2026-12-10", employee, "f7_new");
   assert.equal(horseAccount(fresh, horse(fresh, "f7_new"), "2026-12-10").items.length, 0);
   const moved = applyCommand(fresh, employee, { action: "horse.save", id: "f7_new", requestId: rid("own"),
-    data: { ...horseData({ dueDate: "2027-01-01" }), ownerId: "saad" } }, at("2026-12-10"));
+    data: { ...horseData({ dueDate: "2027-01-01" }), ownerId: "saad", ownerTransfer: "move" } }, at("2026-12-10"));
   assert.equal(horse(moved, "f7_new").ownerId, "saad");
   // الواجهة: الحقل للقراءة وسببه تحته.
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
@@ -186,7 +187,7 @@ test("الإصلاح الثامن، الحكم ١: قفل المالك يقرأ 
     .reduce((n, h) => n + horseAccount(x, h, "2026-12-10", "2027-02-28").items.filter((i) => i.dueDate <= "2027-01-31").reduce((m, i) => m + i.remaining, 0), 0) * 100) / 100;
   assert.equal(horseAccount(s, horse(s, "f7_jan"), "2026-12-10").items.length, 0, "لا بند حتى نهاية ديسمبر");
   const r = tryRun(() => applyCommand(s, employee, { action: "horse.save", id: "f7_jan", requestId: rid("own"),
-    data: { ...horseData({ dueDate: "2027-01-01" }), ownerId: "saad" } }, at("2026-12-10")));
+    data: { ...horseData({ dueDate: "2027-01-01" }), ownerId: "saad", ownerTransfer: "move" } }, at("2026-12-10")));
   assert.equal(r.error, HORSE_OWNER_LOCKED_STAFF);
   assert.deepEqual([claim(s, "fahad"), claim(s, "saad")], [900, 0]);
   assert.equal(horseOwnerLock(s, horse(s, "f7_jan"), "2026-12-10", "employee"), HORSE_OWNER_LOCKED_STAFF);

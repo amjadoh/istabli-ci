@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣٢، المسار S1: الخادم): أحكام الجولة ٣٢ على أوامر الخادم ورسائله. مراجع الصفوف في dl/approved-decisions.md
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // وتقرير التصميم (C-01 وC-13 وC-39 وN-04 وN-07..N-11 وA-18 وB-05 وD-06 وB-18).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -215,7 +216,7 @@ test("N-09 (حكم المدير): بعد نقل الخيل يرى المالك �
   const pending = { ...bk(s, id), id: "r32s_pending", status: "pending", date: "2027-01-03", createdByStaff: false, createdBy: "u_fahad" };
   s = { ...s, bookings: [...s.bookings, pending] } as State;
   const { boardingHistory: _h, accountCycles: _c, priorBoarding: _p, openingBalance: _o, ...h } = horse(s);
-  s = applyCommand(s, admin, { action: "horse.save", id: H, requestId: "r32s_owner", data: { ...h, ownerId: "saad" } }, at("2026-12-10"));
+  s = applyCommand(s, admin, { action: "horse.save", id: H, requestId: "r32s_owner", data: { ...h, ownerId: "saad", ownerTransfer: "move" } }, at("2026-12-10"));
   assert.deepEqual([bk(s, id).ownerId, bk(s, id).ownerName, bk(s, "r32s_pending").ownerId], ["saad", "سعد", "fahad"]);
   assert.deepEqual(visibleState(s, fahad).bookings.map((b) => b.id), []);
   assert.deepEqual(visibleState(s, saad).bookings.map((b) => b.id), [id]);

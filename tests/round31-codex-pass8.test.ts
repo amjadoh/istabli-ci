@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، مراجعة، الدورة الثامنة): التحقق بالتشغيل من ملاحظات Codex على الإصلاح العاشر (dl/r31h-codex-review.md، الفرق d5b1333..9f76795).
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // Codex لم يشغّل شيئًا؛ كل ملاحظة هنا شُغّلت بأوامر الخادم نفسها (applyCommand). الأرقام في سطور [r31-cx8].
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -55,7 +56,7 @@ const booked = (confirm: boolean, date = "2027-01-02") => {
 // (أو وكيله) يعمل على خيوله الحالية وحدها»، فإلغاء فهد بعد نقل الخيل يُرفض، ولا رسوم على أحد.
 test("Cx٨-١ (أُصلح): المالك السابق لا يلغي حجزه بعد نقل الخيل إلى سعد، فلا تقع رسوم على سعد", () => {
   const { s, id } = booked(true);
-  const moved = edit(s, { ownerId: "saad" }, "2026-12-10");
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const cancel = result(() => run(moved, fahad, "booking.cancel", { expectedFee: 75 }, id, "2027-01-02T09:00:00Z"));
   const owners = [claim(moved, "fahad", "2027-01-02"), claim(moved, "saad", "2027-01-02")];
   seen("Cx٨-١ [إلغاء فهد؛ فهد/سعد]", [cancel, owners]);
@@ -71,7 +72,7 @@ test("Cx٨-٢ (خارج الجولة، تصميم قائم منذ b4e43d0، يح
   const staffFee = result(() => run(s, employee, "booking.cancel", { expectedFee: 75 }, id, late));
   const byStaff = run(s, employee, "booking.cancel", { expectedFee: 0, reason: "طلب المالك" }, id, late);
   const b = byStaff.bookings.find((x) => x.id === id)!;
-  const lock = [result(() => edit(s, { ownerId: "saad" }, "2026-12-10", employee)), result(() => edit(byStaff, { ownerId: "saad" }, "2026-12-12", employee))];
+  const lock = [result(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee)), result(() => edit(byStaff, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-12", employee))];
   const src = readFileSync("functions/src/service-commands.ts", "utf8");
   seen("Cx٨-٢ [فهد يلغي: فهد؛ الموظف برسوم 75؛ الموظف: الحالة، cancelledByStaff، فهد؛ قفل المالك قبل/بعد]",
     [claim(self, "fahad", "2026-12-12"), staffFee, b.status, b.cancelledByStaff, claim(byStaff, "fahad", "2026-12-12"), lock]);

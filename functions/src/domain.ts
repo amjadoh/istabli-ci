@@ -1020,7 +1020,7 @@ export function applyCommand(
         for (const b of s.bookings || [])
           // إسطبلي (الجولة ٣٢، الإصلاح، R-1/R-2): وكل حجز أمواله على كشف الخيل (حضر، لم يحضر برسوم ولو أُلغيت، إلغاء متأخر)؛ كان المؤكد وحده،
           // فيبقى حجز «لم يحضر» باسم المالك السابق فيقرؤه (القواعد تتبع ownerId) ويُشعَر بإلغاء رسوم صارت على كشف غيره.
-          // إسطبلي (الجولة ٣٣): عدد تنبيه N-02 (ownerChangeWarning في src/billing-start.tsx) يعدّ كل مؤكد ينتقل هنا، مضى موعده أو لم يمضِ؛ مراجعة ٨: حكم قائد الجولة ٣٣، بلا تغيير.
+          // إسطبلي (T-036): عدد التنبيه في النموذج يعدّ الحجوزات الجاية برسوم (upcomingFeeBookings في owner-transfer.ts).
           if (b.horseId === id && bookingFollowsHorse(b))
             Object.assign(b, { ownerId: owner.id, ownerName: owner.displayName || "", ownerChangedAt: now, updatedAt: now });
       // إسطبلي (الجولة ٢٩، مراجعة ن-4): طلب تغيير الموعد المفتوح يُغلق إن تغيّر موعد الخيل أو حالته أو مالكه.

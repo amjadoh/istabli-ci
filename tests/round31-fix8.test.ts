@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، الإصلاح الثامن، الملحق ٤–٩): أحكام المنسق على ملاحظات Codex السادسة (round31-codex-pass6). أوامر الخادم نفسها
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // (applyCommand)، وما يرسله النموذج ويعاينه (src/billing-start). التفاصيل في dl/r31-report.md، قسم «الإصلاح الثامن».
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -96,7 +97,7 @@ const booked = (kind: "confirmed" | "pending" | "cancelled" | "free" | "attended
   if (kind === "attended") s = run(s, admin, "booking.attendance", { attended: true }, b.id, "2027-01-02T14:05:00Z");
   return { s, b: s.bookings.find((x) => x.id === b.id)! };
 };
-const ownerChange = (s: State, actor: Actor, day = "2026-12-10") => tryRun(() => edit(s, { ownerId: "saad" }, day, actor));
+const ownerChange = (s: State, actor: Actor, day = "2026-12-10") => tryRun(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, day, actor));
 
 test("الإصلاح التاسع (ج): حجز مؤكد برسوم على الخيل يقفل المالك للموظف: الخادم يرفض، والنموذج يعرضه للقراءة بالسبب نفسه؛ ومالك الإسطبل ونائبه يغيّرانه", () => {
   const { s, b } = booked("confirmed");

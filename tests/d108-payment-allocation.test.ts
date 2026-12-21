@@ -55,3 +55,22 @@ test("D-108: التوزيع اليدوي يرفض بند ما عليه متبق�
   assert.ok(serverMessageKey(PAYMENT_ITEMS_EXCEEDED));
   assert.ok(serverMessageKey(PAYMENT_ITEMS_INVALID));
 });
+
+// إسطبلي (D-108، دفعة ٢١ ديسمبر): بندين بنفس الموعد: الأقدم إنشاء أول، وبثبات (كان بالمعرّف أبجديًا).
+// مثال: إيواء أكتوبر 1,000 وبيطري 300 (انسجل 10 أكتوبر) وحدوة 200 (انسجلت 20 أكتوبر)، كلها موعدها 31 أكتوبر. دفع 1,100 = الإيواء ثم 100 للبيطري.
+test("D-108: بندين بنفس الموعد: الأقدم إنشاء أول (البيطري قبل الحدوة)، والترتيب ثابت", () => {
+  let s: State = emptyState();
+  s.owners = [{ id: "o", displayName: "فهد" }];
+  s = applyCommand(s, admin, { action: "horse.save", requestId: "d108_tie_h", data: { name: "برق", ownerId: "o", status: "boarding",
+    entryDate: "2026-10-01", dueDate: "2026-10-01", boardingFee: 1000, billingPolicy: "full_month", paymentTiming: "end", feeding: [] } }, "2026-10-01T09:00:00Z");
+  const expense = (s: State, id: string, name: string, cost: number, day: string) => applyCommand(s, admin, { action: "expense.save", requestId: id, data: {
+    name, cost, frequency: "once", allocationScope: "selected", horseIds: [s.horses[0].id], expenseKind: "operating", chargedTo: "owner", incurredAt: day } }, day + "T09:00:00Z");
+  // المعرّف الأبجدي عكس وقت الإنشاء عمدًا: «z» انسجل أول.
+  s = expense(s, "d108_z_vet", "بيطري", 300, "2026-10-10");
+  s = expense(s, "d108_a_shoe", "حدوة", 200, "2026-10-20");
+  const order = () => horseAccount(s, s.horses[0], "2026-11-05").items.map((x) => [x.name, x.dueDate]);
+  assert.deepEqual(order(), [["إيواء 2026-10", "2026-10-31"], ["بيطري", "2026-10-31"], ["حدوة", "2026-10-31"], ["إيواء 2026-11", "2026-11-30"]]);
+  assert.deepEqual(order(), order(), "نفس الترتيب كل مرة");
+  const plan = planPayment(s, s.horses[0], { paymentType: "partial", amount: 1100, paidAt: "2026-11-05" }, "2026-11-05");
+  assert.deepEqual(plan.allocations.map((x) => [x.name, x.amount]), [["إيواء 2026-10", 1000], ["بيطري", 100]]);
+});

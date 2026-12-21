@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، مراجعة، الدورة التاسعة): هجوم مستقل على الإصلاح الحادي عشر (7f22ac5..cd5dafe) وتفاعله مع الإصلاحات ٨ إلى ١٠.
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // أوامر الخادم نفسها (applyCommand)، وما يعرضه النموذج (src/billing-start) وما تعرضه «حجوزاتي» وصف الإدارة (bookingOwnerChanged
 // وbookingConfirmProblem على حالة العضو). الأرقام في سطور [r31-p9].
 import { test } from "node:test";
@@ -140,11 +141,11 @@ test("د٩-٣ (سليم): تعديلات الموظف المشروعة يوم ي
 // كان: «وكيل المالك الجديد لا يلغي ولا يرى حجز فهد» (["يمكنك إلغاء حجوزاتك فقط", "يمكنك تعديل حجوزاتك فقط", false]).
 test("د٩-٤ (بحكم N-09): وكيل المالك الجديد يرى الحجز الذي انتقل مع الخيل ويديره؛ وبعد عودة الخيل إلى فهد يلغي هو ووكيله، والرسوم 75 على فهد و0 على سعد", () => {
   const { s, id } = booked(true);
-  const moved = edit(s, { ownerId: "saad" }, at("2026-12-10"));
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, at("2026-12-10"));
   const late = "2027-01-02T09:00:00Z";
   const byNew = [result(() => run(moved, saadAgent, "booking.cancel", { expectedFee: 75 }, id, late)), result(() => run(moved, saadAgent, "booking.move", { date: "2027-01-03", time: "17:00" }, id)),
     visibleState(moved, saadAgent).bookings.some((b) => b.id === id)];
-  const back = edit(moved, { ownerId: "fahad" }, at("2026-12-10"));
+  const back = edit(moved, { ownerId: "fahad", ownerTransfer: "move" }, at("2026-12-10"));
   const b = back.bookings.find((x) => x.id === id)!;
   const ui = [bookingOwnerChanged(visibleState(back, fahad), b), bookingOwnerChanged(visibleState(back, fahadAgent), b)];
   const agentMove = run(back, fahadAgent, "booking.move", { date: "2027-01-03", time: "17:00" }, id);
@@ -163,7 +164,7 @@ test("د٩-٥ (سليم): حجز الزائر لا يتأثر بنقل الخي�
   const { s, id } = booked(false, "2026-12-12");
   let t = run(s, visitor, "booking.create", { serviceId: "p9_svc_ride", date: "2027-01-03", time: "17:00", acceptPolicy: true, expectedPrice: 150 });
   const vid = t.bookings[t.bookings.length - 1].id as string;
-  t = edit(t, { ownerId: "saad" }, at("2026-12-10"));
+  t = edit(t, { ownerId: "saad", ownerTransfer: "move" }, at("2026-12-10"));
   const vb = t.bookings.find((x) => x.id === vid)!;
   const visitorSide = [bookingOwnerChanged(visibleState(t, visitor), vb), bookingConfirmProblem(t, vb),
     status(run(t, admin, "booking.review", { decision: "confirm" }, vid), vid),
@@ -204,7 +205,7 @@ test("د٩-٦ (سليم): بعد استعادة الخيل يُؤكَّد الط
   assert.equal(mb.status, "confirmed");
   assert.equal(bookingConfirmProblem(made, mb), "");
   // طلب مالك سابق يبقى بسببه هو (لا «خارج الإسطبل») حين يجتمع السببان.
-  const both = applyCommand(edit(s, { ownerId: "saad" }, at("2026-12-10")), admin, { action: "horse.checkout", id: H, requestId: rid("out"),
+  const both = applyCommand(edit(s, { ownerId: "saad", ownerTransfer: "move" }, at("2026-12-10")), admin, { action: "horse.checkout", id: H, requestId: rid("out"),
     data: { exitDate: "2026-12-10", exitReason: "customer_request" } }, at("2026-12-10"));
   assert.equal(bookingConfirmProblem(both, fb(both)), BOOKING_OWNER_CHANGED);
 });

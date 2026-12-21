@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، المراجعة المستقلة): التحقق بالاختبار من ملاحظات Codex على الإصلاحين السادس والسابع (dl/r31f-codex-review.md، 39cb191..5388f40).
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // الفاشل عمدًا = ملاحظة مؤكدة أو خارج الجولة مؤثرة (هدف للمنفّذ)، والناجح = مرفوضة. Cx٦-٨ ثابت من قراءة الكود (مكوّن واجهة) فلا اختبار له.
 // القسم في dl/r31-review.md: «تحقق ملاحظات Codex، الدورة السادسة». الأرقام في سطور [r31-cx6].
 import { test } from "node:test";
@@ -40,7 +41,7 @@ test("Cx٦-١ (مؤكد، فاشل عمدًا): الموظف ينقل إيواء
   const s = add(stable(), {}, "2026-12-01");
   const steps: string[] = [];
   let t: State | undefined = s;
-  for (const [label, data] of [["البداية مارس", { dueDate: "2027-03-01" }], ["المالك سعد", { ownerId: "saad" }], ["البداية ديسمبر", { dueDate: "2026-12-01" }]] as const) {
+  for (const [label, data] of [["البداية مارس", { dueDate: "2027-03-01" }], ["المالك سعد", { ownerId: "saad", ownerTransfer: "move" }], ["البداية ديسمبر", { dueDate: "2026-12-01" }]] as const) {
     const r = tryRun(() => edit(t!, data, "2026-12-10", employee));
     steps.push(`${label}: ${r.error || "قُبل"}`);
     if (!r.state) { t = undefined; break; }
@@ -72,8 +73,8 @@ test("Cx٦-٢ (حسب التصميم بعد حكم المدير): حجز فهد 
   s = run(s, fahad, "booking.create", { serviceId: "svc_ride", horseId: H, date: "2027-01-02", time: "17:00", acceptPolicy: true, expectedPrice: 150 });
   const b = s.bookings[s.bookings.length - 1];
   s = run(s, admin, "booking.review", { decision: "confirm" }, b.id);
-  const byEmployee = tryRun(() => edit(s, { ownerId: "saad" }, "2026-12-10", employee));
-  const moved = tryRun(() => edit(s, { ownerId: "saad" }, "2026-12-10", admin));
+  const byEmployee = tryRun(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee));
+  const moved = tryRun(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", admin));
   const attended = moved.state && tryRun(() => run(moved.state!, admin, "booking.attendance", { attended: true }, b.id, "2027-01-02T14:05:00Z"));
   const st = attended?.state;
   assert.ok(st, attended?.error || moved.error);

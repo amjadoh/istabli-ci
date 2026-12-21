@@ -83,7 +83,9 @@ export function horseAccount(
   s=accountingView(s); h=s.horses.find(x=>x.id===h.id)||h;
   const receipts = s.income.filter((i) => i.horseId === h.id && isReceipt(i));
   const periods = ownerPeriodsOf(h);
-  const viewer = owner === ALL_OWNERS || !periods.length ? undefined : String(owner ?? h.ownerId ?? "");
+  // مالك غير الحالي بدون فترة على الخيل: ما له بنود فيه (مثلاً نُقل الخيل منه وما كان دفع شي).
+  const viewer = owner === ALL_OWNERS || (!periods.length && (owner === undefined || String(owner) === String(h.ownerId ?? ""))) ? undefined
+    : String(owner ?? h.ownerId ?? "");
   const items = new Map<string, AccountItem>();
   const add = (item: AccountItem) => {
     if (!items.has(item.id)) items.set(item.id, item);

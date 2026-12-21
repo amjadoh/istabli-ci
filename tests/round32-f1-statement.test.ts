@@ -113,25 +113,30 @@ test("V-06 وB-08 وB-51 وB-15: «الدفعات المستلمة» بمنتق�
   assert.match(app, /message\("AppText21", \{value1: displayMonth\(period\)/);
 });
 
-test("N-02: تنبيه انتقال الكشف قبل حفظ تغيير المالك من مالك الإسطبل ونائبه، ويُحذف الجزء الذي قيمته صفر", () => {
+test("N-02 (صار T-036 بقرار D-021، ٢١ ديسمبر): سؤال وتنبيه تغيير المالك من مالك الإسطبل ونائبه، والأثر من نفس الاختيار، ويُحذف الجزء الذي قيمته صفر", () => {
   const s = emptyState();
   s.owners = [{ id: "o1", displayName: "فهد" }, { id: "o2", displayName: "سعد" }];
   s.horses = [horse("a", "o1")];
   const values = { ...s.horses[0], ownerId: "o2" };
-  const amountOnly = ownerChangeWarning(s, values, today, "admin");
-  assert.match(amountOnly, /سينتقل كشف حساب «خيل a» كله إلى سعد: المتبقي على هذا الخيل 3,000\.00 ر\.س\. ولن يراه فهد بعد الحفظ\./);
-  s.bookings = [{ id: "b1", horseId: "a", status: "confirmed" }, { id: "b2", horseId: "a", status: "confirmed" }, { id: "b3", horseId: "a", status: "cancelled" }];
-  assert.match(ownerChangeWarning(s, values, today, "admin"), /المتبقي على هذا الخيل 3,000\.00 ر\.س، و2 من الحجوزات المؤكدة\. ولن يراها فهد/);
+  assert.match(ownerChangeWarning(s, values, today, "admin"), /اختر ما يحدث للمبلغ قبل الحفظ/);
+  const move = { ...values, ownerTransfer: "move" };
+  assert.match(ownerChangeWarning(s, move, today, "admin"), /ينتقل إلى سعد: المتبقي على هذا الخيل 3,000\.00 ر\.س\. ويبقى لدى فهد ما دفعه فقط\./);
+  // T-036: الحجوزات الجاية اللي عليها رسوم بس (المؤكد بدون رسوم والملغي ما ينعدون).
+  s.bookings = [{ id: "b1", horseId: "a", who: "owner", status: "confirmed", price: 100 }, { id: "b2", horseId: "a", who: "owner", status: "confirmed", price: 100 },
+    { id: "b3", horseId: "a", who: "owner", status: "cancelled", price: 100 }, { id: "b4", horseId: "a", who: "owner", status: "confirmed", price: 0 }];
+  assert.match(ownerChangeWarning(s, move, today, "admin"), /المتبقي على هذا الخيل 3,000\.00 ر\.س، و2 من الحجوزات القادمة برسوم/);
+  assert.match(ownerChangeWarning(s, { ...values, ownerTransfer: "keep" }, today, "admin"), /يبقى على فهد: المتبقي 3,000\.00 ر\.س، و2 من الحجوزات القادمة برسوم باسمه/);
   const free = emptyState();
   free.owners = s.owners;
   free.horses = [horse("a", "o1", { entryDate: "2099-01-01", dueDate: "2099-01-01" })];
-  free.bookings = [{ id: "b1", horseId: "a", status: "confirmed" }];
-  assert.match(ownerChangeWarning(free, { ...free.horses[0], ownerId: "o2" }, today, "admin"), /إلى سعد: 1 من الحجوزات المؤكدة\. ولن يراها فهد/);
-  free.bookings = [];
-  assert.equal(ownerChangeWarning(free, { ...free.horses[0], ownerId: "o2" }, today, "admin"), "", "بلا بنود ولا حجوزات");
+  free.bookings = [{ id: "b1", horseId: "a", who: "owner", status: "confirmed", price: 100 }];
+  assert.match(ownerChangeWarning(free, { ...free.horses[0], ownerId: "o2", ownerTransfer: "move" }, today, "admin"), /تنتقل إلى سعد: 1 من الحجوزات القادمة برسوم/);
+  free.bookings = [{ id: "b1", horseId: "a", who: "owner", status: "confirmed", price: 0 }];
+  assert.equal(ownerChangeWarning(free, { ...free.horses[0], ownerId: "o2" }, today, "admin"), "", "بلا بنود ولا حجوزات برسوم");
   assert.equal(ownerChangeWarning(s, { ...s.horses[0] }, today, "admin"), "", "المالك لم يتغير");
   assert.equal(ownerChangeWarning(s, values, today, "employee"), "", "للإدارة وحدها");
   assert.match(app, /ownerChangeWarning\(state, \{ \.\.\.v, \.\.\.lockedValues \}, today\(\), form\.ownerChangeRole\)/);
+  assert.match(app, /<OwnerTransferQuestion state=\{state\} values=\{\{ \.\.\.v, \.\.\.lockedValues \}\} update=\{update\}/);
 });
 
 test("N-03 (م١٥): معاينة بداية قادمة «بعدد أيام الإقامة» تذكر البند الأول من الكشف ثم الرسم الشهري؛ والشهر الكامل كما هو", () => {

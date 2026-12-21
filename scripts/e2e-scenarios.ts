@@ -500,7 +500,7 @@ console.log("━━ الجولة ٣١: كشف الموظف، وقفل المال
     // إسطبلي (الجولة ٣٢، C-39، الصف 177): مالك الخيل لا ينشئ حجزًا؛ الإدارة تحجز لخيله. ونقل المالك موعده بنفسه يعيده «معلّقًا».
     s = await runOp(staff, "booking.create", "e2e-r31-b2", createData(s, SOLO, "owner", d2, t4, { horseId: HORSE }), undefined, "الموظف يحجز حجزاً ثالثاً لخيل المالك");
     s = await runOp(owner, "booking.move", "e2e-r31-b2-move", { date: d3, time: t5 }, "e2e-r31-b2", "المالك ينقل موعده فيصير معلّقاً");
-    s = await runOp(founder, "horse.save", "e2e-r31-transfer", horseForm(s.horses.find((h) => h.id === HORSE)!, { ownerId: other.id }), HORSE, "المدير ينقل الخيل لمالك آخر");
+    s = await runOp(founder, "horse.save", "e2e-r31-transfer", horseForm(s.horses.find((h) => h.id === HORSE)!, { ownerId: other.id, ownerTransfer: "move" }), HORSE, "المدير ينقل الخيل لمالك آخر (D-021: المبلغ والحجوزات تنتقل)");
     // المالك السابق لا يلغي ولا يغيّر موعداً على خيل لم يعد له.
     // إسطبلي (الجولة ٣٢، N-09): الحجز المؤكد انتقل مع الخيل إلى المالك الجديد، فلم يعد حجز المالك السابق (كان: BOOKING_HORSE_NOT_YOURS).
     s = await runOp(owner, "booking.cancel", "e2e-r31-prev-cancel", { expectedFee: 0 }, "e2e-r31-b1", "المالك السابق يلغي حجزاً مؤكداً", "يمكنك إلغاء حجوزاتك فقط");

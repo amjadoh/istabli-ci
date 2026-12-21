@@ -48,13 +48,16 @@ BASE = dict(
     D017="A",  # الاسترداد سطر في الإيرادات (A) / سطر بالسالب داخل التكاليف (B)
     # خيار مالك الإسطبل كل مرة (D-107)، والسيناريو اختار (أ)
     D107="A",  # الباقي يصير دفعة مقدّمة للمالك (A) / ما يرجع شي والشهر انحسب كامل (B)
+    # خيار مالك الإسطبل كل مرة (D-021، T-091)، والسيناريو اختار (أ). في الاثنين: دفعات كل مالك تبقى له (ما يشوف دفعات غيره)،
+    # والبند اللي سدده القديم كامل قبل النقل يبقى في كشفه مسدد (حكم ينتظر تأكيد أمجد: السؤال ق-T091-1 في TASKS).
+    D021="A",  # المبلغ ينتقل للمالك الجديد (A) / يبقى على القديم والجديد يبدأ من صفر من يوم النقل (B)
 )
 # المفاتيح اللي انشالت 21 ديسمبر (انحسمت، والمسار الأساسي صار يمشي على الساري):
 # D007 رصيد سابق برا الإيراد (D-007) · D010 الخصم للأيام اللي استفاد منها فعلاً، 320 (D-010)
 # D012 الخدمة بالمرة طريقتها يختارها الإسطبل لكل خدمة، والسيناريو: السباحة «حسب الجدول» (D-012)
 # D013 الخدمة الشهرية في شهر الدخول بالأيام لأن الإسطبل يحسب بالأيام (D-013)
 # D020 رسم واحد ولا رسمين إعداد عند الإسطبل، والسيناريو: رسم واحد (D-020)
-# D021 نقل الملكية: مالك الإسطبل يختار، والسيناريو: المبلغ ينتقل للمالك الجديد (D-021)
+# (D021 رجع مفتاح فوق: خيار مالك الإسطبل كل مرة، ونعرض الخيار الثاني مثل D107)
 # D024 الأيام قبل بداية الاحتساب مجانية (D-024) · D028 التغذية من يوم الحفظ (D-028)
 # D047 الإخراج يلغي الحجز بلا رسوم (D-047)
 
@@ -267,8 +270,22 @@ def owner_of(b: Book, horse: str, on: date, item: Item | None = None) -> str:
     hs, new, when = OWNER_CHANGE
     if horse != hs:
         return INITIAL_OWNER[horse]
-    # D-021: مالك الإسطبل اختار في السيناريو «المبلغ ينتقل للمالك الجديد»، فكل الكشف يتبع المالك الحالي
-    return new if on >= when else INITIAL_OWNER[horse]
+    old = INITIAL_OWNER[horse]
+    if on < when:
+        return old
+    if item is None:
+        return new
+    # D-021 (ب): كل بند قبل يوم النقل يبقى على القديم، والجديد يبدأ من يوم النقل.
+    if b.v["D021"] == "B":
+        return old if item.due < when else new
+    # D-021 (أ): المبلغ ينتقل للجديد. البند اللي سدده القديم كامل قبل النقل يبقى في كشفه مسدد.
+    items, paid, _, _, A = horse_state(b, horse, when - timedelta(days=1))
+    return old if item.key in A and A[item.key] > 0 and paid[item.key] >= A[item.key] else new
+
+def payer_of(horse: str, day: date) -> str:
+    """D-021: الدفعة لمن دفعها: قبل النقل المالك القديم، ومن يوم النقل الجديد."""
+    hs, new, when = OWNER_CHANGE
+    return new if horse == hs and day >= when else INITIAL_OWNER[horse]
 
 def horse_state(b: Book, horse: str, t: date):
     """حالة خيل واحد يوم t (آخر اليوم)."""
@@ -328,8 +345,8 @@ def owner_view(b: Book, owner: str, t: date):
                 r["upcoming_month"] += A[x.key]
             elif x.due == (t.replace(day=1) + timedelta(days=32)).replace(day=1):
                 r["next1"] += A[x.key]
-        # الدفعات والدفعة المقدّمة تتبع الخيل (D-021: المبلغ انتقل)
-        r["received"] = received if horse_mine else 0
+        # D-021: دفعات كل مالك تبقى له، والدفعة المقدّمة مع الخيل.
+        r["received"] = sum(p.amount for p in b.pays if p.horse == hs and p.day <= t and payer_of(hs, p.day) == owner)
         r["advance"] = advance if horse_mine else 0
         r["remaining"] = r["overdue"] + r["today"]
         rows[hs] = r
@@ -520,9 +537,9 @@ def main():
                         tag = "" if x.due <= t else " (قادم)"
                         print(f"        {x.due} {x.label}{tag}: {fmt(A[x.key])} مسدد {fmt(paid[x.key])} باقي {fmt(A[x.key]-paid[x.key])}")
                 for pp in base.pays:
-                    if pp.horse == hs and pp.day <= t and owner_of(base, hs, t) == o:
+                    if pp.horse == hs and pp.day <= t and payer_of(hs, pp.day) == o:
                         print(f"        دفعة {pp.key} {pp.day}: {fmt(pp.amount)} ({pp.note})")
-    print("\n# الأحكام المفتوحة وخيار D-107: وش يتغيّر لو الجواب (ب)\n")
+    print("\n# الأحكام المفتوحة وخيارا D-107 وD-021: وش يتغيّر لو الجواب (ب)\n")
     for key in BASE:
         v = dict(BASE); v[key] = "B"
         s1 = snapshot(build(v))

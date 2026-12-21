@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣٢، الإصلاح): اختبارات انحدار مراجعة الجولة ٣٢ المستقلة (round-32 review regression tests)، كما كتبها المراجع دون تعديل.
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // مراجعة الجولة ٣٢ المستقلة (غير مودعة): اختبارات إثبات. كل اختبار هنا يؤكد السلوك المطلوب بحكم المدير؛ الفاشل منها خلل قائم.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -39,7 +40,7 @@ const feeThenOwnerChange = () => {
   const id = s.bookings[s.bookings.length - 1].id as string;
   s = run(s, employee, "booking.attendance", { attended: false }, id, "2026-12-11T14:05:00Z");
   const { boardingHistory: _h, accountCycles: _c, priorBoarding: _p, openingBalance: _o, ...h } = horse(s);
-  s = applyCommand(s, admin, { action: "horse.save", id: H, requestId: "r32r_owner", data: { ...h, ownerId: "saad" } }, at("2026-12-12"));
+  s = applyCommand(s, admin, { action: "horse.save", id: H, requestId: "r32r_owner", data: { ...h, ownerId: "saad", ownerTransfer: "move" } }, at("2026-12-12"));
   return { s, id };
 };
 

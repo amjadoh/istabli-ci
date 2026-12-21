@@ -1,4 +1,5 @@
 // إسطبلي (الجولة ٣١، المراجعة المستقلة، الدورة السابعة): هجوم على الإصلاحين الثامن والتاسع (5388f40..b09d514): قاعدة الموظف بكل بنود الكشف
+// إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // (ownerDueChange وstatementHorizon)، وقفل المالك بالحجز المؤكد، والشهر التلقائي (liveBillingValues)، وحارس الإنشاء (createdCollection)، والمعاينة = الحفظ.
 // الفاشل عمدًا = عيب مؤكد (هدف للمنفّذ)، والناجح = سلوك صحيح ثابت بالاختبار. القسم «الدورة السابعة» في dl/r31-review.md، والأرقام في سطور [r31-p7].
 import { test } from "node:test";
@@ -59,7 +60,7 @@ const pendingBooking = () => {
   s = run(s, fahad, "booking.create", { serviceId: "p7_svc_ride", horseId: H, date: "2027-01-02", time: "17:00", acceptPolicy: true, expectedPrice: 150 });
   return { s, id: s.bookings[s.bookings.length - 1].id as string };
 };
-const ownerChange = (s: State, actor: Actor, day = "2026-12-10") => tryRun(() => edit(s, { ownerId: "saad" }, day, actor));
+const ownerChange = (s: State, actor: Actor, day = "2026-12-10") => tryRun(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, day, actor));
 /** ما يقرؤه الخادم لحفظ الخيل (index.ts): حجوزات هذا الخيل المفتوحة وحدها.
  *  إسطبلي (الجولة ٣١، الإصلاح العاشر، د٧-ع١): والمعلّقة أيضًا (كان المؤكدة وحدها)، كما صار الخادم يقرأ. */
 const serverView = (s: State) => ({ ...s, bookings: s.bookings.filter((b) => b.horseId === H && ["pending", "confirmed"].includes(b.status)) }) as State;
@@ -70,16 +71,16 @@ const serverView = (s: State) => ({ ...s, bookings: s.bookings.filter((b) => b.h
 test("د٧-١ (أُصلح في الإصلاح العاشر): حجز فهد المعلّق يقفل المالك للموظف، وبعد تغيير مالك الإسطبل للمالك لا يُؤكَّد الطلب، فلا تقع رسوم فهد على سعد", () => {
   const { s, id } = pendingBooking();
   const lockedWhilePending = [horseOwnerLock(visibleState(s, employee), horse(s), "2026-12-10", "employee") || "للتعديل",
-    result(() => edit(serverView(s), { ownerId: "saad" }, "2026-12-10", employee)), ownerChange(s, employee).error];
+    result(() => edit(serverView(s), { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee)), ownerChange(s, employee).error];
   // مالك الإسطبل يغيّر المالك (حسب التصميم)، ثم لا يؤكد الطلب أحد.
-  const moved = edit(s, { ownerId: "saad" }, "2026-12-10");
+  const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const confirms = [result(() => run(moved, employee, "booking.review", { decision: "confirm" }, id)), result(() => run(moved, admin, "booking.review", { decision: "confirm" }, id))];
   const declined = run(moved, employee, "booking.review", { decision: "reject" }, id);
   // ومالك الخيل يعيد حجزه المؤكد إلى «معلّق» بتغيير موعده: يبقى القفل، ولا يُؤكَّد بعد تغيير المالك.
   let c = run(s, admin, "booking.review", { decision: "confirm" }, id);
   c = run(c, fahad, "booking.move", { date: "2027-01-03", time: "17:00" }, id);
   const afterMove = [c.bookings.find((x) => x.id === id)!.status, ownerChange(c, employee).error || "قُبل",
-    result(() => run(edit(c, { ownerId: "saad" }, "2026-12-10"), admin, "booking.review", { decision: "confirm" }, id))];
+    result(() => run(edit(c, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10"), admin, "booking.review", { decision: "confirm" }, id))];
   const owners = [ownerClaim(declined, "fahad", "2027-01-02"), ownerClaim(declined, "saad", "2027-01-02")];
   seen("د٧-١ [القفل والطلب معلّق: النموذج، الخادم، الكامل؛ التأكيد بعد تغيير مالك الإسطبل: الموظف، مالك الإسطبل؛ الرفض؛ فهد/سعد؛ بعد نقل فهد للموعد]",
     [lockedWhilePending, confirms, declined.bookings.find((x) => x.id === id)!.status, owners, afterMove]);
@@ -101,14 +102,14 @@ test("د٧-٢ (سليم): الخادم والنموذج يتفقان على قف
   // إسطبلي (الجولة ٣١، الإصلاح العاشر، د٧-ع١): الطلب المعلّق برسوم صار يقفل المالك، فيُلغي فهد طلبه أولًا لتبقى حالة «بلا قفل» (حجز خيل آخر وزائر)،
   // ثم يطلب حجزًا جديدًا بعد فتح النموذج ويؤكده مالك الإسطبل. كان: النموذج يُفتح والطلب الأول معلّق (لا يقفل يومها).
   const tc = run(t, fahad, "booking.cancel", {}, id);
-  const unlocked = [result(() => edit(tc, { ownerId: "saad" }, "2026-12-10", employee)), horseOwnerLock(visibleState(tc, employee), horse(tc), "2026-12-10", "employee") || "للتعديل"];
+  const unlocked = [result(() => edit(tc, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee)), horseOwnerLock(visibleState(tc, employee), horse(tc), "2026-12-10", "employee") || "للتعديل"];
   // نموذج الموظف فُتح بلا حجز مفتوح، ثم طلب فهد حجزًا وأكده مالك الإسطبل: الحقل ما زال قابلًا للتعديل (حُسب عند الفتح)، لكن فحص النموذج على الحالة الحية يرفض قبل الحفظ.
   const openedOn = visibleState(tc, employee);
   const fieldAtOpen = horseOwnerLock(openedOn, horse(tc), "2026-12-10", "employee") || "للتعديل";
   const again = run(tc, fahad, "booking.create", { serviceId: "p7_svc_ride", horseId: H, date: "2027-01-06", time: "17:00", acceptPolicy: true, expectedPrice: 150 });
   const live = run(again, admin, "booking.review", { decision: "confirm" }, again.bookings[again.bookings.length - 1].id);
-  const check = horseFormCheck(visibleState(live, employee), { ...horse(live), ownerId: "saad" }, "2026-12-10", "employee").problem;
-  const server = [result(() => edit(live, { ownerId: "saad" }, "2026-12-10", employee)), result(() => edit(serverView(live), { ownerId: "saad" }, "2026-12-10", employee)),
+  const check = horseFormCheck(visibleState(live, employee), { ...horse(live), ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", "employee").problem;
+  const server = [result(() => edit(live, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee)), result(() => edit(serverView(live), { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee)),
     result(() => edit(serverView(live), { name: "نجمة الشمال" }, "2026-12-10", employee))];
   // قراءة الخادم الجزئية للحجوزات لا تغيّر ما يحفظه حفظ الخيل (لا كتابة على الحجوزات).
   const full = edit(live, { name: "نجمة الشمال" }, "2026-12-10"), part = edit(serverView(live), { name: "نجمة الشمال" }, "2026-12-10");
@@ -189,7 +190,7 @@ test("د٧-٥ (سليم): تسلسلات الموظف لا تنقل مبلغًا
   const res: Record<string, string> = {
     startToJuly: result(() => edit(s, { dueDate: "2027-07-01" }, "2026-12-10", employee)),
     startToJan: result(() => edit(s, { dueDate: "2027-01-01" }, "2026-12-10", employee)),
-    owner: result(() => edit(s, { ownerId: "saad" }, "2026-12-10", employee)),
+    owner: result(() => edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10", employee)),
     private: result(() => edit(s, { status: "private" }, "2026-12-10", employee)),
   };
   // إخراج اليوم (تسجيل) ثم استعادة اليوم لخيل «بعدد أيام الإقامة»: المبلغ يعود كما كان، ولا يتغير المالك.
