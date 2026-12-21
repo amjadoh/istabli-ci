@@ -698,7 +698,7 @@ export const serverMessages = {
     "en": "This owner is not a previous owner of this horse."
   },
   "choosePrepaidExit": {
-    "ar": "رسوم إيواء شهر الخروج مدفوعة؛ اختر: المتبقي دفعة مقدّمة للمالك، أو لا يرجع شيء ويُحسب الشهر كاملًا",
+    "ar": "رسوم إيواء شهر الخروج مدفوعة؛ اختر: المتبقي دفعة مقدّمة للمالك، أو لا يُسترد شيء ويُحتسب الشهر كاملًا",
     "en": "The checkout month's boarding fees are paid. Choose: keep the rest as an advance payment for the owner, or refund nothing and charge the full month."
   },
   "prepaidExitStableOwnerOnly": {

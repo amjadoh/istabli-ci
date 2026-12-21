@@ -30,7 +30,7 @@ test("D-012: مالك الخيل يشوف طريقة كل خدمة بالمرة 
   assert.equal(chargeMode(horse("confirm").horses[0].services[0]), "confirm");
   assert.equal(chargeMode({ billing: "per_use" }), "confirm", "بالمرة بلا موعد تنحسب لما يسجلها الفريق");
   assert.equal(chargeMode({ billing: "monthly" }), null);
-  assert.equal(ar.chargedOnSchedule, "تنحسب حسب الجدول");
-  assert.equal(ar.chargedAfterConfirmation, "تنحسب بعد التأكيد");
+  assert.equal(ar.chargedOnSchedule, "تُحتسب حسب الجدول");
+  assert.equal(ar.chargedAfterConfirmation, "تُحتسب بعد التأكيد");
   assert.ok(en.chargedOnSchedule && en.chargedAfterConfirmation);
 });
