@@ -568,7 +568,7 @@ if (ready) {
     await step("المالك يراجع خيله ومستحقاته في الرئيسية", s, async () => {
       await heading(page,"الرئيسية");
       // إسطبلي: بطاقة مالك الخيل «المستحق حتى اليوم» (غير المسدَّد مما حلّ)، لا «استحق» لوحة مالك الإسطبل.
-      const due = page.getByRole("region",{name:"المستحق حتى اليوم"});
+      const due = page.getByRole("region",{name:"المتبقي حتى نهاية الشهر"});
       await due.locator("summary").click();
       // إسطبلي (الجولة ٣٢): يذكر النص الذي لم يُقرأ مبلغه بدل خطأ «null» (الشرط نفسه). والمسافة قبل «ر.س» صارت غير منكسرة (sar2 في ar.ts)، كانت مسافة عادية.
       const halalas = value => { const m = value.replace(/[\u2066-\u2069,]/g,"").match(/([\d.]+)[ \u00a0]ر.س/); assert.ok(m, `مبلغ غير مقروء: ${JSON.stringify(value)}`); return Math.round(Number(m[1])*100); };
@@ -665,7 +665,7 @@ if (ready) {
     // إسطبلي (الجولة ٣٣، أمر أمجد: الوكيل والنائب): يقرأ «المستحق حتى اليوم» كما هو على الشاشة: المجموع وسطر كل خيل بنصه.
     const readDue = async (p) => {
       await tab(p, "الرئيسية");
-      const due = p.getByRole("region", { name: "المستحق حتى اليوم" });
+      const due = p.getByRole("region", { name: "المتبقي حتى نهاية الشهر" });
       await due.waitFor();
       await due.locator("summary").click();
       const total = flat(await due.locator("summary strong").innerText());

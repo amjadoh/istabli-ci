@@ -87,10 +87,10 @@ async function noActions(page) {
   await check("المالك ينتظر اكتمال الحساب قبل عبارة الخلو",async()=>{
     const {page,context}=await open({emptyOwner:"1",authDelay:"40",dataDelay:"160",readyDelay:"1500"});
     await page.waitForFunction(()=>!!window.__startupQA.timings.dataArrived);
-    assert.equal(await page.getByText("لا توجد مستحقات حتى اليوم",{exact:true}).count(),0);
+    assert.equal(await page.getByText("لا يوجد مبلغ حتى نهاية الشهر",{exact:true}).count(),0);
     // إسطبلي: بطاقة مالك الخيل «المستحق حتى اليوم» (غير المسدَّد مما حلّ)، لا «استحق» لوحة مالك الإسطبل.
-    const card=page.getByRole("region",{name:"المستحق حتى اليوم"});
-    await card.getByText("لا توجد مستحقات حتى اليوم",{exact:true}).waitFor();
+    const card=page.getByRole("region",{name:"المتبقي حتى نهاية الشهر"});
+    await card.getByText("لا يوجد مبلغ حتى نهاية الشهر",{exact:true}).waitFor();
     assert.equal(await card.locator(".value-negative").count(),0);
     // إسطبلي: سجل دفعات المالك في تبويب خيلي.
     await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"خيلي",exact:true}).click();

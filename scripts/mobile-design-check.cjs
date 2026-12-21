@@ -291,11 +291,11 @@ module.exports = async function checkMobileDesign(browser, base) {
       assert.match(await period.innerText(), /أكتوبر 2026/);
       await open("services&role=owner&ownerLedger");
       // إسطبلي: بطاقة مالك الخيل «المستحق حتى اليوم» (غير المسدَّد مما حلّ)، لا «استحق» لوحة مالك الإسطبل.
-      const due=page.getByRole("region",{name:"المستحق حتى اليوم"});
+      const due=page.getByRole("region",{name:"المتبقي حتى نهاية الشهر"});
       await due.waitFor();
       assert.equal(await page.locator(".period").count(),0);
       const homeSections=page.locator("main section.card");
-      assert.equal(await homeSections.first().getAttribute("aria-label"),"المستحق حتى اليوم");
+      assert.equal(await homeSections.first().getAttribute("aria-label"),"المتبقي حتى نهاية الشهر");
       // إسطبلي: صارت بطاقة «خيلي» (تم السداد هذا الشهر والإيواء المتوقع) ثانية في رئيسية المالك، ثم «خدمات اليوم» (الجولة ١٠ب).
       // إسطبلي (الجولة ٣٢، C-31، الصف 150): الترتيب «المستحق حتى اليوم» ← «خدمات اليوم» ← بطاقات «خيلي» (كانت «خيلي» قبل «خدمات اليوم»).
       await homeSections.nth(1).getByRole("heading",{name:"خدمات اليوم",exact:true}).waitFor();
@@ -568,7 +568,7 @@ module.exports = async function checkMobileDesign(browser, base) {
           return { text: parts.map(p => p.textContent.replace(/[\u2066-\u2069]/g, "")), broken: parts.filter(p => !oneLine(p)).map(p => p.textContent),
             outside: parts.filter(p => { const r = p.getBoundingClientRect(); return r.left < card.left - 1 || r.right > card.right + 1; }).map(p => p.textContent) };
         }, oneLine.toString());
-        assert.equal(due.text[0], language === "ar" ? "المستحق حتى اليوم" : "Due to date");
+        assert.equal(due.text[0], language === "ar" ? "المتبقي حتى نهاية الشهر" : "Remaining through month end");
         // إسطبلي (الجولة ٣٢، V-05): المبلغ وعملته بمسافة غير منكسرة (sar2) فلا ينفصلان؛ كانت مسافة عادية.
         assert.match(due.text[1], language === "ar" ? /^[\d,]+\.\d\d\xa0ر\.س$/ : /^[\d,]+\.\d\d\xa0SAR$/);
         assert.deepEqual({ broken: due.broken, outside: due.outside }, { broken: [], outside: [] }, `${theme} ${language} بطاقة «المستحق حتى اليوم» عند ${width}`);
