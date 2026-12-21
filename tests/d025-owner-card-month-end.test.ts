@@ -35,3 +35,11 @@ test("D-025: البطاقة بالعنوان والسطرين", () => {
   assert.match(html, /متأخر 600\.00 ر\.س مستحق ديسمبر 900\.00 ر\.س/);
   assert.match(html, /طبيب 300\.00 ر\.س/, "فاتورة الطبيب داخل المتبقي، مو تحت «القادم»");
 });
+
+test("D-025: «القادم» في البطاقة أول موعد بعد نهاية الشهر، ولو بقي على الشهر الحالي بند لم يحل موعده", () => {
+  // كان «القادم» يُقرأ من قادم الكشف (أفقه آخر الشهر)، فيختفي لأن رسوم ديسمبر (31 ديسمبر) لم يحل موعدها بعد.
+  const rows = collectionStatements(state(), day);
+  assert.deepEqual(rows[0].monthCard.upcoming, [{ date: "2027-01-31", amount: 600 }]);
+  const html = plain(renderToStaticMarkup(createElement(OwnerDueCard, { rows, onStatement: () => {}, day })));
+  assert.match(html, /القادم 600\.00 ر\.س في 31\/01\/2027/);
+});

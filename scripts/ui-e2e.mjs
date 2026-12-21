@@ -1898,7 +1898,8 @@ if (ready) {
       await form.getByLabel(/تاريخ الخروج/).fill(date);
       // إسطبلي (D-107): لو رسوم إيواء شهر الخروج مدفوعة (بيانات العرض تسدد جزءًا من الشهر الحالي يوم ٥)، يختار مالك الإسطبل كل مرة.
       // هنا «لا يُسترد شيء»، فيبقى الشهر كاملًا ويُحفظ الاختيار على الخيل. ولو لم يُدفع شيء من شهر الخروج لا يظهر السؤال ولا يُحفظ اختيار.
-      const prepaidQuestion = form.getByLabel("رسوم شهر الخروج مدفوعة، فما العمل بالمتبقي؟", { exact: true });
+      // الاسم المقروء للقائمة يشمل نص التلميح وخيارها، فيُعثر عليها بحقلها.
+      const prepaidQuestion = form.locator("label.field", { hasText: "رسوم شهر الخروج مدفوعة، فما العمل بالمتبقي؟" }).locator("select");
       const prepaidAsked = await prepaidQuestion.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false);
       if (prepaidAsked) {
         assert.match(flat(await form.innerText()), /المتبقي من \S+ \d{4}: [\d,.]+ ر\.س/);

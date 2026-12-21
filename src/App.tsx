@@ -1372,6 +1372,7 @@ function AppScreens() {
                         {
                           name: "prepaidExit",
                           label: message("prepaidExitQuestion"),
+                          required: true,
                           options: [
                             ["", message("chooseOption")],
                             ["credit", message("prepaidExitCredit")],

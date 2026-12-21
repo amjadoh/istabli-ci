@@ -68,8 +68,27 @@ export function horseStatement(state: State, horse: Row, day: string, account = 
   // إسطبلي (D-025، قرار أمجد ٢١ ديسمبر): بطاقة مالك الخيل «المتبقي حتى نهاية الشهر» = «متأخر» + «مستحق {الشهر}» (موعده من اليوم لين آخر
   // الشهر). مبلغ موعده الشهر الجاي ما يدخل (D2).
   const toMonthEnd = splitStatement(account.items, horse, day, endOfMonth(day));
-  const monthCard = { late: toMonthEnd.late, due: toMonthEnd.monthDue, total: money(toMonthEnd.late + toMonthEnd.monthDue), components: toMonthEnd.components };
+  const monthCard = { late: toMonthEnd.late, due: toMonthEnd.monthDue, total: money(toMonthEnd.late + toMonthEnd.monthDue), components: toMonthEnd.components,
+    upcoming: duesAfterMonth(state, horse, day, upcoming) };
   return { horse, ...split, upcoming, balance: account.outstanding, credit: account.credit, monthCard };
+}
+
+/**
+ * إسطبلي (D-025): «القادم» في بطاقة مالك الخيل بعد نهاية الشهر (ما قبله داخل «مستحق {الشهر}»). كان يُقرأ من قادم الكشف وأفقه آخر الشهر،
+ * فيختفي «القادم» كلما بقي على الشهر الحالي بند لم يحل موعده. هنا يُمد الأفق لأول موعد بعد نهاية الشهر بكامل بنوده، مثل قادم الكشف.
+ */
+function duesAfterMonth(state: State, horse: Row, day: string, known: ReturnType<typeof upcomingDues>) {
+  const monthEnd = endOfMonth(day), after = known.filter(due => due.date > monthEnd);
+  if (after.length || horse.status === "archived") return after;
+  const start = new Date(day.slice(0,7) + "-01T12:00:00Z");
+  for (let months = 1; ; months = Math.min(months * 2, 1200)) {
+    const horizon = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + months + 1, 0)).toISOString().slice(0,10);
+    const projected = horseAccount(state, horse, day, horizon);
+    const next = upcomingDues(projected.items, monthEnd)[0];
+    if ((next && next.date <= horizon) || months === 1200) return next ? [next] : [];
+    if (!next && !projected.items.some(x => x.dueDate > monthEnd && x.amount > 0) && (!horse.dueDate || horse.dueDate <= horizon) &&
+        !horse.services?.some((s: Row) => s.history?.some((p: Row) => p.month > horizon.slice(0,7)))) return [];
+  }
 }
 
 export type HorseStatement = ReturnType<typeof horseStatement>;
@@ -90,7 +109,7 @@ export function collectionStatements(state: State, day: string) {
 export function ownerMonthTotals(rows: HorseStatement[], day: string) {
   return { total: money(rows.reduce((n, r) => n + r.monthCard.total, 0)), late: money(rows.reduce((n, r) => n + r.monthCard.late, 0)),
     due: money(rows.reduce((n, r) => n + r.monthCard.due, 0)),
-    upcoming: groupDues(rows.flatMap((row) => row.upcoming.filter((x) => x.date > endOfMonth(day)))) };
+    upcoming: groupDues(rows.flatMap((row) => row.monthCard.upcoming)) };
 }
 export function ownerTotals(rows: HorseStatement[]) {
   // إسطبلي (الجولة ٢٩): «مستحق اليوم» في مجموع بطاقة مالك الخيل، كما في بطاقة كل خيل.

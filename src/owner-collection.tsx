@@ -8,7 +8,6 @@ import {byTime,executionLabel} from "./service-day";
 import { FINANCE } from "./i18n/finance";
 import { displayAmount, displayNumber, displayUpcoming } from "./format";
 import { ownerMonthTotals, type HorseStatement } from "./owner-statement";
-import { endOfMonth } from "../functions/src/accounts";
 import { displayMonthName } from "./format";
 import { businessDay } from "../functions/src/dates";
 
@@ -45,7 +44,7 @@ function MonthLines({ late, due, month, upcoming }: { late: number; due: number;
   </span>;
 }
 export function OwnerDueCard({rows, onStatement, day = todayKey()}: {rows: HorseStatement[]; onStatement: () => void; day?: string}) {
-  const totals = ownerMonthTotals(rows, day), month = day.slice(0, 7), after = (row: HorseStatement) => row.upcoming.filter((x) => x.date > endOfMonth(day));
+  const totals = ownerMonthTotals(rows, day), month = day.slice(0, 7);
   return <section className="card owner-due" aria-label={t("remainingThroughMonthEnd")}>
     <details>
       <summary>
@@ -57,7 +56,7 @@ export function OwnerDueCard({rows, onStatement, day = todayKey()}: {rows: Horse
       {rows.map(row => <div className="owner-breakdown" key={row.horse.id}>
         <b><bdi dir="auto">{row.horse.name}</bdi> · {row.monthCard.total ? rial(row.monthCard.total) : <span className="value-positive">{t("nothingOutstanding")}</span>}</b>
         {row.credit > 0 && <p>{FINANCE.credit} {rial(row.credit)}</p>}
-        <MonthLines late={row.monthCard.late} due={row.monthCard.due} month={month} upcoming={after(row)}/>
+        <MonthLines late={row.monthCard.late} due={row.monthCard.due} month={month} upcoming={row.monthCard.upcoming}/>
         <Components row={{ ...row, components: row.monthCard.components }}/>
       </div>)}
     </details>
