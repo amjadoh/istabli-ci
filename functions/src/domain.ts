@@ -1,0 +1,1900 @@
+/** Shared, deterministic rules; the server is the authority for every write. */
+import { feedingMeasure, feedAvailable, expenseFeedMeal, validateFeedingSchedule, addFeedingDays,
+  previousFeedingDay, stockPrecision, feedingAtDate, feedingOnDate,
+  feedingSkipped, horsePresentOn } from "./feeding";
+import { consumeScheduledFeeding, hasPendingFeeding, reverseFeedingPortions } from "./feeding-stock";
+import { recordDueServices } from "./service-schedule";
+import { monthlyExpense } from "./estimates";
+import {
+  expensePaid,
+  expensePlan,
+  expensePeriodState,
+  financialSummary, monthMovement,
+  cashCategory,
+  monthEnd,
+} from "./finance";
+import { businessDay, purchasePeriod } from "./dates";
+import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts } from "./accounts";
+import {
+  financialActions,
+  closePeriods,
+  refreshPeriod,
+  assertOpenPeriod,
+} from "./periods";
+import { boardingTerms, billingStartDay } from "./boarding";
+import { horseStatementChange, priorBoardingPlan, privateConversionProblem, statementChange, statementSnapshot } from "./prior-boarding";
+import { horseFormRevision } from "./horse-revision";
+import { addMonths, feeChangeBasis, feeFromProblem, nextBoardingHistory } from "./fee-change";
+import { accountingStartProblem } from "./accounting-start-shift";
+import { bookingFollowsHorse, isPrivateHorse, OPEN_BOOKING } from "./services";
+import { itemKey, similarItems } from "./inventory";
+import { accountingStart } from './accounting-boundary';
+import { DUE_TIMINGS, BASES, stableSetup, openingBalanceAllowed, openingBalanceDate, type BoardingDueTiming } from "./stable-setup";
+import {stockCents} from "./stock-values";
+import { purchaseFeedBatch, initializeFeedBatches, batchStockValue, addCountedStock, validateBatchBalance, correctFeedBatch } from './feed-valuation';
+import { takeFeedBatches, type FeedBatch } from './feed-batches';
+import { applyTimingCommand, closeStaleTimingRequests, closeTimingRequests, ownerTimingActions, scheduleTimingChange, timingActions, TIMING_REQUEST } from "./timing-change";
+import { applyServiceCommand, serviceActions, bookerActions, requestedServices, reviewedServices, subscriptionsFromRequest, OWNER_BOOKING_VIA_WHATSAPP, cancelBookingsAfterExit, FEE_WAIVE_ADMIN } from "./service-commands";
+import { LAYER_LIMITS, cleanWhatsapp, cleanText, safeName, safePhone } from "./layer-text";
+import { amountText } from "./amount-text";
+export type Role = "admin" | "employee" | "owner" | "viewer" | "visitor";
+export type Row = { id: string; [key: string]: any };
+export const collections = [
+  "users",
+  "owners",
+  "horses",
+  "registrationRequests",
+  "mealTypes",
+  "inventoryTransactions",
+  "expenses",
+  "expensePayments",
+  "financialReports",
+  "financialPeriods",
+  "income",
+  "activities",
+  "settings",
+  "services",
+  "bookings",
+  "bookingSlots",
+  "visitorAccounts",
+] as const;
+export type Collection = (typeof collections)[number];
+export type State = Record<Collection, Row[]> & { historyReview?: { month: string; needed: boolean }; closedMonths?: string[]; openMonths?: string[] };
+export type Actor = {
+  uid: string;
+  role: Role;
+  displayName: string;
+  disabled?: boolean;
+  ownerRecordId?: string;
+  photoURL?: string;
+  dataReady?: boolean;
+  /** Last app tour version this member finished or skipped (stored on their profile). */
+  tourVersion?: number;
+};
+export type Command = {
+  clientVersionCode?: number;
+  action: string;
+  id?: string;
+  data?: Record<string, any>;
+  requestId: string;
+};
+export const emptyState = (): State => ({
+  users: [],
+  owners: [],
+  horses: [],
+  registrationRequests: [],
+  mealTypes: [],
+  inventoryTransactions: [],
+  expenses: [],
+  expensePayments: [],
+  financialReports: [],
+  financialPeriods: [],
+  income: [],
+  activities: [],
+  settings: [],
+  services: [],
+  bookings: [],
+  bookingSlots: [],
+  visitorAccounts: [],
+});
+export const staff = (a: Actor) => a.role === "admin" || a.role === "employee";
+/** حالات طلب التسجيل التي ما زالت مفتوحة (لم تُقبل ولم تُرفض). */
+export const OPEN_REQUEST = ["pending", "reviewing", "awaiting_owner_approval"];
+/** إسطبلي (الجولة ٣١): الأمر القديم «income.collect» متوقف؛ كل دفعة من «كشف الحساب والدفعات» (income.pay). */
+export const INCOME_COLLECT_RETIRED = "طريقة تسجيل الدفعة هذه متوقفة؛ سجّل الدفعة من «كشف الحساب والدفعات» في بطاقة الخيل";
+/** إسطبلي (الجولة ٣١، م٩): «رصيد سابق» لمالك الإسطبل ونائبه وحدهما. */
+export const OPENING_BALANCE_ADMIN_ONLY = "يسجّل «رصيد سابق» أو يعدّله مالك الإسطبل أو نائبه فقط";
+/** إسطبلي (الجولة ٣١، الإصلاح الثالث، د-ح١ / د-م١، حكم المدير): «رصيد سابق» و«الاحتساب من شهر الدخول» لا يجتمعان. حفظ يُبقي رصيدًا
+ *  محفوظًا وبداية الاحتساب في شهر الدخول (أو قبل تاريخ الرصيد) يُرفض، ما لم يصفّر الحفظ نفسه الرصيد صراحةً من مالك الإسطبل أو نائبه.
+ *  لها مقابل في server-messages.ts (رسالة بقيمة: المبلغ). */
+export const openingBlocksStart = (amount: number, employee: boolean) => employee
+  ? `على هذا الخيل «رصيد سابق» ${amountText(amount)} ر.س. اطلب من مالك الإسطبل أو نائبه تصفيره أولًا، ثم غيّر بداية الاحتساب.`
+  : `على هذا الخيل «رصيد سابق» ${amountText(amount)} ر.س. صفّر الرصيد السابق أولًا، ثم غيّر بداية الاحتساب.`;
+/** إسطبلي (الجولة ٣١، متابعة أحكام المدير): «رصيد سابق» مقفل لأن على الخيل دفعات قائمة: الرفض باقٍ، والرسالة لا تطلب التصفير (لا يمكن)
+ *  بل إبقاء البداية أو إلغاء الدفعات أولًا. */
+export const openingLockedBlocksStart = (amount: number, employee: boolean) => employee
+  ? `على هذا الخيل «رصيد سابق» ${amountText(amount)} ر.س وعليه دفعات مسجّلة، فلا يمكن تصفيره الآن. أبقِ بداية الاحتساب كما هي، أو اطلب من مالك الإسطبل أو نائبه إلغاء الدفعات ثم تصفيره.`
+  : `على هذا الخيل «رصيد سابق» ${amountText(amount)} ر.س وعليه دفعات مسجّلة، فلا يمكن تصفيره الآن. أبقِ بداية الاحتساب كما هي، أو ألغِ الدفعات أولًا ثم صفّر الرصيد السابق.`;
+/** إسطبلي (الجولة ٣١، متابعة أحكام المدير، القيد الإضافي المعتمد): بداية احتساب بعد شهر الدخول لكن لا بعد تاريخ «رصيد سابق»: الرصيد
+ *  يغطي شهرًا صار محسوبًا (تكرار الدين). رسالة مستقلة تذكر تاريخ الرصيد. */
+export const openingBeforeDate = (amount: number, date: string, employee: boolean) =>
+  `على هذا الخيل «رصيد سابق حتى ${date}» ${amountText(amount)} ر.س. اختر بداية احتساب بعد هذا التاريخ، أو ${employee ? "اطلب من مالك الإسطبل أو نائبه تصفيره أولًا" : "صفّر الرصيد السابق أولًا"}.`;
+/** إسطبلي (الجولة ٣١، الإصلاح الرابع، حكم المدير A): «الموظف يسجل، والتصحيح والإلغاء للمدير ونائبه». تعديل خيل قائم يغيّر، لأي مالك،
+ *  مجموع ما حلّ موعده (زيادةً أو نقصًا أو نقلًا بين مالكين) لمالك الإسطبل ونائبه وحدهما. المبلغ أكبر فرق مطلق لمالك (horseStatementChange، بندًا ببند منذ الإصلاح العاشر).
+ *  حلّ محل «هذا التعديل يُزيل مبلغًا حلّ موعده» (الإصلاح الثالث، النقص وحده). */
+// إسطبلي (الجولة ٣١، الإصلاح الثامن، Cx٦-١): المقياس صار كل بنود الكشف (حلّ موعدها أو لم يحل)، فتغيّر النص: «مبلغًا مسجّلًا في كشف الحساب».
+export const employeeChangesDue = (amount: number) =>
+  `هذا التعديل يغيّر مبلغًا مسجّلًا في كشف الحساب (${amountText(amount)} ر.س). اطلب من مالك الإسطبل أو نائبه إجراءه.`;
+/** إسطبلي (الجولة ٣١، الإصلاح الرابع، حكم المدير D / Cx٣-٣): الإنشاء لا يستبدل خيلًا قائمًا. */
+export const HORSE_ID_EXISTS = "يوجد خيل بهذا المعرّف؛ افتح الخيل وعدّله بدل إضافته من جديد";
+/** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٦): معرّف عملية يساوي معرّف وثيقة قائمة (الرسالة القائمة actionIdAlreadyUsed). */
+export const REQUEST_ID_IN_USE = "معرف عملية مستخدم";
+/** إسطبلي (الجولة ٣١، الإصلاح الرابع، حكم المدير E / Cx٣-٤): نموذج قديم لا يكتب فوق تعديل أحدث. */
+export const HORSE_CHANGED_SINCE_OPENED = "تغيّرت بيانات هذا الخيل بعد فتح النموذج. أغلق النموذج وافتحه من جديد ثم عدّل.";
+/** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٢ / Cx٥-٣): تصحيح قرار خدمة مسجل يغيّر مبلغًا مسجلًا: لمالك الإسطبل ونائبه. */
+export const serviceCorrectionChangesAmount = (amount: number) =>
+  `تصحيح هذه الخدمة يغيّر مبلغًا مسجّلًا (${amountText(amount)} ر.س). اطلب من مالك الإسطبل أو نائبه إجراءه.`;
+/** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ١ / Cx٥-٢): تغيير مالك خيل له بنود في كشفه تصحيح. */
+export const HORSE_OWNER_LOCKED_STAFF = "تغيير مالك خيل له بنود في كشف الحساب أو حجز برسوم لمالك الإسطبل أو نائبه.";
+/** هل للخيل أي بند في كشف حسابه (مسدد، أو حلّ موعده، أو لم يحل): إيواء، وخدمة، ومصروفات على المالك، و«رصيد سابق».
+ *  إسطبلي (الجولة ٣١، الإصلاح الثامن، الحكم ١): يقرأ كل بند مسجل على الخيل أيًّا كان تاريخه: الكشف حتى ما بعد آخر تاريخ مسجل
+ *  (مصروف على المالك، وخدمة مسجلة، و«رصيد سابق»)، لا حتى نهاية الشهر وحده. كان: مصروف 5 يناير يفلت في 10 ديسمبر. */
+export function horseHasStatementItems(s: State, h: Row, today: string) {
+  return horseAccount(s, h, today, statementHorizon(s, h, today)).items.length > 0;
+}
+/** إسطبلي (الجولة ٣١، الإصلاح التاسع، حكم المدير على البند ٥ من الإصلاح الثامن): كشف الخيل كله يتبع الخيل إلى مالكه الحالي، فرسوم حجز
+ *  مؤكد تقع عند الحضور على من يملك الخيل حينها. لذلك قفل المالك للموظف يعدّ أيضًا حجزًا مؤكدًا برسوم (> 0) على الخيل. لا يُعدّ: الملغي،
+ *  والطلب الذي لم يُؤكد، والحجز بلا رسوم، والحجز الذي سُجّل حضوره (رسومه بند في الكشف، يعدّه horseHasStatementItems). */
+// إسطبلي (الجولة ٣١، الإصلاح العاشر، د٧-ع١): والطلب المعلّق برسوم أيضًا (OPEN_BOOKING)؛ كان المؤكد وحده، فيغيّر الموظف المالك والطلب معلّق.
+export const horseHasFeeBooking = (s: State, h: Row) => ((s as Partial<State>).bookings || []).some((b) =>
+  b.who === "owner" && b.horseId === h.id && OPEN_BOOKING.includes(b.status) && Math.round(Number(b.price || 0) * 100) > 0);
+/** إسطبلي (الجولة ٣١، الإصلاح التاسع): شرط قفل المالك للموظف، دالة واحدة للخادم (horse.save) ونموذج الخيل (horseOwnerLock). */
+export const horseOwnerLockedForStaff = (s: State, h: Row, today: string) => horseHasStatementItems(s, h, today) || horseHasFeeBooking(s, h);
+/** إسطبلي (الجولة ٣١، الإصلاح الثامن): آخر يوم يقرؤه كشف الخيل كاملًا (كل بند مسجّل، حلّ موعده أو لم يحل): نهاية هذا الشهر، أو نهاية الشهر
+ *  الذي يلي آخر بند مسجّل بتاريخ بعده. يستعمله قفل المالك (horseHasStatementItems) وقاعدة الموظف (statementSnapshot، للبنود المسجلة). */
+export function statementHorizon(s: State, h: Row, today: string) {
+  const dates = [today,
+    // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-٦): مصروف على المالك وحده (ما يدخل كشفه)؛ كان كل مصروف يذكر الخيل، ومنه ما على الإسطبل.
+    ...s.expenses.filter((e) => Number(e.allocations?.[h.id] || 0) > 0).map((e) => String(e.incurredAt || e.createdAt || "").slice(0, 10)),
+    ...((h.accountExtras || []) as Row[]).map((x) => String(x.incurredAt || x.dueDate || "").slice(0, 10)),
+    ...((h.serviceCharges || []) as Row[]).map((c) => String(c.date || "").slice(0, 10)),
+    String(h.openingBalance?.dueDate || "").slice(0, 10)].filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).sort();
+  // بنود بتاريخ بعد هذا الشهر تُقرأ حتى نهاية الشهر الذي يلي آخرها (موعد بند «أول كل شهر» قد يقع أول الشهر التالي)؛ وبلا ذلك حتى نهاية الشهر.
+  const latest = dates[dates.length - 1];
+  return latest.slice(0, 7) > today.slice(0, 7) ? endOfMonth(nextMonth(latest)) : endOfMonth(today);
+}
+/** إسطبلي (الجولة ٣١، الإصلاح الخامس، حكم المدير ٨ / Cx٤-١): «الموظف يسجل، والتصحيح والإلغاء للمدير ونائبه» في المصروفات. */
+export const EXPENSE_OWNER_BILLED_STAFF = "تعديل بند «مصروفات على المالك» أو تغيير من يتحمل المصروف بعد تسجيله لمالك الإسطبل أو نائبه.";
+/** بند «مصروفات على المالك» (والسند القديم بلا chargedTo وله توزيع على خيل)، كما يعرضه نموذج المصروف. */
+export const ownerBilledExpense = (e: Row) => e.chargedTo === "owner" || (!e.chargedTo && Object.keys(e.allocations || {}).length > 0);
+/** إسطبلي (الجولة ٣١، الإصلاح الثالث، د-م٢): تجهيز الفترات الذي يسبق كل أمر مالي (الخدمات المجدولة المستحقة، وإقفال الأشهر المنقضية).
+ *  دالة واحدة يستعملها الخادم قبل الأمر، ومعاينة النموذج على نسخة من حالته، فتجري المعاينة والحفظ على الحالة نفسها. */
+export function prepareFinancialCommand(s: State, now: string) {
+  recordDueServices(s, now);
+  closePeriods(s, businessDay(now));
+  return s;
+}
+/** إسطبلي (الجولة ٣١، م١٣، حكم المدير): تصحيح تاريخ الدخول بعد أول دفعة يُقبل فقط إن بقي الكشف كما هو. */
+export const ENTRY_DATE_PAID_MONTH = "تصحيح تاريخ الدخول يغيّر رسوم شهر عليه دفعة مسجلة؛ رسوم الأشهر المدفوعة لا تتغير";
+export function ensure(value: unknown, message: string): asserts value {
+  if (!value) throw new Error(message);
+}
+const text = (v: unknown, max = 500) =>
+  String(v ?? "")
+    .trim()
+    .slice(0, max);
+const required = (v: unknown, label: string) => {
+  const s = text(v);
+  ensure(s, `أكمل ${label}`);
+  return s;
+};
+// إسطبلي: صورة الخيل صورة مرفوعة من التطبيق (data:) فقط؛ رابط خارجي كان يجعل متصفح كل من يرى الخيل يطلب
+// مضيفاً غريباً (تتبع وعنوان IP). رابط قديم محفوظ يبقى كما هو ما لم يُغيَّر.
+export function horsePhoto(value: unknown, old?: unknown) {
+  const image = String(value || "").trim();
+  if (image && image === String(old || "").trim() && /^https:\/\/[^\s]+$/.test(image)) return image;
+  ensure(
+    image.length <= 260000 &&
+      (!image ||
+        /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)),
+    "صورة الخيل غير صالحة أو حجمها كبير",
+  );
+  return image;
+}
+const num = (v: unknown, label: string, min = 0) => {
+  const n = Number(v);
+  ensure(
+    v !== "" &&
+      v !== null &&
+      v !== undefined &&
+      Number.isFinite(n) &&
+      n >= min &&
+      n <= 1e9,
+    `قيمة ${label} غير صحيحة`,
+  );
+  return n;
+};
+export const money = (n: number) =>
+  Math.round((n + Number.EPSILON) * 100) / 100;
+export function date(value: unknown) {
+  const s = String(value ?? "");
+  // إسطبلي: تاريخ مستحيل مثل الشهر ١٣ كان يُسقط الأمر بخطأ داخلي (RangeError) بدل هذه الرسالة.
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(s + "T12:00:00Z") : NaN;
+  ensure(Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s, "التاريخ غير صحيح");
+  return s;
+}
+/** إسطبلي (الجولة ٢٦): شهر بداية الاحتساب في عرض الإيواء: فارغ = شهر الدخول، وإلا شهر لا يسبق الشهر الحالي. */
+export function reviewBillingStart(value: unknown, today: string) {
+  if (value === undefined || value === null || value === "") return "";
+  ensure(typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value), "حدد شهر بداية احتساب رسوم الإيواء");
+  ensure(value >= today.slice(0, 7), "بداية احتساب رسوم الإيواء لا تسبق شهر دخول الخيل");
+  return value;
+}
+/** إسطبلي (الجولة ٢٧): موعد الاستحقاق الذي يثبّته العرض: ما في الطلب، أو موعد الإسطبل الثابت لطلب قديم بلا موعد.
+ * وطلب قديم بلا موعد في إسطبل صار «يختاره مالك الخيل»: يحدد مالك الإسطبل الموعد في العرض صراحة (إصلاح البند ٥)، ولا يُفترض «آخر كل شهر» بصمت. */
+export function reviewTiming(r: Row, s: State, chosen?: unknown, offer = true): "start" | "end" | "" {
+  if (["start", "end"].includes(r.paymentTiming)) return r.paymentTiming;
+  const timing = stableSetup(s).dueTiming;
+  if (timing === "owner_choice" && offer) {
+    ensure(chosen === "start" || chosen === "end", "اختر موعد استحقاق رسوم الإيواء: أول كل شهر أو آخر كل شهر");
+    return chosen;
+  }
+  return timing === "start" || timing === "end" ? timing : "";
+}
+/** أول دورة للخيل المقبول: يوم الدخول، أو أول الشهر الذي حدده العرض إن كان بعد شهر الدخول. */
+export function acceptedBillingStart(month: unknown, today: string) {
+  return typeof month === "string" && /^\d{4}-\d{2}$/.test(month) && month > today.slice(0, 7) ? month + "-01" : today;
+}
+export function nextMonth(value: string) {
+  date(value);
+  const [y, m, d] = value.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10);
+}
+/** إسطبلي (الجولة ٣١، الإصلاح الثامن): المجموعة التي ينشئ فيها الأمر وثيقة بمعرّف العملية (جدول «أوامر الإنشاء» في التقرير).
+ *  الحفظ بمعرّف (`c.id`) تعديل لا إنشاء. والمعرّفات المشتقة (`_purchase` وغيرها) محروسة في أوامرها، والبنود المتداخلة ليست وثائق. */
+/** إسطبلي (الجولة ٣٢، A-18): «من دفع» مصروف الخيل، ورسائله. */
+export const EXPENSE_PAID_BY = ["stable", "unpaid", "owner_direct"];
+export const EXPENSE_PAID_BY_CHOOSE = "حدد من دفع المصروف";
+export const EXPENSE_PAID_BY_SCOPE = "تحديد من دفع المصروف متاح لمصروف تشغيل لمرة واحدة على خيل محددة";
+export const EXPENSE_OWNER_DIRECT_COST = "دفع المالك هذا المصروف مباشرة، فلا تُسجَّل له تكلفة على الإسطبل؛ اجعل التكلفة صفرًا";
+const CREATE_COLLECTION: Record<string, Collection> = {
+  "horse.save": "horses", "expense.save": "expenses", "owner.save": "owners", "meal.save": "mealTypes", "service.save": "services",
+  "request.create": "registrationRequests", "service.add.request": "registrationRequests", "timing.change.request": "registrationRequests",
+  "booking.create": "bookings", "income.pay": "income", "expense.pay": "expensePayments",
+  "stock.purchase": "inventoryTransactions", "stock.move": "inventoryTransactions", "stock.reconcile": "inventoryTransactions",
+  "stock.value": "inventoryTransactions",
+};
+const SAVE_ACTIONS = new Set(["horse.save", "expense.save", "owner.save", "meal.save", "service.save"]);
+export function createdCollection(c: Pick<Command, "action" | "id">): Collection | undefined {
+  if (SAVE_ACTIONS.has(c.action) && c.id) return undefined;
+  return CREATE_COLLECTION[c.action];
+}
+function find(s: State, c: Collection, id?: string) {
+  const r = s[c].find((x) => x.id === id);
+  ensure(r, "السجل غير موجود");
+  return r;
+}
+function put(s: State, c: Collection, row: Row) {
+  const n = s[c].findIndex((x) => x.id === row.id);
+  if (n < 0) s[c].push(row);
+  else s[c][n] = row;
+}
+export function shares(cost: number, ids: string[]) {
+  const cents = Math.round(cost * 100),
+    base = Math.floor(cents / ids.length);
+  return Object.fromEntries(
+    ids.map((id, i) => [id, (base + (i < cents % ids.length ? 1 : 0)) / 100]),
+  );
+}
+export function bill(s: State, h: Row) {
+  const extras = s.expenses.filter(
+    (e) =>
+      e.frequency === "once" &&
+      e.allocations &&
+      e.allocations[h.id] !== undefined &&
+      !e.collectedHorseIds?.includes(h.id),
+  );
+  return {
+    extras,
+    // إسطبلي (مراجعة الجولة ٣٠، ن-2): رسوم شهر الدورة السارية من سجل الرسوم، لا آخر رسوم متفق عليها (قد تسري من شهر قادم، ق-3).
+    fee: cycleFee(h),
+    amount: money(
+      cycleFee(h) +
+        extras.reduce((n, e) => n + e.allocations[h.id], 0),
+    ),
+  };
+}
+const cycleFee = (h: Row) => Number(boardingTerms(h, businessDay(h.dueDate).slice(0, 7)).fee || 0);
+// حصة الخيل وحدها تُقرأ من ملفه؛ وثائق المصروفات محجوبة عن المالك.
+function syncOwnerCharge(s: State, expenseId: string) {
+  const expense = s.expenses.find(e => e.id === expenseId);
+  for (const h of s.horses) {
+    const amount = expense?.allocations?.[h.id];
+    const extras: Row[] = h.accountExtras || [];
+    if (!amount && !extras.some(x => x.expenseId === expenseId)) continue;
+    const rest = extras.filter(x => x.expenseId !== expenseId);
+    const legacySettled = !h.accountVersion && expense?.collectedHorseIds?.includes(h.id) &&
+      !s.income.some(r => r.horseId === h.id && isReceipt(r) && !r.accountVersion &&
+        r.expenseShares?.some((x: Row) => x.expenseId === expenseId));
+    if (amount && expense?.frequency === "once" && !legacySettled) rest.push({
+      id: "expense_" + expenseId, expenseId, amount, incurredAt: businessDay(expense.incurredAt || expense.createdAt), dueDate: businessDay(expense.incurredAt || expense.createdAt),
+      name: cashCategory(expense) === "salary" ? "مبلغ محمّل على حساب الخيل" : expense.name,
+    });
+    h.accountExtras = rest;
+  }
+}
+export function employeeLedger(s: State) {
+  const expenses = s.expenses.filter(e => cashCategory(e) !== "salary");
+  const visible = new Set(expenses.map(e => e.id));
+  const expensePayments = s.expensePayments.filter(p => visible.has(p.expenseId) && p.cashCategory !== "salary" && cashCategory(p) !== "salary");
+  // A one-off charge billed to a horse remains collectible even when its source is private.
+  // Project only the liability, never the payroll definition or its disbursements.
+  const charges = s.expenses.filter(e => !visible.has(e.id) && e.frequency === "once" && Object.keys(e.allocations || {}).length).map(e => ({
+    id:e.id, name:"مبلغ محمّل على حساب الخيل", accountChargeOnly:true, frequency:"once",
+    allocations:e.allocations, incurredAt:e.incurredAt || e.createdAt, collectedHorseIds:e.collectedHorseIds || [],
+  }));
+  return { expenses:[...expenses,...charges], expensePayments, income: s.income };
+}
+export function visibleState(s: State, a: Actor): State {
+  // إسطبلي (الجولة ٣١، الإصلاح الرابع، B): الموظف يعرف أي الأشهر مقفلة (المعرّفات وحدها، بلا أي رقم من التقارير)، لتطابق معاينة
+  // «أشهر سابقة» عند تسجيل خيل جديد ما يحفظه الخادم. على الخادم تُشتق من الفترات، وفي التطبيق تصل من كشف التشغيل (ensureProfile).
+  if (a.role === "employee") return { ...s, ...employeeLedger(s), financialPeriods: [], financialReports: [], users: s.users.filter(u => !u.disabled),
+    closedMonths: s.financialPeriods.length ? s.financialPeriods.filter((p) => p.closed).map((p) => String(p.id)).sort() : s.closedMonths || [],
+    // إسطبلي (الجولة ٣١، الإصلاح الخامس، الحكم ٣): والأشهر المفتوحة (المعرّفات وحدها)، ليقفل تجهيز المعاينة ما انقضى منها كما يقفله الخادم.
+    openMonths: s.financialPeriods.length ? s.financialPeriods.filter((p) => !p.closed).map((p) => String(p.id)).sort() : s.openMonths || [] };
+  if (staff(a))
+    return {
+      ...s,
+      users: a.role === "admin" ? s.users : s.users.filter((u) => !u.disabled),
+    };
+  const services = (s.services || []).filter((x) => x.active !== false);
+  const bookingSlots = s.bookingSlots || [];
+  // إسطبلي: حجوزات العضو كزائر وحساب الزائر الخاص به يتبعان حسابه هو مهما صارت صفته
+  // (زائر قُبل طلب إيوائه فصار مالكاً يبقى يرى زياراته السابقة ورصيدها). حجوزات غيره لا تظهر أبداً.
+  const ownVisit = (b: Row) => b.who === "visitor" && b.visitorId === a.uid;
+  const visitorAccounts = (s.visitorAccounts || []).filter((x) => x.visitorId === a.uid);
+  if (a.role === "visitor")
+    return {
+      ...emptyState(),
+      users: s.users.filter((u) => u.id === a.uid),
+      settings: s.settings,
+      services: services.filter((x) => x.kind === "booking"),
+      bookingSlots,
+      bookings: (s.bookings || []).filter(ownVisit),
+      // إسطبلي: الزائر يتابع طلبات إيواء خيله هو فقط.
+      registrationRequests: s.registrationRequests.filter((r) => r.ownerId === a.uid),
+      visitorAccounts,
+    };
+  return {
+    ...emptyState(),
+    services,
+    bookingSlots,
+    // إسطبلي (الجولة ٣٢، N-09، حكم المدير): حجز الخيل يتبع الخيل لا من أنشأه: يراه مالك الخيل الحالي وحده (في «حجوزاتي» وكشف الحساب).
+    // المالك السابق لا يرى حجزًا لخيل لم يعد له، ولو بقي باسمه (طلب معلّق قبل النقل)؛ والمؤكد ينتقل إلى المالك الجديد في horse.save.
+    bookings: (s.bookings || []).filter((b) => (b.who === "owner" && b.ownerId === (a.ownerRecordId || a.uid)
+      && s.horses.some((h) => h.id === b.horseId && h.ownerId === (a.ownerRecordId || a.uid))) || ownVisit(b)),
+    visitorAccounts,
+    users: s.users.filter((u) => u.id === a.uid),
+    horses: s.horses.filter((h) => h.ownerId === (a.ownerRecordId || a.uid)),
+    registrationRequests: s.registrationRequests.filter(
+      (r) => r.ownerId === (a.ownerRecordId || a.uid),
+    ),
+    income: s.income.filter((i) => i.ownerId === (a.ownerRecordId || a.uid)),
+    activities: s.activities.filter(
+      (l) => l.ownerId === (a.ownerRecordId || a.uid),
+    ),
+    settings: s.settings,
+  };
+}
+/** إسطبلي: الأوامر المتاحة لغير الإدارة (مالك، مشاهد، زائر). يُفحص في الخادم قبل قراءة أي مجموعة. */
+const MEMBER_ACTIONS = ["request.create", "request.accept", "profile.save"];
+export function assertActionAllowed(a: Pick<Actor, "role">, action: string) {
+  if (action === "service.add.request" || action === "service.add.respond") {
+    ensure(a.role === "owner" || a.role === "viewer", "هذه العملية متاحة لمالك الخيل ووكيل المالك");
+    return;
+  }
+  if (action === "service.add.review") {
+    ensure(a.role === "admin", "هذا الإجراء غير متاح إلا لمالك الإسطبل");
+    return;
+  }
+  // إسطبلي (الجولة ٢٩، ق-4): «طلب تغيير موعد الدفع» يرسله ويلغيه مالك الخيل أو وكيله، ويراجعه مالك الإسطبل وحده.
+  if (ownerTimingActions.has(action)) {
+    ensure(a.role === "owner" || a.role === "viewer", "هذه العملية متاحة لمالك الخيل ووكيل المالك");
+    return;
+  }
+  if (action === "timing.change.review") {
+    ensure(a.role === "admin", "هذا الإجراء غير متاح إلا لمالك الإسطبل");
+    return;
+  }
+  // إسطبلي (الجولة ٣٢، C-39، الصف 174): مالك الخيل ووكيله لا ينشئان حجزًا؛ يُرفض قبل قراءة أي مجموعة.
+  if (action === "booking.create") ensure(a.role !== "owner" && a.role !== "viewer", OWNER_BOOKING_VIA_WHATSAPP);
+  // إسطبلي (الجولة ٣٢، C-01): «إلغاء رسوم عدم الحضور» لمالك الإسطبل أو نائبه وحدهما، قبل أي قراءة.
+  if (action === "booking.fee.waive") ensure(a.role === "admin", FEE_WAIVE_ADMIN);
+  // إسطبلي (الجولة ٢٧): «جهّز إسطبلك» يُرفض للموظف قبل قراءة الإعدادات والدفعات.
+  if (a.role === "employee") ensure(!["finance.snapshot","finance.setup","finance.freeze-history","expense.salary.settle-history","stable.setup"].includes(action), "هذه العملية لمالك الإسطبل فقط");
+  if (!MEMBER_ACTIONS.includes(action) && !bookerActions.has(action))
+    ensure(staff(a as Actor), "هذه العملية متاحة للإدارة والموظف فقط");
+  // إسطبلي (المرحلة ٣): الزائر المنضم من الصفحة العامة يطلب إيواء خيله بنموذج التسجيل نفسه ويوافق على عرضه.
+  ensure(a.role !== "visitor" || bookerActions.has(action) || MEMBER_ACTIONS.includes(action),
+    "هذه العملية غير متاحة لحساب الزائر");
+}
+export function applyCommand(
+  input: State,
+  actor: Actor,
+  c: Command,
+  now = new Date().toISOString(),
+): State {
+  ensure(!actor.disabled, "الحساب معطل");
+  ensure(typeof c.requestId === "string" && /^[a-zA-Z0-9_-]{6,100}$/.test(c.requestId), "معرف العملية غير صحيح");
+  // إسطبلي: الاسم المخزّن في العضوية يُنسخ إلى سجلات يراها غيره؛ نص نظيف دائماً مهما كان المخزّن.
+  const a: Actor = { ...actor, displayName: safeName(actor.displayName, "عضو") };
+  let s = structuredClone(input);
+  for (const name of ["services", "bookings", "bookingSlots", "visitorAccounts"] as const) s[name] ||= [];
+  const
+    d = c.data ?? {},
+    today = businessDay(now);
+  let ownerId: string | undefined;
+  const id = c.id || c.requestId;
+  // The activity document is also the idempotency receipt, created in the same transaction.
+  if (s.activities.some((x) => x.id === c.requestId && x.performedBy === a.uid))
+    return s;
+  assertActionAllowed(a, c.action);
+  // إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٦ / Cx٥-١، مبدأ الحكم D): كل إنشاء بمعرّف العملية (خيل، ومصروف، ومالك، وصنف، وطلب، وحجز،
+  // ودفعة، وحركة مخزون…) لا يقع على وثيقة قائمة في أي مجموعة؛ كان `put` يستبدلها (مصروف شراء يصير «بيطري» على المالك، 0 ← 300).
+  // والمعرّفات المشتقة (`_purchase` و`_payment` و`_adjustment` و`request_`) محروسة في أوامرها من قبل.
+  // إسطبلي (الجولة ٣١، الإصلاح الثامن، Cx٦-٥ وCx٦-٦): الحارس لأوامر الإنشاء وحدها، وفي المجموعة التي يكتب فيها الأمر وحدها؛ فلا يكشف
+  // وجود وثيقة في مجموعة أخرى لا يراها العضو (حساب زائر آخر)، ولا يرفض أمرًا لا ينشئ وثيقة (إلغاء دفعة بمعرّف «2026-12»).
+  const creates = createdCollection(c);
+  if (creates) ensure(!(s[creates] || []).some((x) => x.id === c.requestId), creates === "horses" ? HORSE_ID_EXISTS : REQUEST_ID_IN_USE);
+  if (staff(a) && (financialActions.has(c.action) || c.action === "stock.move")) {
+    s = consumeScheduledFeeding(s, previousFeedingDay(today), now);
+    const changing = c.action === "meal.save" && d.itemKind && s.mealTypes.find(m=>m.id === id);
+    if (changing && d.itemKind !== (changing.itemKind || "feed") && changing.autoFeedingFrom <= previousFeedingDay(today))
+      ensure(changing.autoFeedingThrough >= previousFeedingDay(today), "لهذا الصنف صرف مجدول لم يُسجَّل بعد. حاول بعد اكتمال تسجيله.");
+    ensure(!hasPendingFeeding(s, previousFeedingDay(today)),
+      "جارٍ تحديث استهلاك المخزون للفترة السابقة؛ أعد المحاولة بعد اكتمال المزامنة");
+  }
+  if (financialActions.has(c.action)) prepareFinancialCommand(s, now);
+  const stockMeal=c.action.startsWith("stock.") ? s.mealTypes.find(m=>m.id===(c.action==="stock.purchase.correct" ? s.inventoryTransactions.find(t=>t.id===id)?.mealTypeId : id)) : undefined;
+  const beforeStock=stockMeal && stockCents(stockMeal);
+  switch (c.action) {
+    case 'finance.setup': {
+      ensure(a.role==='admin','تهيئة الحسابات لمالك الإسطبل فقط');
+      const earliest=s.horses.filter(h=>!isPrivateHorse(h) && h.entryDate).map(h=>date(h.entryDate)).sort()[0];
+      ensure(earliest && earliest===d.expectedStartDate,'تغير تاريخ أول خيل؛ راجع التهيئة');
+      const settings=s.settings[0]||(s.settings[0]={id:'general'});
+      ensure(!settings.accountingStartDate || settings.accountingStartDate===earliest,'بداية الحسابات مثبتة ولا تُغيّر تلقائيًا');
+      settings.accountingStartDate=earliest;settings.inventoryPurchasesFromExpenses=true;
+      settings.accountingConfiguredAt=now;
+      if(d.accrualPaymentId){
+        const p=find(s,'expensePayments',d.accrualPaymentId),e=find(s,'expenses',p.expenseId);
+        ensure(cashCategory(e)==='salary' && p.paidAt===d.expectedPaymentDate && p.amount===d.expectedPaymentAmount,'سجل بداية الراتب تغير');
+        ensure(!p.status || p.status==='paid' || p.classification==='accrual_start','السداد سبق تعديله');
+        if(p.classification!=='accrual_start'){
+          p.originalPayment=structuredClone(p);p.status='void';p.classification='accrual_start';
+          p.changeReason='هذا التاريخ بداية احتساب الراتب وليس عملية سداد، بتأكيد مالك الإسطبل';p.updatedAt=now;p.updatedBy=a.uid;
+          e.accrualStartDate=date(p.paidAt);e.startMonth=e.accrualStartDate.slice(0,7);
+        }
+      }
+      break;
+    }
+    case "stable.setup": {
+      // إسطبلي (الجولة ٢٧): «جهّز إسطبلك»: موعد استحقاق رسوم الإيواء، وأساس احتسابها، ومتى تبدأ الحسابات.
+      ensure(a.role === "admin", "تجهيز الإسطبل لمالك الإسطبل فقط");
+      ensure(DUE_TIMINGS.includes(d.boardingDueTiming), "حدد موعد استحقاق رسوم الإيواء");
+      ensure((BASES as readonly string[]).includes(d.boardingBasis), "حدد أساس احتساب رسوم الإيواء");
+      const doc = s.settings.find((x) => x.accountingStartDate) || s.settings.find((x) => x.id === "main") ||
+        (s.settings.push({ id: "main" }), s.settings[s.settings.length - 1]);
+      Object.assign(doc, { boardingDueTiming: d.boardingDueTiming as BoardingDueTiming, boardingBasis: d.boardingBasis, setupAt: now, updatedAt: now });
+      // إسطبلي (الجولة ٢٩، ق-4): موعد ثابت للإسطبل يُغلق «طلبات تغيير موعد الدفع» المفتوحة بسبب واضح.
+      closeTimingRequests(s, now);
+      const startMonth = d.accountingStartMonth === undefined || d.accountingStartMonth === "" ? "" : String(d.accountingStartMonth);
+      if (startMonth) {
+        ensure(/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth), "حدد الشهر الذي تبدأ منه الحسابات");
+        ensure(startMonth <= today.slice(0, 7), "لا تبدأ الحسابات من شهر قادم");
+        const current = accountingStart(s);
+        // الشهر نفسه: تبقى البداية المحفوظة بيومها (قد تكون من التهيئة القديمة).
+        if (!current || current.slice(0, 7) !== startMonth) {
+          const start = startMonth + "-01";
+          // إسطبلي (الجولة ٣٠، ق-5، approved-decisions.md:131): الإرجاع مسموح دائمًا (والنموذج يبيّن قبل الحفظ كم يصير متأخرًا على
+          // كل مالك)، والتقديم ممنوع بعد أول دفعة مسجلة (تخرج من الحساب كأنها لم تُستلم)، أو بعد شهر مقفل، أو بعد أول شهر إيواء
+          // محسوب. القواعد في accountingStartProblem، والنموذج يعرض النتيجة نفسها قبل الحفظ.
+          const problem = accountingStartProblem(s, startMonth, today).problem;
+          ensure(!problem, problem);
+          for (const row of s.settings) if (row !== doc) delete row.accountingStartDate;
+          Object.assign(doc, { accountingStartDate: start, inventoryPurchasesFromExpenses: true, accountingConfiguredAt: now });
+        }
+      }
+      break;
+    }
+    case 'finance.freeze-history': {
+      ensure(a.role==='admin','تثبيت السجل الافتتاحي لمالك الإسطبل فقط');
+      const start=accountingStart(s);ensure(start,'حدد بداية الحسابات أولًا');
+      refreshPeriod(s,today);
+      const current=s.financialPeriods.find(p=>p.id===today.slice(0,7))!;
+      const oldIds=new Set(s.financialPeriods.filter(p=>p.closed).map(p=>p.id));
+      const first=start.slice(0,7);
+      if(first<today.slice(0,7)&&!oldIds.has(first))s.financialPeriods.push({id:first,closed:false,basis:structuredClone(current.basis),createdAt:now,basisStartedAt:start});
+      closePeriods(s,today);
+      for(const p of s.financialPeriods)if(p.closed&&!oldIds.has(p.id)){p.source='opening_history';p.reconstructedAt=now;p.reconstructionNote='تقرير افتتاحي مثبت من البيانات المسجلة المتاحة، دون اختلاق عمليات دفع أو استهلاك تاريخية';}
+      break;
+    }
+    case 'expense.start': {
+      ensure(a.role==='admin','تعديل بداية الاحتساب لمالك الإسطبل فقط');
+      const e=find(s,'expenses',id);ensure(e.frequency!=='once','المصروف غير متكرر');
+      const start=date(d.startDate);ensure(start<=today,'لا يمكن بدء الاحتساب بتاريخ مستقبلي');
+      const reason=required(d.reason,'سبب تعديل بداية الاحتساب');
+      e.accrualHistory=[...(e.accrualHistory||[]),{previousStartDate:e.accrualStartDate||e.startMonth||'',startDate:start,reason,at:now,by:a.uid}];
+      e.accrualStartDate=start;e.startMonth=start.slice(0,7);e.updatedAt=now;
+      break;
+    }
+    case 'expense.salary.settle-history': {
+      ensure(a.role==='admin','تسجيل السداد التاريخي لمالك الإسطبل فقط');
+      const e=find(s,'expenses',id),start=accountingStart(s);ensure(start && cashCategory(e)==='salary' && e.frequency==='monthly','حدد الراتب الشهري وبداية الحسابات');
+      const through=required(d.through,'آخر شهر تم سداده');monthlyExpense({id:'validate',cost:0},through);
+      ensure(through<=today.slice(0,7),'آخر شهر يتجاوز التاريخ الحالي');
+      let period=[start.slice(0,7),e.startMonth||start.slice(0,7)].sort().pop()!,count=0;
+      while(period<=through){
+        ensure(count++<120,'الفترة أطول من الحد المسموح');
+        const remaining=money(expensePlan(s,e,period)-expensePaid(s,id,period));
+        if(remaining>0){
+          const paidAt=[monthEnd(period),start,e.accrualStartDate||start].sort().pop()!; // إسطبلي: آخر يوم في شهر الفترة بدل يوم 27
+          ensure(paidAt<=today,'تاريخ سداد مستقبلي');assertOpenPeriod(s,paidAt);
+          const pid='salary-history-'+id+'-'+period;ensure(!s.expensePayments.some(p=>p.id===pid),'يوجد سداد تاريخي معدل لهذه الفترة؛ راجع السجل');
+          s.expensePayments.push({id:pid,expenseId:id,expenseName:e.name,amount:remaining,period,paidAt,status:'paid',cashCategory:'salary',expenseKind:'operating',notes:required(d.reason,'سبب التسجيل التاريخي'),performedBy:a.uid,createdAt:now,historicalSettlement:true});
+        }
+        period=nextMonth(period+'-01').slice(0,7);
+      }
+      e.lockedForPayments=true;
+      break;
+    }
+    case "finance.rollover":
+      for (const e of s.expenses) syncOwnerCharge(s, e.id);
+      break;
+    case "owner.save": {
+      const old = c.id ? find(s, "owners", id) : null;
+      const email = text(d.email, 200).toLowerCase();
+      ensure(
+        !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+        "البريد غير صحيح",
+      );
+      put(s, "owners", {
+        ...old,
+        id,
+        displayName: required(d.displayName, "اسم المالك").slice(0, 100),
+        phoneNumber: text(d.phoneNumber, 30),
+        email,
+        notes: text(d.notes),
+        createdAt: old?.createdAt ?? now,
+        updatedAt: now,
+      });
+      // Keep current horse labels in sync; collected receipts retain their historical name.
+      for (const h of s.horses.filter((h) => h.ownerId === id)) {
+        h.ownerName = s.owners.find((o) => o.id === id)!.displayName;
+        h.updatedAt = now;
+      }
+      ownerId = id;
+      break;
+    }
+    case "request.create": {
+      ensure(!staff(a), "استخدم إضافة خيل من صفحة الخيل");
+      ensure(
+        ["boarding", "boarding_breeding"].includes(d.requestType),
+        "حدد نوع الطلب",
+      );
+      // إسطبلي: الزائر حساب انضم بنفسه من الصفحة العامة؛ له ثلاثة طلبات مفتوحة على الأكثر في الإسطبل الواحد.
+      if (a.role === "visitor")
+        ensure(
+          s.registrationRequests.filter((r) => r.ownerId === a.uid && OPEN_REQUEST.includes(r.status)).length < LAYER_LIMITS.openRequestsPerVisitor,
+          "لديك ثلاثة طلبات مفتوحة في هذا الإسطبل؛ انتظر الرد على أحدها قبل طلب جديد",
+        );
+      else
+        ensure(
+          s.registrationRequests.filter((r) => r.ownerId === (a.ownerRecordId || a.uid) && OPEN_REQUEST.includes(r.status)).length < LAYER_LIMITS.openRequestsPerOwner,
+          "لديك عشرة طلبات مفتوحة في هذا الإسطبل؛ انتظر الرد عليها قبل طلب جديد",
+        );
+      // إسطبلي (الجولة ٢٧): «موعد استحقاق رسوم الإيواء». موعد الإسطبل الثابت يُحفظ في الطلب كما رآه طالب الإيواء،
+      // و«يختاره مالك الخيل» يُلزمه باختيار أحد الموعدين. الاختيار يثبت في العرض وعلى الخيل عند القبول.
+      const stableTiming = stableSetup(s).dueTiming;
+      if (stableTiming === "owner_choice")
+        ensure(["start", "end"].includes(d.paymentTiming), "اختر موعد استحقاق رسوم الإيواء: أول كل شهر أو آخر كل شهر");
+      const requestTiming = stableTiming === "owner_choice" ? d.paymentTiming : stableTiming;
+      s.registrationRequests.push({
+        id: c.requestId,
+        ...(requestTiming ? { paymentTiming: requestTiming, ...(stableTiming === "owner_choice" ? { paymentTimingByOwner: true } : {}) } : {}),
+        ownerId: a.ownerRecordId || a.uid,
+        applicantId: a.uid,
+        ...(d.waitlist === true ? {waitlist:true} : {}),
+        ownerName: s.owners.find(o => o.id === (a.ownerRecordId || a.uid))?.displayName || a.displayName,
+        horseName: required(d.horseName, "اسم الخيل").slice(0, 100),
+        age: required(d.age, "العمر").slice(0, 30),
+        registrationNum: text(d.registrationNum),
+        notes: text(d.notes),
+        requestType: d.requestType,
+        services: requestedServices(s, d.services),
+        status: "pending",
+        createdAt: now,
+        updatedAt: now,
+      });
+      ownerId = a.ownerRecordId || a.uid;
+      break;
+    }
+    case "request.review": {
+      const r = find(s, "registrationRequests", id);
+      ensure(r.requestType!=="service_add","افتح طلب إضافة الخدمة لمراجعته");
+      ensure(r.requestType!==TIMING_REQUEST,"افتح طلب تغيير موعد الدفع لمراجعته");
+      ensure(
+        ["pending", "reviewing"].includes(r.status),
+        "تمت مراجعة الطلب بالفعل",
+      );
+      ensure(
+        ["awaiting_owner_approval", "rejected"].includes(d.status),
+        "حالة الطلب غير صحيحة",
+      );
+      // إسطبلي: العرض للمالك يحتاج رسوماً مكتوبة؛ الحقل الفارغ كان يُرسل عرضاً بصفر.
+      ensure(d.status === "rejected" || (d.boardingFee !== "" && d.boardingFee !== null && d.boardingFee !== undefined), "اكتب رسوم الإيواء الشهرية");
+      const offerTiming = reviewTiming(r, s, d.paymentTiming, d.status === "awaiting_owner_approval");
+      Object.assign(r, {
+        status: d.status,
+        boardingFee: d.status === "rejected" && (d.boardingFee === "" || d.boardingFee == null) ? 0 : money(num(d.boardingFee, "رسوم الإيواء")), // إسطبلي: المبالغ بالهللة
+        // إسطبلي: ختم المراجعة من الخادم؛ القبول يرفض أي طلب لم تراجعه الإدارة عبر هذا الأمر.
+        reviewedBy: a.uid,
+        reviewedAt: now,
+        ...(d.services !== undefined ? { services: reviewedServices(s, d.services) } : {}),
+        // إسطبلي (الجولة ٢٦): بداية احتساب رسوم الإيواء في العرض: شهر الدخول (الافتراضي) أو شهر لاحق يحدده الإسطبل.
+        billingStartMonth: reviewBillingStart(d.billingStartMonth, today),
+        // إسطبلي (الجولة ٢٧): العرض يثبّت موعد الاستحقاق: ما اختاره مالك الخيل أو ما رآه في طلبه، ولا يغيّره مالك الإسطبل.
+        // طلب قديم بلا موعد يأخذ موعد الإسطبل الثابت إن وُجد. وأساس الاحتساب من تجهيز الإسطبل إن حُدد.
+        ...(offerTiming ? { paymentTiming: offerTiming } : {}),
+        ...(stableSetup(s).basis ? { billingPolicy: stableSetup(s).basis } : {}),
+        supervisorNotes: text(d.supervisorNotes),
+        updatedAt: now,
+      });
+      ownerId = r.ownerId;
+      break;
+    }
+    case "request.accept": {
+      const r = find(s, "registrationRequests", id);
+      ensure(
+        r.ownerId === (a.ownerRecordId || a.uid),
+        "يمكنك الموافقة على طلبك فقط",
+      );
+      ensure(
+        r.status === "awaiting_owner_approval",
+        "الطلب ليس بانتظار موافقتك",
+      );
+      // إسطبلي: لا يُقبل إلا طلب راجعته الإدارة عبر request.review (ختم الخادم)، بنوع إيواء ورسوم صحيحة.
+      ensure(typeof r.reviewedBy === "string" && r.reviewedBy && typeof r.reviewedAt === "string", "الطلب لم تراجعه إدارة الإسطبل بعد");
+      ensure(["boarding", "boarding_breeding"].includes(r.requestType), "نوع الطلب غير صحيح");
+      if (d.decision === "decline") {
+        Object.assign(r, {status:"rejected", declinedByOwner:true, updatedAt:now});
+        ownerId = r.ownerId;
+        break;
+      }
+      ensure(d.decision === undefined || d.decision === "accept", "اختر الموافقة أو الرفض");
+      const fee = Number(r.boardingFee);
+      ensure(typeof r.boardingFee === "number" && Number.isFinite(fee) && fee >= 0 && fee <= 1e9 && Math.abs(fee * 100 - Math.round(fee * 100)) < 1e-6,
+        "رسوم الطلب غير صحيحة");
+      const hid = "request_" + r.id;
+      ensure(!s.horses.some((h) => h.id === hid), "الخيل مسجل بالفعل");
+      s.horses.push({
+        id: hid,
+        name: r.horseName,
+        ownerId: r.ownerId,
+        ownerName: r.ownerName,
+        registrationNum: r.registrationNum,
+        status: r.requestType,
+        boardingFee: r.boardingFee,
+        entryDate: today,
+        // إسطبلي (الجولة ٢٦): الإيواء من يوم الدخول (قرار ٢٧ نوفمبر)، أو من الشهر الذي حدده الإسطبل في العرض إن كان بعده.
+        dueDate: acceptedBillingStart(r.billingStartMonth, today),
+        // إسطبلي (الجولة ٢٧): الموعد المثبت في العرض (اختيار مالك الخيل أو موعد الإسطبل) وأساس الاحتساب يُنسخان إلى الخيل.
+        ...(["start", "end"].includes(r.paymentTiming) ? { paymentTiming: r.paymentTiming } : {}),
+        ...((BASES as readonly string[]).includes(r.billingPolicy) ? { billingPolicy: r.billingPolicy } : {}),
+        feeding: [],
+        ...(r.services?.length ? { services: subscriptionsFromRequest(r, today.slice(0, 7),now) } : {}),
+        notes: r.notes,
+        createdAt: now,
+        updatedAt: now,
+      });
+      Object.assign(r, { status: "approved", horseId: hid, updatedAt: now });
+      // إسطبلي: الزائر الذي قُبل طلب إيوائه يصير مالك خيل في هذا الإسطبل (هويته كمالك = حسابه، كالمالك بلا سجل).
+      if (a.role === "visitor") {
+        const me = s.users.find((u) => u.id === a.uid);
+        ensure(me && me.role === "visitor", "الحساب غير متاح");
+        me.role = "owner";
+        // إسطبلي: له سجل مالك باسم حسابه (يظهر في «سجل الملاك» بخيله وتحصيله)، كما في قبول دعوة المالك.
+        if (!s.owners.some((o) => o.id === a.uid))
+          s.owners.push({
+            id: a.uid, displayName: a.displayName, phoneNumber: safePhone(me.phoneNumber), email: String(me.email || ""),
+            notes: "", linkedUserId: a.uid, createdAt: now, updatedAt: now,
+          });
+        me.ownerRecordId = a.uid;
+        // جولة المالك تُعرض له (جولة الزائر لا تكفي).
+        me.tourVersion = 0;
+      }
+      ownerId = a.ownerRecordId || a.uid;
+      break;
+    }
+    case "horse.save": {
+      const old = c.id ? find(s, "horses", id) : null;
+      // إسطبلي (الجولة ٣١، الإصلاح الرابع، D): الإنشاء (بلا معرّف خيل) لا يقع على معرّف قائم في الإسطبل، أيًّا كان الفاعل؛ كان `put`
+      // بمعرّف العملية يستبدل الخيل القائم (الاسم والرسوم، والمستحق 600 ← 0). والتعديل يمر بقواعد التعديل كلها.
+      ensure(!!old || !s.horses.some((x) => x.id === id), HORSE_ID_EXISTS);
+      // إسطبلي (الجولة ٣١، الإصلاح الرابع E، والخامس الحكم ١): نموذج التعديل يحمل بصمة حقوله حين فُتح (horseFormRevision)؛ إن تغيّر
+      // حقل منها بعدها يُرفض. كانت `updatedAt`، فيمنع تسجيلُ خدمة مجدولة حفظَ الخيل يومها ولو أُعيد فتح النموذج.
+      if (old && d.expectedRevision !== undefined)
+        ensure(String(d.expectedRevision ?? "") === horseFormRevision(old), HORSE_CHANGED_SINCE_OPENED);
+      ensure(!old || old.status !== "archived", "استعد الخيل قبل تعديله");
+      // إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ١ / Cx٥-٢): الموظف يحدد المالك عند الإنشاء، ويغيّره فقط ما دام الخيل بلا أي بند في كشفه.
+      if (old && a.role === "employee" && String(d.ownerId ?? "") !== String(old.ownerId ?? ""))
+        // إسطبلي (الجولة ٣١، الإصلاح التاسع): ولا حجز مؤكد برسوم على الخيل (horseOwnerLockedForStaff).
+        ensure(!horseOwnerLockedForStaff(s, old, today), HORSE_OWNER_LOCKED_STAFF);
+      const owner =
+        s.owners.find((o) => o.id === d.ownerId) || find(s, "users", d.ownerId);
+      ensure(!owner.disabled && !owner.deleted, "سجل المالك معطل أو محذوف");
+      // إسطبلي (الجولة ٢٩، ح-15): تاريخ الدخول يُحفظ في سجل الخيل ولا يغيّر حساب شهر مقفل (r26-items.md:10)، فخيل جديد
+      // دخل في شهر مقفل يُقبل. يبقى المنع على «بداية احتساب رسوم الإيواء» (أدناه)، والتغذية الآلية لا تعود لأيام سُجّلت
+      // (تبدأ من آخر يوم سُجّل صرفه، والأمر لا يُقبل وفيه صرف متأخر)، فلا يتغير مخزون شهر مقفل ولا تقريره.
+      if (!old) date(d.entryDate);
+      ensure(
+        ["boarding", "boarding_breeding", "private"].includes(d.status),
+        "حالة الخيل غير صحيحة",
+      );
+      const feeding = (d.feeding ?? []).map((f: any) => {
+        const meal = find(s, "mealTypes", f.mealTypeId);
+
+        // Existing links stay; a new link needs a purchased (priced) item.
+        ensure(feedAvailable(meal) || old?.feeding?.some((x: any) => x.mealTypeId === f.mealTypeId),
+          `الصنف «${meal.name}» غير متوفر؛ سجّل أول شراء له ثم أضفه لتغذية الخيل`);
+        const frequency = f.frequency || "daily";
+        ensure(["daily", "weekly", "monthly"].includes(frequency), "حدد تكرار التغذية");
+        if (frequency === "weekly") ensure(Number.isInteger(f.weekday) && f.weekday >= 0 && f.weekday <= 6, "اختر يوم الأسبوع");
+        const timesPerMonth =
+          frequency === "monthly"
+            ? num(f.timesPerMonth, "عدد مرات التغذية بالشهر", 1)
+            : 0;
+        ensure(
+          Number.isInteger(timesPerMonth) && timesPerMonth <= 1000,
+          "عدد مرات التغذية يجب أن يكون عددًا صحيحًا لا يتجاوز 1000",
+        );
+        const schedule = frequency === "monthly"
+          ? validateFeedingSchedule(f.schedule, timesPerMonth) : undefined;
+        return {
+          mealTypeId: f.mealTypeId,
+          quantity: num(f.quantity, "كمية التغذية", 0.001),
+          frequency,
+          ...(frequency === "weekly" ? { weekday: f.weekday } : {}),
+          ...(frequency === "monthly" ? { timesPerMonth } : {}),
+          ...(schedule ? { schedule } : {}),
+        };
+      });
+      ensure(feeding.length <= 20, "الحد الأقصى 20 نوع تغذية");
+      ensure(new Set(feeding.map((f: any) => f.mealTypeId)).size === feeding.length,
+        "لا يمكن تكرار صنف التغذية لنفس الخيل");
+      let feedingHistory = old?.feedingHistory;
+      const historicalFeeding = feedingHistory?.length || feeding.some((f: any) => f.schedule || f.frequency === "weekly") ||
+        feeding.some((f: any) => s.mealTypes.some(m => m.id === f.mealTypeId && m.autoFeedingFrom));
+      if (historicalFeeding && JSON.stringify(feeding) !== JSON.stringify(old?.feeding || [])) {
+        feedingHistory = [...(old?.feedingHistory || (old ? [{ from: "0000-00-00", feeding: structuredClone(old.feeding || []), createdAt: old.createdAt || now }] : [])),
+          { from: today, feeding: structuredClone(feeding), createdAt: now, requestId: c.requestId }];
+        ensure(feedingHistory.length <= 1000, "سجل برامج التغذية يحتاج ترحيلًا قبل التعديل");
+      }
+      // إسطبلي (الجولة ٣١، م٢ وم٨): خيل عليه أي سند قائم (ومنه سند قديم من «income.collect» المتوقف، بلا كشف حساب) يُعامل كخيل
+      // له كشف: لا تتغير بداية احتسابه ولا تاريخ دخوله ولا مالكه ولا «رصيد سابق»، ولا يُحوَّل إلى «ملك الإسطبل». كان القفل على
+      // accountVersion وحده، فالسند القديم يترك dueDate على الدورة التالية فيكرر تعديل البداية مطالبة شهر مسدد ويغيّر تاريخ الرصيد.
+      const receipted = !!old && hasReceipts(s, old);
+      if (receipted) {
+        ensure(
+          d.status !== "private",
+          "الخيل مرتبط بكشف حساب؛ استخدم إخراج الخيل لإيقاف الإيواء مع حفظ مستحقاته",
+        );
+        ensure(
+          d.dueDate === old.dueDate,
+          "موعد الاستحقاق يحدّث من كشف الحساب بعد تسجيل الدفعات",
+        );
+        ensure(
+          d.ownerId === old.ownerId,
+          "الخيل مرتبط بكشف حساب؛ لا يمكن تغيير المالك مباشرة",
+        );
+      }
+      // إسطبلي (الجولة ٣١، م٣): لا يُحوَّل إلى «ملك الإسطبل» خيل عليه مبلغ متبقٍ أو له رسوم في تقرير مقفل؛ سداد المتبقي أو «إخراج الخيل».
+      if (old && d.status === "private" && old.status !== "private") {
+        const problem = privateConversionProblem(s, old, today);
+        ensure(!problem, problem);
+      }
+      if (old?.accountVersion) {
+        old.accountCycles = horseAccount(s, old, today)
+          .items.filter((x) => x.kind === "boarding")
+          .map((x) => ({
+            dueDate: x.cycleKey || x.dueDate,
+            amount: x.amount,
+            baseFee: x.baseFee ?? boardingTerms(old, x.dueDate.slice(0, 7)).fee,
+            billingPolicy:
+              x.billingPolicy ||
+              boardingTerms(old, x.dueDate.slice(0, 7)).policy,
+          }));
+      }
+      const paymentTiming = d.paymentTiming || old?.paymentTiming || "end";
+      ensure(
+        ["start", "end"].includes(paymentTiming),
+        "حدد موعد استحقاق رسوم الإيواء: أول كل شهر أو آخر كل شهر",
+      );
+      // إسطبلي (الجولة ٢٦، ح-10): تغيير موعد الاستحقاق يسري من أول دورة لم يحل موعدها ولم يُسدد منها شيء،
+      // فلا تتغير مواعيد الأشهر السابقة ولا ما ظهر منها «متأخرًا».
+      // إسطبلي (الجولة ٢٩): المنطق نفسه يخدم موافقة «طلب تغيير موعد الدفع» (scheduleTimingChange).
+      const timingHistory = (old && scheduleTimingChange(s, old, paymentTiming as "start" | "end", today)?.timingHistory) ||
+        old?.timingHistory as { month: string; timing: string }[] | undefined;
+      const billingPolicy =
+        d.billingPolicy || old?.billingPolicy || "full_month";
+      ensure(
+        ["full_month", "per_day"].includes(billingPolicy),
+        "حدد أساس احتساب رسوم الإيواء",
+      );
+      // إسطبلي (الجولة ٣١، م١٣ / ن-2، حكم المدير): «تاريخ دخول الخيل» حقل سجل يُصحَّح في الاتجاهين، ولو في شهر مقفل ولو بعد أول دفعة،
+      // إن بقيت بنود الكشف (المفتاح والمبلغ والموعد) والتقارير المقفلة كما هي (المقارنة بعد الحفظ أدناه). وإن تغيّر شيء: قبل أول دفعة
+      // تسري القواعد القائمة (سطر ق-1 للأشهر المقفلة، وCLOSED_CLAIM_CHANGED)، وبعدها يُرفض (ENTRY_DATE_PAID_MONTH).
+      // كان: يُرفض أي تغيير بعد أول دفعة («تاريخ الدخول مرتبط بكشف الحساب ولا يمكن تغييره»).
+      // إسطبلي (الجولة ٢٦): بداية الاحتساب لا تسبق شهر الدخول.
+      // إسطبلي (الجولة ٣٠، ق-1): وتجوز في شهر مقفل: التقرير المقفل يبقى كما هو، ورسوم أشهره المقفلة تُعترف في الشهر الحالي
+      // سطرًا مستقلًا «رسوم إيواء عن أشهر سابقة» (priorBoardingPlan بعد الحفظ أدناه). كان: «تقع في شهر مقفل أو قبله».
+      const billingStart = d.status === "private" ? "" : date(d.dueDate);
+      // إسطبلي (الجولة ٣١، م-4، حكم المدير): الاحتساب لا يبدأ قبل وصول الخيل، بدفعات أو بدونها. بعد أول دفعة يكتب
+      // refreshAccountBalance في dueDate أول دورة لم تُسدَّد، فالبداية الفعلية تُقرأ من billingStartDay (المرساة والسندات). كان: تُقارن
+      // dueDate المخزنة، فقُبل تاريخ دخول في يناير لخيل مدفوع عن نوفمبر وديسمبر.
+      const effectiveStart = billingStart && receipted ? billingStartDay(old!, s.income) : billingStart;
+      if (effectiveStart && (!old || billingStart !== old.dueDate || date(d.entryDate) !== old.entryDate))
+        ensure(effectiveStart.slice(0, 7) >= date(d.entryDate).slice(0, 7),
+          "بداية احتساب رسوم الإيواء لا تسبق شهر دخول الخيل");
+      // إسطبلي (الجولة ٢٧): «رصيد سابق» اختياري: مبلغ قديم إجمالي على الخيل، سطر واحد في كشفه بتاريخ آخر يوم قبل بداية
+      // الاحتساب. يجوز فقط لخيل تبدأ رسوم إيوائه بعد شهر دخوله، ويثبت بعد تسجيل أول دفعة. لا يُعترف به إيرادًا في أي شهر
+      // (ق-1 ينتظر أمجد)، فهو مستحق على المالك فقط، ودفعته تدخل «الدفعات المستلمة» يوم استلامها.
+      const openingInput = d.openingAmount;
+      // حقل غائب من الطلب يُبقي القيمة المحفوظة (نماذج لا تعرض الحقل لا تمسحه).
+      // إسطبلي (الجولة ٣١، الإصلاح الثالث، د-ح١، حكم المدير): والحقل الفارغ كذلك «لم يُرسل»: يبقى المبلغ والتاريخ المحفوظان. المحو صفر
+      // صريح من مالك الإسطبل أو نائبه. كان: "" يمحو، فحقل أخفاه تصحيح تاريخ الدخول محا 450 بصمت.
+      const openingGiven = !(openingInput === undefined || openingInput === null || String(openingInput).trim() === "");
+      const openingAmount = !openingGiven
+        ? money(Number(old?.openingBalance?.amount || 0))
+        : money(num(openingInput, "الرصيد السابق"));
+      // إسطبلي (الجولة ٢٧، إصلاح البند ٩): أقصى «رصيد سابق» = أقصى الدفعة (مليون ريال)، فيمكن سداده بدفعة واحدة.
+      ensure(openingAmount <= 1000000, "قيمة الرصيد السابق غير صحيحة");
+      let openingBalance = old?.openingBalance as { amount: number; dueDate: string } | undefined;
+      const savedOpening = money(Number(old?.openingBalance?.amount || 0));
+      // إسطبلي (الجولة ٣١، م٨): يُقفل «رصيد سابق» متى وُجد على الخيل أي سند قائم (لا accountVersion وحده)، ويبقى بتاريخه المخزَّن.
+      if (receipted)
+        ensure(openingAmount === savedOpening,
+          "الرصيد السابق مرتبط بكشف الحساب بعد تسجيل الدفعات ولا يتغير");
+      else if (d.status === "private" || !openingAmount) openingBalance = undefined;
+      // إسطبلي (الجولة ٣١، م٨، وم-1 بحكم المدير): مبلغ لم يتغير صراحةً: يبقى الرصيد المحفوظ بمبلغه وتاريخه، أيًّا كان من يحفظ
+      // وأيًّا كان ما تغيّر معه (ومنه بداية الاحتساب). كان: تغيير البداية يعيد تأريخه، فخرجت 450 من المتأخر بحفظ الموظف.
+      else if (old?.openingBalance && openingAmount === savedOpening) openingBalance = old.openingBalance;
+      else {
+        ensure(openingBalanceAllowed(date(d.entryDate), billingStart),
+          "الرصيد السابق لخيل تبدأ رسوم إيوائه بعد شهر دخوله فقط");
+        openingBalance = { amount: openingAmount, dueDate: openingBalanceDate(billingStart) };
+      }
+      // إسطبلي (الجولة ٣١، م٩): الموظف لا ينشئ «رصيد سابق» ولا يعدّله ولا يمحوه (أي توسعة للموظف تنتظر اعتماد أمجد)؛ يحفظ بقية الخيل.
+      // إسطبلي (الجولة ٣١، م-1): المبلغ والتاريخ ووجود الرصيد معًا.
+      if (a.role === "employee")
+        ensure(money(Number(openingBalance?.amount || 0)) === savedOpening && !!openingBalance === !!old?.openingBalance &&
+          String(openingBalance?.dueDate || "") === String(old?.openingBalance?.dueDate || ""), OPENING_BALANCE_ADMIN_ONLY);
+      // إسطبلي (الجولة ٣١، الإصلاح الثالث، د-ح١ / د-م١، حكم المدير): رصيد محفوظ باقٍ وبداية الاحتساب صارت في شهر الدخول، أو لم تعد بعد
+      // تاريخ الرصيد (فيغطي أشهرًا صارت محسوبة): يُرفض الحفظ أيًّا كان ما تغيّر (تاريخ الدخول، البداية…). كان يُقبل فيبقى الرصيد فوق
+      // إيواء سبتمبر وأكتوبر (تكرار الدين).
+      if (openingBalance && d.status !== "private" && (!old || billingStart !== old.dueDate || date(d.entryDate) !== old.entryDate) &&
+        (!openingBalanceAllowed(date(d.entryDate), effectiveStart) || String(openingBalance.dueDate) >= effectiveStart)) {
+        const amount = money(Number(openingBalance.amount)), employee = a.role === "employee";
+        // إسطبلي (الجولة ٣١، متابعة أحكام المدير): بعد الدفعات الرصيد مقفل فلا يُطلب تصفيره؛ والبداية قبل تاريخ الرصيد رسالتها تذكر التاريخ.
+        ensure(false, receipted ? openingLockedBlocksStart(amount, employee)
+          : !openingBalanceAllowed(date(d.entryDate), effectiveStart) ? openingBlocksStart(amount, employee)
+            : openingBeforeDate(amount, String(openingBalance.dueDate), employee));
+      }
+      const month = today.slice(0, 7), boardingFee = money(num(d.boardingFee, "الرسوم")); // إسطبلي: المبالغ بالهللة
+      // إسطبلي (الجولة ٣٠، ق-3، approved-decisions.md:130): «تسري الرسوم الجديدة من شهر». تغيير رسوم خيل قائم يسري افتراضيًا
+      // من الشهر القادم، والشهر الحالي فقط إن لم يُسدَّد من رسوم إيوائه شيء ولم يحل موعدها (feeFromProblem). وسجل الرسوم يبقي
+      // السعر القديم لما قبل شهر السريان. خيل جديد، أو «ملك الإسطبل» يُحوَّل إلى إيواء (لا رسوم متفق عليها قبله)، من الشهر الحالي كما كان.
+      let boardingHistory: { month: string; fee: number; policy: string }[] = [{ month, fee: boardingFee, policy: billingPolicy }];
+      if (old) {
+        // إسطبلي (الجولة ٣١، م٧): تغيير أساس الاحتساب وحده يخضع لقيد ق-3 نفسه (لا يسري على شهر حلّ موعده أو سُدّد منه شيء).
+        const changed = Math.round(boardingFee * 100) !== Math.round(Number(old.boardingFee || 0) * 100) ||
+          billingPolicy !== (old.billingPolicy || "full_month");
+        // إسطبلي (مراجعة الجولة ٣٠، ن-3): خيل حُسبت رسومه ثم صار «ملك الإسطبل» يحفظ بدايته (previousBillingStart)، فإرجاعه إيواءً
+        // تنطبق عليه قاعدة ق-3 نفسها، ويُحكم على الشهر الحالي بدوراته المحسوبة من بدايته؛ لا التفاف بحفظتين.
+        const basis = feeChangeBasis(s, old, d.status, billingStart), wasBilled = basis.billed;
+        const asked = d.feeFromMonth === undefined || d.feeFromMonth === null || d.feeFromMonth === "" ? undefined : d.feeFromMonth;
+        const from = !changed || !wasBilled ? month : asked ?? addMonths(month, 1);
+        if (changed && wasBilled) {
+          const problem = feeFromProblem(basis.state, basis.horse, from, today);
+          ensure(!problem, problem);
+        }
+        boardingHistory = nextBoardingHistory(old, boardingFee, billingPolicy, from, today);
+        // خيل له كشف: دورة الشهر الحالي مجمّدة أعلاه بالرسوم السابقة؛ إن سرت الجديدة منه (ولا دفعة عليه) تُحسب بها.
+        if (changed && wasBilled && from === month && old.accountVersion)
+          old.accountCycles = ((old.accountCycles || []) as Row[]).filter((c) => String(c.dueDate).slice(0, 7) !== month);
+      }
+      // إسطبلي (الجولة ٢٦، ح-4): لا تبقى «الحالة السابقة» من أرشيف قديم على خيل غير مؤرشف.
+      const { previousStatus: _archivedStatus, openingBalance: _oldOpening, ...current } = old || ({} as Row);
+      put(s, "horses", {
+        ...current,
+        ...(openingBalance ? { openingBalance } : {}),
+        billingPolicy,
+        paymentTiming,
+        ...(timingHistory ? { timingHistory } : {}),
+        ...(d.status === "private" && old && old.status !== "private" && old.dueDate ? { previousBillingStart: old.dueDate } : {}),
+        boardingHistory,
+        id,
+        name: required(d.name, "اسم الخيل"),
+        ownerId: owner.id,
+        ownerName: owner.displayName,
+        registrationNum: text(d.registrationNum),
+        entryDate: date(d.entryDate),
+        // إسطبلي (الجولة ٢٦، ح-2): بداية الاحتساب اختيار مالك الإسطبل في الطريقتين؛ لا يُستبدل بتاريخ الدخول في «بعدد أيام الإقامة».
+        dueDate: d.status === "private" ? "" : billingStart,
+        status: d.status,
+        boardingFee,
+        feeding,
+        ...(feedingHistory ? { feedingHistory } : {}),
+        notes: text(d.notes),
+        photoURL: horsePhoto(d.photoURL ?? old?.photoURL ?? "", old?.photoURL),
+        createdAt: old?.createdAt ?? now,
+        updatedAt: now,
+      });
+      // إسطبلي (الجولة ٣٠، ق-1): رسوم الأشهر المقفلة التي صار الكشف يطالب بها تُعترف في الشهر الحالي، والمعترف بها في شهر
+      // مقفل تبقى. ونقل البداية إلى ما بعد شهر مقفل حُسبت رسومه يُرفض (يُسقط من الكشف مبلغًا في تقرير محفوظ).
+      {
+        const saved = find(s, "horses", id);
+        // إسطبلي (الجولة ٣١، م١٣، وم-3 بحكم المدير): أثر تصحيح تاريخ الدخول وحده (الحفظ نفسه بتاريخ الدخول القديم مقابل الجديد).
+        // يُرفض فقط إن غيّر مطالبة شهر عليه تخصيص دفعة (ENTRY_DATE_PAID_MONTH)؛ والأشهر المقفلة يحرسها priorBoardingPlan أدناه
+        // (CLOSED_CLAIM_CHANGED). تغيير محصور في أشهر مفتوحة غير مدفوعة يُقبل. كان: أي تغيير في الكشف بعد أول دفعة يُرفض.
+        if (old && saved.entryDate !== old.entryDate && receipted) {
+          const unchanged = { ...saved, entryDate: old.entryDate };
+          const monthOf = (x: { cycleKey?: string; dueDate: string }) => String(x.cycleKey || x.dueDate).slice(0, 7);
+          const before = horseAccount({ ...s, horses: s.horses.map((x) => (x.id === id ? unchanged : x)) }, unchanged, today).items;
+          const after = horseAccount(s, saved, today).items;
+          const claim = (items: typeof after, m: string) => money(items.filter((x) => monthOf(x) === m).reduce((n, x) => n + x.amount, 0));
+          const paidMonths = [...new Set(before.filter((x) => x.paid > 0).map(monthOf))];
+          ensure(paidMonths.every((m) => claim(before, m) === claim(after, m)), ENTRY_DATE_PAID_MONTH);
+        }
+        const plan = priorBoardingPlan(s, old, saved, today);
+        ensure(!plan.problem, plan.problem);
+        // إسطبلي (الجولة ٣١، الإصلاح الرابع، حكم المدير A، يحل محل قاعدة الإصلاح الثالث ٤): الموظف لا يحفظ تعديلًا لخيل قائم يغيّر،
+        // لأي مالك، مجموع ما حلّ موعده: زيادةً أو نقصًا أو نقلًا. كان: النقص وحده (billingStartDrop على الخيل)، فتغيير المالك (600) وتصحيح
+        // الدخول (160 ← 310) يمران.
+        // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-١): المقارنة بندًا ببند (horseStatementChange)، لا مجموع المالك.
+        if (old && a.role === "employee") {
+          const change = horseStatementChange(s, old, saved, today);
+          ensure(change <= 0, employeeChangesDue(change));
+        }
+        if (plan.entries.length) saved.priorBoarding = plan.entries;
+        else delete saved.priorBoarding;
+      }
+      // إسطبلي (الجولة ٣٢، N-09، حكم المدير): الحجوزات المؤكدة لهذا الخيل تنتقل مع الخيل إلى مالكه الجديد (يراها في «حجوزاتي»، ورسومها
+      // على كشفه). الطلب المعلّق يبقى باسم من طلبه فلا يُؤكَّد (BOOKING_OWNER_CHANGED)، ولا يراه أحد المالكين؛ الإدارة ترفضه.
+      if (old && String(old.ownerId ?? "") !== String(owner.id))
+        for (const b of s.bookings || [])
+          // إسطبلي (الجولة ٣٢، الإصلاح، R-1/R-2): وكل حجز أمواله على كشف الخيل (حضر، لم يحضر برسوم ولو أُلغيت، إلغاء متأخر)؛ كان المؤكد وحده،
+          // فيبقى حجز «لم يحضر» باسم المالك السابق فيقرؤه (القواعد تتبع ownerId) ويُشعَر بإلغاء رسوم صارت على كشف غيره.
+          // إسطبلي (الجولة ٣٣): عدد تنبيه N-02 (ownerChangeWarning في src/billing-start.tsx) يعدّ كل مؤكد ينتقل هنا، مضى موعده أو لم يمضِ؛ مراجعة ٨: حكم قائد الجولة ٣٣، بلا تغيير.
+          if (b.horseId === id && bookingFollowsHorse(b))
+            Object.assign(b, { ownerId: owner.id, ownerName: owner.displayName || "", ownerChangedAt: now, updatedAt: now });
+      // إسطبلي (الجولة ٢٩، مراجعة ن-4): طلب تغيير الموعد المفتوح يُغلق إن تغيّر موعد الخيل أو حالته أو مالكه.
+      closeStaleTimingRequests(s, id, now);
+      ownerId = owner.id;
+      break;
+    }
+    case "horse.checkout": {
+      const h = find(s, "horses", id);
+      ensure(h.status !== "archived", "الخيل مؤرشف");
+      ensure(
+        ["customer_request", "death"].includes(d.exitReason),
+        "حدد سبب الخروج",
+      );
+      const exit = date(d.exitDate);
+      ensure(
+        exit <= today && (!h.entryDate || exit >= h.entryDate),
+        "الخروج يجب أن يكون بين الدخول واليوم",
+      );
+      assertOpenPeriod(s, exit);
+      // إسطبلي (الجولة ٣١، الإصلاح الخامس، الحكم ٢): إخراج بتاريخ اليوم تسجيل؛ وبتاريخ سابق من الموظف يمر بحارس الحكم A: إن غيّر لأي مالك
+      // مجموع ما حلّ موعده يُرفض بالرسالة نفسها (كان: 600 ← 38.71).
+      // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-١): بندًا ببند (statementSnapshot) على هذا الخيل، لا مجموع كل مالك.
+      const dueBefore = a.role === "employee" && exit < today ? statementSnapshot(s, [h], today) : null;
+      reverseFeedingPortions(s, h, day => day > exit, c.requestId, now,
+        "تصحيح استهلاك بعد تاريخ خروج الخيل");
+      const stays = h.stayPeriods || [{ entryDate: h.entryDate || exit }];
+      ensure(!stays[stays.length - 1].exitDate, "فترة الإقامة مغلقة بالفعل");
+      stays[stays.length - 1].exitDate = exit;
+      h.stayPeriods = stays;
+      h.previousStatus = h.status;
+      Object.assign(h, {
+        status: "archived",
+        exitDate: date(d.exitDate),
+        exitReason: d.exitReason,
+        updatedAt: now,
+      });
+      closeStaleTimingRequests(s, h.id, now);
+      // إسطبلي (الجولة ٣٢، N-08، الصف 4): حجوزاته المؤكدة بعد تاريخ الخروج تُلغى بلا رسوم ويُبلَّغ أصحابها.
+      // إسطبلي (الجولة ٣٣): المؤكدة والمعلّقة في يوم الخروج أو بعده، بلا حضور مسجّل (حكم المدير ومراجعة ٥ و٦).
+      cancelBookingsAfterExit(s, h, exit, a, now);
+      if (dueBefore) { const change = statementChange(dueBefore, statementSnapshot(s, [h], today)); ensure(change <= 0, employeeChangesDue(change)); }
+      ownerId = h.ownerId;
+      break;
+    }
+    case "horse.restore": {
+      const h = find(s, "horses", id);
+      ensure(h.status === "archived", "الخيل غير مؤرشف");
+      const stays = h.stayPeriods || [
+        {
+          entryDate: h.entryDate || businessDay(h.exitDate),
+          exitDate: businessDay(h.exitDate),
+        },
+      ];
+      ensure(
+        today >= businessDay(h.exitDate),
+        "تاريخ الخروج المسجل بعد اليوم؛ صحح التاريخ قبل الاستعادة",
+      );
+      stays.push({ entryDate: today });
+      h.stayPeriods = stays;
+      Object.assign(h, {
+        status: h.previousStatus || "boarding",
+        exitDate: null,
+        exitReason: null,
+        updatedAt: now,
+      });
+      // إسطبلي (الجولة ٢٦، ح-4): الحالة السابقة تخص الأرشيف فقط؛ بقاؤها بعد الاستعادة كان يستبعد الخيل من الرئيسية والسداد.
+      delete h.previousStatus;
+      ownerId = h.ownerId;
+      break;
+    }
+    case "meal.save": {
+      const old = c.id ? find(s, "mealTypes", id) : null;
+      const name = required(d.name, "اسم الصنف");
+      ensure(
+        !s.mealTypes.some(
+          (m) =>
+            m.id !== id &&
+            itemKey(m.name) === itemKey(name) &&
+            itemKey(m.unit) === itemKey(d.unit),
+        ),
+        "هذا الصنف موجود؛ استخدم «المالية» ثم «مشتريات المخزون» ثم «شراء» باسم الصنف",
+      );
+      const similar = similarItems(s.mealTypes, name, id);
+      ensure(
+        !similar.length || d.confirmSimilar === true,
+        `يوجد صنف مشابه: ${similar.map((m) => m.name).join("، ")}. راجع الأصناف أو أكد أنه صنف مختلف`,
+      );
+      const itemKind = d.itemKind ?? old?.itemKind ?? "feed";
+      ensure(["feed","supply"].includes(itemKind), "اختر التغذية أو المستلزمات");
+      if (old && itemKind !== (old.itemKind || "feed")) {
+        const usesItem = (plans: Record<string,any>[] = []) => plans.some(f => f.mealTypeId === id);
+        const linked = s.horses.filter(h => usesItem(h.feeding) || usesItem(feedingAtDate(h,today)) ||
+          h.feedingHistory?.some((v:Row) => v.from > today && usesItem(v.feeding)));
+        ensure(!linked.length, "هذا الصنف مرتبط ببرامج هذه الخيول: " + linked.map(h=>h.name).join("، ") + ". أزله منها أولًا، ثم غيّر التصنيف.");
+        ensure(!s.inventoryTransactions.some(t => t.mealTypeId === id && !t.itemKind && t.type === "remove"),
+          "راجع تصنيف حركات الصرف القديمة لهذا الصنف قبل تغيير التصنيف.");
+      }
+      ensure(old || d.currentStock==null || Number(d.currentStock)===0,"سجّل الصنف أولًا، ثم أضف الكمية من الشراء أو الجرد.");
+      const measure = feedingMeasure({ ...old, ...d });
+      if (old?.autoFeedingFrom || old?.feedBatches) {
+        const oldMeasure = feedingMeasure(old);
+        ensure(d.unit === old.unit && measure.unit === oldMeasure.unit && measure.unitsPerPurchaseUnit === oldMeasure.unitsPerPurchaseUnit,
+          "لا يمكن تغيير وحدة صنف مرتبط بدفعات أو صرف تلقائي؛ أنشئ صنفًا مستقلًا للوحدة الجديدة");
+      }
+      put(s, "mealTypes", {
+        ...old,
+        id,
+        name,
+        itemKind,
+        unit: required(d.unit, "الوحدة"),
+        // Prices come from purchases; a new item starts without one. Legacy
+        // items without purchase lots keep their earlier editable price.
+        pricePerUnit: !old ? 0 : old.feedBatches ? old.pricePerUnit : num(d.pricePerUnit ?? old.pricePerUnit ?? 0, "سعر الوحدة"),
+        feedingUnit: d.feedingUnit
+          ? required(d.feedingUnit, "وحدة التغذية")
+          : measure.unit,
+        feedingUnitsPerPurchaseUnit: num(
+          d.feedingUnitsPerPurchaseUnit ?? measure.unitsPerPurchaseUnit,
+          "عدد وحدات التغذية في وحدة الشراء",
+          0.001,
+        ),
+        minThreshold: num(d.minThreshold, "حد التنبيه"),
+        currentStock: old?.currentStock ?? 0,
+      });
+      break;
+    }
+    case "stock.purchase": {
+      const m = find(s, "mealTypes", id),
+        amount = num(d.amount, "كمية الشراء", 0.01);
+      const total = money(num(d.total, "إجمالي المبلغ المدفوع", 0.01)),
+        paidAt = date(d.paidAt);
+      ensure(total <= 1000000, "قيمة الشراء تتجاوز حد العملية");
+      ensure(paidAt <= today, "لا يمكن تسجيل شراء بتاريخ مستقبلي");
+      assertOpenPeriod(s, paidAt);
+      const costPeriod = String(d.costPeriod || purchasePeriod(paidAt));
+      ensure(/^\d{4}-(0[1-9]|1[0-2])$/.test(costPeriod), "حدد الفترة التي يخصها الشراء");
+      assertOpenPeriod(s, costPeriod + "-01");
+      ensure(!accountingStart(s) || costPeriod >= accountingStart(s).slice(0, 7), "الفترة تسبق بداية الحسابات");
+      ensure(
+        ["bank", "cash", "card", "other"].includes(d.method),
+        "حدد طريقة الدفع",
+      );
+      const expenseId = c.requestId + "_purchase",
+        paymentId = c.requestId + "_payment";
+      ensure(
+        !s.expenses.some((e) => e.id === expenseId) &&
+          !s.expensePayments.some((p) => p.id === paymentId),
+        "عملية الشراء مسجلة بالفعل",
+      );
+      const supplier=text(d.supplier), invoiceNumber=text(d.invoiceNumber);
+      ensure(!invoiceNumber || supplier, 'حدد المورد مع رقم الفاتورة');
+      ensure(!invoiceNumber || !s.inventoryTransactions.some(t=>t.movementKind==='purchase' &&
+        itemKey(t.supplier||'')===itemKey(supplier) && itemKey(t.invoiceNumber||'')===itemKey(invoiceNumber)), 'هذه الفاتورة مسجلة للمورد بالفعل');
+      ensure(invoiceNumber || d.confirmSimilar===true || !s.inventoryTransactions.some(t=>t.movementKind==='purchase' &&
+        t.mealTypeId===id && t.paidAt===paidAt && t.amount===amount && t.total===total),
+        'يوجد شراء بنفس الصنف والكمية والمبلغ والتاريخ؛ راجع السجل أو أكد أنه شراء مستقل');
+      const shortageValuation=purchaseFeedBatch(m,c.requestId,amount,total,now,s.inventoryTransactions);
+      m.currentStock = stockPrecision(Number(m.currentStock || 0) + amount);
+      // Latest purchase rate is used only for the open month's estimate; the invoice keeps its exact total.
+      m.pricePerUnit = Number((total / amount).toFixed(8));
+      const purchase = {
+        stockTransactionId: c.requestId,
+        mealTypeId: m.id,
+        mealName: m.name,
+        quantity: amount,
+        unit: m.unit,
+        unitPrice: m.pricePerUnit,
+      };
+      s.expenses.push({
+        id: expenseId,
+        name: "شراء " + m.name,
+        cost: total,
+        frequency: "once",
+        expenseKind: "feed_purchase",
+        expenseCategory: "other",
+        allocationScope: "all_active",
+        chargedTo: "stable",
+        horseIds: [],
+        allocations: {},
+        collectedHorseIds: [],
+        incurredAt: paidAt,
+        costPeriod,
+        lockedForPayments: true,
+        ...purchase,
+        createdAt: now,
+        updatedAt: now,
+      });
+      s.expensePayments.push({
+        id: paymentId,
+        expenseId,
+        expenseName: "شراء " + m.name,
+        amount: total,
+        period: costPeriod,
+        paidAt,
+        expenseKind: "feed_purchase",
+        cashCategory: "inventory",
+        status: "paid",
+        method: d.method,
+        notes: text(d.notes),
+        stockTransactionId: c.requestId,
+        performedBy: a.uid,
+        createdAt: now,
+      });
+      s.inventoryTransactions.push({
+        id: c.requestId,
+        mealTypeId: m.id,
+        mealName: m.name,
+        type: "add",
+        movementKind: "purchase",
+        supplier, invoiceNumber,
+        ...(shortageValuation ? {shortageValuation} : {}),
+        costPeriod,
+        amount,
+        total,
+        paidAt,
+        method: d.method,
+        expenseId,
+        paymentId,
+        unitPrice: m.pricePerUnit,
+        unit: m.unit,
+        reason: text(d.notes) || "شراء مدفوع",
+        balance: m.currentStock,
+        performedBy: a.uid,
+        createdAt: now,
+      });
+      break;
+    }
+    case "stock.purchase.correct": {
+      ensure(a.role === "admin", "تصحيح عملية الشراء لمالك الإسطبل فقط");
+      const original = find(s, "inventoryTransactions", id);
+      ensure(original.movementKind === "purchase", "اختر عملية الشراء الأصلية من سجل المخزون");
+      const currentId = original.latestCorrectionId || original.id;
+      ensure(d.expectedCorrectionId === currentId, "تغيرت عملية الشراء؛ افتح سجل الحركات من جديد");
+      const previous = find(s, "inventoryTransactions", currentId);
+      const oldQuantity = Number(previous.correctedQuantity ?? original.amount);
+      const oldTotal = Number(previous.correctedTotal ?? original.total);
+      const amount = num(d.amount, "كمية الشراء الصحيحة", 0.01);
+      const total = money(num(d.total, "إجمالي المبلغ الصحيح", 0.01));
+      ensure(total <= 1000000, "قيمة الشراء تتجاوز حد العملية");
+      const reason = required(d.reason, "سبب تصحيح الشراء");
+      ensure(amount !== oldQuantity || total !== oldTotal, "لم تتغير الكمية أو المبلغ");
+      const meal = find(s, "mealTypes", original.mealTypeId);
+      ensure(meal.unit === original.unit, "تغيرت وحدة الصنف؛ راجع وحدة الشراء قبل التصحيح");
+      const expense = find(s, "expenses", original.expenseId);
+      const payment = find(s, "expensePayments", original.paymentId);
+      ensure(expense.stockTransactionId === id && payment.stockTransactionId === id && payment.status === "paid", "روابط الشراء والسداد تحتاج مراجعة؛ لم يُحفظ التصحيح");
+      ensure(!s.inventoryTransactions.some(t => t.id === c.requestId), "معرف التصحيح مستخدم");
+      // An actual physical count supersedes every earlier quantity movement.
+      const reconciled = s.inventoryTransactions.some(t => t.mealTypeId === meal.id &&
+        ["reconciliation", "feeding_activation"].includes(t.movementKind) && t.createdAt >= original.createdAt);
+      const quantityDelta = stockPrecision(amount - oldQuantity);
+      const stockDelta = reconciled ? 0 : quantityDelta;
+      const balance = stockPrecision(Number(meal.currentStock || 0) + stockDelta);
+      ensure(balance >= 0, "التصحيح يجعل المتوفر سالبًا؛ اجرد المخزون أولًا ثم صحح الشراء");
+      const delta = money(total - oldTotal);
+      const originalPeriod = expense.costPeriod || businessDay(original.paidAt).slice(0,7);
+      const closed = s.financialPeriods.some(p => [originalPeriod, businessDay(original.paidAt).slice(0,7)].includes(p.id) && p.closed);
+      const record: Row = { id:c.requestId, mealTypeId:meal.id, mealName:meal.name,
+        movementKind:"purchase_correction", type:stockDelta < 0 ? "remove" : "add", amount:Math.abs(stockDelta),
+        stockDelta, quantityDelta, correctedQuantity:amount, correctedTotal:total,
+        previousQuantity:oldQuantity, previousTotal:oldTotal, originalPurchaseId:id, previousCorrectionId:currentId,
+        reason, performedBy:a.uid, createdAt:now, paidAt:original.paidAt, unit:original.unit,
+        balance, settlementPeriod:closed ? today.slice(0,7) : originalPeriod,
+        stockCountPreserved:reconciled, cashDelta:delta, closedPeriodSettlement:closed,
+        previousExpense:structuredClone(expense), previousPayment:structuredClone(payment) };
+      const batchCorrection=correctFeedBatch(s,meal,id,amount,total,stockDelta,c.requestId,today);
+      if(batchCorrection)record.batchCorrection=batchCorrection;
+      if (closed && delta !== 0) {
+        const expenseId=c.requestId+"_adjustment", paymentId=c.requestId+"_payment";
+        ensure(!s.expenses.some(e=>e.id===expenseId)&&!s.expensePayments.some(p=>p.id===paymentId),"التسوية مسجلة بالفعل");
+        s.expenses.push({id:expenseId,name:"تسوية شراء "+meal.name,cost:delta,frequency:"once",
+          incurredAt:today,expenseKind:"feed_purchase",expenseCategory:"other",allocationScope:"all_active",
+          chargedTo:"stable",horseIds:[],allocations:{},collectedHorseIds:[],lockedForPayments:true,
+          stockTransactionId:id,purchaseAdjustment:true,mealTypeId:meal.id,createdAt:now,updatedAt:now});
+        s.expensePayments.push({id:paymentId,expenseId,expenseName:"تسوية شراء "+meal.name,amount:delta,
+          paidAt:today,period:today.slice(0,7),status:"paid",method:payment.method,expenseKind:"feed_purchase",
+          cashCategory:"inventory",stockTransactionId:id,purchaseAdjustment:true,notes:reason,performedBy:a.uid,createdAt:now});
+        record.adjustmentExpenseId=expenseId;record.adjustmentPaymentId=paymentId;
+      } else if (!closed) {
+        expense.cost=total;expense.quantity=amount;expense.unitPrice=Number((total/amount).toFixed(8));expense.updatedAt=now;
+        payment.amount=total;payment.correctedAt=now;payment.correctionId=c.requestId;
+      }
+      meal.currentStock=balance;
+      const latest = s.inventoryTransactions.filter(t=>t.mealTypeId===meal.id&&t.movementKind==="purchase")
+        .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||b.id.localeCompare(a.id))[0];
+      if(latest?.id===id) meal.pricePerUnit=Number((total/amount).toFixed(8));
+      original.latestCorrectionId=c.requestId;
+      s.inventoryTransactions.push(record);
+      break;
+    }
+    case "stock.reconcile": {
+      const meal = find(s, "mealTypes", id);
+      const actual = num(d.actualQuantity, "الكمية الفعلية");
+      const reason = required(d.reason, "سبب فرق الجرد");
+      const activating = !meal.autoFeedingFrom;
+      ensure(!activating || d.activate === true,
+        "أكد تفعيل الصرف التلقائي من المتوفر فعليًا");
+      const before = Number(meal.currentStock || 0), delta = stockPrecision(actual - before);
+      const beforeValue = batchStockValue(meal);
+      if(meal.feedBatches) {
+        if(delta>0)addCountedStock(meal,c.requestId,stockPrecision(Math.max(0,actual)-Math.max(0,before)),now,d);
+        else if(delta<0)meal.feedBatches=takeFeedBatches(meal.feedBatches,Math.min(-delta,Math.max(0,before)),now).batches;
+      }
+      meal.currentStock = stockPrecision(actual);
+      meal.autoFeedingFrom = meal.autoFeedingFrom || addFeedingDays(today, 1);
+      // This count is an actual quantity now; the already elapsed part of today must not be deducted again.
+      meal.autoFeedingThrough = today;
+      meal.stockReconciledAt = now;
+      for (const horse of s.horses.filter(h => h.feeding?.some((f: any) => f.mealTypeId === id)))
+        if (!horse.feedingHistory?.length)
+          horse.feedingHistory = [{ from: "0000-00-00", feeding: structuredClone(horse.feeding || []), createdAt: now }];
+      s.inventoryTransactions.push({ id: c.requestId, mealTypeId: id, mealName: meal.name,
+        itemKind: meal.itemKind || "feed", type: delta < 0 ? "remove" : "add", movementKind: activating ? "feeding_activation" : "reconciliation",
+        ...(meal.feedBatches ? { countCostCents: Math.round((beforeValue.value-batchStockValue(meal).value)*100),
+          countUnpriced: beforeValue.unvalued !== batchStockValue(meal).unvalued || before < 0 && actual > before } :
+          meal.pricePerUnit > 0 || !delta ? { countCostCents: Math.round(-delta * (meal.pricePerUnit || 0)*100) } : {}),
+        amount: Math.abs(delta), delta, previousBalance: before, balance: meal.currentStock,
+        reason, actualQuantity: actual, performedBy: a.uid, createdAt: now });
+      break;
+    }
+    case "feeding.skip": {
+      const horse = find(s, "horses", id);
+      const day = date(d.date), mealTypeId = required(d.mealTypeId, "صنف التغذية");
+      assertOpenPeriod(s, day);
+      ensure(day.slice(0, 7) === today.slice(0, 7), "اختر موعدًا من الشهر الحالي");
+      ensure(horsePresentOn(horse, day), "الخيل غير موجود بالإسطبل في هذا الموعد");
+      const plan = feedingAtDate(horse, day).find(f => f.mealTypeId === mealTypeId);
+      ensure(plan && feedingOnDate(plan, day), "لا توجد وجبة مجدولة لهذا الصنف في الموعد المحدد");
+      ensure(!feedingSkipped(horse, mealTypeId, day), "تم تخطي هذه الوجبة بالفعل");
+      const reason = required(d.reason, "سبب تخطي الوجبة");
+      horse.feedingSkips = [...(horse.feedingSkips || []),
+        { id: c.requestId, date: day, mealTypeId, reason, performedBy: a.uid, createdAt: now }];
+      ensure(horse.feedingSkips.length <= 1000, "سجل استثناءات التغذية يحتاج ترحيلًا قبل المتابعة");
+      reverseFeedingPortions(s, horse, date => date === day, c.requestId, now, reason, mealTypeId);
+      break;
+    }
+    case "meal.delete":
+      ensure(
+        !s.horses.some((h) => h.feeding?.some((f: any) => f.mealTypeId === id)),
+        "الصنف مرتبط بتغذية خيل",
+      );
+      ensure(
+        find(s, "mealTypes", id).currentStock === 0,
+        "يجب تصفير المتوفر من الصنف بحركة موثقة قبل الحذف",
+      );
+      s.mealTypes = s.mealTypes.filter((x) => x.id !== id);
+      break;
+    case "stock.move": {
+      const m = find(s, "mealTypes", id),
+        amount = num(d.amount, "الكمية", 0.01);
+      ensure(["add", "remove"].includes(d.type), "حدد نوع الحركة");
+      const balance = stockPrecision(
+        m.currentStock + (d.type === "add" ? amount : -amount),
+      );
+      ensure(balance >= 0, "الكمية تتجاوز المتوفر");
+      let issue: Row | undefined;
+      if (d.type === "remove") {
+        const valuation = m.feedBatches ? takeFeedBatches(m.feedBatches, amount, now) : undefined;
+        if (valuation) m.feedBatches = valuation.batches;
+        issue = { id: c.requestId, itemKind: m.itemKind || "feed", movementKind: "manual_issue",
+          batchCostCents: valuation?.valueCents ?? Math.round(amount * Number(m.pricePerUnit || 0) * 100),
+          uncostedQuantity: valuation?.uncosted ?? (m.pricePerUnit > 0 ? 0 : amount),
+          batchPortions: valuation?.portions ?? [] };
+      } else if (m.feedBatches) {
+        addCountedStock(m,c.requestId,stockPrecision(Math.max(0,balance)-Math.max(0,m.currentStock)),now,d);
+      }
+      m.currentStock = balance;
+      s.inventoryTransactions.push({
+        id: c.requestId,
+        mealTypeId: id,
+        mealName: m.name,
+        ...issue,
+        type: d.type,
+        amount,
+        reason: text(d.reason),
+        balance,
+        performedBy: a.uid,
+        createdAt: now,
+      });
+      break;
+    }
+    case 'stock.value': {
+      ensure(a.role==='admin','اعتماد قيمة المخزون القديم لمالك الإسطبل فقط');
+      const meal=find(s,'mealTypes',id);
+      initializeFeedBatches(meal,now,s.inventoryTransactions);
+      const batch=(meal.feedBatches as FeedBatch[]).find(b=>b.id===d.batchId && b.unvalued);
+      ensure(batch && batch.remaining>0,'اختر مخزونًا غير مسعر');
+      ensure(batch.remaining===num(d.expectedQuantity,'الكمية المعروضة'),'تغيرت الكمية؛ افتح الاعتماد من جديد');
+      const quantity=num(d.quantity ?? batch.remaining,'كمية الدفعة القديمة',.00000001);
+      ensure(quantity===stockPrecision(quantity),'دقة الكمية تتجاوز ثماني منازل عشرية');
+      ensure(quantity<=batch.remaining,'الكمية تتجاوز المخزون غير المسعر');
+      const receivedAt=date(d.receivedAt || today);
+      ensure(receivedAt<=today,'تاريخ المخزون القديم لا يكون مستقبليًا');
+      const total=money(num(d.total,'قيمة المتبقي',.01));
+      const reason=required(d.reason,'مرجع قيمة المخزون');
+      // Split only the remaining stock. Previously consumed, unvalued portions stay flagged.
+      batch.quantity=stockPrecision(batch.quantity-quantity);batch.remaining=stockPrecision(batch.remaining-quantity);
+      meal.feedBatches=(meal.feedBatches as FeedBatch[]).filter(b=>b.quantity>0);
+      meal.feedBatches.push({id:c.requestId,receivedAt:receivedAt+'T00:00:00+03:00',quantity,remaining:quantity,valueCents:Math.round(total*100),remainingCents:Math.round(total*100)});
+      s.inventoryTransactions.push({id:c.requestId,mealTypeId:id,mealName:meal.name,movementKind:'opening_valuation',type:'add',amount:0,balance:meal.currentStock,batchId:c.requestId,quantity,total,reason,performedBy:a.uid,createdAt:now});
+      break;
+    }
+    case "expense.save": {
+      const old = c.id ? find(s, "expenses", id) : null;
+      if (a.role === "employee") ensure((!old || cashCategory(old) !== "salary") && cashCategory(d) !== "salary", "الرواتب لمالك الإسطبل فقط");
+      if (old?.frequency === "once")
+        assertOpenPeriod(s, businessDay(old.incurredAt || old.createdAt));
+      if (d.frequency === "once")
+        assertOpenPeriod(
+          s,
+          date(
+            d.incurredAt ||
+              old?.incurredAt ||
+              businessDay(old?.createdAt) ||
+              today,
+          ),
+        );
+      ensure(
+        !old || !s.expensePayments.some((p) => p.expenseId === id),
+        "المصروف مرتبط بسداد؛ أنشئ مصروفًا جديدًا للتغييرات",
+      );
+      ensure(
+        !old?.collectedHorseIds?.length && !old?.lockedForReceipts,
+        "لا يمكن تعديل مصروف استُلم جزء منه",
+      );
+      ensure(
+        ["once", "daily", "weekly", "monthly"].includes(d.frequency),
+        "حدد التكرار",
+      );
+      const allocationScope =
+        d.allocationScope || (d.horseIds?.length ? "selected" : "all_active");
+      ensure(
+        ["all_active", "selected"].includes(allocationScope),
+        "حدد طريقة توزيع المصروف",
+      );
+      const ids =
+        allocationScope === "all_active"
+          ? []
+          : [...new Set<string>(d.horseIds ?? [])];
+      ensure(
+        allocationScope !== "selected" || ids.length,
+        "اختر الخيل المرتبطة بالمصروف",
+      );
+      ids.forEach((i) => find(s, "horses", i));
+      const cost = money(num(d.cost, "التكلفة")); // إسطبلي: المبالغ بالهللة
+      const expenseCategory =
+        d.expenseCategory ||
+        old?.expenseCategory ||
+        (cashCategory({ ...d, expenseKind: "operating" }) === "salary"
+          ? "salary"
+          : "other");
+      ensure(
+        ["salary", "other"].includes(expenseCategory),
+        "حدد تصنيف المصروف",
+      );
+      const matchedFeed = expenseFeedMeal(d, s.mealTypes);
+      ensure(old || (d.expenseKind!=='feed_purchase' && !s.mealTypes.some(m=>
+        [itemKey(m.name),itemKey('شراء '+m.name)].includes(itemKey(d.name)))),
+        'شراء المخزون يسجل من مشتريات المخزون في المصروفات، لمنع تكرار الفاتورة');
+      const expenseKind =
+        d.expenseKind || (matchedFeed ? "feed_purchase" : "operating");
+      ensure(
+        ["operating", "feed_purchase"].includes(expenseKind),
+        "حدد نوع المصروف",
+      );
+      ensure(
+        expenseKind !== "feed_purchase" || matchedFeed,
+        "اختر صنف التغذية المرتبط بالمشتريات",
+      );
+      const chargedTo =
+        d.chargedTo ||
+        (d.frequency === "once" && ids.length && expenseKind === "operating"
+          ? "owner"
+          : "stable");
+      const startMonth = d.startMonth || old?.startMonth || "";
+      if (startMonth) monthlyExpense({ id: "validation", cost: 0 }, startMonth);
+      ensure(["stable", "owner"].includes(chargedTo), "حدد من يتحمل المصروف");
+      // إسطبلي (الجولة ٣١، الإصلاح الخامس، الحكم ٨): بعد تسجيل المصروف لا يغيّر الموظف من يتحمله (الإسطبل ↔ المالك)، ولا يعدّل بند
+      // «مصروفات على المالك» (المبلغ والخيل والتاريخ). حذفه لمالك الإسطبل أصلًا (expense.delete). مصروف الإسطبل يبقى كما هو.
+      if (a.role === "employee" && old)
+        ensure(!ownerBilledExpense(old) && chargedTo !== "owner", EXPENSE_OWNER_BILLED_STAFF);
+      ensure(
+        chargedTo !== "owner" ||
+          ids.every((i) => {
+            const horse = find(s, "horses", i);
+            return !isPrivateHorse(horse);
+          }),
+        "مصروفات خيل «ملك الإسطبل» على الإسطبل ولا تُضاف على المالك",
+      );
+      ensure(
+        chargedTo !== "owner" ||
+          (d.frequency === "once" && ids.length && expenseKind === "operating"),
+        "بند «مصروفات على المالك» يجب أن يكون تشغيلًا لمرة واحدة على خيل محددة",
+      );
+      // إسطبلي (الجولة ٣٢، A-18): «من دفع» لمصروف خيل من صفحة الخيل: «الإسطبل» (المصروف ومعه سداده كاملًا بتاريخه)، و«غير مسدد» (كما كان)،
+      // و«المالك مباشرة» (يُسجَّل للخيل بتكلفة صفر على الإسطبل، بلا توزيع ولا بند على المالك). بلا الحقل: كما كان.
+      const paidBy = d.paidBy === undefined || d.paidBy === null || d.paidBy === "" ? "" : String(d.paidBy);
+      ensure(!paidBy || EXPENSE_PAID_BY.includes(paidBy), EXPENSE_PAID_BY_CHOOSE);
+      ensure(!paidBy || (d.frequency === "once" && allocationScope === "selected" && ids.length > 0 && expenseKind === "operating"),
+        EXPENSE_PAID_BY_SCOPE);
+      if (paidBy === "owner_direct") ensure(cost === 0, EXPENSE_OWNER_DIRECT_COST);
+      const finalChargedTo = paidBy === "owner_direct" ? "stable" : chargedTo;
+      put(s, "expenses", {
+        id,
+        name: required(d.name, "اسم المصروف"),
+        cost,
+        frequency: d.frequency,
+        allocationScope,
+        expenseKind,
+        expenseCategory,
+        chargedTo: finalChargedTo,
+        ...(paidBy ? { paidBy } : {}),
+        startMonth,
+        incurredAt:
+          d.frequency === "once"
+            ? date(
+                d.incurredAt ||
+                  old?.incurredAt ||
+                  businessDay(old?.createdAt) ||
+                  today,
+              )
+            : "",
+        ...(matchedFeed ? { mealTypeId: matchedFeed.id } : {}),
+        horseIds: ids,
+        allocations: finalChargedTo === "owner" ? shares(cost, ids) : {},
+        collectedHorseIds: [],
+        createdAt: old?.createdAt ?? now,
+        updatedAt: now,
+      });
+      if (paidBy === "stable" && cost > 0) {
+        // سداد كامل بتاريخ المصروف، كـ«سداد المصروف» (expense.pay): شهر مفتوح، لا مستقبل، ولا قبل بداية الحسابات.
+        const saved = find(s, "expenses", id);
+        const paidAt = saved.incurredAt as string;
+        ensure(paidAt <= today, "لا يمكن تسجيل سداد بتاريخ مستقبلي");
+        ensure(!accountingStart(s) || paidAt >= accountingStart(s), "تاريخ السداد يسبق بداية الحسابات");
+        assertOpenPeriod(s, paidAt);
+        const paymentId = c.requestId + "_payment";
+        ensure(!s.expensePayments.some((p) => p.id === paymentId), REQUEST_ID_IN_USE);
+        saved.lockedForPayments = true;
+        s.expensePayments.push({
+          id: paymentId, expenseId: id, expenseName: saved.name, amount: cost, period: paidAt.slice(0, 7), paidAt,
+          expenseKind: "operating", cashCategory: cashCategory(saved), status: "paid", notes: "", performedBy: a.uid, createdAt: now,
+        });
+      }
+      syncOwnerCharge(s, id);
+      break;
+    }
+    case "expense.delete":
+      ensure(a.role === "admin", "حذف المصروف لمالك الإسطبل فقط");
+      if (find(s, "expenses", id).frequency === "once")
+        assertOpenPeriod(
+          s,
+          businessDay(
+            find(s, "expenses", id).incurredAt ||
+              find(s, "expenses", id).createdAt,
+          ),
+        );
+      ensure(
+        !s.expensePayments.some((p) => p.expenseId === id),
+        "المصروف مرتبط بسجلات سداد ولا يمكن حذفه",
+      );
+      ensure(
+        !find(s, "expenses", id).collectedHorseIds?.length &&
+          !find(s, "expenses", id).lockedForReceipts,
+        "المصروف مرتبط بدفعة مستلمة ولا يمكن حذفه",
+      );
+      s.expenses = s.expenses.filter((e) => e.id !== id);
+      syncOwnerCharge(s, id);
+      break;
+    case "expense.pay": {
+      const period = required(d.period, "شهر المصروف");
+      const definitions = expensePeriodState(s, period);
+      const e = find(definitions, "expenses", id);
+      if (a.role === "employee") ensure(cashCategory(e) !== "salary", "الرواتب لمالك الإسطبل فقط");
+      const meal = expenseFeedMeal(e, definitions.mealTypes);
+      ensure(
+        !(
+          meal &&
+          e.frequency !== "once" &&
+          definitions.expenses.some(
+            (x) =>
+              x.stockTransactionId &&
+              x.mealTypeId === meal.id &&
+              businessDay(x.incurredAt).slice(0, 7) === d.period,
+          )
+        ),
+        "شراء هذا الصنف يسجل ويسدد من المخزون؛ لا تسدد خطة الشراء مرة ثانية",
+      );
+      const planned = expensePlan(s, e, period);
+      const remaining = money(planned - expensePaid(s, e.id, period));
+      ensure(remaining > 0, "تم سداد هذا المصروف بالكامل لهذه الفترة");
+      ensure(
+        remaining === Number(d.expectedRemaining),
+        "تغير المبلغ المتبقي؛ حدّث الشاشة قبل السداد",
+      );
+      const amount = money(num(d.amount, "المبلغ المدفوع", 0.01));
+      ensure(
+        amount <= remaining,
+        "المبلغ يتجاوز المتبقي لهذه الفترة؛ سجل التكلفة الإضافية كمصروف مستقل",
+      );
+      const paidAt = date(d.paidAt);
+      ensure(!accountingStart(s)||paidAt>=accountingStart(s),'تاريخ السداد يسبق بداية الحسابات');
+      assertOpenPeriod(s, paidAt);
+      ensure(paidAt <= today, "لا يمكن تسجيل سداد بتاريخ مستقبلي");
+      const currentExpense = s.expenses.find((x) => x.id === id);
+      if (currentExpense) currentExpense.lockedForPayments = true;
+      s.expensePayments.push({
+        id: c.requestId,
+        expenseId: e.id,
+        expenseName: e.name,
+        amount,
+        period,
+        paidAt,
+        expenseKind: meal ? "feed_purchase" : e.expenseKind || "operating",
+        cashCategory: cashCategory({
+          ...e,
+          expenseKind: meal ? "feed_purchase" : e.expenseKind,
+        }),
+        status: "paid",
+        notes: text(d.notes),
+        performedBy: a.uid,
+        createdAt: now,
+      });
+      break;
+    }
+    case "expense.payment.void": {
+      ensure(a.role === "admin", "إلغاء السداد لمالك الإسطبل فقط");
+      const p = find(s, "expensePayments", id);
+      ensure(
+        !p.stockTransactionId,
+        "سداد شراء المخزون مرتبط بفاتورته وحركته؛ لا يلغى من سداد المصروفات",
+      );
+      assertOpenPeriod(s, businessDay(p.paidAt));
+      ensure(p.status !== "void", "تم إلغاء السداد سابقًا");
+      p.status = "void";
+      p.voidReason = required(d.reason, "سبب الإلغاء");
+      p.voidedAt = now;
+      p.voidedBy = a.uid;
+      break;
+    }
+    case "finance.snapshot": {
+      ensure(a.role === "admin", "حفظ التقرير المالي لمالك الإسطبل فقط");
+      const month = required(d.month, "الشهر");
+      monthlyExpense({ id: "validation", cost: 0 }, month);
+      ensure(
+        !s.financialReports.some((r) => r.id === month),
+        "يوجد تقرير محفوظ لهذا الشهر",
+      );
+      const summary=financialSummary(s,month,today);
+      const summaryText = JSON.stringify({...summary,movement:monthMovement(s,month,summary)});
+      ensure(
+        new TextEncoder().encode(summaryText).length < 750000,
+        "التقرير أكبر من حد الحفظ؛ استخدم تصدير Excel",
+      );
+      s.financialReports.push({
+        id: month,
+        month,
+        summary: JSON.parse(summaryText),
+        basis: "month_configuration_and_stays",
+        createdAt: now,
+        createdBy: a.uid,
+      });
+      break;
+    }
+    case "income.void": {
+      ensure(a.role === "admin", "إلغاء دفعة المالك لمالك الإسطبل فقط");
+      const receipt = find(s, "income", id);
+      ensure(isReceipt(receipt), "الدفعة ملغاة أو سبق تصحيحها");
+      const h = find(s, "horses", receipt.horseId);
+      ensure(d.expectedRevision === accountRevision(s, h), "تغير كشف الحساب؛ حدّث الشاشة قبل إلغاء الدفعة");
+      const reason = required(d.reason, "سبب الإلغاء");
+      preserveAccountCharges(s, h, today);
+      receipt.status = "void";
+      receipt.receiptAuditLocked = true;
+      receipt.changeReason = reason;
+      receipt.changedAt = now;
+      receipt.changedBy = a.uid;
+      receipt.changedByName = a.displayName;
+      if (s.financialPeriods.some(p => p.closed && p.id === businessDay(receipt.cashRecognitionAt || receipt.collectedAt).slice(0, 7)))
+        receipt.reversalAt = today + "T09:00:00.000Z";
+      refreshAccountBalance(s, h, today, now);
+      ownerId = h.ownerId;
+      break;
+    }
+    case "income.correct":
+    case "income.pay": {
+      const correcting = c.action === "income.correct";
+      if (correcting) ensure(a.role === "admin", "تصحيح دفعة المالك لمالك الإسطبل فقط");
+      const original = correcting ? find(s, "income", id) : undefined;
+      if (original) ensure(isReceipt(original), "الدفعة ملغاة أو سبق تصحيحها");
+      const h = find(s, "horses", original?.horseId || id);
+      ensure(
+        // إسطبلي (الجولة ٢٦، ح-4): خيل كان «ملك الإسطبل» ثم استُعيد وصار «إيواء» يُقبل سداده.
+        ["boarding", "boarding_breeding", "archived"].includes(h.status) &&
+          !isPrivateHorse(h),
+        "الخيل غير مشمول بالدفعات المستلمة",
+      );
+      ensure(
+        d.expectedRevision === accountRevision(a.role === "employee" ? { ...s, ...employeeLedger(s) } : s, h),
+        "تغير كشف الحساب؛ حدّث الشاشة قبل تسجيل الدفعة",
+      );
+      ensure(
+        ["partial", "monthly", "arrears"].includes(d.paymentType),
+        "حدد نوع الدفعة",
+      );
+      const paidAt = date(d.paidAt);
+      const targetClosed = s.financialPeriods.some(p => p.closed && p.id === paidAt.slice(0, 7));
+      if (!correcting) assertOpenPeriod(s, paidAt);
+      ensure(paidAt <= today, "لا يمكن تسجيل دفعة بتاريخ مستقبلي");
+      ensure(
+        !h.entryDate || paidAt >= h.entryDate,
+        "تاريخ استلام الدفعة يسبق دخول الخيل",
+      );
+      // إسطبلي (الجولة ٢٦، ح-5): دفعة قبل بداية الحسابات كانت تُقبل ثم تختفي من الكشف.
+      ensure(!accountingStart(s) || paidAt >= accountingStart(s), "تاريخ استلام الدفعة يسبق بداية الحسابات في الإسطبل");
+      const amount = money(num(d.amount, "المبلغ المستلم", 0.01));
+      ensure(amount >= 0.01 && amount <= 1000000, "المبلغ يجب أن يكون بين هللة ومليون ريال");
+      ensure(!s.income.some(r => r.id === c.requestId), "معرف الدفعة مستخدم سابقًا");
+      ensure(
+        ["bank", "cash", "card", "other"].includes(d.method),
+        "حدد طريقة استلام الدفعة",
+      );
+      ensure(
+        Array.isArray(d.periods || []) && (d.periods || []).length <= 120,
+        "الأشهر المحددة غير صحيحة",
+      );
+      if (original) {
+        const reason = required(d.reason, "سبب التصحيح");
+        preserveAccountCharges(s, h, today);
+        original.status = "replaced";
+        original.receiptAuditLocked = true;
+        original.changeReason = reason;
+        original.changedAt = now;
+        original.changedBy = a.uid;
+        original.changedByName = a.displayName;
+        original.replacedBy = c.requestId;
+        if (s.financialPeriods.some(p => p.closed && p.id === businessDay(original.cashRecognitionAt || original.collectedAt).slice(0, 7)))
+          original.reversalAt = today + "T09:00:00.000Z";
+      }
+      const plan = planPayment(s, h, { ...d, amount }, today);
+      if (d.paymentType === "monthly" && !correcting)
+        ensure(
+          !plan.account.items.some((x) => x.remaining > 0 && x.dueDate.slice(0, 7) < paidAt.slice(0, 7)),
+          "على المالك متأخر؛ اختر «سداد المتأخر» وحدد الأشهر مع الشهر الحالي",
+        );
+      if (d.paymentType === "monthly" && !correcting)
+        ensure(
+          plan.selectedBalance > 0 && amount === plan.selectedBalance,
+          "المبلغ يجب أن يساوي المتبقي من مستحق الشهر المحدد من تاريخ استلام الدفعة",
+        );
+      const firstMonth = plan.account.items.find((x) => x.kind === "boarding")?.dueDate.slice(0, 7);
+      // A payment dated before the statement's first month used to turn silently into advance credit.
+      ensure(
+        !firstMonth || paidAt.slice(0, 7) >= firstMonth || (d.periods?.length && plan.advance === 0),
+        `تاريخ استلام الدفعة قبل أول شهر في كشف الحساب (${firstMonth})؛ اختر الشهر الذي تخصه الدفعة`,
+      );
+      if (original) {
+        // A correction must not silently turn paid months into advance credit.
+        const before = correctionAdvanceLimit(original);
+        ensure(
+          plan.advance <= before + 0.001,
+          "سيحوّل التصحيح المبلغ إلى دفعة مقدّمة لأن مستحق الشهر تم سداده أو خارج كشف الحساب؛ اختر «سداد المتأخر» وحدد الشهر الذي تخصه الدفعة",
+        );
+      }
+      if (d.paymentType === "arrears") {
+        ensure(
+          d.periods?.length &&
+            d.periods.every(
+              (m: any) =>
+                typeof m === "string" &&
+                /^\d{4}-(0[1-9]|1[0-2])$/.test(m) &&
+                m <= (correcting ? today : paidAt).slice(0, 7),
+            ),
+          "اختر أشهرًا متأخرة أو شهر تاريخ استلام الدفعة",
+        );
+        ensure(
+          correcting || (plan.selectedBalance > 0 && amount <= plan.selectedBalance),
+          "المبلغ يتجاوز متبقي الأشهر المحددة",
+        );
+      }
+      ensure(h.accountAnchor || h.dueDate, "حدد موعد الاستحقاق الأول للخيل");
+      h.accountAnchor = h.accountAnchor || h.dueDate;
+      h.accountVersion = 1;
+      h.accountCycles = plan.account.items
+        .filter((x) => x.kind === "boarding")
+        .map((x) => ({
+          dueDate: x.cycleKey || x.dueDate,
+          amount: x.amount,
+          baseFee: x.baseFee ?? boardingTerms(h, x.dueDate.slice(0, 7)).fee,
+          billingPolicy:
+            x.billingPolicy || boardingTerms(h, x.dueDate.slice(0, 7)).policy,
+        }));
+      s.income.push({
+        id: c.requestId,
+        horseId: h.id,
+        horseName: h.name,
+        ownerId: h.ownerId,
+        ownerName: h.ownerName || "",
+        amount,
+        accountVersion: 1,
+        paymentType: d.paymentType,
+        allocations: plan.allocations,
+        advanceAmount: plan.advance,
+        boardingFee: money(
+          plan.allocations
+            .filter((x) => x.kind === "boarding")
+            .reduce((n, x) => n + x.amount, 0),
+        ),
+        expenseShares: plan.allocations
+          .filter((x) => x.kind === "expense")
+          .map((x) => ({
+            expenseId: x.expenseId,
+            name: x.name,
+            amount: x.amount,
+          })),
+        dueDate: plan.allocations[0]?.dueDate || paidAt,
+        collectedAt: paidAt + "T09:00:00.000Z",
+        paidAt,
+        method: d.method,
+        notes: text(d.notes),
+        status: "collected",
+        month: Number(paidAt.slice(5, 7)),
+        year: Number(paidAt.slice(0, 4)),
+        createdAt: now,
+        performedBy: a.uid,
+        ...(original ? {
+          correctsReceiptId: original.id,
+          correctionRootId: original.correctionRootId || original.id,
+          changeReason: original.changeReason,
+          receiptAuditLocked: true,
+          ...(targetClosed ? { cashRecognitionAt: today + "T09:00:00.000Z" } : {}),
+        } : {}),
+      });
+      const after = horseAccount(s, h, today);
+      for (const item of after.items.filter((x) => x.kind === "expense")) {
+        const e = s.expenses.find((e) => e.id === item.expenseId);
+        if (!e) continue;
+        if (item.paid > 0) e.lockedForReceipts = true;
+        if (item.remaining === 0)
+          e.collectedHorseIds = [
+            ...new Set([...(e.collectedHorseIds || []), h.id]),
+          ];
+      }
+      h.accountExtras = after.items
+        .filter((x) => x.kind === "expense")
+        .map((x) => ({
+          id: x.id,
+          expenseId: x.expenseId,
+          ...(x.incurredAt ? {incurredAt:x.incurredAt} : {}),
+          dueDate: x.dueDate,
+          name: x.name,
+          amount: x.amount,
+        }));
+      const unpaid = after.items.find(
+        (x) => x.kind === "boarding" && x.remaining > 0,
+      );
+      const last =
+        after.items.filter((x) => x.kind === "boarding").at(-1)?.cycleKey ||
+        h.accountAnchor;
+      h.dueDate = unpaid?.cycleKey || nextMonth(last);
+      h.updatedAt = now;
+      refreshAccountBalance(s, h, today, now);
+      ownerId = h.ownerId;
+      break;
+    }
+    case "income.collect": {
+      // إسطبلي (الجولة ٣١، م١ وم٢ وم٥ وم٨): الأمر القديم «income.collect» متوقف. الواجهة لا ترسله، وكل دفعة تُسجَّل بـ«income.pay»
+      // من «كشف الحساب والدفعات». كان يقبل سندًا بالرسم الكامل لدورة محسوبة بالأيام، ويقدّم بداية الاحتساب فيُسقط إيراد ق-1،
+      // ويغيّر تاريخ «رصيد سابق». السندات القديمة المحفوظة تبقى مقروءة في الكشف كما هي. الخيل يُقرأ أولًا: معرّف خيل من إسطبل
+      // آخر يبقى ردّه «غير موجود» كبقية الأوامر (فحص العزل).
+      find(s, "horses", id);
+      ensure(false, INCOME_COLLECT_RETIRED);
+      break;
+    }
+    case "profile.save": {
+      const u = find(s, "users", a.uid);
+      u.displayName = safeName(d.displayName);
+      ensure(u.displayName, "أكمل الاسم");
+      u.phoneNumber = safePhone(d.phoneNumber);
+      ownerId = a.uid;
+      break;
+    }
+    case "settings.save":
+      ensure(a.role === "admin", "الإعدادات لمالك الإسطبل فقط");
+      put(s, "settings", {
+        ...s.settings.find(x=>x.id==="main"),
+        id: "main",
+        // إسطبلي: نفس قيود اسم الإسطبل عند الإنشاء (بلا رموز اتجاه مخفية، حتى 60 حرفًا).
+        stableName: cleanText(d.stableName, "اسم الإسطبل", 2, 60),
+        phone: text(d.phone),
+        address: text(d.address),
+        // إسطبلي (المرحلة ٣): المدينة والحي ورقم واتساب من نفس شاشة بيانات الإسطبل. المدينة لا تُفرَّغ بعد كتابتها.
+        ...(d.city !== undefined ? { city: required(text(d.city, LAYER_LIMITS.cityMax), "المدينة") } : {}),
+        ...(d.district !== undefined ? { district: text(d.district, LAYER_LIMITS.districtMax) } : {}),
+        ...(d.whatsapp !== undefined ? { whatsapp: cleanWhatsapp(d.whatsapp) } : {}),
+        updatedAt: now,
+      });
+      break;
+    default:
+      if (timingActions.has(c.action)) { ownerId = applyTimingCommand(s, a, c, now, today); break; }
+      ensure(serviceActions.has(c.action), "عملية غير معروفة");
+      ownerId = applyServiceCommand(s, a, c, now, today);
+  }
+  if(stockMeal) {
+    const movement=s.inventoryTransactions.find(t=>t.id===c.requestId);
+    const after=stockCents(stockMeal);
+    if(movement) movement.stockDeltaCents=beforeStock==null || after==null ? null : after-beforeStock;
+  }
+  for(const meal of s.mealTypes)validateBatchBalance(meal);
+  if (financialActions.has(c.action)||["finance.setup","expense.start","expense.salary.settle-history"].includes(c.action)) refreshPeriod(s, today);
+  s.activities.push({
+    id: c.requestId,
+    action: c.action,
+    performedBy: a.uid,
+    performedByName: a.displayName,
+    ...(ownerId ? { ownerId } : {}),
+    createdAt: now,
+  });
+  return s;
+}

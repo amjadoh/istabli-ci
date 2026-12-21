@@ -1,0 +1,393 @@
+import { createHash } from "node:crypto";
+import {
+  FieldPath,
+  Timestamp,
+  type Firestore,
+  type QueryDocumentSnapshot,
+  type Transaction,
+} from "firebase-admin/firestore";
+import { HttpsError } from "./localized-error";
+import { onCall } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import {
+  onDocumentWritten,
+} from "firebase-functions/v2/firestore";
+import { needs } from "./operate-needs";
+import { applyCommand, collections, ensure, type State, type Collection } from "./domain";
+import { storageCollection } from "./records";
+import { readSynchronizationState } from "./synchronization-state";
+import { consumeScheduledFeeding, hasPendingFeeding } from "./feeding-stock";
+import { refreshScheduledServices } from "./scheduled-period";
+import { previousFeedingDay } from "./feeding";
+import {
+  collectionDueAlerts,
+  stockAlert,
+  eligibleStaff,
+  eligibleAlertRecipient,
+  riyadhClock,
+  type StaffAlert,
+  alertTexts,
+  storedAlertText,
+} from "./alerts";
+import { appointmentDue } from "./push-events";
+import { queueAppointment, retentionExpiry } from "./push-server";
+import { horseAccount } from "./accounts";
+import { resolveAccess } from "./access";
+import { stableIdOf, stablePath, memberPath } from "./stables";
+import { messageRecipient, validateManagementMessage } from "./management-message";
+
+const digest = (s: string) =>
+  createHash("sha256").update(s).digest("hex").slice(0, 40);
+/** عدد الإسطبلات في كل صفحة من صفحات المهام المجدولة. */
+export const STABLE_PAGE = 50;
+/** أقصى عدد لمعاملات مزامنة التغذية قبل إغلاق الشهر (سبعة أيام في كل معاملة: قرابة سنة). */
+export const FEEDING_CATCH_UP_ROUNDS = 60;
+export function notificationFunctions(
+  db: Firestore,
+  databaseId: string,
+  options: { region: string; maxInstances: number },
+  verify: (request: any) => Promise<any>,
+) {
+  // إسطبلي: كل الدوال التالية تعمل داخل إسطبل واحد (base = stables/{stableId}) ولا تقرأ ولا تكتب خارجه.
+  const readState = readSynchronizationState.bind(null, db);
+  function saveChanges(
+    tx: Transaction,
+    base: string,
+    before: State,
+    after: State,
+    names: readonly Collection[],
+  ) {
+    let count = 0;
+    for (const name of names) {
+      const old = new Map(before[name].map((x) => [x.id, JSON.stringify(x)]));
+      for (const row of after[name])
+        if (old.get(row.id) !== JSON.stringify(row)) {
+          count++;
+          const { id, ...data } = row;
+          for (const k of ["createdAt", "updatedAt"])
+            if (typeof data[k] === "string")
+              data[k] = Timestamp.fromDate(new Date(data[k]));
+          tx.set(db.doc(`${base}/${storageCollection(name)}/${id}`), data);
+        }
+    }
+    ensure(count <= 450, "حجم المزامنة يحتاج تقسيمًا؛ لم تُحفظ حركة جزئية");
+  }
+  function createAlerts(
+    tx: Transaction,
+    base: string,
+    alerts: StaffAlert[],
+    users: State["users"],
+    now: string,
+  ) {
+    // Event IDs are deterministic, and the event marker is written atomically with all recipient alerts.
+    for (const alert of alerts)
+      for (const u of users.filter((user) => eligibleAlertRecipient(alert, user))) {
+        const {english,...original}=alert;
+        // إسطبلي (الجولة ٢٩، D64): يُحفظ النصان، والقارئ يرى نص لغته الحالية.
+        const localizedAlert={...original,...(english ? storedAlertText(alertTexts(original,english),u.language) : {})};
+        const id = digest(alert.key);
+        tx.create(db.doc(`${base}/users/${u.id}/staffAlerts/${id}`), {
+          ...localizedAlert,
+          userId: u.id,
+          read: false,
+          createdAt: now,
+          deliveryState: "pending",
+        });
+      }
+  }
+  /**
+   * يمر على كل الإسطبلات صفحةً صفحة، ولكل إسطبل معاملته. فشل إسطبل لا يوقف الباقين:
+   * يُسجَّل، ثم تفشل المهمة في آخرها فقط كي تعيد الجدولة المحاولة (الإسطبلات الناجحة لا تتكرر حركتها).
+   */
+  async function eachStable(task: string, work: (stableId: string) => Promise<void>) {
+    const failed: string[] = [];
+    let last: QueryDocumentSnapshot | undefined;
+    for (;;) {
+      let query = db.collection("stables").orderBy(FieldPath.documentId()).limit(STABLE_PAGE);
+      if (last) query = query.startAfter(last);
+      const page = await query.get();
+      for (const stable of page.docs) {
+        try {
+          await work(stable.id);
+        } catch (e) {
+          failed.push(stable.id);
+          console.error(`${task}: stable ${stable.id} failed:`, e instanceof Error ? e.message : e);
+        }
+      }
+      if (page.size < STABLE_PAGE) break;
+      last = page.docs[page.docs.length - 1];
+    }
+    if (failed.length) throw new Error(`${task}: تعذرت معالجة ${failed.length} إسطبل`);
+  }
+  async function evaluateInventory(stableId: string, mealId?: string) {
+    const now = new Date().toISOString(),
+      base = stablePath(stableId);
+    await db.runTransaction(async (tx) => {
+      const state = await readState(tx, base, ["mealTypes", "users"]);
+      const meals = state.mealTypes.filter((m) => !mealId || m.id === mealId);
+      const old = await Promise.all(
+        meals.map((m) => tx.get(db.doc(`${base}/stockAlertState/${m.id}`))),
+      );
+      const events: StaffAlert[] = [];
+      for (let i = 0; i < meals.length; i++) {
+        const next = stockAlert(
+          meals[i],
+          old[i].exists ? (old[i].data() as any) : undefined,
+        );
+        if (JSON.stringify(old[i].data()) !== JSON.stringify(next.state))
+          tx.set(old[i].ref, next.state);
+        if (next.alert) events.push(next.alert);
+      }
+      ensure(
+        events.length * state.users.filter(eligibleStaff).length +
+          meals.length <=
+          450,
+        "حجم تنبيهات المخزون يحتاج تقسيمًا",
+      );
+      createAlerts(tx, base, events, state.users, now);
+    });
+  }
+  /** يسجّل صرف التغذية المجدول حتى أمس، سبعة أيام على الأكثر في المعاملة. يعيد true إن بقي صرف لم يُسجَّل بعد. */
+  async function sweepFeeding(stableId: string): Promise<boolean> {
+    const now = new Date().toISOString(),
+      today = riyadhClock(now).day,
+      base = stablePath(stableId);
+    return db.runTransaction(async (tx) => {
+      const before = await readState(tx, base, [
+        "horses",
+        "mealTypes",
+        "inventoryTransactions",
+      ]);
+      const scheduled=before.horses.some(h=>h.services?.some((sub:{schedule?:unknown})=>sub.schedule));
+      if(scheduled){
+        const extra:Collection[]=["expenses","expensePayments","income","financialPeriods","settings","visitorAccounts"];
+        const loaded=await readState(tx,base,extra);
+        for(const name of extra)before[name]=loaded[name];
+      }
+      const after = consumeScheduledFeeding(
+        before,
+        previousFeedingDay(today),
+        now,
+      );
+      const updates:Collection[]=["mealTypes","inventoryTransactions"];
+      if (scheduled && refreshScheduledServices(before, after, now)) {
+        updates.push("horses", "expenses", "financialPeriods");
+      }
+      saveChanges(tx,base,before,after,updates);
+      return hasPendingFeeding(after, previousFeedingDay(today));
+    });
+  }
+  /**
+   * إسطبلي (الجولة ٢٩): إغلاق الشهر يُرفض إن تأخر الصرف المجدول لصنف أكثر من سبعة أيام (domain.ts، hasPendingFeeding)،
+   * لأن كل معاملة تسجل سبعة أيام على الأكثر. فقبل معاملة الإغلاق نكرر المزامنة حتى يكتمل الصرف حتى أمس.
+   * الحد الأعلى للتكرار يمنع حلقة بلا نهاية إن تعذر التقدم؛ حينها يُرفض الإغلاق برسالته المعتادة وتعيده الجدولة.
+   */
+  async function catchUpFeeding(stableId: string, rounds = FEEDING_CATCH_UP_ROUNDS) {
+    for (let round = 0; round < rounds; round++)
+      if (!(await sweepFeeding(stableId))) return;
+  }
+  // رسائل الإدارة تُحفظ في صناديق المستلمين المختارين. مشغّل staffAlertPush يتولى إرسال إشعار الجهاز.
+  // إسطبلي: أخطاء التحقق تصل للمدير بنصها العربي (كانت تظهر «INTERNAL») كما في operate و manageMember.
+  const sendManagementMessage = onCall({ ...options, invoker: "public" }, async (request) => {
+    try {
+      return await sendManagement(request);
+    } catch (e) {
+      if (e instanceof HttpsError) throw e;
+      throw new HttpsError("failed-precondition", e instanceof Error ? e.message : "تعذر إرسال الرسالة");
+    }
+  });
+  async function sendManagement(request: any) {
+    const { identity } = await verify(request),
+      stableId = stableIdOf(request.data),
+      base = stablePath(stableId),
+      senderId = request.auth!.uid,
+      senderRef = db.doc(memberPath(stableId, senderId)),
+      membership = await senderRef.get();
+    // إسطبلي: العضوية في الإسطبل المطلوب أولاً (نفس الرفض لغير العضو وللإسطبل غير الموجود)، ثم صفة المدير أو نائبه فيه.
+    resolveAccess(identity, membership.exists ? membership.data() : undefined);
+    if(request.data.action==="history") return db.runTransaction(async tx=>{
+      const sender=await tx.get(senderRef);
+      ensure(resolveAccess(identity,sender.data())==="admin","سجل الإشعارات لمالك الإسطبل ونائبه فقط");
+      const sent=await tx.get(db.collection(base+"/staffAlertEvents").where("kind","==","management_message").orderBy("createdAt","desc").limit(50));
+      return {items:sent.docs.map(doc=>{
+        const row=doc.data();
+        return {id:doc.id,body:String(row.body||""),createdAt:String(row.createdAt||""),recipientCount:Number(row.recipientCount||0)};
+      })};
+    });
+    const input = validateManagementMessage(request.data, membership.data()),
+      now = new Date().toISOString(),
+      eventId = digest(`management_${senderId}_${input.requestId}`),
+      eventRef = db.doc(`${base}/staffAlertEvents/${eventId}`);
+    return db.runTransaction(async (tx) => {
+      const [sender, existing, ...recipients] = await Promise.all([
+        tx.get(senderRef),
+        tx.get(eventRef),
+        ...input.recipientIds.map((id) => tx.get(db.doc(memberPath(stableId, id)))),
+      ]);
+      resolveAccess(identity, sender.exists ? sender.data() : undefined);
+      validateManagementMessage(request.data, sender.data());
+      if (existing.exists)
+        return {
+          ok: true,
+          recipients: Number(existing.data()?.recipientCount || 0),
+          duplicate: true,
+        };
+      recipients.forEach((recipient) => {
+        const user = { ...recipient.data(), id: recipient.id } as any;
+        ensure(
+          recipient.exists && messageRecipient(user),
+          "أحد المستلمين غير نشط أو غير معتمد",
+        );
+      });
+      tx.create(eventRef, {
+        kind: "management_message",
+        senderId,
+        recipientIds: input.recipientIds,
+        recipientCount: recipients.length,
+        body: input.body,
+        createdAt: now,
+      });
+      recipients.forEach((recipient) =>
+        tx.create(db.doc(`${base}/users/${recipient.id}/staffAlerts/${eventId}`), {
+          key: `management_${senderId}_${input.requestId}`,
+          kind: "management_message",
+          ...storedAlertText(alertTexts({ title: "رسالة من إدارة الإسطبل", body: input.body },
+            { title: "Message from stable management", body: input.body }), (recipient.data() as any)?.language),
+          page: "notifications",
+          senderId,
+          userId: recipient.id,
+          read: false,
+          createdAt: now,
+          deliveryState: "pending",
+        }),
+      );
+      return { ok: true, recipients: recipients.length, duplicate: false };
+    });
+  }
+  async function queueAppointments(sid: string) {
+    const now = Date.now(), base = stablePath(sid);
+    const today = riyadhClock(new Date(now).toISOString()).day;
+    const end = riyadhClock(new Date(now + 7200000).toISOString()).day;
+    const bookings = await db.collection(base + "/bookings").where("date", ">=", today).where("date", "<=", end).get();
+    for (const snapshot of bookings.docs) {
+      if (!appointmentDue(snapshot.data(),now)) continue;
+      await queueAppointment(db,sid,snapshot.ref);
+    }
+  }
+  const synchronizeFeeding = onSchedule(
+    {
+      ...options,
+      schedule: "5 * * * *",
+      timeZone: "Asia/Riyadh",
+      retryCount: 3,
+    },
+    async () => {
+      await eachStable("synchronizeFeeding", async (stableId) => {
+        await sweepFeeding(stableId);
+        await evaluateInventory(stableId);
+        await queueAppointments(stableId);
+      });
+    },
+  );
+  const closeMonthlyReports = onSchedule(
+    { ...options, schedule: "0 0 1 * *", timeZone: "Asia/Riyadh", retryCount: 3 },
+    async event => {
+      const now = event.scheduleTime;
+      const first = riyadhClock(now).day.slice(0, 7) + "-01T12:00:00Z";
+      const month = new Date(Date.parse(first) - 86400000).toISOString().slice(0, 7);
+      await eachStable("closeMonthlyReports", async stableId => {
+        const base = stablePath(stableId);
+        if ((await db.doc(base + "/financialReports/" + month).get()).exists) return;
+        await catchUpFeeding(stableId);
+        await db.runTransaction(async tx => {
+          if ((await tx.get(db.doc(base + "/financialReports/" + month))).exists) return;
+          const state = await readState(tx, base, needs["finance.snapshot"]);
+          const next = applyCommand(state, { uid: "monthly-scheduler", role: "admin", displayName: "إغلاق الشهر" },
+            { action: "finance.snapshot", requestId: "close-month-" + month, data: { month } }, now);
+          saveChanges(tx, base, state, next, collections);
+        });
+      });
+    },
+  );
+  const remindCollections = onSchedule(
+    {
+      ...options,
+      schedule: "0 21 * * *",
+      timeZone: "Asia/Riyadh",
+      retryCount: 3,
+    },
+    async () => {
+      const now = new Date().toISOString(),
+        clock = riyadhClock(now);
+      if (clock.hour < 21) return;
+      await eachStable("remindCollections", (stableId) => db.runTransaction(async (tx) => {
+        const base = stablePath(stableId);
+        const state = await readState(tx, base, [
+          "horses",
+          "expenses",
+          "income",
+          "settings",
+          "users",
+        ]);
+        const owners = new Set<string>();
+        for (const horse of state.horses) {
+          if (horse.ownerId && horseAccount(state,horse,clock.day).items.some(item =>
+            item.remaining > 0 && item.dueDate < clock.day)) owners.add(horse.ownerId);
+        }
+        const queue = db.collection(base+"/pushReminders");
+        const weekAgo = new Date(Date.parse(clock.day)-7*86400000).toISOString().slice(0,10);
+        const cooling = await tx.get(queue.where("lastArrearsDay",">",weekAgo));
+        const settled = cooling.docs.filter(doc=>!owners.has(doc.data().ownerId));
+        for (const doc of cooling.docs) owners.delete(doc.data().ownerId);
+        const reminders = await Promise.all([...owners].map(async ownerId => {
+          const lastRef=db.doc(base+"/pushReminders/"+digest("arrears-clock:"+ownerId));
+          const ref=db.doc(base+"/pushReminders/"+digest("arrears:"+ownerId+":"+clock.day));
+          return {ownerId,lastRef,ref,ready:!(await tx.get(ref)).exists};
+        }));
+        const planned = collectionDueAlerts(state, clock.day);
+        const markers = await Promise.all(
+          planned.map((a) =>
+            tx.get(db.doc(`${base}/staffAlertEvents/${digest(a.key)}`)),
+          ),
+        );
+        const fresh = planned.filter((_, i) => !markers[i].exists);
+        // Existing receipts predate expireAt. Sweep a bounded page of each old format on Sunday.
+        const legacy = [];
+        if (new Date(clock.day).getUTCDay() === 0) {
+          const cutoff = Date.parse(now) - 90*86400000;
+          const old = await Promise.all([
+            tx.get(db.collection(base+"/pushDeliveries").where("startedAt","<",cutoff).limit(25)),
+            tx.get(queue.where("expiresAt","<",Timestamp.fromMillis(cutoff)).limit(25)),
+          ]);
+          legacy.push(...old.flatMap(group=>group.docs));
+        }
+        const writeCount = fresh.length * (state.users.filter(eligibleStaff).length + 1)
+          + settled.length + 2 * reminders.filter(r=>r.ready).length;
+        ensure(writeCount <= 450,"حجم تنبيهات الدفعات المستلمة يحتاج تقسيمًا");
+        for (const doc of legacy.slice(0,450-writeCount)) tx.delete(doc.ref);
+        for (const doc of settled) tx.delete(doc.ref);
+        for (const r of reminders) if (r.ready) {
+          const expireAt=retentionExpiry(Date.parse(now));
+          tx.set(r.lastRef,{ownerId:r.ownerId,lastArrearsDay:clock.day,expireAt});
+          tx.create(r.ref,{event:{kind:"arrears",stableId,ownerId:r.ownerId},expireAt,
+            expiresAt:Timestamp.fromMillis(Date.parse(now)+7200000)});
+        }
+        fresh.forEach((a) =>
+          tx.create(db.doc(`${base}/staffAlertEvents/${digest(a.key)}`), {
+            createdAt: now,
+            key: a.key,
+          }),
+        );
+        createAlerts(tx, base, fresh, state.users, now);
+      }));
+    },
+  );
+  const inventoryAlert = onDocumentWritten(
+    { ...options, database: databaseId, document: "stables/{stableId}/mealTypes/{mealId}" },
+    async (event) => {
+      if (event.data?.after.exists)
+        await evaluateInventory(event.params.stableId, event.params.mealId);
+    },
+  );
+  return { sendManagementMessage, closeMonthlyReports, synchronizeFeeding, remindCollections, inventoryAlert };
+}

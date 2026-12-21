@@ -1,0 +1,15 @@
+/* إسطبلي: شريط «بيئة تجربة» (istabli-qa بس). فوق كل شي، شفاف للمس، وتحت شريط حالة الجوال. */
+.qa-env-banner {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  inset-inline: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 800;
+  text-align: center;
+  color: #fff;
+  background: rgba(190, 30, 45, 0.88);
+}

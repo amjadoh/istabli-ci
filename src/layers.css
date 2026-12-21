@@ -1,0 +1,199 @@
+/* إسطبلي (المرحلة ٣): شاشات ما قبل الدخول — الترحيب، دليل الإسطبلات، صفحة الإسطبل، الدعوة، لوحة المشرف.
+   بنفس متغيرات ألوان التطبيق (فاتح وداكن)، ومقاس الجوال أولاً. */
+
+/* ---- شاشة الترحيب: صورة أقصر وختم إسطبلي، ثم ثلاثة اختيارات تظهر في أول الشاشة ---- */
+.hero.welcome-hero { height: 228px; }
+.welcome-hero .hero-copy { bottom: 16px; }
+.welcome-hero .hero-copy h1 { font-size: 34px; letter-spacing: -1px; }
+.welcome-hero .hero-copy p { color: #f3ebe1; font-weight: 600; text-shadow: 0 1px 8px #000a; }
+.hero > img.hero-seal { position: absolute; z-index: 1; inset-inline-end: 18px; bottom: 18px; width: 62px; height: 62px; border-radius: 17px; background: transparent; object-fit: contain; }
+.welcome { padding-top: 20px; }
+.welcome > .muted { margin: 6px 0 0; }
+.choices { display: grid; gap: 12px; margin: 22px 0 8px; }
+.choice-card {
+  width: 100%; min-height: 84px; display: flex; align-items: center; gap: 14px; text-align:start;
+  padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px;
+  background: var(--surface, #fdfbf8); color: var(--ink); font: inherit; cursor: pointer;
+}
+.choice-card:active { transform: scale(0.99); }
+.choice-card > svg:first-child { width: 46px; height: 40px; color: var(--muted); }
+.choice-card > span { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.choice-card b { font-size: 16px; font-weight: 800; }
+.choice-card small { font-size: 12px; line-height: 1.8; color: var(--muted); }
+.choice-card > svg:last-child { color: var(--muted); }
+.welcome-seal { width: 76px; height: 76px; border-radius: 20px; background: transparent; display: block; margin: 0 0 14px; }
+/* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): صفحة «عن إسطبلي» وصفحة إدارة المنصة تعرضان الشعار الكامل بارتفاع ٩٦ وعرضه تلقائي
+   (كانت العلامة المقصوصة ٧٦×٧٦). المقاس المربع أعلاه باقٍ لصورة شعار الإسطبل المرسلة في مراجعة المنصة. */
+img.welcome-seal[data-brand="site-logo"] { width: auto; height: 96px; }
+.welcome-links { display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: center; margin: 0 0 26px; }
+.text-link {
+  border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 4px; min-height: 40px; padding: 8px 4px; cursor: pointer;
+}
+a.text-link { display: inline-flex; align-items: center; }
+
+
+/* ---- بوابة الإسطبل: بطاقة حية وشعار ---- */
+.stable-preview {
+  display: flex; align-items: center; gap: 12px; text-align:start; margin: 0 0 16px; padding: 12px 14px;
+  border: 1px dashed var(--line); border-radius: 16px; background: var(--surface, #fdfbf8);
+}
+.stable-preview > div { min-width: 0; display: grid; gap: 2px; }
+.stable-preview b { font-size: 15px; overflow-wrap: anywhere; }
+.stable-preview small { color: var(--muted); font-size: 11px; }
+.stable-avatar {
+  flex: none; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; overflow: hidden;
+  background: var(--ink); color: var(--paper); font-size: 22px; font-weight: 800;
+}
+.stable-avatar.small { width: 38px; height: 38px; border-radius: 11px; font-size: 16px; }
+.stable-avatar.large { width: 76px; height: 76px; border-radius: 20px; font-size: 32px; }
+.stable-avatar img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.image-pick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 15px; text-align:start; }
+.image-pick > label, .image-pick > button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 8px 14px; border-radius: 11px;
+  border: 1px solid var(--line); background: var(--surface, #fdfbf8); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.image-pick input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.image-pick > label:focus-within { outline: 2px solid var(--gold, #8a7564); outline-offset: 2px; }
+.image-pick small { flex-basis: 100%; color: var(--muted); font-size: 11px; line-height: 1.8; }
+.stable-gate-item .stable-avatar { margin-inline-end: 2px; }
+.stable-gate-item > span:not(.stable-avatar) { flex: 1; }
+/* شاشة «اختر الإسطبل» فقط: الشعار كاملاً داخل المربع بلا قص */
+.stable-gate-item .stable-avatar img { object-fit: contain; }
+
+/* ---- دليل الإسطبلات ---- */
+.layer { padding-bottom: 40px; }
+.layer h1 { font-size: 26px; line-height: 1.6; margin: 0 0 4px; }
+.layer h2 { font-size: 16px; }
+.layer-back { display: inline-flex; align-items: center; gap: 4px; margin: -6px 0 10px; }
+.directory-search { display: flex; gap: 8px; margin: 16px 0 8px; }
+.directory-search input {
+  flex: 1; min-width: 0; min-height: 46px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  background: var(--surface, #fdfbf9); color: var(--ink); font: inherit; font-size: 13px;
+}
+.directory-search button {
+  flex: none; min-height: 46px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--ink); color: var(--paper);
+  font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.directory-list { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.directory-card {
+  width: 100%; display: flex; gap: 12px; align-items: flex-start; text-align:start; padding: 14px;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--surface, #fdfbf9); color: var(--ink); font: inherit; cursor: pointer;
+}
+.directory-card > span:last-child { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.directory-card b { font-size: 15px; overflow-wrap: anywhere; }
+.directory-card small { color: var(--muted); font-size: 12px; }
+.directory-card p {
+  margin: 2px 0 0; font-size: 12px; line-height: 1.8; color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.empty-state { text-align: center; padding: 34px 12px; color: var(--muted); line-height: 2; }
+.empty-state b { display: block; color: var(--ink); font-size: 15px; }
+
+/* ---- صفحة الإسطبل العامة ---- */
+.public-cover { width: calc(100% + 44px); margin: -25px -22px 0; height: 190px; object-fit: cover; display: block; background: var(--surface-2, #f3ebe1); }
+.public-head { display: flex; align-items: center; gap: 14px; margin: 16px 0 6px; }
+.public-head.over-cover { margin-top: -30px; }
+.public-head.over-cover .stable-avatar { box-shadow: 0 0 0 4px var(--paper); }
+.public-head > div { min-width: 0; }
+.public-head h1 { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+.public-description { white-space: pre-line; line-height: 2; font-size: 13px; overflow-wrap: anywhere; }
+.service-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.service-list li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.service-list li:last-child { border-bottom: 0; }
+.service-list small { color: var(--muted); display: block; }
+.service-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.service-list b { white-space: nowrap; }
+a.button { text-decoration: none; }
+.link-box {
+  direction: ltr; text-align:end; font-size: 11px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--surface-2, #f3ebe1); color: var(--ink); overflow-wrap: anywhere; user-select: all; margin: 8px 0 0;
+}
+.invite-hero { text-align: center; padding: 26px 0 4px; }
+.invite-hero .welcome-seal, .invite-hero .stable-avatar { margin: 0 auto 14px; }
+.invite-hero h1 { font-size: 23px; }
+.invite-hero p { line-height: 2; }
+.tracking { font-size: 26px; font-weight: 800; letter-spacing: 3px; direction: ltr; text-align: center; margin: 12px 0; }
+.check-row { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.9; margin: 0 0 15px; }
+.check-row input { width: 20px; height: 20px; margin-top: 4px; flex: none; }
+.status-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; font-size: 13px; }
+.cover-preview { width: 100%; height: 130px; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); display: block; margin: 0 0 10px; }
+.invite-row { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.invite-row:last-child { border-bottom: 0; }
+.invite-links .button { min-height: 44px; margin-top: 8px; }
+.invite-row .danger-text { margin-top: 8px; }
+
+/* ---- لوحة مشرف المنصة ---- */
+.platform-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 14px -22px 6px; padding: 0 22px 6px; scrollbar-width: none; }
+.platform-tabs button {
+  flex: none; min-height: 40px; padding: 6px 13px; border-radius: 20px; border: 1px solid var(--line);
+  background: var(--surface, #fdfbf9); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.platform-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.platform-tabs button i { font-style: normal; margin-inline-start: 5px; padding: 1px 7px; border-radius: 10px; background: var(--coral-soft, #f6e3db); color: var(--coral, #943f29); font-size: 11px; }
+.counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+.counts > button {
+  display: grid; gap: 2px; padding: 12px 6px; text-align: center; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface, #fdfbf9); color: var(--ink); font: inherit; cursor: pointer;
+}
+.counts b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.counts small { color: var(--muted); font-size: 11px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0; font-size: 12px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.unread-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--coral, #c2573d); margin-inline-end: 6px; }
+.header-account { display: flex; align-items: center; gap: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .choice-card, .directory-card { transition: transform 0.12s ease, border-color 0.12s ease; }
+}
+
+/* إسطبلي: شريط «بيانات تجريبية» ومدخلها الهادئ في «بيانات الإسطبل». */
+.sample-banner {
+  font-size: 12px;
+  padding: 7px 12px;
+  background: var(--gold-soft, #f4ead2);
+  color: var(--ink, #3b2f1a);
+  text-align: center;
+}
+.sample-data { margin-top: 12px; }
+.sample-data .link-button {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  color: var(--muted, #735f4f);
+  text-decoration: underline;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sample-data .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+/* إسطبلي: شارة «قائمة» على صورة الحساب في رأس التطبيق: منها الإعدادات وبقية الأقسام. */
+.account-menu-toggle { position: relative; }
+.account-menu-badge { position: absolute; top: 24px; inset-inline-start: calc(50% + 6px); width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; background: var(--paper); color: var(--ink); border: 1.5px solid var(--line); box-shadow: 0 2px 6px #0003; }
+.trial-card { display: grid; gap: 10px; border-style: dashed; }
+.trial-card h2 { margin: 0; font-size: 16px; }
+.trial-card p { margin: 0; }
+.trial-card .button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.trial-card .sample-data { text-align: center; }
+
+/* إسطبلي: حقل الشهر في أندرويد يعرض اسم الشهر كاملاً («November 2026»)؛ كان يُقص أوله في الشاشات الضيقة. */
+.period .month-select {
+  flex: none; min-width: min(14em, 60vw); max-width: 100%; min-height: 44px;
+  padding: 5px 12px; direction: inherit; text-align: center; font: inherit;
+  background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 13px;
+}
+
+/* إسطبلي: في تطبيق أندرويد يمتد المحتوى تحت شريط الحالة؛ شريط «بيانات تجريبية» يأخذ هامشه، والرأس بعده لا يكرره. */
+.sample-banner { padding-top: max(7px, calc(env(safe-area-inset-top) + 4px)); }
+.sample-banner + header, .sample-banner ~ header { padding-top: 10px; }
+
+.report-fields { border: 0; margin: 0; padding: 0; min-width: 0; }
+
+.legal-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.legal-page { min-width: 0; overflow-wrap: anywhere; }
+.legal-page dl { border-block-end: 1px solid var(--line); padding-block: .5rem; }
+.legal-page dt { font-weight: bold; }
+.legal-page dd { margin-inline-start: 0; margin-block-end: .5rem; }
+.legal-links a, .legal-page a { color: var(--ink); text-decoration: underline; }
