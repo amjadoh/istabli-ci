@@ -679,7 +679,11 @@ export const serverMessages = {
   "monthNotOpenForEditing": {
     "ar": "الشهر غير مفتوح للتعديل",
     "en": "The month is not open for editing."
+  },  "monthAutoRecloseEarly": {
+    "ar": "لم تنتهِ مهلة تعديل هذا الشهر بعد",
+    "en": "This month's editing window has not ended yet."
   },
+
   // إسطبلي (D-021، T-091): نقل ملكية الخيل. الإنجليزي ينراجع مع أحمد (T-056).
   "ownerTransferRequired": {
     "ar": "على الخيل مبلغ أو حجز برسوم: اختر هل المبلغ ينتقل للمالك الجديد أو يبقى على المالك الحالي.",

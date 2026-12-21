@@ -2,6 +2,7 @@ import type { State, Row } from "./domain";
 import { ensure } from "./domain";
 import {stockWindow} from "./stock-values";
 import { financialSummary } from "./finance";
+import { businessDay } from "./dates";
 
 export const financialActions = new Set([
   "stock.purchase",
@@ -64,6 +65,19 @@ export function basis(s: State) {
     ),
   );
 }
+/** إسطبلي (G-02، قرار أمجد ٢١ ديسمبر): شهر فُتح للتعديل يُقفل تلقائيًا في نهاية الشهر الذي يلي شهر فتحه.
+ *  تعيد آخر يوم يبقى فيه مفتوحًا (مثال: فُتح 3 نوفمبر = يبقى حتى 31 ديسمبر)، أو نصًا فارغًا لشهر غير مفتوح للتعديل. */
+export function reopenDeadline(p: Row) {
+  const opened = businessDay(p.reopenedAt);
+  if (p.closed || !p.reopened || !/^\d{4}-\d{2}-\d{2}$/.test(opened)) return "";
+  const [y, m] = followingMonth(opened.slice(0, 7)).split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+/** الأشهر المفتوحة للتعديل التي انتهت مهلتها قبل اليوم. */
+export const expiredReopened = (periods: Row[], today: string) =>
+  periods.filter((p) => { const last = reopenDeadline(p); return !!last && last < today; }).map((p) => String(p.id)).sort();
+/** أيام التنبيه قبل الإقفال التلقائي لشهر مفتوح للتعديل (G-02: «تنبيه قبلها بيومين»). */
+export const REOPEN_ALERT_DAYS = 2;
 export function closePeriods(s: State, today: string) {
   const month = today.slice(0, 7);
   // إسطبلي (D-011): شهر فتحه مالك الإسطبل أو نائبه للتعديل يبقى مفتوح لين يقفله هو (finance.reclose).

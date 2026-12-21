@@ -21,6 +21,7 @@ import { stockWindow } from "./stock-values";
 import {
   financialActions,
   closePeriods,
+  expiredReopened,
   refreshPeriod,
   assertOpenPeriod,
   basis as periodBasis,
@@ -139,6 +140,8 @@ export const MONTH_EDIT_ADMIN = "تعديل الشهر المقفل لمالك �
 export const MONTH_NOT_CLOSED = "الشهر غير مقفل";
 export const MONTH_NOT_REOPENED = "الشهر غير مفتوح للتعديل";
 export const MONTHLY_SCHEDULER = "monthly-scheduler";
+/** إسطبلي (G-02): الإقفال التلقائي لشهر مفتوح للتعديل لا يسبق نهاية مهلته. */
+export const MONTH_AUTO_RECLOSE_EARLY = "لم تنتهِ مهلة تعديل هذا الشهر بعد";
 /** تقرير انحفظ قبل ما ينتهي شهره (نسخة مؤقتة يستبدلها الإقفال التلقائي). */
 export const reportIsInterim = (r: Record<string, any>, month: string) => {
   if (r.interim) return true;
@@ -1688,12 +1691,15 @@ export function applyCommand(
       monthlyExpense({ id: "validation", cost: 0 }, month);
       const p = s.financialPeriods.find((x) => x.id === month);
       ensure(p && !p.closed && p.reopened, MONTH_NOT_REOPENED);
+      // إسطبلي (G-02، قرار أمجد ٢١ ديسمبر): الإقفال التلقائي من المهمة المجدولة وحدها، وبعد انتهاء المهلة (نهاية الشهر الذي يلي شهر الفتح).
+      const auto = d.auto === true;
+      if (auto) ensure(a.uid === MONTHLY_SCHEDULER && expiredReopened([p!], today).length === 1, MONTH_AUTO_RECLOSE_EARLY);
       const live = { ...s, financialPeriods: s.financialPeriods.filter((x) => x.id !== month) } as State;
       const summary = structuredClone(financialSummary(live, month, today));
       Object.assign(summary, stockWindow(s, month));
       const before = p!.edits?.filter((x: Row) => x.kind === "reopen").at(-1)?.before || null;
       Object.assign(p!, { closed: true, reopened: false, summary, basis: periodBasis(s), reclosedAt: now,
-        edits: [...(p!.edits || []), { kind: "reclose", at: now, by: a.uid, byName: a.displayName, before, after: monthFigures(summary) }] });
+        edits: [...(p!.edits || []), { kind: "reclose", at: now, by: a.uid, byName: a.displayName, ...(auto ? { auto: true } : {}), before, after: monthFigures(summary) }] });
       const report = s.financialReports.find((r) => r.id === month);
       if (report) {
         const movement = monthMovement(live, month, summary);

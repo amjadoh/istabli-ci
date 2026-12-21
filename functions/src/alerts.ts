@@ -3,8 +3,9 @@ import { FINANCE } from "./finance-terms";
 import type { Row, State } from "./domain";
 import { horseAccount } from "./accounts";
 import { isPrivateHorse } from "./services";
+import { reopenDeadline, REOPEN_ALERT_DAYS } from "./periods";
 export type AlertKind =
-  "collection_due" | "stock_low" | "stock_empty" | "app_update" | "app_feedback" | "management_message" | "feedback_resolved";
+  "collection_due" | "stock_low" | "stock_empty" | "app_update" | "app_feedback" | "management_message" | "feedback_resolved" | "month_reclose";
 export type StaffAlert = {
   key: string;
   kind: AlertKind;
@@ -88,7 +89,7 @@ export const eligiblePrimaryAdmin = (u: Row) =>
   u.role === "admin" &&
   u.primary === true;
 export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
-  alert.kind === "app_feedback" ? eligibleStaff(u) && u.role === "admin" : alert.kind === "app_update"
+  alert.kind === "app_feedback" || alert.kind === "month_reclose" ? eligibleStaff(u) && u.role === "admin" : alert.kind === "app_update"
     ? alert.channel === "beta"
       ? eligiblePrimaryAdmin(u)
       : eligiblePushUser(u)
@@ -97,7 +98,7 @@ export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
     : eligibleStaff(u);
 export const allowedAlertKinds = (u: Row): AlertKind[] =>
   eligibleStaff(u)
-    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const]:[])]
+    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const, "month_reclose" as const]:[])]
     : eligiblePushUser(u)
       ? ["app_update", "management_message", "feedback_resolved"]
       : eligibleMessageMember(u) ? ["management_message"] : [];
@@ -122,7 +123,7 @@ export function deviceWantsAlert(
   return (
     device.enabled === true &&
     Number(device.sessionExpiresAt) > now &&
-    (["app_feedback", "management_message", "feedback_resolved"].includes(alert.kind) || !device.kinds || device.kinds.includes(alert.kind)) &&
+    (["app_feedback", "management_message", "feedback_resolved", "month_reclose"].includes(alert.kind) || !device.kinds || device.kinds.includes(alert.kind)) &&
     (alert.kind !== "app_update" ||
       Number(device.installedVersionCode || 0) < Number(alert.versionCode))
   );
@@ -146,6 +147,29 @@ export function collectionDueAlerts(s: State, today: string): StaffAlert[] {
         amount: Math.round(remaining * 100) / 100,
       },
     ];
+  });
+}
+const MONTH_NAMES: [string, string][] = [["يناير", "January"], ["فبراير", "February"], ["مارس", "March"], ["أبريل", "April"], ["مايو", "May"], ["يونيو", "June"],
+  ["يوليو", "July"], ["أغسطس", "August"], ["سبتمبر", "September"], ["أكتوبر", "October"], ["نوفمبر", "November"], ["ديسمبر", "December"]];
+/** إسطبلي (G-02، قرار أمجد ٢١ ديسمبر): تنبيه مالك الإسطبل ونائبه قبل الإقفال التلقائي لشهر مفتوح للتعديل بيومين. مرة واحدة لكل مهلة. */
+export function reopenedCloseAlerts(periods: Row[], today: string): StaffAlert[] {
+  return periods.flatMap((p) => {
+    const last = reopenDeadline(p);
+    if (!last || today > last) return [];
+    const from = new Date(Date.parse(last + "T00:00:00Z") - REOPEN_ALERT_DAYS * 86400000).toISOString().slice(0, 10);
+    if (today < from) return [];
+    const [year, month] = String(p.id).split("-"), names = MONTH_NAMES[Number(month) - 1];
+    if (!names) return [];
+    const day = (d: string) => "\u2066" + d + "\u2069";
+    return [{
+      key: `reopen_close_${p.id}_${last}`,
+      kind: "month_reclose" as const,
+      title: "إقفال تلقائي قريب لشهر مفتوح للتعديل",
+      body: `شهر ${names[0]} ${day(year)} مفتوح للتعديل، وسيُقفل تلقائيًا في نهاية يوم ${day(last)}. أكمل التصحيح ثم أقفله قبل ذلك.`,
+      english: { title: "A month open for editing will close automatically soon",
+        body: `${names[1]} ${year} is open for editing and will close automatically at the end of ${last}. Finish the corrections and close it before then.` },
+      page: "notifications" as const,
+    }];
   });
 }
 export function stockAlert(
@@ -198,6 +222,7 @@ export function pushCopy(kind: "app_update", channel: "stable" | "beta", stableN
 export function pushCopy(kind: Exclude<AlertKind, "app_update">): {title: string; body: string};
 export function pushCopy(kind: AlertKind, channel?: "stable" | "beta", stableName?: string) {
   if(kind==="app_feedback")return {title:"بلاغ جديد على تطبيق إسطبلي",body:"وصل بلاغ جديد. افتح التطبيق لمراجعته."};
+  if(kind==="month_reclose")return {title:"إقفال تلقائي قريب لشهر مفتوح للتعديل",body:"افتح إسطبلي لإكمال التصحيح وإقفال الشهر."};
   if (kind === "app_update")
     return {
       title: (channel === "beta" ? "تحديث تجريبي جديد" : "تحديث جديد") + " · " + stableName,

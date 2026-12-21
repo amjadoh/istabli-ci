@@ -3024,6 +3024,8 @@ export const ar = {
   "closedMonthEditLog": "سجل التعديل بعد الإقفال",
   "reopenedBy": "فتحه {name} للتعديل في {date}: {reason}",
   "reclosedBy": "أقفله {name} في {date}. الإيرادات قبل: {before} ر.س، وبعد: {after} ر.س",
+  "reclosedAutomatically": "أُقفل تلقائيًا في {date} بعد انتهاء مهلة التعديل. الإيرادات قبل: {before} ر.س، وبعد: {after} ر.س",
+  "monthAutoCloseOn": "يُقفل تلقائيًا في نهاية يوم {date}.",
   "reasonForEditRequired": "سبب التعديل (مطلوب)",
   "chargedOnSchedule": "تُحتسب حسب الجدول",
   "chargedAfterConfirmation": "تُحتسب بعد التأكيد",

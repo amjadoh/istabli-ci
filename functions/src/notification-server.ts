@@ -14,6 +14,7 @@ import {
 } from "firebase-functions/v2/firestore";
 import { needs } from "./operate-needs";
 import { applyCommand, collections, ensure, MONTHLY_SCHEDULER, reportIsInterim, type State, type Collection } from "./domain";
+import { expiredReopened, reopenDeadline } from "./periods";
 import { storageCollection } from "./records";
 import { readSynchronizationState } from "./synchronization-state";
 import { consumeScheduledFeeding, hasPendingFeeding } from "./feeding-stock";
@@ -21,6 +22,7 @@ import { refreshScheduledServices } from "./scheduled-period";
 import { previousFeedingDay } from "./feeding";
 import {
   collectionDueAlerts,
+  reopenedCloseAlerts,
   stockAlert,
   eligibleStaff,
   eligibleAlertRecipient,
@@ -289,6 +291,40 @@ export function notificationFunctions(
       });
     },
   );
+  // إسطبلي (G-02، قرار أمجد ٢١ ديسمبر): شهر فُتح للتعديل ونُسي يُقفل تلقائيًا في نهاية الشهر الذي يلي شهر فتحه، وقبلها بيومين تنبيه لمالك الإسطبل ونائبه.
+  const monthScheduler = { uid: MONTHLY_SCHEDULER, role: "admin" as const, displayName: "إقفال تلقائي" };
+  async function reopenedMonths(stableId: string) {
+    const found = await db.collection(`${stablePath(stableId)}/${storageCollection("financialPeriods")}`).where("reopened", "==", true).get();
+    return found.docs.map((d) => ({ ...(d.data() as Record<string, unknown>), id: d.id }));
+  }
+  async function recloseExpiredMonths(stableId: string, now: string) {
+    const base = stablePath(stableId), today = riyadhClock(now).day;
+    const months = expiredReopened(await reopenedMonths(stableId), today);
+    if (!months.length) return;
+    await catchUpFeeding(stableId);
+    for (const month of months)
+      await db.runTransaction(async (tx) => {
+        const state = await readState(tx, base, needs["finance.reclose"]);
+        const period = state.financialPeriods.find((x) => x.id === month);
+        if (!period || !expiredReopened([period], today).length) return;
+        const next = applyCommand(state, monthScheduler,
+          { action: "finance.reclose", requestId: "auto-reclose-" + month + "-" + reopenDeadline(period), data: { month, auto: true } }, now);
+        saveChanges(tx, base, state, next, collections);
+      });
+  }
+  async function alertReopenedMonths(stableId: string, now: string) {
+    const base = stablePath(stableId);
+    const planned = reopenedCloseAlerts(await reopenedMonths(stableId), riyadhClock(now).day);
+    if (!planned.length) return;
+    await db.runTransaction(async (tx) => {
+      const markers = await Promise.all(planned.map((a) => tx.get(db.doc(`${base}/staffAlertEvents/${digest(a.key)}`))));
+      const fresh = planned.filter((_, i) => !markers[i].exists);
+      if (!fresh.length) return;
+      const state = await readState(tx, base, ["users"]);
+      fresh.forEach((a) => tx.create(db.doc(`${base}/staffAlertEvents/${digest(a.key)}`), { createdAt: now, key: a.key }));
+      createAlerts(tx, base, fresh, state.users, now);
+    });
+  }
   const closeMonthlyReports = onSchedule(
     { ...options, schedule: "0 0 1 * *", timeZone: "Asia/Riyadh", retryCount: 3 },
     async event => {
@@ -296,6 +332,10 @@ export function notificationFunctions(
       const first = riyadhClock(now).day.slice(0, 7) + "-01T12:00:00Z";
       const month = new Date(Date.parse(first) - 86400000).toISOString().slice(0, 7);
       await eachStable("closeMonthlyReports", async stableId => {
+        await closeMonth(stableId);
+        await recloseExpiredMonths(stableId, now);
+      });
+      async function closeMonth(stableId: string) {
         const base = stablePath(stableId);
         // إسطبلي (D-011): تقرير حفظه مالك الإسطبل قبل نهاية الشهر نسخة مؤقتة، والإقفال التلقائي يحفظ النهائية مكانها.
         const final = (doc: { exists: boolean; data: () => any }) => doc.exists && !reportIsInterim(doc.data() || {}, month);
@@ -308,7 +348,7 @@ export function notificationFunctions(
             { action: "finance.snapshot", requestId: "close-month-" + month, data: { month } }, now);
           saveChanges(tx, base, state, next, collections);
         });
-      });
+      }
     },
   );
   const remindCollections = onSchedule(
@@ -322,7 +362,7 @@ export function notificationFunctions(
       const now = new Date().toISOString(),
         clock = riyadhClock(now);
       if (clock.hour < 21) return;
-      await eachStable("remindCollections", (stableId) => db.runTransaction(async (tx) => {
+      const remind = (stableId: string) => db.runTransaction(async (tx) => {
         const base = stablePath(stableId);
         const state = await readState(tx, base, [
           "horses",
@@ -381,7 +421,12 @@ export function notificationFunctions(
           }),
         );
         createAlerts(tx, base, fresh, state.users, now);
-      }));
+      });
+      await eachStable("remindCollections", async (stableId) => {
+        await remind(stableId);
+        await alertReopenedMonths(stableId, now);
+        await recloseExpiredMonths(stableId, now);
+      });
     },
   );
   const inventoryAlert = onDocumentWritten(

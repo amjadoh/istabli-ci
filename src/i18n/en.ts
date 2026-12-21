@@ -3025,6 +3025,8 @@ export const en = {
   "closedMonthEditLog": "Edits after closing",
   "reopenedBy": "{name} opened it for editing on {date}: {reason}",
   "reclosedBy": "{name} closed it on {date}. Revenue before: SAR {before}, after: SAR {after}",
+  "reclosedAutomatically": "Closed automatically on {date} after the editing window ended. Revenue before: SAR {before}, after: SAR {after}",
+  "monthAutoCloseOn": "It closes automatically at the end of {date}.",
   "reasonForEditRequired": "Reason for the edit (required)",
   "chargedOnSchedule": "Charged on schedule",
   "chargedAfterConfirmation": "Charged after confirmation",

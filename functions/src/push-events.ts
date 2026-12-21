@@ -11,6 +11,8 @@ export const pushCopy = {
   boarding_rejected: ["تعذّر قبول طلب الإيواء", "افتح طلباتك للاطلاع على التفاصيل.", "my_requests"],
   app_feedback: ["بلاغ جديد", "افتح صندوق البلاغات للاطلاع عليه.", "feedback"],
   management_message: ["رسالة من إدارة الإسطبل", "افتح الإشعارات لقراءة الرسالة.", "notifications"],
+  // إسطبلي (G-02): تنبيه قبل الإقفال التلقائي لشهر مفتوح للتعديل، لمالك الإسطبل ونائبه.
+  month_reclose: ["إقفال تلقائي قريب لشهر مفتوح للتعديل", "افتح الإشعارات للاطلاع على الموعد.", "notifications"],
   stock_low: ["انخفاض المخزون", "وصل أحد الأصناف إلى حد التنبيه.", "inventory"],
   stock_empty: ["نفاد المخزون", "افتح المخزون لمراجعة الصنف.", "inventory"],
   collection_due: [FINANCE.taskCollection, `افتح الدفعات المستلمة لمراجعة «${FINANCE.today}».`, "collections"],
@@ -66,7 +68,7 @@ export function pushRecipients(event: PushEvent, members: Row[]) {
     if (event.ownerId && ["booking_moved","booking_confirmed","booking_rejected","booking_cancelled","fee_waived","appointment","arrears","boarding_offer","boarding_approved","boarding_rejected"].includes(event.kind) && ["owner","viewer"].includes(u.role)) return (u.ownerRecordId || u.id) === event.ownerId;
     if (event.recipientId && u.id !== event.recipientId) return false;
     if (["stock_empty","stock_low","collection_due"].includes(event.kind)) return !!event.recipientId && ["admin","employee"].includes(u.role);
-    if (event.kind === "app_feedback") return !!event.recipientId && u.role === "admin";
+    if (event.kind === "app_feedback" || event.kind === "month_reclose") return !!event.recipientId && u.role === "admin";
     if (event.kind === "management_message") return !!event.recipientId && ["admin","employee","owner","viewer","visitor"].includes(u.role);
     if (["boarding_offer","boarding_rejected","boarding_approved"].includes(event.kind))
       return ["owner","viewer","visitor"].includes(u.role) && (u.ownerRecordId || u.id) === event.ownerId &&
@@ -103,6 +105,10 @@ const englishPushCopy = {
   "management_message": [
     "Message from stable management",
     "Open Notifications to read it."
+  ],
+  "month_reclose": [
+    "A month open for editing will close automatically soon",
+    "Open Notifications to see the date."
   ],
   "stock_low": [
     "Low stock",
