@@ -1,0 +1,53 @@
+/* Appearance (round 28, Stably identity): "light" = «كريمي» cream, "dark" = «قهوة» espresso; the default follows the phone.
+   The palettes come from brand.json (src/brand.ts sets them on .app); these rules only cover what sits outside .app.
+   Literal colors of older rules are mapped in theme-dark.generated.css (recolored by design/theme/stably.py). */
+
+html[data-theme="dark"],html[data-theme="dark"] body{background:#1E140D;color-scheme:dark}
+html[data-theme="light"],html[data-theme="light"] body{background:#FAF6F1;color-scheme:light}
+html[data-theme="dark"] .startup-screen{background:#1E140D;color:#F4ECE3}
+html[data-theme="dark"] .startup-content h1{color:#F4ECE3}
+
+.app.theme-dark{
+  --paper:#21160f;--surface:#2b1d14;--surface-2:#36261a;--ink:#ebe1d5;--muted:#b29c87;--line:#453326;
+  --gold:#b59f8a;--gold-soft:#3c2b1f;--teal:#6cc7b3;--teal-soft:#1c3a35;--coral:#f0a08c;--coral-soft:#3c2522;
+  --amber:#e3ae6c;--amber-soft:#3a2b1b;--blue:#8fc0da;--blue-soft:#1d2e38;
+  --hero-a:#3c2b1f;--hero-b:#2a1c13;--hero-edge:#4d3a2c;--tile:#36261a;--task-box:#6a5646;--scheme:dark;
+  background:var(--paper);color:var(--ink);color-scheme:dark
+}
+.app.theme-dark>header,.app.theme-dark .bottom-nav{background:#1c130c;border-color:#37271b}
+.app.theme-dark .card,.app.theme-dark .sheet,.app.theme-dark .modal,.app.theme-dark .form-view,
+.app.theme-dark .account-card,.app.theme-dark .stat,.app.theme-dark details.card{background:var(--surface);color:var(--ink)}
+.app.theme-dark .modal header,.app.theme-dark .sheet header{background:var(--surface)}
+.app.theme-dark .notice:not(.error){background:var(--surface-2);color:var(--muted)}
+.app.theme-dark .field input,.app.theme-dark .field select,.app.theme-dark .field textarea,.app.theme-dark .period input,
+.app.theme-dark input,.app.theme-dark select,.app.theme-dark textarea{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+.app.theme-dark ::placeholder{color:#8d7967}
+.app.theme-dark .button.outline{background:var(--surface-2);border-color:var(--line);color:var(--ink)}
+.app.theme-dark .button.gold,.app.theme-dark .button.dark{background:var(--gold);border-color:var(--gold);color:#1a120b}
+.app.theme-dark .pill{background:var(--gold-soft);color:var(--gold)}
+.app.theme-dark .muted,.app.theme-dark small.muted{color:var(--muted)}
+.app.theme-dark .bottom-nav button{color:#b29c87}
+.app.theme-dark .bottom-nav button[aria-current="page"],.app.theme-dark .bottom-nav button.active{background:var(--gold-soft);color:var(--gold)}
+.app.theme-dark .task-banner{background:linear-gradient(100deg,#3c2522,#3c2b1f)}
+.app.theme-dark .hf-hero{background:linear-gradient(140deg,var(--hero-a),var(--hero-b))}
+.app.theme-dark :is(button,input,select,textarea):focus-visible{outline-color:var(--gold)}
+
+/* Light: clear pages framed in dark, like the dark theme's header and navigation. */
+.app.theme-light>header,.app.theme-light .bottom-nav{background:#302116;color:#f3ebe1;border-color:#302116}
+.app.theme-light>header :is(h1,h2,strong,b,span,small,p){color:inherit}
+.app.theme-light>header .muted,.app.theme-light>header small{color:#c6b3a0}
+.app.theme-light .bottom-nav button{color:#c6b3a0}
+.app.theme-light .bottom-nav button[aria-current="page"],.app.theme-light .bottom-nav button.active{background:#4c392b;color:#d0c0b0}
+.app.theme-light>header button{color:#f3ebe1}
+
+/* Appearance setting */
+.theme-choice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.theme-choice button{display:grid;gap:8px;justify-items:center;border:2px solid var(--line);border-radius:16px;padding:12px 8px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;min-height:44px}
+.theme-choice button[aria-pressed="true"]{border-color:var(--gold)}
+.theme-choice i{display:block;width:100%;height:46px;border-radius:10px}
+/* Swatches: each option drawn in its own palette (cream / espresso); «حسب الجوال» shows both halves. */
+.theme-choice .sw-light{background:linear-gradient(#FAF6F1 0 22%,#FFFDFA 22% 78%,#F5EEE6 78%);box-shadow:inset 0 0 0 1px #DED4CA}
+.theme-choice .sw-dark{background:linear-gradient(#1E140D 0 22%,#2A1C13 22% 78%,#36261A 78%);box-shadow:inset 0 0 0 1px #3B2F26}
+.theme-choice .sw-system{background:linear-gradient(90deg,#FFFDFA 0 50%,#2A1C13 50%);box-shadow:inset 0 0 0 1px #DED4CA}
+/* Section headings inside cards are not app headers. */
+.app .card header.follow-up-heading{background:transparent}

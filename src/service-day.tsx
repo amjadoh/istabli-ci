@@ -1,0 +1,64 @@
+import { t } from "./i18n";
+import { DateInput } from "./date-input";
+import {useState} from "react";
+import {businessDay} from "../functions/src/dates";
+import {dayServices} from "../functions/src/service-schedule";
+import type {Row,State} from "../functions/src/domain";
+import type {Act} from "./services-ui";
+import {displayDate,displayNumber} from "./format";
+
+/** إسطبلي (الجولة ٣٢، C-09، الصف 65): الموعد المجدول المعلّق «تنتظر التأكيد» («خدمات تنتظر التأكيد»)؛ «بانتظار التأكيد» لطلب المالك وحده. */
+export function executionLabel(r:Row){
+  return r.cancelled?t("notDone"):r.pending?t("pendingConfirmationScheduled"):r.version>0?t("doneConfirmedByStaff"):t("doneAutomatically");
+}
+/** إسطبلي (الجولة ٣٢، C-09): «خدمات اليوم» لليوم، و«خدمات {التاريخ}» لغيره. */
+export const serviceDayTitle=(day:string,today:string)=>day===today?t("todaySServices"):t("servicesOnDate",{date:displayDate(day)});
+/** إسطبلي (الجولة ٣٢، C-02): كل موعد مجدول ينتظر التأكيد حتى اليوم (لا اليوم وحده)، فلا يضيع معلّق يوم سابق عن الشريحة. */
+export function pendingServicesThrough(s:State,today:string){
+  return s.horses.flatMap(horse=>((horse.serviceCharges||[]) as Row[]).filter(r=>r.source==="scheduled" && r.pending && !r.cancelled
+    && String(r.scheduledFor||"")<=today).map(record=>({horse,record})));
+}
+/** إسطبلي (الجولة ٣٢، C-02): أيام سابقة لليوم فيها مواعيد تنتظر التأكيد، غير اليوم المعروض: العدد وأقدم يوم. */
+export function earlierPending(s:State,today:string,shown:string){
+  const rows=pendingServicesThrough(s,today).filter(x=>x.record.scheduledFor<today && x.record.scheduledFor!==shown);
+  const oldest=rows.map(x=>String(x.record.scheduledFor)).sort()[0]||"";
+  return {count:rows.length,oldest};
+}
+/** إسطبلي (الجولة ٣٣، م٤-02): دقائق الوقت «HH:MM» للترتيب (يقبل «1:00» و«01:00»)؛ بلا وقت في الآخر. */
+export function timeMinutes(time:unknown){
+  const m=/^(\d{1,2}):(\d{2})/.exec(String(time??""));
+  return m?Number(m[1])*60+Number(m[2]):24*60;
+}
+/** إسطبلي (الجولة ٣٣، م٤-02): خدمات اليوم بترتيب الوقت تصاعديًا (كان ترتيب الخيل: 01:00 قبل 00:30). */
+export const byTime=<T,>(rows:T[],time:(row:T)=>unknown)=>[...rows].sort((a,b)=>timeMinutes(time(a))-timeMinutes(time(b)));
+/** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٢ / Cx٥-٣): هل يُعرض للعضو تصحيح قرار مسجل؟ الموظف لا يصحح قرارًا على خدمة حسب عدد
+ *  المرات (تصحيحه يغيّر مبلغًا مسجلًا لمالك؛ الخادم يرفضه)؛ والقرار الأول له دائمًا. */
+export function canCorrectService(r:Row,role?:string){return r.pending || role!=="employee" || r.billing!=="per_use";}
+function ServiceOccurrence({horse,record:r,act,role}:{horse:Row;record:Row;act:Act;role?:string}){
+  const [edit,setEdit]=useState<"done"|"skip"|null>(null),[reason,setReason]=useState(""),[quantity,setQuantity]=useState("1"),[busy,setBusy]=useState(false);
+  return <section className="card"><h3><bdi dir="auto">{r.name}</bdi> · <bdi dir="auto">{horse.name}</bdi></h3><p>{r.time} · {executionLabel(r)}{r.reason && " · "+r.reason}</p>
+    {edit ? <form onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);
+      try{if(await act("service.performance",horse.id,{chargeId:r.id,version:r.version,decision:edit,quantity:Number(quantity),reason})){setEdit(null);setReason("");}}finally{setBusy(false);}
+    }}>
+      {edit==="done" && r.billing==="per_use" && <label className="field">{t("numberOfTimes")}<input type="number" required min={1} max={100} step={1} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>}
+      <label className="field">{t("reasonForChange2")}<input required={edit==="skip" || !r.pending} value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
+      <button className="button" disabled={busy}>{t("saveServiceRecord")}</button><button type="button" className="button outline" disabled={busy} onClick={()=>setEdit(null)}>{t("back2")}</button>
+    </form>:!canCorrectService(r,role)?null:<div className="actions">
+      {/* إسطبلي (الجولة ٣٢، V-10): «تأكيد التنفيذ» الفعل الرئيسي، و«لم تتم» بشكل زر الخطر، فلا يتشابهان. */}
+      <button className={r.pending?"button":"button outline"} onClick={()=>{setEdit("done");setQuantity(String(r.quantity||1));}}>{r.pending?t("confirmServiceDone"):t("correct")}</button>
+      {!r.cancelled && <button className="button danger" onClick={()=>setEdit("skip")}>{t("notDone")}</button>}</div>}
+  </section>;
+}
+export function ServiceDayPanel({state,act,role}:{state:State;act:Act;role?:string}){
+  const today=businessDay(new Date().toISOString()),[day,setDay]=useState(today);
+  const rows=byTime(dayServices(state,day),x=>x.record.time);
+  const pendingCount=rows.filter(x=>x.record.pending).length;
+  const earlier=earlierPending(state,today,day);
+  return <><label className="field">{t("serviceDate")}<DateInput max={today} value={day} onChange={e=>setDay(e.target.value)}/></label>
+    <h2>{serviceDayTitle(day,today)}</h2>
+    {/* إسطبلي (الجولة ٣٢، C-02): مواعيد أيام سابقة تنتظر التأكيد؛ الضغط يفتح أقدمها. */}
+    {earlier.count>0 && <button type="button" className="text-link service-day-earlier" onClick={()=>setDay(earlier.oldest)}>{t("fromEarlierDays",{n:displayNumber(earlier.count)})}</button>}
+    {/* إسطبلي (الجولة ٣٣، ورقة العين ٣٢): عدد «تنتظر التأكيد» لا يظهر صفرًا. */}
+    {!rows.length ? <p>{t("noServicesRecordedForThisDay")}</p> : pendingCount>0 && <p>{displayNumber(pendingCount)} {t("pendingConfirmationScheduled")}</p>}
+    {rows.map(x=><ServiceOccurrence key={x.horse.id+":"+x.record.id} {...x} act={act} role={role}/>)}</>;
+}
