@@ -1,0 +1,398 @@
+import { accountingView, accountingStart } from './accounting-boundary';
+import { money, nextMonth } from "./domain";
+import type { State, Row } from "./domain";
+import { businessDay } from "./dates";
+import { boardingAmount, boardingTerms, billingStartDay, stayDays } from "./boarding";
+import { activeReceipt } from "./receipt-cash";
+import { monthlyServiceLines, recordedCharges, chargeLabel } from "./services";
+import { OPENING_ITEM_ID } from "./stable-setup";
+
+export type AccountItem = {
+  id: string;
+  /** إسطبلي (الجولة ٢٧): «opening» = «رصيد سابق»: مبلغ قديم إجمالي على الخيل، مستحق على المالك ولا يُعترف به إيرادًا. */
+  kind: "boarding" | "expense" | "service" | "opening";
+  dueDate: string;
+  name: string;
+  amount: number;
+  paid: number;
+  remaining: number;
+  expenseId?: string;
+  incurredAt?: string;
+  baseFee?: number;
+  billingPolicy?: string;
+  /** Stored cycle key (legacy anchor day). Receipts allocate by `boarding_<cycleKey>`. */
+  cycleKey?: string;
+  serviceId?: string;
+  /** إسطبلي (الجولة ٣٠، م٧-١): خدمة شهرية موقوفة أيامًا في شهرها، واختيار الرسوم («full» أو «deduct» أو «mixed»). */
+  pause?: { days: number; deducted: number; rule: string };
+};
+export const endOfMonth = (day: string) => {
+  const [y, m] = day.slice(0, 7).split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
+export type PaymentTiming = "start" | "end";
+/** إسطبلي (الجولة ٢٦، ح-10): موعد الاستحقاق لشهر بعينه. تغيير الموعد يُحفظ بشهر سريانه في `timingHistory`،
+ *  فلا تتغير مواعيد الأشهر السابقة. بلا شهر: الموعد الحالي للخيل. */
+export const paymentTiming = (h: Row, month?: string): PaymentTiming => {
+  const history = month ? ((h?.timingHistory || []) as Row[]).filter((x) => x.month <= month)
+    .sort((a, b) => String(a.month).localeCompare(String(b.month))) : [];
+  const value = history.length ? history[history.length - 1].timing : h?.paymentTiming;
+  return value === "start" ? "start" : "end";
+};
+/** A boarding cycle covers its key's month; it is due on day 1 (paid in advance) or on the month's last day. */
+export function cycleDueDate(h: Row, key: string) {
+  const month = key.slice(0, 7);
+  if (paymentTiming(h, month) !== "start") return endOfMonth(month + "-01");
+  // إسطبلي (الجولة ٢٦، ح-11): «أول كل شهر (مقدّمًا)» لخيل دخل بعد يوم 1: يستحق شهر الدخول يوم دخوله، لا قبله.
+  const arrivals = [h.entryDate, ...((h.stayPeriods || []) as Row[]).map((p) => p.entryDate)]
+    .map((d) => businessDay(d)).filter((d) => d && d.slice(0, 7) === month).sort();
+  return arrivals.length && arrivals[0] > month + "-01" ? arrivals[0] : month + "-01";
+}
+/** A charge is due with its month's boarding: month end, or (paid in advance) the next cycle's day 1. */
+export function chargeDueDate(h: Row, day: string) {
+  if (paymentTiming(h, day.slice(0, 7)) === "end") return endOfMonth(day);
+  return day.slice(8) === "01" ? day : nextMonth(day.slice(0, 7) + "-01");
+}
+export const isReceipt = activeReceipt;
+/** إسطبلي (الجولة ٣١، م٢ وم٨): هل على الخيل أي سند قائم (كشف حساب، أو سند قديم من «income.collect» المتوقف)؟
+ *  بعده تُقفل بداية الاحتساب وتاريخ الدخول و«رصيد سابق» (الخادم في horse.save، والنموذج يعرضها للقراءة). */
+export const hasReceipts = (s: Pick<State, "income">, h: Row) =>
+  !!h.accountVersion || s.income.some((r) => r.horseId === h.id && isReceipt(r));
+/** إسطبلي (الجولة ٢٩، مراجعة ن-1): أكبر «دفعة مقدّمة» يقبلها تصحيح الدفعة: مقدّمة الدفعة الأصلية (ولا شيء لسند قديم).
+ *  حدّ واحد للخادم (income.correct) ولمعاينة نموذج الدفعة. */
+export const correctionAdvanceLimit = (original: Row) => original.accountVersion ? Number(original.advanceAmount || 0) : 0;
+/** An unpaid legacy dueDate is the opening boundary, never a guessed entry-date debt. */
+export function horseAccount(
+  s: State,
+  h: Row,
+  asOf: string,
+  horizon = endOfMonth(asOf),
+) {
+  s=accountingView(s); h=s.horses.find(x=>x.id===h.id)||h;
+  const receipts = s.income.filter((i) => i.horseId === h.id && isReceipt(i));
+  const items = new Map<string, AccountItem>();
+  const add = (item: AccountItem) => {
+    if (!items.has(item.id)) items.set(item.id, item);
+  };
+  const privateHorse =
+    h.status === "private" ||
+    (h.status === "archived" && h.previousStatus === "private");
+  const stop =
+    h.status === "archived" && h.exitDate
+      ? [horizon, businessDay(h.exitDate)].sort()[0]
+      : horizon;
+  const frozen = new Map<string, Row>(
+    (h.accountCycles || []).map((c: Row) => [c.dueDate, c]),
+  );
+  let cursor = businessDay(h.accountAnchor || h.dueDate),
+    count = 0;
+  // مفتاح دورة الإيواء اليومي قد يقع بعد الخروج في الشهر نفسه.
+  // إسطبلي (الجولة ٢٦، ح-6): شهر الخروج يُحسب بشهره لا بيوم دورته الخفي: «الشهر كاملًا» يطالب به كاملًا، و«بعدد أيام الإقامة» بأيامه.
+  const withinStay = (key: string) => key <= stop || (key <= horizon &&
+    key.slice(0, 7) === stop.slice(0, 7) &&
+    businessDay(h.accountAnchor || h.dueDate).slice(0, 7) <= stop.slice(0, 7));
+  while (
+    !privateHorse &&
+    /^\d{4}-\d{2}-\d{2}$/.test(cursor) &&
+    withinStay(cursor) &&
+    count++ < 1200
+  ) {
+    const value = frozen.get(cursor);
+    // إسطبلي (الجولة ٢٦، ح-6): شهر لا إقامة فيه (غياب بين خروج واستعادة، أو قبل بداية الحسابات) لا يظهر بندًا صفريًا.
+    if (!value && !stayDays(h, cursor.slice(0, 7))) { cursor = nextMonth(cursor); continue; }
+    add({
+      id: "boarding_" + cursor,
+      kind: "boarding",
+      cycleKey: cursor,
+      dueDate: cycleDueDate(h, cursor),
+      name: "إيواء " + cursor.slice(0, 7),
+      amount:
+        value?.billingPolicy === "per_day"
+          ? boardingAmount(h, cursor.slice(0, 7), value.baseFee, "per_day")
+          : money(
+              Number(value?.amount ?? boardingAmount(h, cursor.slice(0, 7))),
+            ),
+      baseFee:
+        value?.baseFee ??
+        value?.amount ??
+        boardingTerms(h, cursor.slice(0, 7)).fee,
+      billingPolicy:
+        value?.billingPolicy || boardingTerms(h, cursor.slice(0, 7)).policy,
+      paid: 0,
+      remaining: 0,
+    });
+    cursor = nextMonth(cursor);
+  }
+  // إسطبلي (الجولة ٢٧): «رصيد سابق» سطر واحد بتاريخ آخر يوم قبل بداية الاحتساب، فيدخل «المتأخر» ويُسدَّد من «سداد المتأخر».
+  // لا يُقيَّد بالخروج ولا ببداية الحسابات: هو دين قائم على المالك. ولا يدخل إيراد أي شهر (boardingRevenue يقرأ بنود الإيواء وحدها).
+  const opening = h.openingBalance as Row | undefined;
+  if (!privateHorse && opening && Number(opening.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(opening.dueDate || "") && opening.dueDate <= horizon)
+    add({ id: OPENING_ITEM_ID, kind: "opening", dueDate: opening.dueDate, name: "رصيد سابق حتى " + opening.dueDate,
+      amount: money(Number(opening.amount)), paid: 0, remaining: 0 });
+  // Legacy receipts retain their original fee and expense snapshots, including historical cutoffs.
+  for (const [dueDate, value] of privateHorse ? [] : frozen)
+    if (withinStay(dueDate)) add({
+      id: "boarding_" + dueDate, kind: "boarding", cycleKey: dueDate, dueDate: cycleDueDate(h, dueDate),
+      name: "إيواء " + dueDate.slice(0, 7),
+      amount: value.billingPolicy === "per_day"
+        ? boardingAmount(h, dueDate.slice(0, 7), value.baseFee, "per_day") : money(Number(value.amount)),
+      baseFee: value.baseFee ?? value.amount, billingPolicy: value.billingPolicy || "full_month",
+      paid: 0, remaining: 0,
+    });
+  for (const r of receipts.filter((r) => !privateHorse && !r.accountVersion)) {
+    const d = businessDay(r.dueDate);
+    if (d && d <= stop)
+      add({
+        id: "boarding_" + d,
+        kind: "boarding",
+        cycleKey: d,
+        dueDate: cycleDueDate(h, d),
+        name: "إيواء " + d.slice(0, 7),
+        amount: money(
+          Number(
+            r.boardingFee ??
+              Number(r.amount || 0) -
+                (r.expenseShares || []).reduce(
+                  (n: number, x: any) => n + Number(x.amount || 0),
+                  0,
+                ),
+          ),
+        ),
+        paid: 0,
+        remaining: 0,
+      });
+  }
+  // إسطبلي (الجولة ٢٦، ح-9): لا يُطالب المالك بمصروف أو خدمة تاريخها قبل بداية الحسابات في الإسطبل.
+  const booksStart = accountingStart(s);
+  for (const e of s.expenses) {
+    const amount = Number(e.allocations?.[h.id] || 0),
+      dueDate = businessDay(e.incurredAt || e.createdAt);
+    if (
+      (booksStart && dueDate < booksStart) ||
+      privateHorse ||
+      !amount ||
+      e.frequency !== "once" ||
+      !dueDate ||
+      dueDate > horizon
+    )
+      continue;
+    const legacy = receipts.some(
+      (r) =>
+        !r.accountVersion &&
+        r.expenseShares?.some((x: any) => x.expenseId === e.id),
+    );
+    if (e.collectedHorseIds?.includes(h.id) && !legacy && !h.accountVersion)
+      continue;
+    add({
+      id: "expense_" + e.id,
+      kind: "expense",
+      expenseId: e.id,
+      incurredAt: dueDate,
+      dueDate: chargeDueDate(h, dueDate),
+      name: e.name,
+      amount: money(amount),
+      paid: 0,
+      remaining: 0,
+    });
+  }
+  for (const x of privateHorse ? [] : h.accountExtras || [])
+    if ((x.incurredAt || x.dueDate) <= horizon)
+      add({ ...x, dueDate: chargeDueDate(h, x.incurredAt || x.dueDate), kind: "expense", paid: 0, remaining: 0 });
+  // Services join the same account: monthly ones fall due with the month's boarding, per-use ones like a charge.
+  for (const line of monthlyServiceLines(h, stop, billingStartDay(h, receipts)))
+    add({ id: `service_${line.serviceId}_${line.month}`, kind: "service", serviceId: line.serviceId,
+      dueDate: cycleDueDate(h, line.month + "-01"), name: `${line.name} ${line.month}`,
+      amount: line.amount, paid: 0, remaining: 0, ...(line.pause ? { pause: line.pause } : {}) });
+  for (const c of recordedCharges(h, horizon).filter((c) => !booksStart || businessDay(c.date) >= booksStart))
+    add({ id: `service_charge_${c.id}`, kind: "service", serviceId: c.serviceId,
+      dueDate: chargeDueDate(h, c.date), name: chargeLabel(c), amount: money(Number(c.amount)), paid: 0, remaining: 0 });
+  const paid = new Map<string, number>();
+  let credit = 0;
+  for (const r of receipts.filter((r) => businessDay(r.collectedAt) <= asOf)) {
+    if (r.accountVersion) {
+      let allocated = 0;
+      for (const x of r.allocations || []) {
+        paid.set(x.id, (paid.get(x.id) || 0) + cents(x.amount));
+        // A cycle beyond checkout or beyond this report's horizon is still prepaid credit.
+        if (items.has(x.id)) allocated += cents(x.amount);
+      }
+      credit += Math.max(0, cents(r.amount) - allocated);
+    } else {
+      const id = "boarding_" + businessDay(r.dueDate),
+        item = items.get(id),
+        value = cents(r.boardingFee ?? item?.amount ?? r.amount);
+      // إسطبلي: تحصيل قديم لشهر غير ظاهر في الكشف (شهر قادم بعد أفق الكشف، أو بعد خروج الخيل) يُحسب رصيداً
+      // دائناً كما في التحصيل الجديد، بدل أن يختفي من الكشف فيظهر المبلغ مستحقاً وهو مدفوع.
+      if (item) paid.set(id, (paid.get(id) || 0) + value);
+      // الخيل الخاص لا بنود إيواء ولا مصروفات له أصلاً، فتحصيلاته القديمة لا تصير رصيداً.
+      else if (!privateHorse) credit += value;
+      for (const x of r.expenseShares || []) {
+        const key = "expense_" + x.expenseId;
+        if (items.has(key)) paid.set(key, (paid.get(key) || 0) + cents(x.amount));
+        else if (!privateHorse) credit += cents(x.amount);
+      }
+    }
+  }
+  const rows = [...items.values()].sort(
+    (a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id),
+  );
+  credit += rows.reduce(
+    (n, row) => n + Math.max(0, (paid.get(row.id) || 0) - cents(row.amount)),
+    0,
+  );
+  for (const row of rows) {
+    const amount = cents(row.amount),
+      recorded = Math.min(amount, paid.get(row.id) || 0),
+      use = Math.min(credit, Math.max(0, amount - recorded));
+    credit -= use;
+    row.paid = (recorded + use) / 100;
+    row.remaining = (amount - recorded - use) / 100;
+  }
+  return {
+    items: rows,
+    receipts: receipts
+      .filter((r) => businessDay(r.collectedAt) <= asOf)
+      .sort((a, b) =>
+        String(b.collectedAt).localeCompare(String(a.collectedAt)),
+      ),
+    outstanding: money(rows.reduce((n, x) => n + x.remaining, 0)),
+    arrears: money(
+      rows
+        .filter((x) => x.dueDate < asOf.slice(0, 7) + "-01")
+        .reduce((n, x) => n + x.remaining, 0),
+    ),
+    dueNow: money(
+      rows
+        .filter(
+          (x) => x.dueDate >= asOf.slice(0, 7) + "-01" && x.dueDate <= asOf,
+        )
+        .reduce((n, x) => n + x.remaining, 0),
+    ),
+    upcoming: money(
+      rows.filter((x) => x.dueDate > asOf).reduce((n, x) => n + x.remaining, 0),
+    ),
+    credit: credit / 100,
+    charged: money(rows.reduce((n, x) => n + x.amount, 0)),
+    paid: money(
+      receipts
+        .filter((r) => businessDay(r.collectedAt) <= asOf)
+        .reduce((n, r) => n + Number(r.amount), 0),
+    ),
+  };
+}
+export function accountRevision(s: State, h: Row) {
+  const canonical = (value: any): any =>
+    Array.isArray(value)
+      ? value.map(canonical)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.keys(value)
+              .sort()
+              .map((k) => [k, canonical(value[k])]),
+          )
+        : value;
+  const source = JSON.stringify(
+    canonical([
+      h,
+      s.income
+        .filter((i) => i.horseId === h.id)
+        .sort((a, b) => a.id.localeCompare(b.id)),
+      s.expenses
+        .filter((e) => e.allocations?.[h.id])
+        .sort((a, b) => a.id.localeCompare(b.id)),
+      // إسطبلي (الجولة ٣١، م١٢): بداية الحسابات تغيّر بنود الكشف، فتغييرها بين المعاينة والحفظ يرفض الدفعة بالبصمة القديمة.
+      accountingStart(s),
+    ]),
+  );
+  let hash = 2166136261;
+  for (let i = 0; i < source.length; i++)
+    hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16);
+}
+/** Preserve legacy charges before removing a receipt; never infer debt from entry date. */
+export function preserveAccountCharges(s: State, h: Row, today: string) {
+  const account = horseAccount(s, h, today);
+  h.accountAnchor ||= h.dueDate;
+  h.accountVersion = 1;
+  h.accountCycles = account.items.filter(x => x.kind === "boarding").map(x => ({
+    dueDate: x.cycleKey || x.dueDate, amount: x.amount, baseFee: x.baseFee ?? x.amount,
+    billingPolicy: x.billingPolicy || "full_month",
+  }));
+  h.accountExtras = account.items.filter(x => x.kind === "expense").map(x => ({
+    id: x.id, ...(x.expenseId ? { expenseId: x.expenseId } : {}),
+    ...(x.incurredAt ? {incurredAt:x.incurredAt} : {}),
+    dueDate: x.dueDate, name: x.name, amount: x.amount,
+  }));
+}
+export function refreshAccountBalance(s: State, h: Row, today: string, now: string) {
+  const after = horseAccount(s, h, today);
+  for (const item of after.items.filter(x => x.kind === "expense")) {
+    const e = s.expenses.find(e => e.id === item.expenseId);
+    if (!e) continue;
+    // Keep audit locks once money has ever been allocated to an expense.
+    if (item.paid > 0) e.lockedForReceipts = true;
+    e.collectedHorseIds = [...new Set([
+      ...(e.collectedHorseIds || []).filter((id: string) => id !== h.id),
+      ...(item.remaining === 0 ? [h.id] : []),
+    ])];
+  }
+  const boarding = after.items.filter(x => x.kind === "boarding");
+  // h.dueDate keeps the stored cycle key; the visible due date comes from cycleDueDate.
+  h.dueDate = boarding.find(x => x.remaining > 0)?.cycleKey || nextMonth(boarding.at(-1)?.cycleKey || h.accountAnchor);
+  h.updatedAt = now;
+}
+/** بنود التوزيع اليدوي (D-108)، أو undefined لو التوزيع تلقائي على الأقدم أول. */
+export function manualItems(data: Record<string, any>) {
+  return Array.isArray(data.itemIds) && data.itemIds.length ? new Set<string>(data.itemIds.map(String)) : undefined;
+}
+export function planPayment(
+  s: State,
+  h: Row,
+  data: Record<string, any>,
+  today: string,
+) {
+  const account = horseAccount(s, h, today);
+  const month = String(data.paidAt || "").slice(0, 7),
+    mode = data.paymentType;
+  const selected = new Set<string>(data.periods || []);
+  // إسطبلي (D-108، قرار أمجد ٢١ ديسمبر): الدفعة تروح للأقدم أول تلقائي (البنود مرتبة بموعدها)، والموظف يقدر يغيّر التوزيع
+  // بيده وقت تسجيل الدفعة: `itemIds` بنود الكشف اللي يختارها (مثلاً «هذي حق علاج الشهر هذا»)، وتنسدد بترتيبها في الكشف.
+  const chosen = manualItems(data);
+  const targets = account.items.filter(
+    (x) =>
+      x.remaining > 0 &&
+      (chosen
+        ? chosen.has(x.id)
+        : mode === "monthly"
+        ? x.dueDate.slice(0, 7) === month
+        : mode === "arrears"
+          ? selected.has(x.dueDate.slice(0, 7))
+          : x.dueDate.slice(0, 7) <= month),
+  );
+  const selectedBalance = money(targets.reduce((n, x) => n + x.remaining, 0));
+  const amount = money(Number(data.amount)),
+    allocations: Record<string, any>[] = [];
+  let left = cents(amount);
+  for (const x of targets) {
+    const part = Math.min(Math.max(0, left), cents(x.remaining));
+    if (part)
+      allocations.push({
+        id: x.id,
+        kind: x.kind,
+        dueDate: x.dueDate,
+        name: x.name,
+        ...(x.expenseId ? { expenseId: x.expenseId } : {}),
+        amount: part / 100,
+      });
+    left -= part;
+  }
+  return {
+    account,
+    amount,
+    selectedBalance,
+    allocations,
+    advance: Math.max(0, left) / 100,
+    remaining: money(Math.max(0, account.outstanding - amount)),
+  };
+}
