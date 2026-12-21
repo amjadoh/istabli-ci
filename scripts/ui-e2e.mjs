@@ -601,19 +601,35 @@ if (ready) {
       const picker = statement.getByRole("combobox", { name: /^الخيل/ });
       await picker.waitFor();
       assert.deepEqual((await picker.locator("option").allInnerTexts()).map(flat).sort(), expected.map(row => row.name).sort());
-      const firstDue = (expected.find(row => row.balance !== "لا متبقي") || expected[0]).name;
-      assert.equal(flat(await picker.locator("option:checked").innerText()), firstDue, "الكشف يُفتح على أول خيل عليه متبقٍّ");
+      // إسطبلي (D-025 وD-109): الكشف «حتى اليوم»، فيُفتح على أول خيل عليه متبقٍّ حتى اليوم (لا حتى نهاية الشهر)، ويُتحقق منه بعد قراءة كل كشف.
+      const openedOn = flat(await picker.locator("option:checked").innerText()), dueToDate = [];
       for (const row of expected) {
         await picker.selectOption({ label: row.name });
         await statement.locator(".horse-account .eyebrow").filter({ hasText: startsWith(row.name) }).waitFor();
         const balance = statement.locator(".account-balance");
-        assert.equal(Math.round(await displayedAmount(balance.locator(".big-number")) * 100), row.balance === "لا متبقي" ? 0 : halalas(row.balance), `المتبقي: ${row.name}`);
         const ledger = [];
         const dts = await balance.locator(".ledger dt").allInnerTexts(), dds = await balance.locator(".ledger dd").allInnerTexts();
         dts.forEach((dt, i) => ledger.push(flat(`${dt} ${dds[i]}`)));
-        assert.deepEqual(ledger.filter(text => /^(متأخر|القادم) /.test(text)), row.dates.map(flat).filter(text => /^(متأخر|القادم) /.test(text)), `التواريخ: ${row.name}`);
+        // إسطبلي (D-025 وD-109): سطر الخيل في البطاقة «حتى نهاية الشهر» = «متأخر» + «مستحق {الشهر}»، والكشف «حتى اليوم» = «متأخر» + «مستحق اليوم».
+        // كان: رقم الكشف يساوي سطر البطاقة، وسطرا «متأخر» و«القادم» متطابقان. صار: «متأخر» متطابق بالهللة، و«مستحق اليوم» جزء من «مستحق الشهر»،
+        // و«القادم» في البطاقة بعد نهاية الشهر وحده.
+        const cardLines = row.dates.map(flat), amountOf = (lines, re) => { const line = lines.find(text => re.test(text)); return line ? halalas(line) : 0; };
+        const cardTotal = row.balance === "لا متبقي" ? 0 : halalas(row.balance);
+        const cardLate = amountOf(cardLines, /^متأخر /), cardMonth = amountOf(cardLines, /^مستحق (?!اليوم)/);
+        const statementLate = amountOf(ledger, /^متأخر /), statementToday = amountOf(ledger, /^مستحق اليوم /);
+        assert.equal(cardTotal, cardLate + cardMonth, `سطر البطاقة = متأخر + مستحق الشهر: ${row.name}`);
+        assert.equal(statementLate, cardLate, `المتأخر: ${row.name}`);
+        assert.equal(Math.round(await displayedAmount(balance.locator(".big-number")) * 100), statementLate + statementToday, `المتبقي حتى اليوم: ${row.name}`);
+        assert.ok(statementToday <= cardMonth, `مستحق اليوم ضمن مستحق الشهر: ${row.name}`);
+        if (statementLate + statementToday > 0) dueToDate.push(row.name);
+        const through = flat(await balance.locator(":scope > small").last().innerText()).match(/حتى (\d{2})\/(\d{2})\/(\d{4})/);
+        assert.ok(through, `تاريخ الكشف: ${row.name}`);
+        const monthKey = ([, , m, y]) => y + "-" + m;
+        for (const next of cardLines.filter(text => /^القادم /.test(text)))
+          assert.ok(monthKey(next.match(/(\d{2})\/(\d{2})\/(\d{4})/)) > monthKey(through), `القادم في البطاقة بعد نهاية الشهر: ${row.name}: ${next}`);
         assert.doesNotMatch(flat(await balance.innerText()), /متأخر 0\.00/);
       }
+      assert.equal(openedOn, dueToDate[0] || expected[0].name, "الكشف يُفتح على أول خيل عليه متبقٍّ حتى اليوم");
       assert.ok(expected.some(row => row.dates.some(text => /^القادم /.test(text))));
       await statement.getByRole("button",{name:"تصدير هذا الخيل"}).waitFor();
       await statement.getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
@@ -1880,6 +1896,14 @@ if (ready) {
       await button(horse, "إخراج الخيل").click();
       form = dialog(page, "إخراج الخيل");
       await form.getByLabel(/تاريخ الخروج/).fill(date);
+      // إسطبلي (D-107): لو رسوم إيواء شهر الخروج مدفوعة (بيانات العرض تسدد جزءًا من الشهر الحالي يوم ٥)، يختار مالك الإسطبل كل مرة.
+      // هنا «لا يُسترد شيء»، فيبقى الشهر كاملًا ويُحفظ الاختيار على الخيل. ولو لم يُدفع شيء من شهر الخروج لا يظهر السؤال ولا يُحفظ اختيار.
+      const prepaidQuestion = form.getByLabel("رسوم شهر الخروج مدفوعة، فما العمل بالمتبقي؟", { exact: true });
+      const prepaidAsked = await prepaidQuestion.waitFor({ state: "visible", timeout: 3000 }).then(() => true, () => false);
+      if (prepaidAsked) {
+        assert.match(flat(await form.innerText()), /المتبقي من \S+ \d{4}: [\d,.]+ ر\.س/);
+        await prepaidQuestion.selectOption("keep");
+      }
       await submitForm(form);
       const horseCard = page.locator(".horse-card", { hasText: before.name });
       await horseCard.waitFor({ state: "detached" });
@@ -1888,6 +1912,7 @@ if (ready) {
       const archived = await docData(`horses/${ids.najmah}`);
       assert.deepEqual([archived.status, archived.previousStatus, archived.exitReason, archived.stayPeriods.at(-1).exitDate],
         ["archived", before.status, "customer_request", date]);
+      assert.deepEqual([archived.prepaidExit?.choice, archived.prepaidExit?.by], prepaidAsked ? ["keep", ids.founder] : [undefined, undefined]);
       await horseCard.click();
       await button(dialog(page, before.name), "استعادة الخيل").click();
       await horseCard.waitFor({ state: "detached" });
