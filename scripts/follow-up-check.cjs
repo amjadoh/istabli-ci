@@ -158,7 +158,8 @@ async function fits(page,locator,width){
       assert.match(clean(await needs.textContent()),/156\.00/);
       await page.getByRole("button",{name:"الرودس",exact:true}).click();
       const runway=page.getByRole("region",{name:"مدة توفر الصنف",exact:true});await runway.waitFor();
-      assert.match(clean(await runway.textContent()),/22\/10\/2026/);
+      // D-061: «يكفي يومين (لين 22 أكتوبر)» بدل التاريخ الرقمي.
+      assert.match(clean(await runway.textContent()),/يكفي يومين \(لين 22 أكتوبر\)/);
       assert.doesNotMatch(clean(await runway.textContent()),/مدة التوريد|اشترِ قبل/);
       await fits(page,runway,width);
       await runway.screenshot({path:path.join(output,`inventory-providing-${width}.png`)});
