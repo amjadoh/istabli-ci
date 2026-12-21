@@ -288,11 +288,25 @@ export class FinanceBook {
     const month = day.slice(0, 7), end = lastDay(month);
     const eligible = [...this.horses].filter(([, h]) => h.entry <= end && (!h.exit || h.exit >= month + "-01")).map(([key]) => key).sort();
     const costs = this.costs.filter(c => c.month === month || c.recurring && c.month < month);
+    const days = (key: string) => {
+      const h = this.horses.get(key)!, from = h.entry > month + "-01" ? h.entry : month + "-01";
+      const last = h.exit ? new Date(Date.parse(h.exit + "T12:00:00Z") - 86400000).toISOString().slice(0, 10) : end, to = last < end ? last : end;
+      return to < from ? 0 : Math.round((Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / 86400000) + 1;
+    };
+    const totalDays = sum(eligible.map(days));
     const other = sum(costs.map(c => {
       if (c.horse)
         return c.horse === id ? c.amount : 0;
-      const i = eligible.indexOf(id);
-      return i < 0 ? 0 : Math.floor(c.amount / eligible.length) + Number(i < c.amount % eligible.length);
+      if (!(totalDays > 0)) return 0;
+      // إسطبلي (G-04، D-115، قرار أمجد ٢١ ديسمبر): التكلفة المشتركة بأيام وجود كل خيل في الشهر (يوم الدخول يُحسب ويوم الخروج لا، D-106)،
+      // وخيول مالك الإسطبل تأخذ نصيبها. الباقي بالهللة لأكبر كسر، وعند التساوي للأسبق ترتيبًا. كان: بالتساوي على كل خيل حاضر في الشهر.
+      const parts = eligible.map((key, i) => ({ key, i, base: Math.floor(c.amount * days(key) / totalDays), rest: c.amount * days(key) % totalDays }));
+      let left = c.amount - sum(parts.map(p => p.base));
+      for (const p of [...parts].sort((x, y) => y.rest - x.rest || x.i - y.i)) {
+        if (left <= 0) break;
+        p.base++; left--;
+      }
+      return parts.find(p => p.key === id)?.base || 0;
     }));
     const food = sum(this.feedUsed.filter(x => x.horse === id && x.day.startsWith(month)).map(x => x.value));
     const { items, credit } = this.statement(id, day), period = items.filter(i => i.month === month);

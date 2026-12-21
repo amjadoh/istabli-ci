@@ -131,7 +131,7 @@ test("new invoice covers recurring purchase plan instead of doubling the purchas
         amount: 1800,
         expectedRemaining: 1800,
       }),
-    /مرة ثانية/,
+    /مرة أخرى/,
   );
 });
 test("unpaid vet cost affects operating cost and owner charge when chosen, then affects cash only when actually paid", () => {
