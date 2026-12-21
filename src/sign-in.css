@@ -1,0 +1,34 @@
+/* إسطبلي: شاشة الدخول (البريد وكلمة المرور، إنشاء حساب، نسيت كلمة المرور، Google) وشاشة تأكيد البريد. مقاس الجوال أولاً. */
+.sign-in-panel { display: flex; flex-direction: column; text-align:start; min-width: 0; }
+.sign-in-panel .login-logo { width: 76px; height: 76px; margin-bottom: 14px; }
+.sign-in-panel > p { margin: 0 0 14px; line-height: 1.9; }
+.sign-in-panel h3 { margin: 0 0 6px; font-size: 18px; }
+.sign-in-panel form { display: flex; flex-direction: column; }
+.sign-in-panel .field { margin-bottom: 12px; }
+.sign-in-panel .field input { font-size: 16px; text-align:start; }
+.sign-in-panel .button { width: 100%; }
+.sign-in-panel .notice { overflow-wrap: anywhere; }
+.password-box { position: relative; display: flex; }
+/* النص لاتيني يُكتب من اليسار ويُحاذى يميناً كبقية حقول البريد؛ زر الإظهار في الطرف الأيسر. */
+.password-box input { padding-inline-end: 48px; }
+.password-toggle {
+  position: absolute; top: 0; bottom: 0; inset-inline-end: 0; width: 46px; min-height: 44px;
+  display: grid; place-items: center; border: 0; background: none; color: var(--muted, #61666c); cursor: pointer;
+}
+.password-hint { color: var(--muted, #61666c); font-weight: 600; line-height: 1.7; }
+.password-hint.level-1 { color: var(--coral, #923d31); }
+.sign-in-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 6px; }
+.sign-in-panel .link-button {
+  min-height: 44px; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 4px; cursor: pointer;
+}
+.sign-in-panel .link-button:disabled { opacity: 0.55; }
+.sign-in-divider { display: flex; align-items: center; gap: 12px; margin: 10px 0 12px !important; color: var(--muted, #61666c); font-size: 12px; }
+.sign-in-divider::before, .sign-in-divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+/* البصمة بعد زر Google: الفاصل فوقها لا تحتها. */
+.sign-in-panel .biometric-login { margin: 14px 0 0; padding: 14px 0 0; border-bottom: 0; border-top: 1px dashed var(--line); }
+.sign-in-panel > .muted.small { margin: 12px 0 0; }
+.verify-email .button { width: 100%; margin-top: 10px; }
+.verify-email-icon { margin: 0 auto; color: var(--muted, #61666c); }
+.verify-email-address { font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
+.verify-email > .muted.small { margin: 14px 0 0; line-height: 1.9; }
