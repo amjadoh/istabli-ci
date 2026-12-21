@@ -349,6 +349,10 @@ if(new URLSearchParams(location.search).get("scenario")==="services"){
     s.expenses.push({id:"owner_vet", name:"زيارة بيطرية", frequency:"once", incurredAt:"2026-10-10", allocations:{qa_horse:99.99}});
     s.horses.push({id:"qa_paid",name:"خيل مسدد",ownerId:horse.ownerId,ownerName:horse.ownerName,
       status:"boarding",dueDate:"2026-11-01",entryDate:"2026-11-01",boardingFee:212.46,feeding:[]});
+    // إسطبلي (D-025): البطاقة حتى نهاية الشهر، فالخيل «المسدد» يسدد مستحق نوفمبر بأمر الدفع الحقيقي، وإلا ظهر عليه «مستحق نوفمبر».
+    const paid = s.horses.find(h => h.id === "qa_paid")!;
+    run("income.pay", { amount: 212.46, paidAt: now.slice(0, 10), paymentType: "arrears", periods: ["2026-11"], method: "cash",
+      expectedRevision: accountRevision(s, paid) }, "qa_paid");
   }
   if(new URLSearchParams(location.search).has("serviceDay")){
     const day=businessDay(now), schedule={mode:"confirm" as const,days:[new Date(day+"T12:00:00Z").getUTCDay()],time:"08:00"};

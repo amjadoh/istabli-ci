@@ -290,7 +290,7 @@ module.exports = async function checkMobileDesign(browser, base) {
       for(let step = 0; step < 12; step++) await next.click();
       assert.match(await period.innerText(), /أكتوبر 2026/);
       await open("services&role=owner&ownerLedger");
-      // إسطبلي: بطاقة مالك الخيل «المستحق حتى اليوم» (غير المسدَّد مما حلّ)، لا «استحق» لوحة مالك الإسطبل.
+      // إسطبلي (D-025): بطاقة مالك الخيل «المتبقي حتى نهاية الشهر» (المتأخر ومستحق الشهر)، لا «استحق» لوحة مالك الإسطبل.
       const due=page.getByRole("region",{name:"المتبقي حتى نهاية الشهر"});
       await due.waitFor();
       assert.equal(await page.locator(".period").count(),0);
@@ -571,7 +571,7 @@ module.exports = async function checkMobileDesign(browser, base) {
         assert.equal(due.text[0], language === "ar" ? "المتبقي حتى نهاية الشهر" : "Remaining through month end");
         // إسطبلي (الجولة ٣٢، V-05): المبلغ وعملته بمسافة غير منكسرة (sar2) فلا ينفصلان؛ كانت مسافة عادية.
         assert.match(due.text[1], language === "ar" ? /^[\d,]+\.\d\d\xa0ر\.س$/ : /^[\d,]+\.\d\d\xa0SAR$/);
-        assert.deepEqual({ broken: due.broken, outside: due.outside }, { broken: [], outside: [] }, `${theme} ${language} بطاقة «المستحق حتى اليوم» عند ${width}`);
+        assert.deepEqual({ broken: due.broken, outside: due.outside }, { broken: [], outside: [] }, `${theme} ${language} بطاقة «المتبقي حتى نهاية الشهر» عند ${width}`);
       }
       // إسطبلي (الجولة ٣٠، قرار أمجد ٢ ديسمبر): بطاقة الخيل في قائمة «الخيل»: اسم الشهر مرة واحدة فوق الأرقام، والأرقام شبكة عمودين
       // (التسمية فوق والمبلغ تحتها) عند ٣٩٠، وعمود واحد عند ٣٢٠ (التسمية والمبلغ في صف، والتسمية وحدها تلتف). لا مبلغ ينكسر ولا يبقى
