@@ -46,10 +46,13 @@ test("إسطبلي: مطابقة أرقام نسخة العرض السابقة �
       const byHorse = Object.fromEntries(rows.map(row => [row.horse.name, [row.due, row.late, row.upcoming]]));
       assert.deepEqual(byHorse, {
         "نجمة الصحراء": [0, 0, [{date:"2026-11-30", amount:212.46}]],
-        "ريح الشمال": [3316.66, 3316.66, [{date:"2026-11-30", amount:1600}]],
+        // إسطبلي (G-06، D-117، قرار أمجد ٢١ ديسمبر): زيارة بيطرية 33.33 على المالك وقعت 6 نوفمبر وموعدها 30 نوفمبر: تظهر «مستحق نوفمبر»
+        // لا «القادم»، فالقادم 1,600 − 33.33 = 1,566.67.
+        "ريح الشمال": [3316.66, 3316.66, [{date:"2026-11-30", amount:1566.67}]],
       });
+      assert.deepEqual(Object.fromEntries(rows.map(row => [row.horse.name, row.incurred])), { "نجمة الصحراء": 0, "ريح الشمال": 33.33 });
       // إسطبلي (الجولة ٢٩): المجموع يحمل «مستحق اليوم» أيضًا لسطر بطاقة مالك الخيل؛ لا شيء موعده يوم ٢٧ نوفمبر هنا.
-      assert.deepEqual(ownerTotals(rows), {due:3316.66, late:3316.66, dueToday:0, upcoming:[{date:"2026-11-30", amount:1812.46}]});
+      assert.deepEqual(ownerTotals(rows), {due:3316.66, late:3316.66, dueToday:0, incurred:33.33, upcoming:[{date:"2026-11-30", amount:1779.13}]});
     }
     assert.ok(s.financialReports.every(r => r.summary.collected > 0 && r.summary.purchases > 0 && r.summary.salaryPaid > 0 && r.summary.feeding > 0));
     assert.ok(s.income.some(r => r.ownerId === uid && r.paidAt.startsWith("2026-11")));
