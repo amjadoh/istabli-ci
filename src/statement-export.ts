@@ -1,0 +1,30 @@
+import { language } from "./i18n";
+import { t } from "./i18n";
+import { FINANCE } from "./i18n/finance";
+import type {State} from "../functions/src/domain";
+import {businessDay} from "../functions/src/dates";
+import {horseAccount} from "../functions/src/accounts";
+import {isPrivateHorse} from "../functions/src/services";
+import {horseStatement} from "./owner-statement";
+import {openingItemName} from "./item-names";
+
+/** الكشف من حساب المالك المختار، حتى حين يكون المصدر معاينة بحالة أوسع. */
+export function statementRows(state: State, ownerId: string, day: string, horseId?: string) {
+  const rows: (string | number)[][] = [];
+  for (const h of state.horses.filter(h => h.ownerId === ownerId && !isPrivateHorse(h) && (!horseId || h.id === horseId))) {
+    const account = horseAccount(state,h,day);
+    const summary = horseStatement(state,h,day,account);
+    rows.push([h.name,FINANCE.due,day,summary.due]);
+    if (summary.late > 0) rows.push([h.name,FINANCE.late,day,summary.late]);
+    // إسطبلي (الجولة ٢٧، ح-13 وD29): «المتبقي على هذا الخيل» حتى اليوم كما في الكشف؛ القادم في صفوف «القادم».
+    rows.push([h.name,FINANCE.horseBalance,day,summary.due]);
+    if (account.credit) rows.push([h.name,FINANCE.credit,day,account.credit]);
+    for (const due of summary.upcoming) rows.push([h.name,FINANCE.next,due.date,due.amount]);
+    for (const item of account.items) rows.push([h.name,item.kind==="boarding" && language==="en" ? t("boarding2")+" "+item.name.slice(-7) : item.kind==="opening" ? openingItemName(item) : item.name,item.dueDate,item.amount,item.paid,item.remaining]);
+    for (const receipt of state.income.filter(r => r.horseId === h.id && r.status !== "pending" && r.collectedAt && businessDay(r.collectedAt) <= day)) {
+      rows.push([h.name,t("receipt2") + receipt.id,businessDay(receipt.collectedAt),receipt.amount,"","",
+        receipt.status === "void" ? t("cancelled") : receipt.status === "replaced" ? t("corrected") : t("recorded")]);
+    }
+  }
+  return rows;
+}

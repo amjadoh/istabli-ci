@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- إسطبلي (الجولة ٢٨): الغلاف يتبع وضع الجوال كالموقع داخله: كريمي بأيقونات شريط حالة داكنة هنا،
+         وقهوة بأيقونات فاتحة في values-night/styles.xml. كان القهوة دائمًا، فيظهر شريط بني فوق موقع كريمي. -->
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cream</item>
+        <item name="android:statusBarColor">@color/cream</item>
+        <item name="android:navigationBarColor">@color/cream</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <color name="cream">#FFFAF6F1</color>
+    <color name="espresso">#FF1E140D</color>
+</resources>
