@@ -44,7 +44,7 @@ const base = process.env.QA_BASE_URL || "http://127.0.0.1:5398";
         // إسطبلي: «علف» ممنوعة في القاموس، فصار السؤال «اشتريت صنف تغذية؛ أين أكتب كم دفعت؟».
         .getByText("اشتريت صنف تغذية؛ أين أكتب كم دفعت؟", { exact: true })
         .click();
-      assert.ok(await modal.getByText(/لا تسجل هذا الشراء مرة ثانية/).count());
+      assert.ok(await modal.getByText(/لا تسجل هذا الشراء مرة أخرى/).count());
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth + 1,

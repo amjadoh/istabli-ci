@@ -75,7 +75,7 @@ test("N-01 وV-03: صفحة الإسطبل ودليله يسمّيان التا�
   const layers = readFileSync("src/layers-ui.tsx", "utf8");
   assert.equal((layers.match(/t\("receptionSince", \{date: displayDate\(stable\.receptionDate\)\}\)/g) || []).length, 2);
   assert.doesNotMatch(layers, /\{stable\.receptionDate && displayDate\(stable\.receptionDate\)\}/);
-  assert.equal(translate("ar", "boardingSpacesAvailable") + " " + translate("ar", "receptionSince", { date: "04/12/2026" }), "فيه أماكن للإيواء · منذ 04/12/2026");
+  assert.equal(translate("ar", "boardingSpacesAvailable") + " " + translate("ar", "receptionSince", { date: "04/12/2026" }), "توجد أماكن للإيواء · منذ 04/12/2026");
   assert.equal(translate("en", "boardingSpacesAvailable") + " " + translate("en", "receptionSince", { date: "04/12/2026" }), "Boarding spaces available · since 04/12/2026");
   assert.match(layers, /<p className="muted">\{t\("signInThenConfirmThatYouWant"\)\}<\/p>[\s\S]{0,200}<p className="muted">\{t\("inviteNoAccountYet"\)\}<\/p>/);
   assert.equal(ar.inviteNoAccountYet, "ليس لديك حساب؟ تنشئه من شاشة تسجيل الدخول نفسها.");

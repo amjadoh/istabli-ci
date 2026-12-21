@@ -553,7 +553,7 @@ export const serverMessages = {
     "en": "This expense is linked to a payment received and cannot be deleted."
   },
   "thisPurchaseIsRecordedAndPaidThroughInventoryDo": {
-    "ar": "شراء هذا الصنف يسجل ويسدد من المخزون؛ لا تسدد خطة الشراء مرة ثانية",
+    "ar": "شراء هذا الصنف يسجل ويسدد من المخزون؛ لا تسدد خطة الشراء مرة أخرى",
     "en": "This purchase is recorded and paid through Inventory. Do not pay its plan again."
   },
   "thisExpenseIsFullyPaidForThisPeriod": {
@@ -698,8 +698,16 @@ export const serverMessages = {
     "en": "The ownership transfer choice is not valid."
   },
   "previousOwnerUnknown": {
-    "ar": "هذا المالك ما هو مالك سابق لهذا الخيل.",
+    "ar": "هذا المالك ليس مالكًا سابقًا لهذا الخيل.",
     "en": "This owner is not a previous owner of this horse."
+  },
+  "expenseOwnerInvalid": {
+    "ar": "اختيار المالك الذي يتحمل المصروف غير صحيح.",
+    "en": "The choice of the owner who bears the expense is not valid."
+  },
+  "expenseOwnerNoPrevious": {
+    "ar": "لا يوجد مالك سابق لهذا الخيل في تاريخ المصروف.",
+    "en": "This horse had no previous owner on the expense date."
   },
   "choosePrepaidExit": {
     "ar": "رسوم إيواء شهر الخروج مدفوعة؛ اختر: المتبقي دفعة مقدّمة للمالك، أو لا يُسترد شيء ويُحتسب الشهر كاملًا",

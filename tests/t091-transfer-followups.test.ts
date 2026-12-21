@@ -182,3 +182,37 @@ test("T-091 حجوزات «move»: الحجز المؤكد ينتقل للمال
   assert.deepEqual([b.status, b.ownerId, b.keptWithOwner], ["confirmed", "o2", undefined]);
   assert.throws(() => act(s, oldOwner, "booking.cancel", b.id, { expectedFee: 0 }, at("2026-11-16")), /يمكنك إلغاء حجوزاتك فقط/);
 });
+
+test("T-091 ثبات: أي تاريخ نقل وأي خيار وأي دفعة (ولو نقلين): مجموع بنود الملاك = كشف الخيل، ومجموع دفعاتهم = دفعات الخيل، وكشف الخيل لم يتغير", () => {
+  const c = (n: number) => Math.round(n * 100);
+  const moveTo = (s: State, ownerId: string, day: string, choice: string) => {
+    const h = horse(s);
+    return applyCommand(s, admin, { action: "horse.save", id: H, requestId: "t091_m" + ++seq, data: { name: h.name, ownerId, status: h.status, entryDate: h.entryDate,
+      dueDate: h.dueDate, boardingFee: h.boardingFee, billingPolicy: h.billingPolicy, paymentTiming: h.paymentTiming, feeding: [], ownerTransfer: choice } }, at(day));
+  };
+  const HORIZON = "2027-01-31", DAY = "2027-01-15";
+  let cases = 0;
+  for (const policy of ["full_month", "per_day"]) for (const timing of ["end", "start"]) for (const c1 of ["move", "keep"]) for (const c2 of ["move", "keep"])
+    for (const d1 of ["2026-10-02", "2026-10-31", "2026-11-01", "2026-11-15", "2026-12-20"]) for (const d2 of ["", "2026-12-25"]) for (const prepay of [0, 333.33, 1000, 2600]) {
+      let s = stable(policy, timing);
+      s.owners.push({ id: "o3", displayName: "ناصر" });
+      if (prepay) s = pay(s, prepay, d1);
+      const before = horseAccount(s, horse(s), DAY, HORIZON, ALL_OWNERS).items.map((x) => [x.id, x.amount]);
+      s = moveTo(s, "o2", d1, c1);
+      if (d2) s = moveTo(s, "o3", d2, c2);
+      const label = `${policy} ${timing} ${c1}@${d1} ${c2}@${d2} ${prepay}`;
+      const whole = horseAccount(s, horse(s), DAY, HORIZON, ALL_OWNERS);
+      assert.deepEqual(whole.items.map((x) => [x.id, x.amount]), before, label);
+      const owners = [undefined, ...new Set(ownerPeriodsOf(s, horse(s)).map((p) => String(p.ownerId)).filter((x) => x !== String(horse(s).ownerId)))];
+      const views = owners.map((o) => horseAccount(s, horse(s), DAY, HORIZON, o));
+      assert.equal(views.reduce((n, v) => n + v.items.reduce((m, x) => m + c(x.amount), 0), 0), whole.items.reduce((m, x) => m + c(x.amount), 0), label);
+      assert.equal(views.reduce((n, v) => n + c(v.paid), 0), c(whole.paid), label);
+      // G-09: ما دفعه القديم لا ينقص ما على غيره إلا بقدر بنوده هو: متبقي الملاك + مقدّماتهم متوازن مع كشف الخيل.
+      assert.equal(views.reduce((n, v) => n + c(v.outstanding) - c(v.credit), 0), c(whole.outstanding) - c(whole.credit), label);
+      // والمالك الجديد يحسب كشفه من وثيقة الخيل وحدها (بلا مجموعة الفترات) بالرقم نفسه.
+      const blind = { ...s, ownerPeriods: [] };
+      assert.deepEqual(horseAccount(blind, horse(s), DAY, HORIZON).items.map((x) => [x.id, x.amount]), views[0].items.map((x) => [x.id, x.amount]), label);
+      cases++;
+    }
+  assert.equal(cases, 640);
+});

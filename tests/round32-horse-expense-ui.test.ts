@@ -15,7 +15,8 @@ const shown = (horse: Row, v: Record<string, unknown>) =>
   horseExpenseFields(horse).filter((f) => !f.hidden?.(v) && !singleChoice(f)).map((f) => f.name);
 
 test("A-18: الحقول بالترتيب ونصوصها المعتمدة، والتاريخ افتراضيه اليوم", () => {
-  assert.deepEqual(horseExpenseFields(ownerHorse).map((f) => f.name), ["name", "incurredAt", "chargedTo", "paidBy", "cost"]);
+  // إسطبلي (G-10): «على أي مالك؟» قبل المبلغ، ويظهر فقط لمصروف بتاريخ قبل نقل الملكية (مخفي هنا).
+  assert.deepEqual(horseExpenseFields(ownerHorse).map((f) => f.name), ["name", "incurredAt", "chargedTo", "paidBy", "billedOwner", "cost"]);
   assert.equal(field(ownerHorse, "incurredAt").label, "تاريخ المصروف");
   assert.equal(field(ownerHorse, "incurredAt").type, "date");
   assert.equal(horseExpenseValues("2026-12-04").incurredAt, "2026-12-04");
@@ -59,8 +60,8 @@ test("A-18: الطلب بعقد الخادم للخيارات الثلاثة، �
 
 test("A-18: App.tsx يبني النموذج من الحقول المشتركة ويرسل الطلب نفسه، ويعرض «المالك دفعها مباشرة» بدل «0.00 ر.س»", () => {
   // إسطبلي (الجولة ٣٣): «من دفع قيمة الفاتورة…؟» أزرار اختيار (choice) بالحقول المشتركة نفسها.
-  assert.match(app, /fields: horseExpenseFields\(h\)\.map\(\(f\) => f\.name === "paidBy" \? \{ \.\.\.f, choice: true \} : f\),\s*values: horseExpenseValues\(today\(\)\),/);
-  assert.match(app, /execute\(\{ action: "expense\.save", data: horseExpensePayload\(h\.id, d\) \}\)/);
+  assert.match(app, /fields: horseExpenseFields\(h, \(day\) => ownerOnDate\(s, h, day\)\?\.name \|\| ""\)\.map\(\(f\) => f\.name === "paidBy" \? \{ \.\.\.f, choice: true \} : f\),\s*values: horseExpenseValues\(today\(\)\),/);
+  assert.match(app, /execute\(\{ action: "expense\.save", data: horseExpensePayload\(h\.id, d, \(day\) => ownerOnDate\(s, h, day\)\?\.name \|\| ""\) \}\)/);
   assert.match(app, /&& !f\.hidden\?\.\(v\) && !\(singleChoice\(f\) && !locks\[f\.name\]\)\)/);
   assert.match(app, /\{direct \? <b className="expense-month-cost">\{message\("ownerPaidDirectly"\)\}<\/b>/);
   assert.match(app, /ownerPaidDirect\(e\) \? businessDay\(e\.incurredAt \|\| e\.createdAt\)\.slice\(0,7\) === month/);

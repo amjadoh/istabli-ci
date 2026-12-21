@@ -15,7 +15,7 @@ import { displayUpcoming } from "./format";
 import { BRAND, brandAccentStyle } from "./brand";
 import { ReportDialog as Modal, TopLayerStatus } from "./report-dialog";
 // إسطبلي (الجولة ٣٢، المسار F2): قواعد خالصة للنماذج والطلبات والإخفاء (تُختبر مباشرة).
-import { formDirty, singleChoice, expenseKindPatch, horseExpenseFields, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, type RuleField } from "./app-rules";
+import { formDirty, singleChoice, expenseKindPatch, expenseOwnerField, horseExpenseFields, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, type RuleField } from "./app-rules";
 import { canDeleteMealType, canRemoveMember } from "../functions/src/visibility-guards";
 import { HorseNetReport } from './horse-net-report';
 import { MonthlyReports } from './monthly-dashboard';
@@ -31,6 +31,7 @@ import { TERMS } from "./terms";
 import { NotificationsPanel,useStaffNotifications } from "./notifications";
 import { displayAmount, displayNumber, displayQuantity, displayPrice, displayDate, displayMonth, displayDateTime, displayIdentifier, displayMonthName } from "./format";
 import { prepaidExit } from "../functions/src/prepaid-exit";
+import { ownerOnDate } from "../functions/src/owner-transfer";
 import { FeedingEditor, FeedingPlanSummary, feedingFormError } from "./feeding-editor";
 import { horsePresentOn, feedingSkipped, feedingAtDate, feedingOnDate, feedingMeasure, feedingUnitPrice, expenseFeedMeal, feedAvailable } from "../functions/src/feeding";
 import { useEffect, useMemo, useRef, useState, ReactNode } from "react";
@@ -1072,6 +1073,12 @@ function AppScreens() {
       submit: (d) => execute({ action: "feeding.skip", id: h.id, data: d }),
     });
   };
+  /** إسطبلي (G-10): الخيل المختارة لمصروف «على المالك» التي كانت يوم المصروف باسم مالك سابق (فيُسأل على أي مالك يُسجَّل). */
+  const expensePreviousOwners = (v: Record<string, any>) => v.expenseKind !== "owner_charge" ? [] :
+    ((v.horseIds || []) as string[]).flatMap((horseId) => {
+      const h = s.horses.find((x) => x.id === horseId), previous = h && ownerOnDate(s, h, String(v.incurredAt || ""));
+      return h && previous ? [{ previous: previous.name, current: String(h.ownerName || "") }] : [];
+    });
   const expenseForm = (e?: Row) =>
     setForm({
       title: e ? message("editExpense") : message("newExpense"),
@@ -1129,10 +1136,13 @@ function AppScreens() {
             ["selected", message("toSelectedHorses")],
           ],
         },
+        // إسطبلي (G-10): «مصروفات على المالك» بتاريخ قبل نقل ملكية خيل مختار: يُسأل على أي مالك يُسجَّل.
+        expenseOwnerField((v) => expensePreviousOwners(v).map((x) => x.previous).join("، "), (v) => expensePreviousOwners(v).map((x) => x.current).join("، ")),
       ],
       values: e
         ? {
             ...e,
+            billedOwner: e.billedOwner || "current",
             expenseCategory:e.expenseCategory || "other",
             allocationScope: expenseIsShared(e) ? "all_active" : "selected",
             expenseKind: isFeedPurchase(s, e) ? "feed_purchase" : (e.chargedTo === "owner" || (!e.chargedTo && Object.keys(e.allocations || {}).length)) ? "owner_charge" : e.expenseCategory==="salary" ? "salary" : "operating",
@@ -1152,6 +1162,7 @@ function AppScreens() {
             chargedTo: "stable",
             incurredAt: today(),
             horseIds: [],
+            billedOwner: "previous",
           },
       horses: true,
       note: message("theAmountAppliesToTheSelectedFrequency"),
@@ -1164,6 +1175,7 @@ function AppScreens() {
             expenseKind:d.expenseKind==="feed_purchase" ? "feed_purchase" : "operating",
             expenseCategory:d.expenseKind==="salary" ? "salary" : "other",
             chargedTo: d.expenseKind === "owner_charge" ? "owner" : "stable",
+            billedOwner: expensePreviousOwners(d).length ? (d.billedOwner === "current" ? "current" : "previous") : "",
           },
         }),
     });
@@ -1324,10 +1336,11 @@ function AppScreens() {
                     setForm({
                       title: message("AppText20", {value1: h.name}),
                       // إسطبلي (الجولة ٣٣): «من دفع قيمة الفاتورة…؟» أزرار اختيار (كان قائمة)؛ الخيارات والقيم والطلب كما هي.
-                      fields: horseExpenseFields(h).map((f) => f.name === "paidBy" ? { ...f, choice: true } : f),
+                      // إسطبلي (G-10): مصروف بتاريخ قبل نقل ملكية الخيل: يُسأل على أي مالك يُسجَّل.
+                      fields: horseExpenseFields(h, (day) => ownerOnDate(s, h, day)?.name || "").map((f) => f.name === "paidBy" ? { ...f, choice: true } : f),
                       values: horseExpenseValues(today()),
                       submit: (d) =>
-                        execute({ action: "expense.save", data: horseExpensePayload(h.id, d) }),
+                        execute({ action: "expense.save", data: horseExpensePayload(h.id, d, (day) => ownerOnDate(s, h, day)?.name || "") }),
                     });
                   }}
                 >

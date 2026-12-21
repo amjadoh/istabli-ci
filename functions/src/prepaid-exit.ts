@@ -8,7 +8,7 @@ import { boardingAmount } from "./boarding";
 
 export type PrepaidExitChoice = "credit" | "keep";
 export const PREPAID_EXIT_CHOICES: readonly PrepaidExitChoice[] = ["credit", "keep"];
-export const PREPAID_EXIT_CHOOSE = "رسوم إيواء شهر الخروج مدفوعة؛ اختر: المتبقي دفعة مقدّمة للمالك، أو لا يرجع شيء ويُحسب الشهر كاملًا";
+export const PREPAID_EXIT_CHOOSE = "رسوم إيواء شهر الخروج مدفوعة؛ اختر: المتبقي دفعة مقدّمة للمالك، أو لا يُسترد شيء ويُحتسب الشهر كاملًا";
 export const PREPAID_EXIT_ADMIN = "خروج خيل دافع رسوم شهر خروجه يقرره مالك الإسطبل أو نائبه";
 
 /** الخيل بعد الإخراج بتاريخ `exit` (للحساب فقط). */

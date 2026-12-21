@@ -15,7 +15,7 @@ import {
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
 import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, ownerPeriodsOf, priorOwnerShares } from "./accounts";
-import { OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, type OwnerTransferChoice } from "./owner-transfer";
+import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, assignExpenseOwner, ownerOnDate, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { stockWindow } from "./stock-values";
 import {
@@ -1550,6 +1550,14 @@ export function applyCommand(
         EXPENSE_PAID_BY_SCOPE);
       if (paidBy === "owner_direct") ensure(cost === 0, EXPENSE_OWNER_DIRECT_COST);
       const finalChargedTo = paidBy === "owner_direct" ? "stable" : chargedTo;
+      // إسطبلي (G-10، قرار أمجد ٢١ ديسمبر): مصروف «على المالك» بتاريخ قبل نقل ملكية الخيل: الموظف أو مالك الإسطبل يختار من يتحمله.
+      const ownerChoiceRaw = d.billedOwner === undefined ? old?.billedOwner : d.billedOwner;
+      const ownerChoice = ownerChoiceRaw === undefined || ownerChoiceRaw === null || ownerChoiceRaw === "" ? "" : String(ownerChoiceRaw);
+      ensure(!ownerChoice || EXPENSE_OWNER_CHOICES.includes(ownerChoice), EXPENSE_OWNER_INVALID);
+      if (ownerChoice === "previous") {
+        const incurred = d.frequency === "once" ? date(d.incurredAt || old?.incurredAt || businessDay(old?.createdAt) || today) : "";
+        ensure(finalChargedTo === "owner" && ids.some((i) => ownerOnDate(s, find(s, "horses", i), incurred)), EXPENSE_OWNER_NO_PREVIOUS);
+      }
       put(s, "expenses", {
         id,
         name: required(d.name, "اسم المصروف"),
@@ -1560,6 +1568,7 @@ export function applyCommand(
         expenseCategory,
         chargedTo: finalChargedTo,
         ...(paidBy ? { paidBy } : {}),
+        ...(ownerChoice === "previous" ? { billedOwner: "previous" } : {}),
         startMonth,
         incurredAt:
           d.frequency === "once"
@@ -1593,9 +1602,11 @@ export function applyCommand(
         });
       }
       syncOwnerCharge(s, id);
+      assignExpenseOwner(s, find(s, "expenses", id), ownerChoice, now);
       break;
     }
     case "expense.delete":
+      assignExpenseOwner(s, { id: id! }, "", now);
       ensure(a.role === "admin", "حذف المصروف لمالك الإسطبل فقط");
       if (find(s, "expenses", id).frequency === "once")
         assertOpenPeriod(
@@ -1634,7 +1645,7 @@ export function applyCommand(
               businessDay(x.incurredAt).slice(0, 7) === d.period,
           )
         ),
-        "شراء هذا الصنف يسجل ويسدد من المخزون؛ لا تسدد خطة الشراء مرة ثانية",
+        "شراء هذا الصنف يسجل ويسدد من المخزون؛ لا تسدد خطة الشراء مرة أخرى",
       );
       const planned = expensePlan(s, e, period);
       const remaining = money(planned - expensePaid(s, e.id, period));

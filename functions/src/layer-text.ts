@@ -222,7 +222,7 @@ export function matchesSearch(input: string, ...texts: string[]): boolean {
 
 // ---------- الصفحة العامة ----------
 export type Reception = "" | "open" | "wait" | "full";
-export const receptionLabel = (value: unknown) => value === "open" ? "فيه أماكن للإيواء" : value === "wait" ? "قائمة انتظار" : value === "full" ? "مكتمل حاليًا" : "لم تُحدّد حالة الاستقبال";
+export const receptionLabel = (value: unknown) => value === "open" ? "توجد أماكن للإيواء" : value === "wait" ? "قائمة انتظار" : value === "full" ? "مكتمل حاليًا" : "لم تُحدّد حالة الاستقبال";
 export function readReception(value:unknown):Reception {
   if(value === "open" || value === "wait" || value === "full" || value === "") return value;
   throw new Error("اختر حالة الاستقبال");

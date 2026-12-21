@@ -42,8 +42,19 @@ export function expenseKindPatch(kind: string, horseIds: string[] | undefined, h
 
 export const EXPENSE_PAID_BY = ["stable", "unpaid", "owner_direct"] as const;
 /** A-18 (الصف 108): حقول «مصروف على الخيل»: التاريخ، «على من؟» بسطر كل خيار، «من دفع قيمة الفاتورة…؟»، والمبلغ (يختفي مع «المالك دفعها مباشرة»). */
-export function horseExpenseFields(horse: Row): RuleField[] {
+/** إسطبلي (G-10): سؤال «على أي مالك؟» لمصروف على المالك بتاريخ قبل نقل ملكية الخيل. `previous(v)`: اسم المالك وقت المصروف، أو "" فلا سؤال. */
+export function expenseOwnerField(previous: (v: Record<string, any>) => string, current: (v: Record<string, any>) => string): RuleField {
+  return {
+    name: "billedOwner",
+    label: t("expenseOwnerQuestion"),
+    options: [["previous", t("expenseOwnerPrevious")], ["current", t("expenseOwnerCurrent")]],
+    hidden: (v) => !previous(v),
+    hintFor: (v) => previous(v) ? t("expenseOwnerHint", { previous: previous(v), current: current(v) }) : "",
+  };
+}
+export function horseExpenseFields(horse: Row, previousOwner: (day: string) => string = () => ""): RuleField[] {
   const stableOwned = isPrivateHorse(horse);
+  const previous = (v: Record<string, any>) => v.chargedTo === "owner" && v.paidBy !== "owner_direct" ? previousOwner(String(v.incurredAt || "")) : "";
   return [
     { name: "name", label: t("expenseName"), required: true },
     { name: "incurredAt", label: t("expenseDate"), type: "date", required: true },
@@ -61,12 +72,13 @@ export function horseExpenseFields(horse: Row): RuleField[] {
       options: [["stable", t("stablePaidIt")], ["unpaid", t("notPaidYet")], ...(stableOwned ? [] : [["owner_direct", t("ownerPaidDirectly")] as [string, string]])],
       hintFor: (v) => v.paidBy === "owner_direct" ? t("infoOnlyNoCharge") : "",
     },
+    expenseOwnerField(previous, () => String(horse.ownerName || "")),
     { name: "cost", label: t("costSar"), type: "number", min: 0.01, required: true, hidden: (v) => v.paidBy === "owner_direct" },
   ];
 }
-export const horseExpenseValues = (day: string) => ({ name: "", incurredAt: day, chargedTo: "stable", paidBy: "unpaid", cost: "" });
+export const horseExpenseValues = (day: string) => ({ name: "", incurredAt: day, chargedTo: "stable", paidBy: "unpaid", billedOwner: "previous", cost: "" });
 /** طلب `expense.save` لمصروف الخيل بعقد الخادم: «المالك دفعها مباشرة» تكلفته صفر وعلى الإسطبل (للمعلومية فقط). */
-export function horseExpensePayload(horseId: string, d: Record<string, any>) {
+export function horseExpensePayload(horseId: string, d: Record<string, any>, previousOwner: (day: string) => string = () => "") {
   const paidBy = (EXPENSE_PAID_BY as readonly string[]).includes(d.paidBy) ? d.paidBy as string : "unpaid";
   const direct = paidBy === "owner_direct";
   return {
@@ -79,6 +91,8 @@ export function horseExpensePayload(horseId: string, d: Record<string, any>) {
     chargedTo: !direct && d.chargedTo === "owner" ? "owner" : "stable",
     incurredAt: d.incurredAt,
     paidBy,
+    // إسطبلي (G-10): الاختيار يُرسل فقط حين كان للخيل مالك آخر يوم المصروف والمصروف على المالك.
+    ...(!direct && d.chargedTo === "owner" && previousOwner(String(d.incurredAt || "")) ? { billedOwner: d.billedOwner === "current" ? "current" : "previous" } : {}),
   };
 }
 /** مصروف «المالك دفعها مباشرة»: يُعرض في القوائم بلفظه لا «0.00 ر.س»، وفي شهر تاريخه وحده. */

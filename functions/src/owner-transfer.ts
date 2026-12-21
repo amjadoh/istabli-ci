@@ -4,7 +4,7 @@
 //   «keep»: المبلغ يبقى على المالك القديم، والجديد يبدأ معه من صفر من يوم النقل (والحجوزات الجاية تبقى باسم القديم).
 // ما فيه خدمة نقل فلوس بين الملاك: مالك الإسطبل يصفّي مع المالك، والتطبيق يسجّل اختياره بس.
 // التنفيذ: فترة للمالك القديم في مجموعة `ownerPeriods` (وثيقة بمعرّف الخيل) فيها حصته من كل بند وقت النقل، وكشف كل مالك يقرأ حصته (horseAccount).
-import { ALL_OWNERS, horseAccount, ownerPeriodsOf, type AccountItem } from "./accounts";
+import { ALL_OWNERS, horseAccount, ownerPeriodsOf, priorOwnerShares, type AccountItem } from "./accounts";
 import { stayDays } from "./boarding";
 import { businessDay } from "./dates";
 import type { Row, State } from "./domain";
@@ -18,9 +18,59 @@ export const TRANSFERRED_ACCOUNT = "horse.transfer.account";
 export const OWNER_TRANSFER_REQUIRED = "على الخيل مبلغ أو حجز برسوم: اختر هل المبلغ ينتقل للمالك الجديد أو يبقى على المالك الحالي.";
 export const OWNER_TRANSFER_ADMIN = "نقل ملكية خيل عليه مبلغ أو حجز برسوم لمالك الإسطبل أو نائبه.";
 export const OWNER_TRANSFER_INVALID = "اختيار نقل الملكية غير صحيح.";
-export const PREVIOUS_OWNER_UNKNOWN = "هذا المالك ما هو مالك سابق لهذا الخيل.";
+export const PREVIOUS_OWNER_UNKNOWN = "هذا المالك ليس مالكًا سابقًا لهذا الخيل.";
+
+/** إسطبلي (G-10، قرار أمجد ٢١ ديسمبر): مصروف بتاريخ قبل نقل الملكية يُدخل بعده: «يبقى الخيار للموظف او مالك الاسطبل يختار يحطها على مين».
+ *  «previous»: المالك الذي كان الخيل باسمه يوم المصروف. «current»: مالكه الحالي (وهو ما يحدث بلا اختيار). */
+export const EXPENSE_OWNER_CHOICES = ["previous", "current"];
+export const EXPENSE_OWNER_INVALID = "اختيار المالك الذي يتحمل المصروف غير صحيح.";
+export const EXPENSE_OWNER_NO_PREVIOUS = "لا يوجد مالك سابق لهذا الخيل في تاريخ المصروف.";
 
 const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
+/** المالك السابق الذي كان الخيل باسمه يوم `day`، أو null إن كان يومها باسم مالكه الحالي (أو بلا نقل ملكية بعده). */
+export function ownerOnDate(s: Pick<State, "ownerPeriods">, h: Row, day: string) {
+  const p = ownerPeriodsOf(s, h).find((p) => !!day && day < String(p.from || ""));
+  return p && String(p.ownerId) !== String(h.ownerId ?? "") ? { id: String(p.ownerId), name: String(p.ownerName || "") } : null;
+}
+/** يضع حصة كل خيل من مصروف «على المالك» على مالكه السابق (choice = previous) أو يعيدها لمالكه الحالي، ويحدّث ملخص وثيقة الخيل.
+ *  البند المضاف معلَّم (`assigned`) فيُزال ويُعاد عند تعديل المصروف أو حذفه، ولا يمس حصص النقل نفسها. */
+export function assignExpenseOwner(s: State, expense: Row, choice: string, now: string) {
+  const key = "expense_" + expense.id;
+  const touched = new Set<string>();
+  for (const row of s.ownerPeriods || [])
+    for (const p of (row.periods || []) as Row[])
+      if ((p.items || []).some((x: Row) => x.assigned && x.id === key)) {
+        p.items = (p.items as Row[]).filter((x) => !(x.assigned && x.id === key));
+        touched.add(row.id);
+      }
+  if (choice === "previous" && expense.chargedTo === "owner")
+    for (const horseId of (expense.horseIds || []) as string[]) {
+      const h = s.horses.find((x) => x.id === horseId);
+      const amount = cents(expense.allocations?.[horseId]);
+      const previous = h && ownerOnDate(s, h, String(expense.incurredAt || ""));
+      if (!h || !previous || !(amount > 0)) continue;
+      let row = (s.ownerPeriods || []).find((x) => x.id === horseId);
+      if (!row) {
+        // وثيقة قديمة: الفترات على الخيل؛ تُنقل للمجموعة مع هذا التعديل.
+        row = { id: horseId, periods: structuredClone(ownerPeriodsOf(s, h)) };
+        s.ownerPeriods = [...(s.ownerPeriods || []), row];
+        delete h.ownerPeriods;
+      }
+      const period = (row.periods as Row[]).find((p) => String(expense.incurredAt) < String(p.from || ""))!;
+      period.items = [...(period.items || []).filter((x: Row) => x.id !== key), { id: key, kind: "expense", dueDate: String(expense.incurredAt), name: String(expense.name || ""),
+        amount: amount / 100, expenseId: expense.id, assigned: true }];
+      touched.add(horseId);
+    }
+  for (const horseId of touched) {
+    const row = s.ownerPeriods.find((x) => x.id === horseId)!, h = s.horses.find((x) => x.id === horseId);
+    row.updatedAt = now;
+    if (!h) continue;
+    const prior = priorOwnerShares(row.periods as Row[], String(h.ownerId ?? ""));
+    if (JSON.stringify(prior || null) === JSON.stringify(h.priorOwnerShares || null)) continue;
+    if (prior) h.priorOwnerShares = prior; else delete h.priorOwnerShares;
+    h.updatedAt = now;
+  }
+}
 const dayBefore = (day: string) => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
 const daysInMonth = (month: string) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 
@@ -155,7 +205,9 @@ export function refreshTransferredAccounts(before: State, s: State, day: string,
     const periods = ownerPeriodsOf(s, h);
     if (!periods.length) continue;
     const old = before.horses.find((x) => x.id === h.id);
-    const receipts = (st: State) => JSON.stringify(st.income.filter((r) => r.horseId === h.id));
+    // إسطبلي (G-10): ومصروفات الخيل وفترات ملاكه (مصروف وُضع على مالك سابق، أو تعدّل أو حُذف) تحدّث كشف المالك السابق كذلك.
+    const receipts = (st: State) => JSON.stringify([st.income.filter((r) => r.horseId === h.id), st.expenses.filter((e) => e.allocations?.[h.id] !== undefined),
+      (st.ownerPeriods || []).find((x) => x.id === h.id)?.periods]);
     if (old && JSON.stringify(old) === JSON.stringify(h) && receipts(before) === receipts(s)) continue;
     for (const ownerId of [...new Set(periods.map((p) => String(p.ownerId)))].filter((x) => x && x !== String(h.ownerId ?? ""))) {
       const record = transferredAccountRecord(s, h, ownerId, day, now);

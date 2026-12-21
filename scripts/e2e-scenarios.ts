@@ -14,7 +14,7 @@ import { bookingPolicy, bookingPrice, generateSlots, slotDocId, visitorBalance }
 import { check, type Cmd } from "../tests/sim/engine";
 // إسطبلي (الجولة ٣١): رسائل الخادم الجديدة وبصمة نموذج الخيل لقسم «الجولة ٣١» أدناه.
 import { HORSE_OWNER_LOCKED_STAFF, horseHasStatementItems } from "../functions/src/domain";
-import { BOOKING_HORSE_NOT_YOURS, BOOKING_OWNER_CHANGED, OWNER_BOOKING_VIA_WHATSAPP } from "../functions/src/service-commands";
+import { BOOKING_HORSE_NOT_YOURS, OWNER_BOOKING_VIA_WHATSAPP } from "../functions/src/service-commands";
 import { horseFormRevision } from "../functions/src/horse-revision";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=") as [string, string]));
@@ -506,14 +506,15 @@ console.log("━━ الجولة ٣١: كشف الموظف، وقفل المال
     s = await runOp(owner, "booking.cancel", "e2e-r31-prev-cancel", { expectedFee: 0 }, "e2e-r31-b1", "المالك السابق يلغي حجزاً مؤكداً", "يمكنك إلغاء حجوزاتك فقط");
     if (s.bookings.find((b) => b.id === "e2e-r31-b1")?.ownerId !== other.id) r31Fail("الحجز المؤكد لم ينتقل مع الخيل إلى مالكه الجديد");
     s = await runOp(owner, "booking.move", "e2e-r31-prev-move", { date: d1, time: t2 }, "e2e-r31-b2", "المالك السابق يغيّر موعد طلب", BOOKING_HORSE_NOT_YOURS);
-    // الإدارة لا تؤكد طلب المالك السابق، وتغيّر موعد المؤكد وتلغيه وترفض الطلب.
-    s = await runOp(staff, "booking.review", "e2e-r31-staff-confirm", { decision: "confirm" }, "e2e-r31-b2", "الموظف يؤكد طلب المالك السابق", BOOKING_OWNER_CHANGED);
-    s = await runOp(founder, "booking.review", "e2e-r31-admin-confirm", { decision: "confirm" }, "e2e-r31-b2", "المدير يؤكد طلب المالك السابق", BOOKING_OWNER_CHANGED);
+    // إسطبلي (T-091، متابعة النقل): الطلب المعلّق للمالك السابق أُلغي عند النقل نفسه وبُلِّغ به، فلا يُؤكَّد ولا يُرفض بعده. والإدارة تغيّر موعد المؤكد وتلغيه.
+    if (s.bookings.find((b) => b.id === "e2e-r31-b2")?.status !== "cancelled") r31Fail("الطلب المعلّق للمالك السابق لم يُلغَ عند النقل");
+    s = await runOp(staff, "booking.review", "e2e-r31-staff-confirm", { decision: "confirm" }, "e2e-r31-b2", "الموظف يؤكد طلب المالك السابق", "تمت مراجعة الحجز سابقًا");
+    s = await runOp(founder, "booking.review", "e2e-r31-admin-confirm", { decision: "confirm" }, "e2e-r31-b2", "المدير يؤكد طلب المالك السابق", "تمت مراجعة الحجز سابقًا");
     s = await runOp(staff, "booking.move", "e2e-r31-team-move", { date: d2, time: t4 }, "e2e-r31-b1", "الموظف يغيّر موعد الحجز المؤكد بعد النقل");
     s = await runOp(founder, "booking.cancel", "e2e-r31-team-cancel", { expectedFee: 0 }, "e2e-r31-b1", "المدير يلغي الحجز المؤكد بعد النقل");
-    s = await runOp(founder, "booking.review", "e2e-r31-team-reject", { decision: "reject" }, "e2e-r31-b2", "المدير يرفض طلب المالك السابق");
+    s = await runOp(founder, "booking.review", "e2e-r31-team-reject", { decision: "reject" }, "e2e-r31-b2", "المدير يرفض طلب المالك السابق", "تمت مراجعة الحجز سابقًا");
     const left = s.bookings.filter((b) => String(b.id).startsWith("e2e-r31-")).map((b) => [b.id, b.status]).sort();
-    if (!isDeepStrictEqual(left, [["e2e-r31-b0", "cancelled"], ["e2e-r31-b1", "cancelled"], ["e2e-r31-b2", "rejected"]])) r31Fail(`حالات الحجوزات ${JSON.stringify(left)}`);
+    if (!isDeepStrictEqual(left, [["e2e-r31-b0", "cancelled"], ["e2e-r31-b1", "cancelled"], ["e2e-r31-b2", "cancelled"]])) r31Fail(`حالات الحجوزات ${JSON.stringify(left)}`);
     if (s.horses.find((h) => h.id === HORSE)?.ownerId !== other.id) r31Fail("لم ينتقل الخيل إلى مالكه الجديد");
   }
 }

@@ -161,7 +161,7 @@ test("الإسطبل صار يحدد الموعد بنفسه والطلب مفت
   assert.throws(() => run(s, admin, "timing.change.review", { decision: "approve" }, id), /تغيرت حالة الطلب/);
   assert.equal(s.horses[0].paymentTiming, "end");
   const html = plain(renderToStaticMarkup(createElement(TimingRequestCard, { request: r, actor: owner, act: async () => true })));
-  assert.match(html, /أُغلق الطلب نجمة .* صار الإسطبل يحدد موعد استحقاق رسوم الإيواء بنفسه، فلم يعد طلب تغيير موعد الدفع متاحًا\./);
+  assert.match(html, /أُغلق الطلب نجمة .* أصبح الإسطبل يحدد موعد استحقاق رسوم الإيواء بنفسه، فلم يعد طلب تغيير موعد الدفع متاحًا\./);
   // والحفظ بخيار «يختاره مالك الخيل» لا يُغلق شيئًا.
   const kept = run(ask(stable()), admin, "stable.setup", { boardingDueTiming: "owner_choice", boardingBasis: "full_month" });
   assert.equal(pendingOf(kept).status, "pending");
