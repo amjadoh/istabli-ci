@@ -199,13 +199,15 @@ test("٥ (د٧-ع١ / Cx٧-٢): طلب حجز من مالك سابق لا يُؤ
   const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const out = [result(() => run(moved, admin, "booking.review", { decision: "confirm" }, id)), result(() => run(moved, deputy, "booking.review", { decision: "confirm" }, id)),
     result(() => run(moved, employee, "booking.review", { decision: "confirm" }, id)), bookingOwnerChanged(moved, moved.bookings.find((b) => b.id === id)!)];
-  // الرفض يبقى متاحًا، والمالك الحالي يطلب ويُؤكَّد طلبه.
-  const declined = run(moved, employee, "booking.review", { decision: "reject" }, id);
+  // إسطبلي (T-091، متابعة النقل ٢١ ديسمبر): الطلب المعلّق للمالك السابق يُلغى عند النقل نفسه ويُبلَّغ به (كان يبقى معلّقًا حتى ترفضه
+  // الإدارة)، فلا يبقى ما يُؤكَّد ولا ما يُرفض. والمالك الحالي يطلب ويُؤكَّد طلبه.
+  const declined = moved;
+  assert.deepEqual([moved.bookings.find((b) => b.id === id)!.status, moved.bookings.find((b) => b.id === id)!.ownerTransferred], ["cancelled", true]);
   const fresh = run(declined, saad, "booking.create", { serviceId: "f10_svc_ride", horseId: H, date: "2027-01-02", time: "17:00", acceptPolicy: true, expectedPrice: 150 });
   const freshId = fresh.bookings[fresh.bookings.length - 1].id;
   const confirmed = run(fresh, employee, "booking.review", { decision: "confirm" }, freshId);
   seen("٥ [مالك الإسطبل، نائبه، الموظف، تغيّر المالك؛ الرفض؛ طلب سعد]", [out, declined.bookings.find((b) => b.id === id)!.status, confirmed.bookings.find((b) => b.id === freshId)!.status]);
-  assert.deepEqual(out, [BOOKING_OWNER_CHANGED, BOOKING_OWNER_CHANGED, BOOKING_OWNER_CHANGED, true]);
+  assert.deepEqual(out, ["تمت مراجعة الحجز سابقًا", "تمت مراجعة الحجز سابقًا", "تمت مراجعة الحجز سابقًا", true]);
   assert.equal(confirmed.bookings.find((b) => b.id === freshId)!.status, "confirmed");
   assert.equal(bookingOwnerChanged(s, s.bookings.find((b) => b.id === id)!), false);
   assert.ok(needs["booking.review"].includes("horses"));
@@ -225,7 +227,8 @@ test("٥: الحجز المؤكد يعيده فهد «معلّقًا» بتغي�
     horseOwnerLock(visibleState(moved, employee), horse(moved), "2026-12-10", "employee"),
     result(() => run(edit(moved, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10"), admin, "booking.review", { decision: "confirm" }, id))];
   seen("٥ [بعد النقل: الحالة، الموظف، النموذج، التأكيد بعد تغيير المالك]", out);
-  assert.deepEqual(out, ["pending", HORSE_OWNER_LOCKED_STAFF, HORSE_OWNER_LOCKED_STAFF, BOOKING_OWNER_CHANGED]);
+  // إسطبلي (T-091): الطلب المعلّق يُلغى عند النقل، فتأكيده بعده «تمت مراجعة الحجز سابقًا» (كان BOOKING_OWNER_CHANGED).
+  assert.deepEqual(out, ["pending", HORSE_OWNER_LOCKED_STAFF, HORSE_OWNER_LOCKED_STAFF, "تمت مراجعة الحجز سابقًا"]);
 });
 
 test("٥: قفل المالك للموظف يعدّ الطلب المعلّق برسوم في الخادم والنموذج بدالة واحدة؛ والخادم يقرأ المعلّق والمؤكد", () => {

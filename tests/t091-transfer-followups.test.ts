@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { applyCommand, emptyState, visibleState, type Actor, type State } from "../functions/src/domain";
 import { horseAccount, accountRevision, ownerPeriodsOf, ALL_OWNERS } from "../functions/src/accounts";
 import { needs } from "../functions/src/operate-needs";
+import { bookingEvent, bookingHolder, bookingTransition, pushMessage } from "../functions/src/push-events";
+import { bookingOwnerChanged } from "../functions/src/service-commands";
 import { accountingStartShift } from "../functions/src/accounting-start-shift";
 
 const admin: Actor = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" };
@@ -118,4 +120,65 @@ test("T-091 خصوصية: وثيقة خيل قديمة عليها ownerPeriods �
 
 test("T-091: كل أمر يقرأ الخيل يقرأ معه فترات الملاك السابقين", () => {
   for (const [action, names] of Object.entries(needs)) if (names.includes("horses")) assert.ok(names.includes("ownerPeriods"), action);
+});
+
+const oldOwner: Actor = { uid: "u1", role: "owner", displayName: "فهد", ownerRecordId: "o1" };
+const ride = { id: "ride", kind: "booking", name: "ركوب", description: "", visitorPrice: 200, ownerPrice: 200, ownerFree: false, active: true,
+  duration: 60, breakMinutes: 0, days: [0, 1, 2, 3, 4, 5, 6], from: "16:00", to: "20:00", capacity: 2, policy: { freeHours: 12, noShow: "percent", percent: 50 } };
+function withBookings() {
+  const s = stable("full_month");
+  s.services = [structuredClone(ride)];
+  const booking = (id: string, status: string, date: string) => ({ id, who: "owner", horseId: H, horseName: "نجمة", ownerId: "o1", ownerName: "فهد", status, price: 200,
+    date, time: "17:00", duration: 60, serviceId: "ride", serviceName: "ركوب", policy: ride.policy, createdBy: "u1" });
+  s.bookings = [booking("t091_b1", "confirmed", "2026-11-20"), booking("t091_b2", "pending", "2026-11-22")];
+  s.bookingSlots = [{ id: "ride_2026-11-20", serviceId: "ride", date: "2026-11-20", counts: { "17:00": 1 } }, { id: "ride_2026-11-22", serviceId: "ride", date: "2026-11-22", counts: { "17:00": 1 } }];
+  return s;
+}
+const book = (s: State, id: string) => s.bookings.find((b) => b.id === id)!;
+const act = (s: State, a: Actor, action: string, id: string, data: Record<string, unknown>, now: string) =>
+  applyCommand(s, a, { action, id, requestId: "t091_b" + ++seq, data }, now);
+
+test("T-091 حجوزات: الطلب المعلّق للمالك القديم يُلغى عند النقل بلا رسوم ويُبلَّغ به، في «keep» و«move»", () => {
+  for (const choice of ["keep", "move"]) {
+    const before = withBookings(), s = transfer(before, choice, "2026-11-15");
+    const b = book(s, "t091_b2");
+    assert.deepEqual([b.status, b.cancelledByStaff, b.ownerTransferred, b.ownerId], ["cancelled", true, true, "o1"], choice);
+    assert.ok(!b.fee);
+    const slot = s.bookingSlots.find((x) => x.date === "2026-11-22");
+    if (slot) assert.equal(slot.counts["17:00"], 0, "الموعد تحرّر");
+    assert.equal(bookingTransition(book(before, "t091_b2"), b), "booking_cancelled");
+    const event = bookingEvent("booking_cancelled", "stable", b.id, b, "o2");
+    assert.equal(event.ownerId, "o1", "الإشعار للمالك القديم");
+    assert.match(JSON.stringify(pushMessage(event, "u1", "tag")), /نُقلت ملكية «نجمة»، فأُلغي طلب حجزك \(ركوب، 22\/11\/2026\) بلا رسوم\./);
+  }
+});
+
+test("T-091 حجوزات «keep»: الحجز المؤكد يبقى للمالك القديم: يلغيه ويغيّر موعده، ورسوم إلغائه المتأخر على كشفه هو، وإشعاره له", () => {
+  const s = transfer(withBookings(), "keep", "2026-11-15");
+  const b = book(s, "t091_b1");
+  assert.deepEqual([b.status, b.ownerId, b.keptWithOwner], ["confirmed", "o1", true]);
+  assert.equal(bookingOwnerChanged(visibleState(s, oldOwner), b), false, "واجهة المالك القديم تعرض «إلغاء» و«تغيير الموعد»");
+  assert.equal(bookingHolder(b, "o2"), "o1");
+  // المالك الجديد لا يلغيه.
+  assert.throws(() => act(s, newOwner, "booking.cancel", b.id, { expectedFee: 0 }, at("2026-11-16")), /يمكنك إلغاء حجوزاتك فقط/);
+  // القديم يلغيه مبكرًا بلا رسوم.
+  const early = act(s, oldOwner, "booking.cancel", b.id, { expectedFee: 0 }, at("2026-11-16"));
+  assert.equal(book(early, b.id).status, "cancelled");
+  // ويغيّر موعده، فيعود للمراجعة، وتؤكده الإدارة (كان التأكيد يُرفض: «تغيّر مالك الخيل»).
+  let moved = act(s, oldOwner, "booking.move", b.id, { date: "2026-11-21", time: "18:00" }, at("2026-11-16"));
+  assert.deepEqual([book(moved, b.id).date, book(moved, b.id).status], ["2026-11-21", "pending"]);
+  moved = act(moved, admin, "booking.review", b.id, { decision: "confirm" }, at("2026-11-17"));
+  assert.equal(book(moved, b.id).status, "confirmed");
+  // إلغاء متأخر (قبل الموعد بأقل من 12 ساعة): الرسوم 100 على كشف القديم وحده.
+  const late = act(s, oldOwner, "booking.cancel", b.id, { expectedFee: 100 }, "2026-11-20T10:00:00Z");
+  assert.equal(book(late, b.id).status, "late_cancelled");
+  const fee = (owner?: string) => horseAccount(late, horse(late), "2026-11-30", undefined, owner).items.filter((x) => x.kind === "service").map((x) => x.amount);
+  assert.deepEqual([fee("o1"), fee()], [[100], []]);
+});
+
+test("T-091 حجوزات «move»: الحجز المؤكد ينتقل للمالك الجديد، والقديم لا يلغيه", () => {
+  const s = transfer(withBookings(), "move", "2026-11-15");
+  const b = book(s, "t091_b1");
+  assert.deepEqual([b.status, b.ownerId, b.keptWithOwner], ["confirmed", "o2", undefined]);
+  assert.throws(() => act(s, oldOwner, "booking.cancel", b.id, { expectedFee: 0 }, at("2026-11-16")), /يمكنك إلغاء حجوزاتك فقط/);
 });

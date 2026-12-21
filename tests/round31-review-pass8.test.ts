@@ -154,7 +154,8 @@ test("د٨-٥ (سليم): التأكيد بعد تغيّر المالك لا ي�
   seen("د٨-٥ [حجز الزائر؛ حجز الإدارة: الحالة والمالك؛ بعد العودة لفهد؛ الواجهة: بعد النقل، بعد العودة]", [visitorConfirm, [sb.status, sb.ownerId], backConfirm, ui]);
   assert.equal(visitorConfirm, "قُبل");
   assert.deepEqual([sb.status, sb.ownerId], ["confirmed", "saad"]);
-  assert.equal(backConfirm, "قُبل");
+  // إسطبلي (T-091، متابعة النقل ٢١ ديسمبر): طلب فهد المعلّق أُلغي عند النقل الأول وبُلِّغ به، فلا يعود بعودة الخيل إليه (كان «قُبل»).
+  assert.equal(backConfirm, "تمت مراجعة الحجز سابقًا");
   assert.deepEqual(ui, [true, false]);
 });
 

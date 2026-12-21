@@ -2958,6 +2958,7 @@ export const en = {
   "transferredHorseLine": "“{horse}” moved to a new owner after {until}. Your outstanding amount for it: {amount} SAR.",
   "transferredHorseCredit": "Advance payment {amount} SAR; settle it with the stable owner.",
   "bookingCanceledHorseLeft": "The stable canceled this appointment because “{horse}” left the stable. No fees apply.",
+  "bookingCanceledOwnerTransfer": "The booking request was canceled with no fee because ownership of {horse} was transferred.",
   "pendingConfirmationScheduled": "Pending confirmation",
   "servicesOnDate": "Services on {date}",
   "perSessionUnit": "per session",

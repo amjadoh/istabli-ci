@@ -550,7 +550,7 @@ export function MyBookings({ state, act, markVisits = false }: { state: State; a
             {/* إسطبلي (الجولة ٣٢، C-13): سبب رفض الطلب إن كتبه الإسطبل. */}
             {b.status === "rejected" && b.rejectReason && <p className="svc-line muted">{message("reasonForDeclining")}: <bdi dir="auto">{b.rejectReason}</bdi></p>}
             {/* إسطبلي (الجولة ٣٢، الإصلاح، R-5 / N-08): الحجز الذي ألغاه إخراج الخيل (horseLeft يكتبه الخادم) بسطره، لا السطر العام. */}
-            {b.status === "cancelled" && b.cancelledByStaff && <p className="svc-line svc-coral">{b.horseLeft ? message("bookingCanceledHorseLeft", { horse: b.horseName || "" }) : <>{message("cancelledByStable")}{b.cancelReason ? `: ${b.cancelReason}` : ""}</>}</p>}
+            {b.status === "cancelled" && b.cancelledByStaff && <p className="svc-line svc-coral">{b.horseLeft ? message("bookingCanceledHorseLeft", { horse: b.horseName || "" }) : b.ownerTransferred ? message("bookingCanceledOwnerTransfer", { horse: b.horseName || "" }) : <>{message("cancelledByStable")}{b.cancelReason ? `: ${b.cancelReason}` : ""}</>}</p>}
             <p className="svc-line muted">{b.price > 0 ? message("servicesuiText8", {value1: (b.policy && policyDisplay(b.policy,Number(b.price),b.who))}) : (b.policy && policyDisplay(b.policy,Number(b.price),b.who)) || message("freeBookingWithNoFees")}</p>
             {notYours && <p className="svc-line svc-coral" role="note">{serverText(BOOKING_HORSE_NOT_YOURS)}</p>}
             {canCancel && cancelId !== b.id && moveId !== b.id && <div className="svc-acts">

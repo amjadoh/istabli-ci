@@ -40,7 +40,7 @@ import {stockCents} from "./stock-values";
 import { purchaseFeedBatch, initializeFeedBatches, batchStockValue, addCountedStock, validateBatchBalance, correctFeedBatch } from './feed-valuation';
 import { takeFeedBatches, type FeedBatch } from './feed-batches';
 import { applyTimingCommand, closeStaleTimingRequests, closeTimingRequests, ownerTimingActions, scheduleTimingChange, timingActions, TIMING_REQUEST } from "./timing-change";
-import { applyServiceCommand, serviceActions, bookerActions, requestedServices, reviewedServices, subscriptionsFromRequest, OWNER_BOOKING_VIA_WHATSAPP, cancelBookingsAfterExit, FEE_WAIVE_ADMIN } from "./service-commands";
+import { applyServiceCommand, serviceActions, bookerActions, requestedServices, reviewedServices, subscriptionsFromRequest, OWNER_BOOKING_VIA_WHATSAPP, cancelBookingsAfterExit, cancelPendingOnTransfer, FEE_WAIVE_ADMIN } from "./service-commands";
 import { LAYER_LIMITS, cleanWhatsapp, cleanText, safeName, safePhone } from "./layer-text";
 import { amountText } from "./amount-text";
 export type Role = "admin" | "employee" | "owner" | "viewer" | "visitor";
@@ -1030,6 +1030,11 @@ export function applyCommand(
       // إسطبلي (الجولة ٣٢، N-09، حكم المدير): الحجوزات المؤكدة لهذا الخيل تنتقل مع الخيل إلى مالكه الجديد (يراها في «حجوزاتي»، ورسومها
       // على كشفه). الطلب المعلّق يبقى باسم من طلبه فلا يُؤكَّد (BOOKING_OWNER_CHANGED)، ولا يراه أحد المالكين؛ الإدارة ترفضه.
       // إسطبلي (D-021): «keep» الحجوزات تبقى باسم المالك القديم ورسومها عليه (bookingIds في فترته)؛ «move» تنتقل كما كانت.
+      if (ownerChanged) cancelPendingOnTransfer(s, id!, String(old!.ownerId ?? ""), a, now);
+      // إسطبلي (T-091): الحجز الباقي باسم المالك القديم يُعلَّم (keptWithOwner)، فيلغيه صاحبه ويغيّر موعده ويُشعَر به هو.
+      if (ownerChanged && transferChoice === "keep" && transferPeriod)
+        for (const b of s.bookings || [])
+          if (transferPeriod.bookingIds.includes(String(b.id)) && OPEN_BOOKING.includes(b.status)) Object.assign(b, { keptWithOwner: true, updatedAt: now });
       if (ownerChanged && transferChoice === "move")
         for (const b of s.bookings || [])
           // إسطبلي (الجولة ٣٢، الإصلاح، R-1/R-2): وكل حجز أمواله على كشف الخيل (حضر، لم يحضر برسوم ولو أُلغيت، إلغاء متأخر)؛ كان المؤكد وحده،

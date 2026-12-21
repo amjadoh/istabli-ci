@@ -149,7 +149,7 @@ test("R-4: تنبيه تغيير المالك يظهر لأي بند مسجل غ
 test("R-5: «حجوزاتي» تعرض سطر خروج الخيل للحجز الذي ألغاه الإخراج (horseLeft من الخادم)", () => {
   const ui = readFileSync("src/services-ui.tsx", "utf8");
   const my = ui.slice(ui.indexOf("export function MyBookings"), ui.indexOf("export function MyBookings") + 6000);
-  assert.match(my, /b\.horseLeft \? message\("bookingCanceledHorseLeft", \{ horse: b\.horseName \|\| "" \}\) : <>\{message\("cancelledByStable"\)\}/);
+  assert.match(my, /b\.horseLeft \? message\("bookingCanceledHorseLeft", \{ horse: b\.horseName \|\| "" \}\) : b\.ownerTransferred \? message\("bookingCanceledOwnerTransfer", \{ horse: b\.horseName \|\| "" \}\) : <>\{message\("cancelledByStable"\)\}/);
   // الخادم يكتب horseLeft واسم الخيل على الحجز الملغى بالإخراج.
   let s = base();
   const b = book(s, "2026-12-15", "17:00"); s = b.s;

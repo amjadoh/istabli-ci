@@ -2957,6 +2957,7 @@ export const ar = {
   "transferredHorseLine": "انتقل «{horse}» إلى مالك جديد بعد {until}. المتبقي عليك منه {amount} ر.س.",
   "transferredHorseCredit": "دفعة مقدّمة {amount} ر.س، تُسوّى مع مالك الإسطبل.",
   "bookingCanceledHorseLeft": "ألغى الإسطبل هذا الموعد لخروج «{horse}» من الإسطبل. الإلغاء دون رسوم.",
+  "bookingCanceledOwnerTransfer": "أُلغي طلب الحجز بلا رسوم لأن ملكية «{horse}» نُقلت.",
   "pendingConfirmationScheduled": "تنتظر التأكيد",
   "servicesOnDate": "خدمات {date}",
   "perSessionUnit": "لكل جلسة",

@@ -80,7 +80,9 @@ test("Cx٧-٢ (أُصلح): حجز فهد المعلّق: الموظف لا يغ
   const needs = readFileSync("functions/src/operate-needs.ts", "utf8");
   seen("Cx٧-٢ [الموظف يغيّر المالك؛ التأكيد بعد تغيير مالك الإسطبل: الموظف، مالك الإسطبل؛ فهد/سعد]", [moved, confirms, [ownerClaim(byAdmin, "fahad", "2027-01-02"), ownerClaim(byAdmin, "saad", "2027-01-02")]]);
   assert.equal(moved, HORSE_OWNER_LOCKED_STAFF);
-  assert.deepEqual(confirms, [BOOKING_OWNER_CHANGED, BOOKING_OWNER_CHANGED]);
+  // إسطبلي (T-091، متابعة النقل ٢١ ديسمبر): الطلب المعلّق للمالك السابق يُلغى عند النقل نفسه ويُبلَّغ به، فتأكيده بعده «تمت مراجعة الحجز سابقًا».
+  assert.deepEqual(confirms, ["تمت مراجعة الحجز سابقًا", "تمت مراجعة الحجز سابقًا"]);
+  assert.equal(byAdmin.bookings.find((b) => b.id === id)!.status, "cancelled");
   assert.ok(needs.includes(`"booking.review": ["bookings", "bookingSlots", "horses"]`), "التأكيد يقرأ الخيل");
 });
 

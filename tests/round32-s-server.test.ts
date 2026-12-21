@@ -220,7 +220,9 @@ test("N-09 (حكم المدير): بعد نقل الخيل يرى المالك �
   assert.deepEqual([bk(s, id).ownerId, bk(s, id).ownerName, bk(s, "r32s_pending").ownerId], ["saad", "سعد", "fahad"]);
   assert.deepEqual(visibleState(s, fahad).bookings.map((b) => b.id), []);
   assert.deepEqual(visibleState(s, saad).bookings.map((b) => b.id), [id]);
-  assert.match(result(() => run(s, admin, "booking.review", { decision: "confirm" }, "r32s_pending")), /تغيّر مالك الخيل/);
+  // إسطبلي (T-091، متابعة النقل ٢١ ديسمبر): الطلب المعلّق يُلغى عند النقل ويُبلَّغ به صاحبه (كان يبقى معلّقًا لا يُؤكَّد).
+  assert.deepEqual([bk(s, "r32s_pending").status, bk(s, "r32s_pending").ownerTransferred], ["cancelled", true]);
+  assert.match(result(() => run(s, admin, "booking.review", { decision: "confirm" }, "r32s_pending")), /تمت مراجعة الحجز سابقًا/);
   const after = run(s, employee, "booking.attendance", { attended: false }, id, "2027-01-02T14:05:00Z");
   assert.deepEqual([claim(after, "fahad", "2027-01-02"), claim(after, "saad", "2027-01-02")], [0, 75]);
   assert.equal(visibleState(after, saad).bookings.find((b) => b.id === id)?.fee, 75);

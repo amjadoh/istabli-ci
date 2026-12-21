@@ -135,8 +135,10 @@ function chargeOwner(s: State, b: Row, kind: "session" | "no_show" | "late_cance
 export const BOOKING_OWNER_CHANGED = "تغيّر مالك الخيل بعد طلب هذا الحجز، فلا يمكن تأكيده. ارفض الطلب، ويطلب المالك الحالي حجزًا جديدًا.";
 // إسطبلي (الجولة ٣١، الإصلاح الحادي عشر، د٨-ع٢): وخيل غير موجود في الحالة يُعدّ تغيّرًا. في حالة مالك الخيل لا تظهر إلا خيوله، فخيل نُقل إلى
 // غيره يغيب عنها، فتخفي الواجهة «إلغاء» و«تغيير الموعد» للمالك السابق بالدالة نفسها التي يرفض بها الخادم.
+// إسطبلي (T-091، متابعة النقل): حجز بقي باسم المالك القديم باختيار «يبقى على المالك القديم» (keptWithOwner يكتبه الخادم عند النقل)
+// ليس «تغيّر مالكه»: صاحبه يلغيه ويغيّر موعده كما كان، ورسومه على كشفه هو.
 export const bookingOwnerChanged = (s: State, b: Row) => {
-  if (b.who !== "owner") return false;
+  if (b.who !== "owner" || b.keptWithOwner === true) return false;
   const h = (s.horses || []).find((x) => x.id === b.horseId);
   return !h || String(h.ownerId || "") !== String(b.ownerId || "");
 };
@@ -166,6 +168,15 @@ export function cancelBookingsAfterExit(s: State, h: Row, exit: string, a: Actor
   for (const b of s.bookings || []) {
     if (b.horseId !== h.id || b.who !== "owner" || !EXIT_CANCELS_BOOKING.includes(b.status) || !(String(b.date) >= exit)) continue;
     setStatus(b, "cancelled", a, now, { cancelledByStaff: true, horseLeft: true });
+    changeSlot(s, b, -1, now);
+  }
+}
+/** إسطبلي (T-091، متابعة النقل): عند نقل ملكية الخيل تُلغى طلبات الحجز المعلّقة باسم المالك القديم بلا رسوم ويُبلَّغ بها
+ *  (ownerTransferred في نص الإشعار)؛ كانت تبقى معلّقة لا تُؤكَّد ولا يراها أحد المالكين حتى ترفضها الإدارة. */
+export function cancelPendingOnTransfer(s: State, horseId: string, oldOwnerId: string, a: Actor, now: string) {
+  for (const b of s.bookings || []) {
+    if (b.horseId !== horseId || b.who !== "owner" || b.status !== "pending" || String(b.ownerId ?? "") !== oldOwnerId) continue;
+    setStatus(b, "cancelled", a, now, { cancelledByStaff: true, ownerTransferred: true });
     changeSlot(s, b, -1, now);
   }
 }

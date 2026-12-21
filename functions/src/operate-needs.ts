@@ -23,6 +23,8 @@ export const needs: Record<string, Collection[]> = {
     "registrationRequests",
     // إسطبلي (الجولة ٣١، الإصلاح التاسع): قفل المالك للموظف يقرأ الحجوزات المؤكدة برسوم على الخيل.
     "bookings",
+    // إسطبلي (T-091): نقل الملكية يلغي الطلبات المعلّقة للمالك القديم ويُنقص عدادات مواعيدها.
+    "bookingSlots",
   ],
   // إسطبلي (الجولة ٣٢، N-08): الإخراج يلغي حجوزات الخيل المؤكدة بعد تاريخ الخروج ويُنقص عدادات مواعيدها.
   "horse.checkout": ["horses", "registrationRequests", "bookings", "bookingSlots"],

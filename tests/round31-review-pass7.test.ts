@@ -75,7 +75,8 @@ test("د٧-١ (أُصلح في الإصلاح العاشر): حجز فهد ال�
   // مالك الإسطبل يغيّر المالك (حسب التصميم)، ثم لا يؤكد الطلب أحد.
   const moved = edit(s, { ownerId: "saad", ownerTransfer: "move" }, "2026-12-10");
   const confirms = [result(() => run(moved, employee, "booking.review", { decision: "confirm" }, id)), result(() => run(moved, admin, "booking.review", { decision: "confirm" }, id))];
-  const declined = run(moved, employee, "booking.review", { decision: "reject" }, id);
+  // إسطبلي (T-091، متابعة النقل ٢١ ديسمبر): الطلب المعلّق للمالك السابق يُلغى عند النقل نفسه ويُبلَّغ به، فتأكيده بعده «تمت مراجعة الحجز سابقًا».
+  const declined = moved;
   // ومالك الخيل يعيد حجزه المؤكد إلى «معلّق» بتغيير موعده: يبقى القفل، ولا يُؤكَّد بعد تغيير المالك.
   let c = run(s, admin, "booking.review", { decision: "confirm" }, id);
   c = run(c, fahad, "booking.move", { date: "2027-01-03", time: "17:00" }, id);
@@ -85,11 +86,11 @@ test("د٧-١ (أُصلح في الإصلاح العاشر): حجز فهد ال�
   seen("د٧-١ [القفل والطلب معلّق: النموذج، الخادم، الكامل؛ التأكيد بعد تغيير مالك الإسطبل: الموظف، مالك الإسطبل؛ الرفض؛ فهد/سعد؛ بعد نقل فهد للموعد]",
     [lockedWhilePending, confirms, declined.bookings.find((x) => x.id === id)!.status, owners, afterMove]);
   assert.deepEqual(lockedWhilePending, [HORSE_OWNER_LOCKED_STAFF, HORSE_OWNER_LOCKED_STAFF, HORSE_OWNER_LOCKED_STAFF]);
-  assert.deepEqual(confirms, [BOOKING_OWNER_CHANGED, BOOKING_OWNER_CHANGED]);
-  assert.equal(declined.bookings.find((x) => x.id === id)!.status, "rejected");
+  assert.deepEqual(confirms, ["تمت مراجعة الحجز سابقًا", "تمت مراجعة الحجز سابقًا"]);
+  assert.equal(declined.bookings.find((x) => x.id === id)!.status, "cancelled");
   assert.deepEqual(owners, [0, 0], "لا رسوم على سعد لحجز طلبه فهد");
   assert.equal(financialSummary(declined, "2027-01", "2027-01-02").revenue, owners[0] + owners[1], "مجموع الإسطبل = مجموع الملاك");
-  assert.deepEqual(afterMove, ["pending", HORSE_OWNER_LOCKED_STAFF, BOOKING_OWNER_CHANGED]);
+  assert.deepEqual(afterMove, ["pending", HORSE_OWNER_LOCKED_STAFF, "تمت مراجعة الحجز سابقًا"]);
 });
 
 test("د٧-٢ (سليم): الخادم والنموذج يتفقان على قفل الحجز: قراءة الخادم (المؤكدة على الخيل) = حالة الموظف الكاملة، والحجز المؤكد بعد فتح النموذج يظهر رفضه قبل الحفظ", () => {

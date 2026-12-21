@@ -31,7 +31,7 @@ export const pushCopy = {
 export type PushKind = keyof typeof pushCopy;
 export type PushEvent = { kind: PushKind; serviceAddition?:boolean; timingChange?:boolean; timingClosed?:boolean; stableId: string; ownerId?: string; bookerId?:string; visitorId?: string; entityId?: string; recipientId?: string; slot?: string; inviteToken?: string;
   // إسطبلي (الجولة ٣٢): تفاصيل نص الإشعار: سبب الرفض (C-13)، وخروج الخيل (N-08)، وإلغاء الرسوم (C-01).
-  reason?: string; horseLeft?: boolean; horseName?: string; serviceName?: string; bookingDate?: string; amount?: number };
+  reason?: string; horseLeft?: boolean; ownerTransferred?: boolean; horseName?: string; serviceName?: string; bookingDate?: string; amount?: number };
 export function bookingTransition(before: Record<string, any> | undefined, after: Record<string, any>): PushKind | undefined {
   // إسطبلي (الجولة ٣٢، C-01): الحالة تبقى «لم يحضر»؛ الإلغاء يُعرف بظهور feeWaiver.
   if (after.feeWaiver && !before?.feeWaiver) return "fee_waived";
@@ -48,12 +48,14 @@ export function bookingTransition(before: Record<string, any> | undefined, after
 /** إسطبلي (الجولة ٣٢، الإصلاح، R-2): صاحب الحجز الآن. حجز مالك يتبع الخيل (bookingFollowsHorse: مؤكد أو أمواله على كشف الخيل) يُشعَر به
  *  مالك الخيل الحالي (horseOwnerId يقرؤه المشغّل من وثيقة الخيل)، لا معرّف محفوظ في الحجز؛ والطلب المعلّق ونحوه لمن طلبه. */
 export function bookingHolder(b: Record<string, any>, horseOwnerId?: string) {
-  return b.who === "owner" && horseOwnerId && bookingFollowsHorse(b) ? horseOwnerId : b.ownerId;
+  // إسطبلي (T-091): حجز بقي باسم المالك القديم عند النقل (keptWithOwner) يُشعَر به هو، لا مالك الخيل الحالي.
+  return b.who === "owner" && horseOwnerId && !b.keptWithOwner && bookingFollowsHorse(b) ? horseOwnerId : b.ownerId;
 }
 export function bookingEvent(kind: PushKind, stableId: string, id: string, b: Record<string, any>, horseOwnerId?: string): PushEvent {
   const holder = bookingHolder(b, horseOwnerId);
   const detail = kind === "booking_rejected" && String(b.rejectReason || "").trim() ? {reason:String(b.rejectReason).trim()}
     : kind === "booking_cancelled" && b.horseLeft ? {horseLeft:true,horseName:String(b.horseName || ""),serviceName:String(b.serviceName || ""),bookingDate:String(b.date || "")}
+    : kind === "booking_cancelled" && b.ownerTransferred ? {ownerTransferred:true,horseName:String(b.horseName || ""),serviceName:String(b.serviceName || ""),bookingDate:String(b.date || "")}
     : kind === "fee_waived" && b.feeWaiver ? {reason:String(b.feeWaiver.reason || ""),amount:Number(b.feeWaiver.amount || 0),serviceName:String(b.serviceName || ""),bookingDate:String(b.date || "")}
     : {};
   return {kind,stableId,entityId:id,...detail,...(kind === "booking_moved" ? {slot:b.date+" الساعة "+b.time} : {}),...(b.who === "owner" ? {ownerId:holder,...(!b.createdByStaff && b.createdBy && holder === b.ownerId && !b.ownerChangedAt ? {bookerId:b.createdBy} : {})} : {visitorId:b.visitorId})};
@@ -188,6 +190,9 @@ function bookingDetailBody(event: PushEvent, language: "ar"|"en") {
   if (event.kind === "booking_cancelled" && event.horseLeft)
     return en ? event.horseName + " left the stable, so your booking (" + event.serviceName + ", " + day + ") was canceled with no fee."
       : "خرج «" + event.horseName + "» من الإسطبل، فأُلغي حجزك (" + event.serviceName + "، " + day + ") بلا رسوم.";
+  if (event.kind === "booking_cancelled" && event.ownerTransferred)
+    return en ? "Ownership of " + event.horseName + " was transferred, so your booking request (" + event.serviceName + ", " + day + ") was canceled with no fee."
+      : "نُقلت ملكية «" + event.horseName + "»، فأُلغي طلب حجزك (" + event.serviceName + "، " + day + ") بلا رسوم.";
   if (event.kind === "fee_waived" && event.reason) {
     const amount = amountText(Number(event.amount || 0));
     return en ? "The " + amount + " SAR no-show fee for your " + event.serviceName + " booking on " + day + " was waived. Reason: " + event.reason
