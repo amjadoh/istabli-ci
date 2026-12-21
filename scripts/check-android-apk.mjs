@@ -11,13 +11,19 @@ const [apk, name, debug] = process.argv.slice(2);
 const fail = (t) => { console.error(`✗ ${t}`); process.exit(1); };
 if (!apk || !existsSync(apk) || !["0", "1"].includes(debug)) fail("الاستخدام: node scripts/check-android-apk.mjs <apk> <live|qa> <0|1>");
 const target = appEnv(name);
-const unzip = (...args) => spawnSync("unzip", ["-p", apk, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+// قراءة ملف من داخل الـAPK. أي فشل في القراءة (unzip ناقص، أو الملف مو موجود) = يفشل الفحص، ما يعدّي بصمت.
+const unzip = (entry) => {
+  const result = spawnSync("unzip", ["-p", apk, entry], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (result.error || result.status !== 0 || !result.stdout) fail(`ما قدرت أقرأ ${entry} من الـAPK`);
+  return result.stdout;
+};
 
-const config = JSON.parse(unzip("assets/capacitor.config.json").stdout || "{}");
-const webDebug = config.android?.webContentsDebuggingEnabled === true;
+const config = JSON.parse(unzip("assets/capacitor.config.json"));
+if (typeof config.android?.webContentsDebuggingEnabled !== "boolean") fail("capacitor.config.json ما فيه webContentsDebuggingEnabled صريح");
+const webDebug = config.android.webContentsDebuggingEnabled;
 if (webDebug !== (debug === "1")) fail(`فحص الواجهة (webContentsDebuggingEnabled) = ${webDebug}، والمتوقع ${debug === "1"}`);
 
-const bundle = unzip("assets/public/assets/*.js").stdout;
+const bundle = unzip("assets/public/assets/*.js");
 // إعداد Firebase المبني في الواجهة (authDomain من ‎.env.<البيئة>) يبيّن المشروع اللي تتصل به.
 if (!bundle.includes(`"${target.project}.firebaseapp.com"`)) fail(`الواجهة ما تشير للمشروع ${target.project}`);
 if (target.name === "live" && bundle.includes('"istabli-qa.firebaseapp.com"')) fail("واجهة الحي فيها إعداد مشروع التجربة");
