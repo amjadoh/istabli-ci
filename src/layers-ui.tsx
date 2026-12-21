@@ -1,0 +1,494 @@
+// إسطبلي (المرحلة ٣): شاشات ما قبل الدخول للإسطبل.
+// اختيارات الترحيب، دليل الإسطبلات (بلا تسجيل دخول)، صفحة الإسطبل العامة، قبول الدعوة، «عن إسطبلي»، و«بلّغ عن مشكلة».
+// لا تُعرض هنا أي بيانات داخلية لإسطبل: كل ما يُقرأ من النسخة العامة التي يكتبها الخادم عند اعتماد المشرف.
+import { Capacitor } from "@capacitor/core";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, CalendarCheck, ChevronLeft, Copy, ImagePlus, MapPin, MessageCircle, Package, ReceiptText, Search, ShieldCheck, Smartphone, Store, Trash2, UsersRound, X } from "lucide-react";
+import { BRAND } from "./brand";
+import { DEMO_ACCOUNTS } from "./demo-accounts";
+import { biometricLogin, deviceLoginAccount, errorText, forgetDeviceLogin, loginDemo, logout, selectStable, type StableMembership } from "./service";
+import { SignInPanel } from "./sign-in-ui";
+import { BiometricLoginOption, useBiometricStatus } from "./session-renew-ui";
+import {
+  acceptInvite, aboutTransparency, getPublicStable, joinAsVisitor, listPublicStables, previewInvite, publicImage,
+  reportProblem, type PublicStable,
+} from "./layer-service";
+import {
+  INVITE_ROLE_LABELS, isInAppBrowser, monogram, publicPageLink, safeHttps, shareOrigin, sharePageMessage, whatsappChatUrl,
+  whatsappShareUrl, type Route,
+} from "./layer-links";
+import { afterEnter, navigate, startIntent } from "./router";
+import { IMAGE_ACCEPT, resizeImage } from "./image-resize";
+import { displayAmount, displayNumber } from "./format";
+import { TermsConsent, TermsPublic, NO_TERMS, type Consent } from "./terms-ui";
+import "./layers.css";
+
+export type LayerSession = { uid: string; email: string; signedIn: boolean; restoring: boolean; stables: StableMembership[] };
+
+/** شعار الإسطبل، أو حرفه الأول إن لم يرفع شعاراً. زخرفي: اسم الإسطبل مكتوب بجانبه دائماً. */
+export function StableAvatar({ name, logo, size = "" }: { name: string; logo?: string; size?: "" | "small" | "large" }) {
+  return (
+    <span className={`stable-avatar ${size}`} aria-hidden="true">
+      {logo ? <img src={logo} alt="" /> : monogram(name) || "إ"}
+    </span>
+  );
+}
+/** اختيار صورة وتصغيرها في المتصفح. يعيد data URL جاهزاً للإرسال، أو null عند الإزالة. */
+export function ImagePick({ label, value, maxSide, hint, onChange, onError }: {
+  label: string; value: string; maxSide: number; hint?: string; onChange: (image: string | null) => void; onError: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="image-pick">
+      <label>
+        <ImagePlus size={16} />
+        {busy ? "جارٍ تجهيز الصورة…" : value ? `تغيير ${label}` : `إضافة ${label}`}
+        <input
+          type="file" accept={IMAGE_ACCEPT} aria-label={label} disabled={busy}
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            setBusy(true);
+            try { onChange(await resizeImage(file, maxSide)); onError(""); }
+            catch (e) { onError(errorText(e)); }
+            finally { setBusy(false); }
+          }}
+        />
+      </label>
+      {value && <button type="button" onClick={() => onChange(null)}><Trash2 size={15} /> إزالة</button>}
+      {hint && <small>{hint}</small>}
+    </div>
+  );
+}
+export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); return () => ref.current?.close(); }, []);
+  return (
+    <dialog ref={ref} dir="rtl" aria-label={title} onCancel={(event) => { event.preventDefault(); close(); }}>
+      <div className="modal-heading">
+        <h2>{title}</h2>
+        <button className="icon-button" onClick={close} aria-label="إغلاق"><X /></button>
+      </div>
+      <div className="modal-body">{children}</div>
+    </dialog>
+  );
+}
+/** الدخول من شاشات ما قبل الدخول (شاشة الدخول الواحدة في sign-in-ui.tsx). يبقى المستخدم في نفس المسار بعد الدخول. */
+export function LoginDialog({ close, reason }: { close: (signedIn: boolean) => void; reason?: string }) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const enter = async (fn: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await fn(); close(true); } catch (e) { setError(errorText(e)); setBusy(false); }
+  };
+  // تطبيق أندرويد فقط: الدخول بالبصمة للحساب المحفوظ على الجهاز (حسابات Google). في المتصفح لا حساب ولا بصمة فلا يظهر شيء.
+  const biometric = useBiometricStatus();
+  const [deviceAccount, setDeviceAccount] = useState(deviceLoginAccount);
+  const [working, setWorking] = useState(false);
+  const otherAccount = async () => {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await forgetDeviceLogin(); } finally { setDeviceAccount(null); setBusy(false); }
+  };
+  return (
+    <Sheet title="تسجيل الدخول" close={() => { if (!busy && !working) close(false); }}>
+      <SignInPanel
+        intro={reason || "سجّل دخولك للمتابعة."}
+        disabled={busy} notice={error} onBusy={setWorking} onDone={() => close(true)}
+        onDemo={(account) => loginDemo(account)}
+        biometric={deviceAccount && biometric.biometric && (
+          <BiometricLoginOption account={deviceAccount} busy={busy || working} onLogin={() => void enter(biometricLogin)} onOther={() => void otherAccount()} />
+        )}
+      />
+    </Sheet>
+  );
+}
+
+/** إطار شاشات ما قبل الدخول: رأس بهوية إسطبلي وزر الدخول أو الحساب. */
+function LayerShell({ theme, session, onLogin, children }: { theme: string; session: LayerSession; onLogin: () => void; children: ReactNode }) {
+  return (
+    <div className={`app clear-light theme-${theme}`} dir="rtl">
+      <header>
+        <button type="button" className="brand layer-brand" onClick={() => navigate("/")} aria-label={`${BRAND.name}، الصفحة الرئيسية`}>
+          <img src="/brand/seal-256.png" alt="" />
+          <div><b>{BRAND.name}</b><small>{BRAND.latinName}</small></div>
+        </button>
+        {session.signedIn ? (
+          <button type="button" className="header-login" onClick={() => navigate("/")}>حسابي <ChevronLeft size={16} /></button>
+        ) : session.restoring ? null : (
+          <button type="button" className="header-login" onClick={onLogin}>تسجيل الدخول</button>
+        )}
+      </header>
+      <main><div className="content layer">{children}</div></main>
+    </div>
+  );
+}
+const BackLink = ({ to, label }: { to: string; label: string }) => (
+  <button type="button" className="text-link layer-back" onClick={() => navigate(to)}><ArrowRight size={15} /> {label}</button>
+);
+function PublicLogo({ stable, size = "" }: { stable: PublicStable; size?: "" | "small" | "large" }) {
+  const [logo, setLogo] = useState("");
+  useEffect(() => {
+    let alive = true;
+    setLogo("");
+    void publicImage(stable.id, "logo", stable.logo).then((url) => { if (alive) setLogo(url); });
+    return () => { alive = false; };
+  }, [stable.id, stable.logo]);
+  return <StableAvatar name={stable.name} logo={logo} size={size} />;
+}
+const place = (stable: { city: string; district: string }) => [stable.city, stable.district].filter(Boolean).join(" · ");
+async function copyText(text: string) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
+/** زر نسخ يقول ما حدث، ويعرض النص لنسخه يدوياً إن منع المتصفح النسخ. */
+export function CopyButton({ text, label = "نسخ الرابط" }: { text: string; label?: string }) {
+  const [state, setState] = useState<"" | "done" | "manual">("");
+  return (
+    <>
+      <button type="button" className="button outline" onClick={async () => setState((await copyText(text)) ? "done" : "manual")}>
+        <Copy size={16} /> {state === "done" ? "تم النسخ" : label}
+      </button>
+      {state === "manual" && <p className="link-box" aria-label="الرابط للنسخ اليدوي">{text}</p>}
+    </>
+  );
+}
+export const WhatsappShare = ({ text, label = "مشاركة واتساب" }: { text: string; label?: string }) => (
+  <a className="button outline" href={whatsappShareUrl(text)} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> {label}</a>
+);
+
+// إسطبلي: حالة الدليل (كلمة البحث، ما حُمّل، موضع التمرير) تبقى عند الرجوع من صفحة إسطبل. في الذاكرة فقط.
+const directoryMemory: { typed: string; search: string; items: PublicStable[] | null; next: unknown | null; scroll: number } =
+  { typed: "", search: "", items: null, next: null, scroll: 0 };
+/** دليل الإسطبلات: الصفحة المشتركة بين الإسطبلات. تُتصفح بلا تسجيل دخول، وبصفحات محدودة. */
+function Directory() {
+  const restored = useRef(directoryMemory.items !== null);
+  const [typed, setTyped] = useState(directoryMemory.typed), [search, setSearch] = useState(directoryMemory.search);
+  const [items, setItems] = useState<PublicStable[] | null>(directoryMemory.items), [next, setNext] = useState<unknown | null>(directoryMemory.next);
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const turn = useRef(0);
+  const load = async (term: string, after?: unknown) => {
+    const mine = ++turn.current;
+    setBusy(true); setError("");
+    try {
+      const page = await listPublicStables(term, after);
+      if (mine !== turn.current) return;
+      setItems((old) => (after && old ? [...old, ...page.items] : page.items));
+      setNext(page.next);
+    } catch (e) {
+      if (mine === turn.current) setError(after ? "تعذر تحميل المزيد. حاول مرة أخرى" : "تعذر تحميل الإسطبلات. تحقق من اتصالك ثم أعد المحاولة");
+    } finally { if (mine === turn.current) setBusy(false); }
+  };
+  useEffect(() => {
+    // العودة للدليل: ما حُمّل يُعرض كما كان دون تحميل جديد، ثم يعود موضع التمرير.
+    if (restored.current) { restored.current = false; const y = directoryMemory.scroll; requestAnimationFrame(() => window.scrollTo(0, y)); return; }
+    void load(search);
+  }, [search]);
+  useEffect(() => { Object.assign(directoryMemory, { typed, search, items, next }); }, [typed, search, items, next]);
+  useEffect(() => () => { directoryMemory.scroll = window.scrollY; }, []);
+  // إسطبلي: البحث بنفس الكلمة (أو بخانة فارغة) يعيد التحميل؛ كان يمسح القائمة ويبقى «جارٍ التحميل…» للأبد.
+  const submit = () => {
+    const term = typed.trim();
+    if (term === search) void load(term);
+    else { setItems(null); setSearch(term); }
+  };
+  return (
+    <>
+      <BackLink to="/" label="الرئيسية" />
+      <p className="eyebrow">{BRAND.name}</p>
+      <h1>الإسطبلات</h1>
+      <p className="muted">تصفح الإسطبلات وخدماتها، وتواصل معها مباشرة.</p>
+      <form className="directory-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <input type="search" aria-label="ابحث باسم الإسطبل أو المدينة" placeholder="ابحث باسم الإسطبل أو المدينة" value={typed} maxLength={40}
+          onChange={(event) => { setTyped(event.target.value); if (!event.target.value.trim() && search) { setItems(null); setSearch(""); } }} />
+        <button type="submit" aria-label="بحث"><Search size={18} /></button>
+      </form>
+      <p className="muted small">مرتبة حسب المدينة ثم الاسم.</p>
+      {error && <p className="notice" role="alert">{error} <button type="button" className="text-link" onClick={() => void load(search)}>إعادة المحاولة</button></p>}
+      {items === null && !error && <p className="empty-state" role="status">جارٍ التحميل…</p>}
+      {items && items.length === 0 && (search ? (
+        <p className="empty-state"><b>لا نتائج</b>جرّب اسمًا آخر أو اسم المدينة.</p>
+      ) : (
+        <div className="empty-state">
+          <b>لا إسطبلات منشورة بعد</b>أول الإسطبلات في الطريق. عندك إسطبل؟ سجّله وانشر صفحته.
+          <button type="button" className="button gold" onClick={() => { startIntent.set("stable"); navigate("/"); }}>سجّل إسطبلك</button>
+        </div>
+      ))}
+      {items && items.length > 0 && (
+        <ul className="directory-list" aria-label="الإسطبلات المنشورة">
+          {items.map((stable) => (
+            <li key={stable.id}>
+              <button type="button" className="directory-card" data-stable={stable.id} onClick={() => navigate(`/s/${stable.id}`)}>
+                <PublicLogo stable={stable} />
+                <span>
+                  <b><bdi dir="auto">{stable.name}</bdi></b>
+                  <small>{place(stable)}</small>
+                  {stable.description && <p>{stable.description}</p>}
+                  {stable.badges.length > 0 && <span className="badges">{stable.badges.map((badge) => <span className="pill" key={badge}>{badge}</span>)}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items && next != null && (
+        <button type="button" className="button outline" disabled={busy} onClick={() => void load(search, next)}>{busy ? "جارٍ التحميل…" : "عرض المزيد"}</button>
+      )}
+    </>
+  );
+}
+
+/** «بلّغ عن مشكلة»: يصل لإدارة المنصة برقم متابعة. معرّف البلاغ يولّده المتصفح مرة واحدة فلا يتكرر عند إعادة المحاولة. */
+export function ReportSheet({ close }: { close: () => void }) {
+  const requestId = useRef(crypto.randomUUID());
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [tracking, setTracking] = useState("");
+  const send = async () => {
+    if (busy) return;
+    if (text.trim().length < 5) { setError("اكتب ما حدث وماذا كنت تحاول أن تفعل"); return; }
+    setBusy(true); setError("");
+    try { setTracking((await reportProblem(requestId.current, text.trim(), location.pathname)).tracking); }
+    catch (e) { setError(errorText(e)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Sheet title="بلّغ عن مشكلة" close={() => { if (!busy) close(); }}>
+      {tracking ? (
+        <>
+          <p><b>وصل بلاغك</b></p>
+          <p className="tracking" aria-label="رقم المتابعة">{tracking}</p>
+          <p className="muted">شكرًا لك. تراجعه إدارة {BRAND.name} وتصلح المشكلة. هذا رقمه إن احتجت أن تذكره في بلاغ لاحق.</p>
+          <button type="button" className="button gold" onClick={close}>تم</button>
+        </>
+      ) : (
+        <>
+          <p className="muted">يصل البلاغ لإدارة {BRAND.name} مع بريد حسابك للمتابعة.</p>
+          <label className="field">
+            <span>ماذا حدث؟</span>
+            <textarea value={text} maxLength={1000} placeholder="اكتب ما حدث وماذا كنت تحاول أن تفعل" onChange={(event) => setText(event.target.value)} />
+          </label>
+          {error && <p className="notice" role="alert">{error}</p>}
+          <button type="button" className="button gold" disabled={busy} onClick={() => void send()}>{busy ? "جارٍ الإرسال…" : "أرسل البلاغ"}</button>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+/** صفحة الإسطبل العامة: معلوماته المعتمدة، خدمات الحجز للاطلاع، وأزرار الزيارة وطلب الإيواء والتواصل. */
+function PublicStablePage({ id, session, requireLogin }: { id: string; session: LayerSession; requireLogin: (reason: string, then: () => void) => void }) {
+  const [stable, setStable] = useState<PublicStable | null | undefined>(undefined);
+  const [cover, setCover] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [report, setReport] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setStable(undefined); setCover(""); setError("");
+    getPublicStable(id).then((found) => {
+      if (!alive) return;
+      setStable(found);
+      if (found?.cover) void publicImage(id, "cover", found.cover).then((url) => { if (alive) setCover(url); });
+    }).catch(() => { if (alive) { setStable(null); setError("تعذر تحميل الصفحة. تحقق من اتصالك ثم أعد المحاولة"); } });
+    return () => { alive = false; };
+  }, [id]);
+  if (stable === undefined) return <p className="empty-state" role="status">جارٍ التحميل…</p>;
+  if (!stable)
+    return (
+      <div className="empty-state">
+        <b>{error ? "تعذر فتح الصفحة" : "هذه الصفحة غير منشورة"}</b>
+        {error || "قد يكون الإسطبل سحب صفحته. تصفح الإسطبلات المنشورة."}
+        <button type="button" className="button gold" onClick={() => navigate("/stables")}>تصفح الإسطبلات</button>
+      </div>
+    );
+  const membership = session.stables.find((x) => x.id === id);
+  const link = publicPageLink(shareOrigin(), id), website = safeHttps(stable.website), mapUrl = safeHttps(stable.mapUrl || "");
+  // الدخول للإسطبل: من له عضوية يفتحه كما هو؛ وغيره ينضم زائراً (بعد تسجيل الدخول) ثم يُفتح له.
+  const enter = (then: "" | "request") => {
+    const run = async () => {
+      if (busy) return;
+      setBusy(true); setError("");
+      try {
+        afterEnter.set(then, id);
+        if (membership) selectStable(id); else await joinAsVisitor(id);
+        navigate("/");
+      } catch (e) { afterEnter.set(""); setError(errorText(e)); }
+      finally { setBusy(false); }
+    };
+    if (session.signedIn) void run();
+    else requireLogin(then === "request" ? "سجّل دخولك لترسل طلب إيواء خيلك لهذا الإسطبل." : "سجّل دخولك لتحجز زيارتك في هذا الإسطبل.", () => void run());
+  };
+  const canRequest = !membership || membership.role === "visitor";
+  return (
+    <>
+      {cover && <img className="public-cover" src={cover} alt={`صورة ${stable.name}`} />}
+      {!cover && <BackLink to="/stables" label="الإسطبلات" />}
+      <div className={`public-head ${cover ? "over-cover" : ""}`}>
+        <PublicLogo stable={stable} size="large" />
+        <div>
+          <h1><bdi dir="auto">{stable.name}</bdi></h1>
+          <p className="muted">{place(stable)}</p>
+          {stable.badges.length > 0 && <div className="badges">{stable.badges.map((badge) => <span className="pill" key={badge}>{badge}</span>)}</div>}
+        </div>
+      </div>
+      {cover && <BackLink to="/stables" label="الإسطبلات" />}
+      <p className="public-description">{stable.description}</p>
+      {error && <p className="notice" role="alert">{error}</p>}
+      <button type="button" className="button gold" disabled={busy} onClick={() => enter("")}>
+        {/* إسطبلي: الزر لا يعد بحجز حين لا خدمات حجز. */}
+        {busy ? "لحظة…" : membership ? "ادخل الإسطبل" : stable.services.length ? "انضم كزائر واحجز زيارتك" : "انضم كزائر"}
+      </button>
+      {canRequest && <button type="button" className="button outline" disabled={busy} onClick={() => enter("request")}>اطلب إيواء خيلك</button>}
+      {stable.whatsapp && (
+        <a className="button outline" href={whatsappChatUrl(stable.whatsapp)} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} /> تواصل عبر واتساب</a>
+      )}
+      {mapUrl && <a className="button outline" href={mapUrl} target="_blank" rel="noopener noreferrer"><MapPin size={16} /> الموقع على الخريطة</a>}
+      {website && <a className="button outline" href={website} target="_blank" rel="noopener noreferrer">موقع الإسطبل</a>}
+      <section className="card" aria-label="خدمات الحجز">
+        <h2>الخدمات</h2>
+        {stable.services.length ? (
+          <ul className="service-list">
+            {stable.services.map((service) => (
+              <li key={service.name}>
+                <span><bdi dir="auto">{service.name}</bdi><small>{service.duration ? `${displayNumber(service.duration)} دقيقة` : ""}</small></span>
+                <b>{service.visitorPrice > 0 ? `${displayAmount(service.visitorPrice)} ر.س` : "مجانًا"}</b>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="muted">لم يضف الإسطبل خدمات حجز بعد.{stable.whatsapp || website ? " تواصل معه مباشرة." : ""}</p>}
+        {stable.services.length > 0 && <p className="muted small">الأسعار للاطلاع، والحجز بعد الانضمام كزائر.</p>}
+      </section>
+      <TermsPublic stableId={id} />
+      <section className="card" aria-label="مشاركة الصفحة">
+        <h2>شارك الصفحة</h2>
+        <CopyButton text={link} />
+        <WhatsappShare text={sharePageMessage(stable.name, link)} />
+      </section>
+      <p className="center">
+        <button type="button" className="text-link" onClick={() => (session.signedIn ? setReport(true) : requireLogin("سجّل دخولك لإرسال البلاغ.", () => setReport(true)))}>بلّغ عن مشكلة</button>
+      </p>
+      {report && <ReportSheet close={() => setReport(false)} />}
+    </>
+  );
+}
+
+/** فتح رابط دعوة: قبل الدخول يظهر اسم الإسطبل فقط، وبعد الدخول شاشة تأكيد ثم الانضمام. المعاينة لا تستهلك الدعوة. */
+function InviteScreen({ token, session, onLogin }: { token: string; session: LayerSession; onLogin: (reason: string) => void }) {
+  const [preview, setPreview] = useState<{ valid: boolean; stableName?: string; role?: string; terms?: { text: string; version: number } } | null>(null);
+  const [consent, setConsent] = useState<Consent>(NO_TERMS);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0);
+  const [reentry, setReentry] = useState<"" | "trying" | "no">("");
+  useEffect(() => {
+    let alive = true;
+    setPreview(null); setFailed(false);
+    // إسطبلي: تعذر الاتصال ليس «رابطاً غير صالح»: رسالة اتصال وزر إعادة المحاولة.
+    previewInvite(token).then((result) => { if (alive) setPreview(result); }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [token, attempt]);
+  // إسطبلي: من قبل الدعوة نفسها سابقاً ثم فتح رابطها من جديد وهو مسجل الدخول: يدخل إسطبله (الخادم يقبلها له وحده بلا تكرار).
+  useEffect(() => {
+    if (!preview || preview.valid || !session.signedIn || reentry) return;
+    setReentry("trying");
+    acceptInvite(token).then(() => navigate("/", true)).catch(() => setReentry("no"));
+  }, [preview, session.signedIn]);
+  if (failed)
+    return (
+      <div className="empty-state">
+        <b>تعذر فتح الدعوة</b>تحقق من اتصالك بالإنترنت ثم أعد المحاولة.
+        <button type="button" className="button gold" onClick={() => setAttempt((n) => n + 1)}>إعادة المحاولة</button>
+      </div>
+    );
+  if (!preview || reentry === "trying") return <p className="empty-state" role="status">جارٍ فتح الدعوة…</p>;
+  if (!preview.valid)
+    return (
+      <div className="empty-state">
+        <b>هذا الرابط لم يعد صالحًا</b>الدعوة استُخدمت أو انتهت مدتها أو ألغاها الإسطبل. اطلب من إسطبلك رابطًا جديدًا.
+        {session.signedIn && session.stables.length > 0
+          ? <button type="button" className="button gold" onClick={() => navigate("/")}>ادخل إسطبلك</button>
+          : <button type="button" className="button gold" onClick={() => navigate("/")}>الصفحة الرئيسية</button>}
+      </div>
+    );
+  const role = INVITE_ROLE_LABELS[preview.role || ""] || "عضو";
+  // إسطبلي: مالك الخيل يوافق على شروط الإيواء قبل قبول الدعوة.
+  const ownerTerms = preview.role === "owner" && !!preview.terms;
+  const accept = async () => {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await acceptInvite(token, ownerTerms ? consent.version : 0); navigate("/", true); }
+    catch (e) { setError(errorText(e)); setBusy(false); }
+  };
+  return (
+    <div className="invite-hero">
+      <StableAvatar name={preview.stableName || ""} size="large" />
+      <p className="eyebrow">دعوة عبر {BRAND.name}</p>
+      <h1><bdi dir="auto">{preview.stableName}</bdi></h1>
+      <p>يدعوك هذا الإسطبل للانضمام إليه: <b>{role}</b>.</p>
+      {session.signedIn ? (
+        <>
+          <p className="muted">ستنضم بحسابك <bdi dir="ltr" className="ltr">{session.email}</bdi></p>
+          {error && <p className="notice" role="alert">{error}</p>}
+          {ownerTerms && <TermsConsent kind="boarding" given={preview.terms} onChange={setConsent} />}
+          <button type="button" className="button gold" disabled={busy || (ownerTerms && !consent.ready)} onClick={() => void accept()}>{busy ? "جارٍ الانضمام…" : "قبول الدعوة والدخول"}</button>
+          <button type="button" className="text-link" disabled={busy} onClick={() => void logout()}>الدخول بحساب آخر</button>
+        </>
+      ) : (
+        <>
+          <p className="muted">سجّل دخولك، ثم أكّد الانضمام.</p>
+          <button type="button" className="button gold" disabled={session.restoring} onClick={() => onLogin("سجّل دخولك لقبول دعوة الإسطبل.")}>تسجيل الدخول للمتابعة</button>
+          {isInAppBrowser(navigator.userAgent, Capacitor.isNativePlatform()) && <p className="notice">فتحت الرابط من داخل تطبيق آخر؟ إذا ما اشتغل الدخول افتحه في Safari أو Chrome.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function AboutPage({ session, requireLogin }: { session: LayerSession; requireLogin: (reason: string, then: () => void) => void }) {
+  const [line, setLine] = useState(""), [report, setReport] = useState(false);
+  useEffect(() => { let alive = true; void aboutTransparency().then((text) => { if (alive) setLine(text); }); return () => { alive = false; }; }, []);
+  return (
+    <>
+      <BackLink to="/" label="الرئيسية" />
+      <img className="welcome-seal" src="/brand/seal-512.png" alt={`ختم ${BRAND.name}`} />
+      <h1>عن {BRAND.name}</h1>
+      <p className="muted">{BRAND.tagline}</p>
+      <section className="card">
+        <p>صاحب الإسطبل يدير خيله وملاكه وحساباته وخدماته في مساحة خاصة بإسطبله، لا يراها إسطبل آخر.</p>
+        <p>مالك الخيل يتابع خيله وحسابه برابط دعوة من إسطبله، أو يطلب إيواء خيله من صفحة الإسطبل.</p>
+        <p>والزائر يتصفح الإسطبلات وخدماتها ويحجز زيارته.</p>
+      </section>
+      <section className="card" aria-label="الشفافية">
+        <h2>الشفافية</h2>
+        <p className="public-description">{line || "…"}</p>
+      </section>
+      <button type="button" className="button outline" onClick={() => (session.signedIn ? setReport(true) : requireLogin("سجّل دخولك لإرسال البلاغ.", () => setReport(true)))}>بلّغ عن مشكلة</button>
+      <p className="muted small center">الصور من ويكيميديا كومنز (ملك عام و CC0)، ومنها صور للمصوّر OliverSeitz.</p>
+      {report && <ReportSheet close={() => setReport(false)} />}
+    </>
+  );
+}
+
+/** كل مسارات ما قبل الدخول. platform تُمرَّر من التطبيق كي لا تُحمَّل لوحة المشرف إلا لمن يفتحها. */
+export function LayerRoutes({ route, theme, session, platform }: { route: Exclude<Route, { name: "home" }>; theme: string; session: LayerSession; platform: ReactNode }) {
+  const [loginReason, setLoginReason] = useState<string | null>(null);
+  // ما طلبه الزائر قبل تسجيل الدخول يُنفَّذ مرة واحدة بعد أن يدخل (في نفس الصفحة).
+  const pending = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (session.signedIn && pending.current) { const run = pending.current; pending.current = null; run(); }
+  }, [session.signedIn]);
+  const requireLogin = (reason: string, then: () => void) => { pending.current = then; setLoginReason(reason); };
+  // من أغلق نافذة الدخول بلا دخول يُنسى ما طلبه، فلا يُنفَّذ لاحقاً من غير قصد.
+  const close = (signedIn: boolean) => { setLoginReason(null); if (!signedIn) pending.current = null; };
+  return (
+    <LayerShell theme={theme} session={session} onLogin={() => { pending.current = null; setLoginReason(""); }}>
+      {route.name === "stables" && <Directory />}
+      {route.name === "stable" && <PublicStablePage key={route.id} id={route.id} session={session} requireLogin={requireLogin} />}
+      {route.name === "invite" && <InviteScreen key={route.token} token={route.token} session={session} onLogin={(reason) => { pending.current = null; setLoginReason(reason); }} />}
+      {route.name === "about" && <AboutPage session={session} requireLogin={requireLogin} />}
+      {route.name === "platform" && (session.signedIn ? platform : (
+        <div className="invite-hero">
+          <img className="welcome-seal" src="/brand/seal-512.png" alt={`ختم ${BRAND.name}`} />
+          <h1>إدارة المنصة</h1>
+          <p className="muted">هذه الصفحة لإدارة {BRAND.name}. سجّل دخولك بحساب المشرف.</p>
+          <button type="button" className="button gold" disabled={session.restoring} onClick={() => setLoginReason("سجّل دخولك بحساب مشرف المنصة.")}>تسجيل الدخول</button>
+        </div>
+      ))}
+      {loginReason !== null && !session.signedIn && <LoginDialog reason={loginReason || undefined} close={close} />}
+    </LayerShell>
+  );
+}

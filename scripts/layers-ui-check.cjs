@@ -1,0 +1,436 @@
+// إسطبلي (المرحلة ٣): فحص شاشات ما قبل الدخول بمقاس الجوال، ببيانات مصطنعة داخل المتصفح (بلا خادم).
+// الترحيب بثلاثة اختيارات، دليل الإسطبلات والبحث، صفحة الإسطبل العامة، رابط الدعوة، «عن إسطبلي»، البلاغ،
+// شعار الإسطبل عند الإنشاء (يُصغَّر في المتصفح)، روابط الدعوة والصفحة العامة للمدير، ولوحة المشرف.
+const assert = require("node:assert/strict"), path = require("node:path"), fs = require("node:fs"), zlib = require("node:zlib");
+const { launchBrowser, startVite } = require("./ui-harness.cjs");
+const base = process.env.QA_BASE_URL || "http://127.0.0.1:5397";
+const output = process.env.QA_OUTPUT || path.join(__dirname, "..", ".qa-results");
+fs.mkdirSync(output, { recursive: true });
+
+/** صورة PNG حقيقية بلون واحد (تُبنى هنا، بلا ملفات خارجية) لفحص تصغير الشعار في المتصفح. */
+function png(width, height, [r, g, b]) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf) => { let c = 0xffffffff; for (const byte of buf) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, "ascii");
+    const tail = Buffer.alloc(4); tail.writeUInt32BE(crc(Buffer.concat([head.subarray(4), data])), 0);
+    return Buffer.concat([head, data, tail]);
+  };
+  const header = Buffer.alloc(13); header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header[8] = 8; header[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 0).map((_, i) => [r, g, b][i % 3])]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header),
+    chunk("IDAT", zlib.deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunk("IEND", Buffer.alloc(0))]);
+}
+/** النص بلا رموز عزل الاتجاه التي تحيط بالأرقام في الواجهة. */
+const plain = (text) => text.replace(/[\u2066-\u2069\u200e\u200f]/g, "");
+module.exports = { png, plain };
+if (require.main !== module) return;
+
+(async () => {
+  const server = await startVite(base, "/tests/ui/app.html", { attempts: 80 });
+  let browser;
+  const passed = [];
+  try {
+    browser = await launchBrowser();
+    for (const width of [320, 390]) {
+      const context = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+      await context.route("**/*", (r) => (new URL(r.request().url()).origin === base ? r.continue() : r.abort()));
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.addInitScript((v) => { localStorage.setItem("stables.release.read." + v, "yes"); for (const who of ["guest", "qa"]) localStorage.setItem("stables.tour." + who, "9999"); }, require("../package.json").version);
+      const fits = async (label) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${label}: الصفحة أعرض من الجوال (${width})`);
+      const shot = (name) => page.screenshot({ path: path.join(output, `layers-${name}-${width}.png`) });
+      const open = async (scenario, route) => {
+        await page.goto(`${base}/tests/ui/app.html?scenario=${scenario}`);
+        await page.locator(".app").first().waitFor();
+        const skip = page.locator(".tour-skip");
+        if (await skip.count()) await skip.click();
+        if (route) await page.evaluate((to) => { history.pushState({}, "", to); dispatchEvent(new PopStateEvent("popstate")); }, route);
+      };
+      const layerCalls = () => page.evaluate(() => window.__layerQA());
+
+      // ---- الترحيب: ثلاثة اختيارات واضحة، والاختيار لا يفتح شيئاً قبل الدخول ----
+      await open("tour-guest");
+      const welcome = page.locator(".welcome");
+      // إسطبلي: ثلاث أيقونات (مالك الإسطبل، مالك الخيل، الزوّار). الضغط يوسّع مزايا الفئة بالصور، وزر البدء في آخرها.
+      const tile = (name) => welcome.locator(".choice-card", { hasText: name });
+      for (const name of ["مالك الإسطبل", "مالك الخيل", "الزوّار"]) await tile(name).waitFor();
+      assert.equal(await welcome.locator(".choice-card").count(), 3);
+      assert.equal(await welcome.locator(".choice-card[aria-expanded=true]").count(), 0, "لا فئة مفتوحة قبل الاختيار");
+      // إسطبلي: زر الترحيب صار «تسجيل دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
+      await welcome.getByRole("button", { name: /^تسجيل دخول الأعضاء/ }).waitFor();
+      await fits("الترحيب"); await shot("welcome");
+      // إسطبلي: الصفحة الرئيسية شاشة واحدة بلا تمرير، وكل عناصرها داخل الشاشة.
+      const fold = await page.evaluate(() => {
+        const main = document.querySelector("main"), bottom = (selector) => document.querySelector(selector).getBoundingClientRect().bottom;
+        return { scroll: main.scrollHeight - main.clientHeight, links: bottom(".landing .welcome-links"), hero: document.querySelector(".landing-hero").getBoundingClientRect().height, height: innerHeight };
+      });
+      assert.ok(fold.scroll <= 1, `لا تمرير عمودي في الصفحة الرئيسية (${fold.scroll})`);
+      assert.ok(fold.links <= fold.height + 1 && fold.hero >= 100, `كل العناصر داخل الشاشة والصورة ظاهرة ${JSON.stringify(fold)}`);
+      await tile("مالك الإسطبل").click();
+      const stablePanel = welcome.locator('[data-panel="stable"]');
+      await stablePanel.waitFor();
+      assert.equal(await tile("مالك الإسطبل").getAttribute("aria-expanded"), "true");
+      // المزايا شريحة شريحة: بالسهمين والنقاط (والسحب على الجوال)، وكل شريحة بلقطتها.
+      const dots = stablePanel.locator(".landing-dots button"), next = stablePanel.getByRole("button", { name: "التالي", exact: true }), back = stablePanel.getByRole("button", { name: "السابق", exact: true });
+      assert.equal(await dots.count(), 6);
+      assert.equal(await back.isDisabled(), true);
+      const seen = [];
+      for (let i = 0; i < 6; i++) {
+        const image = stablePanel.locator(`.landing-shot[data-slide="${i}"] img`);
+        await image.waitFor();
+        await image.evaluate((img) => img.complete || new Promise((resolve) => { img.onload = img.onerror = resolve; }));
+        assert.ok(await image.evaluate((img) => img.naturalWidth > 0), "لقطة الميزة تظهر");
+        seen.push(await stablePanel.locator(".landing-caption b").innerText());
+        if (i < 5) await next.click();
+      }
+      assert.deepEqual(seen, ["لوحة المتابعة", "الخيل والملّاك", "المخزون والتغذية", "المصروفات", "التحصيل", "صفحة إسطبلك"]);
+      assert.equal(await next.isDisabled(), true);
+      await dots.nth(2).click();
+      assert.equal(await stablePanel.locator(".landing-caption b").innerText(), "المخزون والتغذية");
+      // السحب: في واجهة من اليمين لليسار، السحب لليمين يُظهر التالي.
+      const swipe = (dx) => stablePanel.locator(".landing-slides").evaluate((el, d) => {
+        const touch = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 });
+        el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [touch(150)], changedTouches: [touch(150)] }));
+        el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [touch(150 + d)] }));
+      }, dx);
+      await swipe(120);
+      assert.equal(await stablePanel.locator(".landing-caption b").innerText(), "المصروفات");
+      await swipe(-120);
+      assert.equal(await stablePanel.locator(".landing-caption b").innerText(), "المخزون والتغذية");
+      await fits("مزايا مالك الإسطبل"); await shot("welcome-stable");
+      assert.equal(await page.evaluate(() => sessionStorage.getItem("stables.intent")), null, "عرض المزايا لا يحدد شيئًا");
+      await stablePanel.getByRole("button", { name: /^سجّل إسطبلك مجانًا/ }).click();
+      await page.getByRole("dialog", { name: /^أهلًا بك في/ }).waitFor();
+      assert.equal(await page.evaluate(() => sessionStorage.getItem("stables.intent")), "stable");
+      assert.equal(await page.getByRole("navigation", { name: "التنقل الرئيسي" }).count(), 0, "الاختيار لا يمنح دخولاً");
+      await page.getByRole("dialog", { name: /^أهلًا بك في/ }).getByRole("button", { name: "إغلاق" }).click();
+      await tile("مالك الخيل").click();
+      await welcome.locator('[data-panel="owner"]').getByRole("button", { name: /^ادخل لمتابعة خيلك/ }).waitFor();
+      assert.equal(await welcome.locator('[data-panel="stable"]').count(), 0, "فئة واحدة مفتوحة");
+      // داخل نافذة المزايا تبويبات للفئات الثلاث. «الزوّار» ← «تصفّح الإسطبلات» يفتح الدليل بلا تسجيل دخول.
+      await page.getByRole("tab", { name: "الزوّار", exact: true }).click();
+      await welcome.locator('[data-panel="visitor"]').getByRole("button", { name: /^تصفّح الإسطبلات/ }).click();
+      await page.getByRole("heading", { name: "الإسطبلات", exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, "/stables");
+      const list = page.getByRole("list", { name: "الإسطبلات المنشورة" });
+      await list.getByRole("listitem").nth(2).waitFor();
+      // الترتيب بالمدينة ثم الاسم، ومعيار الترتيب مذكور في الشاشة.
+      assert.deepEqual(await list.locator("b").allInnerTexts(), ["إسطبل البادية", "إسطبل الواحة", "مربط الصافنات"], "الرياض (البادية ثم الواحة) ثم جدة");
+      await page.getByText("مرتبة حسب المدينة ثم الاسم.").waitFor();
+      await fits("الدليل"); await shot("directory");
+      // البحث يوحّد الهمزات والتاء المربوطة و«ال».
+      const search = page.getByRole("searchbox", { name: "ابحث باسم الإسطبل أو المدينة" });
+      await search.fill("الباديه"); await page.getByRole("button", { name: "بحث", exact: true }).click();
+      await list.getByRole("listitem").first().waitFor();
+      assert.deepEqual(await list.locator("b").allInnerTexts(), ["إسطبل البادية"]);
+      await search.fill("جده"); await page.getByRole("button", { name: "بحث", exact: true }).click();
+      await page.waitForFunction(() => document.querySelector(".directory-list b")?.textContent === "مربط الصافنات");
+      await search.fill("لا يوجد"); await page.getByRole("button", { name: "بحث", exact: true }).click();
+      await page.getByText("لا نتائج").waitFor();
+      await search.fill(""); await list.getByRole("listitem").nth(2).waitFor();
+      // إسطبلي: البحث بخانة فارغة أو بنفس الكلمة مرة ثانية يعيد القائمة (كان يبقى «جارٍ التحميل…» للأبد).
+      const searchButton = page.getByRole("button", { name: "بحث", exact: true });
+      await searchButton.click(); await list.getByRole("listitem").nth(2).waitFor();
+      await search.fill("الرياض"); await searchButton.click();
+      await page.waitForFunction(() => document.querySelectorAll(".directory-list li").length === 2);
+      await searchButton.click(); await page.waitForTimeout(150);
+      await page.waitForFunction(() => document.querySelectorAll(".directory-list li").length === 2);
+      assert.equal(await page.getByText("جارٍ التحميل…").count(), 0, "البحث بنفس الكلمة لا يعلق");
+      // إسطبلي: «إسطبل الواحة» يعيد الواحة وحدها (كان يعيد كل «إسطبل …»).
+      await search.fill("إسطبل الواحة"); await searchButton.click();
+      await page.waitForFunction(() => document.querySelectorAll(".directory-list li").length === 1);
+      assert.deepEqual(await list.locator("b").allInnerTexts(), ["إسطبل الواحة"]);
+      // إسطبلي: الرجوع من صفحة إسطبل يعيد الدليل بكلمة البحث ونتائجه.
+      await search.fill("الرياض"); await searchButton.click();
+      await page.waitForFunction(() => document.querySelectorAll(".directory-list li").length === 2);
+      await list.getByRole("button", { name: /إسطبل البادية/ }).click();
+      await page.getByRole("heading", { name: "إسطبل البادية", exact: true }).waitFor();
+      // لا خدمات حجز ولا تواصل منشور: الزر لا يعد بحجز، ولا «تواصل معه مباشرة».
+      await page.getByRole("button", { name: "انضم كزائر", exact: true }).waitFor();
+      assert.equal(await page.getByText("تواصل معه مباشرة").count(), 0);
+      await page.goBack();
+      await page.getByRole("heading", { name: "الإسطبلات", exact: true }).waitFor();
+      assert.equal(await search.inputValue(), "الرياض");
+      assert.equal(await list.getByRole("listitem").count(), 2, "النتائج كما كانت");
+      await search.fill(""); await list.getByRole("listitem").nth(2).waitFor();
+
+      // ---- صفحة الإسطبل العامة: معلوماته، خدماته للاطلاع، زر رئيسي واحد، وواتساب لمن نشر رقمه فقط ----
+      await list.getByRole("button", { name: /إسطبل الواحة/ }).click();
+      await page.getByRole("heading", { name: "إسطبل الواحة", exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, "/s/qa_public_a");
+      assert.equal(await page.locator("main .button.gold").count(), 1, "زر رئيسي واحد في صفحة الإسطبل");
+      const services = page.getByRole("region", { name: "خدمات الحجز" });
+      // إسطبلي: سعر الزائر بخانتين عشريتين كبقية التطبيق (كان «150 ر.س» هنا و«150.00» داخل التطبيق).
+      assert.match(plain(await services.innerText()), /ركوب الخيل[\s\S]*60 دقيقة[\s\S]*150\.00 ر\.س[\s\S]*زيارة الإسطبل[\s\S]*مجانًا/);
+      assert.equal(await page.getByRole("link", { name: /تواصل عبر واتساب/ }).getAttribute("href"), "https://wa.me/966500000001");
+      await page.getByText("شريك التجربة").waitFor();
+      await fits("صفحة الإسطبل"); await shot("public-page");
+      // بلا تسجيل دخول: «انضم كزائر» يطلب الدخول أولاً ولا ينضم.
+      await page.getByRole("button", { name: "انضم كزائر واحجز زيارتك", exact: true }).click();
+      await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).waitFor();
+      assert.deepEqual((await layerCalls()).filter((c) => c[0] === "join"), []);
+      await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).getByRole("button", { name: "إغلاق" }).click();
+      await page.evaluate(() => { history.pushState({}, "", "/s/qa_public_b"); dispatchEvent(new PopStateEvent("popstate")); });
+      await page.getByRole("heading", { name: "مربط الصافنات", exact: true }).waitFor();
+      assert.equal(await page.getByRole("link", { name: /تواصل عبر واتساب/ }).count(), 0, "لا زر واتساب لمن لم ينشر رقمه");
+      assert.equal(await page.getByRole("link", { name: "موقع الإسطبل" }).getAttribute("href"), "https://example.org");
+      await page.evaluate(() => { history.pushState({}, "", "/s/qa_missing_x"); dispatchEvent(new PopStateEvent("popstate")); });
+      await page.getByText("هذه الصفحة غير منشورة").waitFor();
+
+      // ---- رابط الدعوة: قبل الدخول اسم الإسطبل ونوع الدعوة فقط، والرابط غير الصالح يقول ما العمل ----
+      await open("tour-guest", "/i/" + "QAvalid".padEnd(43, "a"));
+      await page.getByRole("heading", { name: "إسطبل الواحة", exact: true }).waitFor();
+      await page.getByText("مالك خيل", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "تسجيل الدخول للمتابعة", exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "قبول الدعوة والدخول" }).count(), 0);
+      assert.deepEqual((await layerCalls()).filter((c) => c[0] === "accept"), [], "المعاينة لا تستهلك الدعوة");
+      await fits("الدعوة"); await shot("invite");
+      await open("tour-guest", "/i/expired-token");
+      await page.getByText("هذا الرابط لم يعد صالحًا").waitFor();
+      await page.getByText(/اطلب من إسطبلك رابطًا جديدًا/).waitFor();
+      // بحساب: شاشة تأكيد باسم الإسطبل ثم القبول.
+      await open("layer-account", "/i/" + "QAvalid".padEnd(43, "b"));
+      await page.getByRole("button", { name: "قبول الدعوة والدخول", exact: true }).click();
+      await page.waitForFunction(() => window.__layerQA().some((c) => c[0] === "accept"));
+      assert.deepEqual((await layerCalls()).filter((c) => c[0] === "accept"), [["accept", "QAvalid".padEnd(43, "b")]]);
+      // إسطبلي: تعذر الاتصال عند فتح الدعوة ليس «رابطاً غير صالح»: رسالة اتصال وإعادة محاولة.
+      await open("tour-guest", "/i/" + "QAfail".padEnd(43, "d"));
+      await page.getByText("تعذر فتح الدعوة").waitFor();
+      assert.equal(await page.getByText("هذا الرابط لم يعد صالحًا").count(), 0);
+      await page.getByRole("button", { name: "إعادة المحاولة", exact: true }).click();
+      await page.getByRole("heading", { name: "إسطبل الواحة", exact: true }).waitFor();
+      // إسطبلي: من فتح رابطاً قبله من قبل وهو مسجل الدخول يدخل إسطبله (يُرسل القبول مرة، والخادم يقبله له وحده).
+      await open("layer-account", "/i/" + "QAused".padEnd(43, "e"));
+      await page.waitForFunction(() => window.__layerQA().some((c) => c[0] === "accept" && c[1].startsWith("QAused")));
+      await page.waitForFunction(() => location.pathname === "/");
+      // ورابط لم يعد صالحاً فعلاً: الرسالة.
+      await open("layer-account", "/i/" + "QAgone".padEnd(43, "f"));
+      await page.getByText("هذا الرابط لم يعد صالحًا").waitFor();
+
+      // ---- «عن إسطبلي» بسطر الشفافية، و«بلّغ عن مشكلة» برقم متابعة بلا تكرار ----
+      await open("layer-account", "/about");
+      await page.getByRole("heading", { name: "عن إسطبلي", exact: true }).waitFor();
+      assert.match(await page.getByRole("region", { name: "الشفافية" }).innerText(), /مشرف المنصة يرى اسم الإسطبل/);
+      await page.getByRole("button", { name: "بلّغ عن مشكلة", exact: true }).click();
+      const report = page.getByRole("dialog", { name: "بلّغ عن مشكلة", exact: true });
+      await report.getByRole("button", { name: "أرسل البلاغ", exact: true }).click();
+      await report.getByRole("alert").waitFor();
+      await report.getByLabel("ماذا حدث؟").fill("الصفحة لا تفتح عند الضغط على الزر");
+      await report.getByRole("button", { name: "أرسل البلاغ", exact: true }).click();
+      await report.getByLabel("رقم المتابعة").waitFor();
+      assert.equal(await report.getByLabel("رقم المتابعة").innerText(), "QA2345BC");
+      await fits("البلاغ"); await shot("report");
+
+      // ---- لوحة المشرف: عدادات الوارد وقائمة الإسطبلات بأعداد فقط، وغير المشرف يُرفض ----
+      await open("layer-account", "/platform");
+      await page.getByRole("heading", { name: "إدارة المنصة", exact: true }).waitFor();
+      assert.match(plain(await page.getByLabel("عدادات الوارد").innerText()), /2[\s\S]*إسطبلات جديدة[\s\S]*1[\s\S]*صفحات للمراجعة[\s\S]*1[\s\S]*بلاغات جديدة/);
+      await fits("لوحة المشرف"); await shot("platform-inbox");
+      await page.getByRole("tab", { name: /^الإسطبلات/ }).click();
+      const row = page.locator('[data-stable="qa_public_a"]');
+      await row.waitFor();
+      assert.match(plain(await row.innerText()), /إسطبل الواحة[\s\S]*منشورة[\s\S]*الرياض · الثمامة[\s\S]*الخيل[\s\S]*6[\s\S]*الأعضاء[\s\S]*4/);
+      await fits("قائمة الإسطبلات"); await shot("platform-stables");
+      await open("layer-account&platform=denied", "/platform");
+      await page.getByText("هذه الصفحة لإدارة المنصة فقط").waitFor();
+      assert.equal(await page.getByRole("tab").count(), 0, "غير المشرف لا يرى أقسام اللوحة");
+      await open("tour-guest", "/platform"); // بلا حساب: يُطلب الدخول أولاً
+      await page.locator("main").getByRole("button", { name: "تسجيل الدخول", exact: true }).waitFor();
+      assert.equal(await page.getByRole("tab").count(), 0);
+
+      // ---- بوابة الإسطبل: شعار يُصغَّر في المتصفح قبل الإرسال، و«أنا مالك خيل» يفتح لصق رابط الدعوة ----
+      await open("stable-create");
+      const create = page.getByRole("main", { name: "إنشاء إسطبل", exact: true });
+      await create.getByLabel("اسم الإسطبل").fill("إسطبل بشعار");
+      await create.getByLabel("المدينة", { exact: true }).fill("الخبر");
+      await create.getByLabel("الشعار", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png(1400, 900, [40, 90, 160]) });
+      await create.locator(".stable-preview img").waitFor();
+      const size = await create.locator(".stable-preview img").evaluate((img) => new Promise((done) => { const i = new Image(); i.onload = () => done([i.naturalWidth, i.naturalHeight]); i.src = img.src; }));
+      assert.deepEqual(size, [512, 329], "الشعار يُصغَّر حتى ٥١٢ بكسل مع حفظ النسبة");
+      await create.getByLabel("الشعار", { exact: true }).setInputFiles({ name: "page.html", mimeType: "text/html", buffer: Buffer.from("<html></html>") });
+      await create.getByRole("alert").filter({ hasText: "اختر صورة JPG أو PNG أو WebP" }).waitFor();
+      await create.getByLabel("وصف الإسطبل وخدماته").fill("إيواء وتدريب ودروس ركوب للمبتدئين");
+      await create.getByLabel("رابط موقع الإسطبل على الخريطة").fill("https://maps.app.goo.gl/QAstable1");
+      await create.getByText("تم تحديد الموقع").waitFor();
+      await fits("إنشاء بشعار"); await shot("create-with-logo");
+      await create.getByRole("button", { name: "إنشاء الإسطبل", exact: true }).click();
+      await page.getByRole("navigation", { name: "التنقل الرئيسي" }).waitFor();
+      const sent = (await page.evaluate(() => window.__stableDetailsQA)).at(-1);
+      assert.deepEqual([sent.name, sent.city, sent.logo, sent.description, sent.mapUrl], ["إسطبل بشعار", "الخبر", "data:image/png;base64,", "إيواء وتدريب ودروس ركوب للمبتدئين", "https://maps.app.goo.gl/QAstable1"]);
+      // المدير: روابط الدعوة (نسخ ومشاركة واتساب بنص جاهز)، والصفحة العامة (وصف ثم إرسال للمراجعة).
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      // إسطبلي: القسم اسمه «الأعضاء» في كل مكان، وحقل الدعوة «نوع الدعوة».
+      await page.getByRole("button", { name: "الأعضاء", exact: true }).click();
+      const invites = page.getByRole("region", { name: "روابط الدعوة" });
+      await invites.getByText("لا دعوات مفتوحة", { exact: false }).waitFor();
+      await invites.getByLabel("نوع الدعوة").selectOption("employee");
+      assert.equal(await page.getByRole("button", { name: "تسجيل عضو", exact: true }).count(), 0, "خارج المحاكي ينضم العضو برابط الدعوة");
+      await invites.getByLabel("اسم المدعو (اختياري)").fill("سالم");
+      await invites.getByRole("button", { name: "إنشاء رابط دعوة", exact: true }).click();
+      const fresh = invites.getByLabel("رابط الدعوة الجديد");
+      await fresh.waitFor();
+      assert.match(await fresh.locator(".link-box").innerText(), /^http:\/\/127\.0\.0\.1:\d+\/i\/[A-Za-z0-9_-]{43}$/);
+      const share = await fresh.getByRole("link", { name: /مشاركة واتساب/ }).getAttribute("href");
+      assert.match(decodeURIComponent(share), /^https:\/\/wa\.me\/\?text=يدعوك إسطبل بشعار للانضمام إلى فريقه عبر إسطبلي[\s\S]*صالح حتى[\s\S]*\/i\//);
+      await invites.locator("[data-invite]").getByText("سالم").waitFor();
+      await fits("روابط الدعوة"); await shot("invites");
+      await invites.getByRole("button", { name: "إلغاء الدعوة", exact: true }).click();
+      await invites.getByText("لا دعوات مفتوحة", { exact: false }).waitFor();
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      await page.getByRole("button", { name: "بيانات حسابي والإعدادات", exact: true }).click();
+      await page.getByRole("button", { name: "الصفحة العامة", exact: true }).click();
+      const pageSheet = page.getByRole("dialog", { name: "الصفحة العامة", exact: true });
+      await pageSheet.getByText("مسودة", { exact: true }).waitFor();
+      await pageSheet.getByRole("button", { name: "إرسال للمراجعة", exact: true }).click();
+      await pageSheet.getByRole("alert").filter({ hasText: "اكتب وصفًا قصيرًا" }).waitFor();
+      await pageSheet.getByLabel("وصف قصير لإسطبلك").fill("إيواء ودروس ركوب");
+      await pageSheet.getByRole("button", { name: "إرسال للمراجعة", exact: true }).click();
+      await pageSheet.getByText("بانتظار المراجعة", { exact: true }).waitFor();
+      await fits("الصفحة العامة"); await shot("page-panel");
+      // إسطبلي: ما سحبه المدير بنفسه «مسحوبة» (لا «مخفية» بلون الإخفاء).
+      await pageSheet.getByRole("button", { name: "سحب الصفحة العامة", exact: true }).click();
+      await pageSheet.getByRole("button", { name: "تأكيد السحب", exact: true }).click();
+      await pageSheet.locator(".pill", { hasText: "مسحوبة" }).waitFor();
+      assert.equal(await pageSheet.locator(".pill.red").count(), 0);
+      // إسطبلي: «تعديل بيانات الإسطبل» يفتح «بيانات الإسطبل» نفسها (كان يغلق اللوحة فقط).
+      await pageSheet.getByRole("button", { name: "تعديل بيانات الإسطبل", exact: true }).click();
+      await page.getByRole("dialog", { name: "بيانات الإسطبل", exact: true }).getByLabel("اسم الإسطبل").waitFor();
+      await page.getByRole("dialog", { name: "بيانات الإسطبل", exact: true }).getByRole("button", { name: "إغلاق" }).click();
+      await open("stable-create");
+      await page.getByRole("button", { name: "أنا مالك خيل ووصلني رابط دعوة", exact: true }).click();
+      const owner = page.getByRole("main", { name: "مالك خيل", exact: true });
+      await owner.getByRole("button", { name: "فتح الدعوة", exact: true }).click();
+      await owner.getByRole("alert").filter({ hasText: "الصق رابط الدعوة" }).waitFor();
+      await owner.getByLabel("رابط الدعوة").fill(`https://istabli.example/i/${"QAvalid".padEnd(43, "c")}?x=1`);
+      await owner.getByRole("button", { name: "فتح الدعوة", exact: true }).click();
+      await page.getByRole("heading", { name: "إسطبل الواحة", exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, "/i/" + "QAvalid".padEnd(43, "c"));
+      await fits("مالك خيل");
+      // ---- إسطبلي: حساب له إسطبل واحد يرى شاشة إسطبلاته (لا «أكثر من إسطبل»)، و«عندي إسطبل» يفتح «أنشئ إسطبلك» ----
+      await open("stable-one");
+      const pick = page.getByRole("main", { name: "اختيار الإسطبل", exact: true });
+      await pick.getByText("افتح إسطبلك من القائمة، أو أنشئ إسطبلًا جديدًا.", { exact: false }).waitFor();
+      assert.equal(await pick.getByText("أكثر من إسطبل", { exact: false }).count(), 0);
+      await page.evaluate(() => sessionStorage.setItem("stables.intent", "stable"));
+      await open("stable-one");
+      await page.getByRole("main", { name: "إنشاء إسطبل", exact: true }).waitFor();
+      await page.evaluate(() => sessionStorage.removeItem("stables.intent"));
+
+      // ---- إسطبلي: رقم واتساب منشور وخيار المسودة ملغى: زر السحب الفوري ظاهر ----
+      await open("page-live-whatsapp");
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      await page.getByRole("button", { name: "بيانات حسابي والإعدادات", exact: true }).click();
+      await page.getByRole("button", { name: "الصفحة العامة", exact: true }).click();
+      const livePanel = page.getByRole("dialog", { name: "الصفحة العامة", exact: true });
+      await livePanel.getByText("منشورة", { exact: true }).waitFor();
+      await livePanel.getByRole("button", { name: "سحب رقم واتساب من الصفحة", exact: true }).waitFor();
+
+      // ---- إسطبلي: لوحة المشرف: رفض حفظ الشارات يُبقي الورقة ونصها ----
+      await open("layer-account", "/platform");
+      await page.getByRole("tab", { name: /^الإسطبلات/ }).click();
+      await page.locator('[data-stable="qa_public_a"]').getByRole("button", { name: /الشارات/ }).click();
+      const badges = page.getByRole("dialog", { name: /^شارات / });
+      await badges.getByLabel("الشارات").fill("أ1، ب2، ج3، د4");
+      await badges.getByRole("button", { name: "حفظ الشارات", exact: true }).click();
+      await badges.getByRole("alert").filter({ hasText: "الحد 3 شارات" }).waitFor();
+      assert.equal(await badges.getByLabel("الشارات").inputValue(), "أ1، ب2، ج3، د4");
+      await badges.getByRole("button", { name: "إغلاق" }).click();
+      await page.getByRole("tab", { name: "سطر الشفافية", exact: true }).waitFor();
+
+      // ---- إسطبلي: «بيانات الإسطبل» للمدير الأساسي: الشعار يظهر بعد حفظه، و«جرّب ببيانات تجريبية» بتأكيد وشريط ----
+      await open("none&primary=1");
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      await page.getByRole("button", { name: "بيانات حسابي والإعدادات", exact: true }).click();
+      assert.equal(await page.getByRole("button", { name: "مغادرة هذا الإسطبل", exact: true }).count(), 0, "المدير الأساسي لا يغادر");
+      await page.getByRole("button", { name: "بيانات الإسطبل", exact: true }).click();
+      const settings = page.getByRole("dialog", { name: "بيانات الإسطبل", exact: true });
+      await settings.getByText("بلا شعار: يظهر الحرف الأول").waitFor();
+      await settings.getByLabel("الشعار", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png(300, 300, [10, 120, 60]) });
+      await settings.getByText("شعار الإسطبل", { exact: true }).waitFor();
+      await settings.getByRole("button", { name: "جرّب ببيانات تجريبية", exact: true }).click();
+      await settings.getByRole("alertdialog", { name: "تأكيد إضافة البيانات التجريبية" }).waitFor();
+      assert.equal(await page.locator(".sample-banner").count(), 0, "لا شيء قبل التأكيد");
+      await settings.getByRole("button", { name: "أضفها", exact: true }).click();
+      await page.locator(".sample-banner").filter({ hasText: "بيانات تجريبية" }).waitFor();
+      await fits("شريط البيانات التجريبية"); await shot("sample-banner");
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      await page.getByRole("button", { name: "بيانات حسابي والإعدادات", exact: true }).click();
+      await page.getByRole("button", { name: "بيانات الإسطبل", exact: true }).click();
+      await settings.getByRole("button", { name: "مسح البيانات التجريبية", exact: true }).click();
+      await settings.getByRole("button", { name: "امسحها", exact: true }).click();
+      await page.locator(".sample-banner").waitFor({ state: "detached" });
+      assert.deepEqual((await layerCalls()).filter((c) => c[0] === "sample"), [["sample", "fill"], ["sample", "clear"]]);
+      // ---- إسطبلي: زر الرجوع يغلق النافذة المفتوحة أولاً ولا يغادر التطبيق ----
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      await page.getByRole("button", { name: "بيانات حسابي والإعدادات", exact: true }).click();
+      await page.getByRole("button", { name: "بيانات حسابي", exact: true }).click();
+      const profileForm = page.getByRole("dialog", { name: "بيانات حسابي", exact: true });
+      await profileForm.waitFor();
+      const before = page.url();
+      await page.goBack();
+      await profileForm.waitFor({ state: "detached" });
+      assert.equal(page.url(), before, "بقي في التطبيق");
+      await page.getByRole("navigation", { name: "التنقل الرئيسي" }).waitFor();
+
+      // ---- إسطبلي: عضو غير المدير الأساسي يغادر الإسطبل بتأكيد ----
+      await open("none");
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      await page.getByRole("button", { name: "بيانات حسابي والإعدادات", exact: true }).click();
+      await page.getByRole("button", { name: "مغادرة هذا الإسطبل", exact: true }).click();
+      const leave = page.getByRole("dialog", { name: "مغادرة هذا الإسطبل", exact: true });
+      await leave.getByText(/يختفي/).waitFor();
+      await leave.getByRole("button", { name: "تأكيد العملية", exact: true }).click();
+      await page.waitForFunction(() => window.__layerQA().some((c) => c[0] === "leave"));
+      await page.waitForFunction(() => window.__stableQA().calls.some((c) => c[0] === "select" && c[1] === null));
+
+      // ---- إسطبلي: «رابط جديد» ينشئ الرابط أولاً ثم يلغي القديم، ونوع الدعوة يشرح ما يحصل عليه المدعو ----
+      await open("stable-create");
+      const made = page.getByRole("main", { name: "إنشاء إسطبل", exact: true });
+      await made.getByLabel("اسم الإسطبل").fill("إسطبل الروابط");
+      await made.getByLabel("المدينة", { exact: true }).fill("الرياض");
+      await made.getByLabel("الشعار", { exact: true }).setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png(64, 64, [40, 90, 160]) });
+      await made.locator(".stable-preview img").waitFor();
+      await made.getByLabel("وصف الإسطبل وخدماته").fill("إيواء وتدريب ودروس ركوب للمبتدئين");
+      await made.getByLabel("رابط موقع الإسطبل على الخريطة").fill("https://maps.app.goo.gl/QAstable1");
+      await made.getByRole("button", { name: "إنشاء الإسطبل", exact: true }).click();
+      await page.getByRole("navigation", { name: "التنقل الرئيسي" }).waitFor();
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      await page.getByRole("button", { name: "الأعضاء", exact: true }).click();
+      const panel = page.getByRole("region", { name: "روابط الدعوة" });
+      await panel.getByLabel("نوع الدعوة").selectOption("viewer");
+      await panel.getByText("يرى خيل سجله فقط", { exact: false }).waitFor();
+      await panel.getByRole("button", { name: "إنشاء رابط دعوة", exact: true }).click();
+      await panel.getByLabel("رابط الدعوة الجديد").waitFor();
+      await page.evaluate(() => window.__forgetInviteTokens());
+      await panel.getByRole("button", { name: "إنشاء رابط دعوة", exact: true }).click();
+      await panel.getByRole("button", { name: "رابط جديد", exact: true }).first().click();
+      await page.waitForFunction(() => window.__layerQA().some((c) => c[0] === "revoke"));
+      const order = (await layerCalls()).filter((c) => c[0] === "invite" || c[0] === "revoke").map((c) => c[0]);
+      assert.deepEqual(order.slice(-2), ["invite", "revoke"], "الرابط الجديد قبل إلغاء القديم");
+
+      // ---- إسطبلي: مرشح «حسب المالك» لا ينتقل إلى الإسطبل الآخر (كانت قائمة خيله تبدو فارغة) ----
+      await open("stable-pick");
+      await page.getByRole("main", { name: "اختيار الإسطبل", exact: true }).getByRole("button", { name: /إسطبل الريان/ }).click();
+      await page.getByRole("navigation", { name: "التنقل الرئيسي" }).getByRole("button", { name: "الخيل", exact: true }).click();
+      const ownerFilter = page.getByRole("combobox", { name: "حسب المالك" });
+      const ownerName = await ownerFilter.locator("option").nth(2).getAttribute("value");
+      await ownerFilter.selectOption(ownerName);
+      await page.getByRole("button", { name: /حساب .*افتح المزيد/ }).click();
+      await page.getByRole("button", { name: "تبديل الإسطبل", exact: true }).click();
+      await page.getByRole("main", { name: "اختيار الإسطبل", exact: true }).getByRole("button", { name: /مربط الفهد/ }).click();
+      await page.getByRole("navigation", { name: "التنقل الرئيسي" }).getByRole("button", { name: "الخيل", exact: true }).click();
+      await page.locator("main").getByText("خيل المربط الآخر", { exact: false }).first().waitFor();
+      assert.equal(await page.getByRole("combobox", { name: "حسب المالك" }).inputValue(), "all");
+
+      assert.deepEqual(errors, [], "أخطاء في الصفحة");
+      await context.close();
+      passed.push(width);
+    }
+    console.log(`PASS pre-entry layers UI at widths ${passed.join(", ")}: welcome choices, directory + search, public page, invite, about, report, platform, logo resize, invites and page panels`);
+  } finally {
+    if (browser) await browser.close();
+    server?.kill();
+  }
+})().catch((e) => { console.error(e); process.exitCode = 1; });

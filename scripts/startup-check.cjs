@@ -1,0 +1,100 @@
+// Isolated simulated startup timings. These are not handset performance claims.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { launchBrowser, startVite } = require("./ui-harness.cjs");
+const output = path.resolve(process.env.QA_OUTPUT || "qa-results");
+const base = process.env.QA_BASE_URL || `http://127.0.0.1:${process.env.QA_STARTUP_PORT || 5194}`;
+const report = {scope:"Isolated simulated app startup; not a measurement on the user's phone",checks:[],measurements:[],errors:[]};
+let server, browser;
+fs.mkdirSync(output,{recursive:true});
+async function check(name, fn) { await fn(); report.checks.push(name); console.log("PASS",name); }
+async function open(parameters = {}, width = 390) {
+  const context = await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  await context.route("**/*", route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.on("pageerror", e=>report.errors.push(e.message));
+  await page.goto(base+"/tests/ui/startup.html?"+new URLSearchParams({scenario:"startup",...parameters}),{waitUntil:"domcontentloaded",timeout:90000});
+  await page.waitForFunction(()=>!!window.__startupQA);
+  return {page,context};
+}
+async function measurement(page, label) {
+  const value = await page.evaluate(()=>window.__startupQA);
+  report.measurements.push({label,...value});
+  assert.equal(value.timings.googleEntryVisible,undefined,"A saved-session startup flashed the Google sign-in entry");
+  return value;
+}
+async function noActions(page) {
+  assert.equal(await page.getByRole("button",{name:"إضافة خيل",exact:true}).count(),0);
+  // إسطبلي: زر الترحيب صار «تسجيل دخول الأعضاء» (كان «دخول الأعضاء باستخدام Google») بعد إضافة الدخول بالبريد وكلمة المرور.
+  assert.equal(await page.getByRole("button",{name:"تسجيل دخول الأعضاء",exact:false}).count(),0);
+  assert.equal(await page.locator(".quick-actions:visible, .home-finance:visible").count(),0);
+}
+(async()=>{
+  server=await startVite(base,"/tests/ui/startup.html",{error:"Isolated startup server did not start"});
+  browser=await launchBrowser();
+  for(const width of [320,390,430]) {
+    const {page,context}=await open({authDelay:"900",dataDelay:"1600",readyDelay:"2200",updateDelay:"300"},width);
+    await check(`Branded startup fits RTL at ${width}px without a sign-in or financial-data flash`,async()=>{
+      const progress=page.getByRole("progressbar",{name:"تقدم فتح إسطبلي"});
+      await progress.waitFor();
+      await noActions(page);
+      const dimensions=await page.locator(".startup-screen").evaluate(e=>({direction:getComputedStyle(e).direction,left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,scroll:document.documentElement.scrollWidth,viewport:innerWidth}));
+      assert.equal(dimensions.direction,"rtl");
+      assert.ok(dimensions.left>=0&&dimensions.right<=width+1&&dimensions.scroll<=width+1,JSON.stringify(dimensions));
+      await page.screenshot({path:path.join(output,`startup-${width}.png`)});
+      await page.waitForFunction(()=>!!window.__startupQA.timings.dataArrived);
+      await noActions(page);
+      await page.locator(".home-finance").waitFor();
+      const result=await measurement(page,`normal-${width}`);
+      assert.ok(result.timings.dashboardVisible>=result.timings.financialReady);
+      assert.ok(result.timings.dashboardVisible-result.timings.financialReady<700,"Ready app waited for an unnecessary animation delay");
+      assert.ok(result.timings.logoVisible<result.timings.authReady,"Logo was not shown during session restoration");
+    });
+    await context.close();
+  }
+  await check("Fast startup opens immediately after its actual prerequisites",async()=>{
+    const {page,context}=await open({authDelay:"20",dataDelay:"50",readyDelay:"80",updateDelay:"40"});
+    await page.locator(".home-finance").waitFor();
+    const result=await measurement(page,"fast-ready");
+    const last=result.timings.financialReady;
+    assert.ok(result.timings.dashboardVisible-last<700,"Animation introduced a minimum startup wait");
+    await context.close();
+  });
+  await check("Horse deep links wait for complete financial data and open details stay current", async()=>{
+    const {page,context}=await open({horse:"horse",earlyHorse:"1",authDelay:"60",dataDelay:"550",readyDelay:"900",updateDelay:"40"});
+    await page.waitForFunction(()=>!!window.__startupQA.timings.earlyHorse);
+    await page.waitForTimeout(80);
+    assert.equal(new URL(page.url()).searchParams.get("horse"),"horse","Deep link consumed incomplete horse data");
+    assert.equal(await page.getByRole("dialog",{name:"خيل تجريبي",exact:true}).count(),0);
+    await noActions(page);
+    const dialog=page.getByRole("dialog",{name:"خيل تجريبي",exact:true});
+    await dialog.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("horse"),null);
+    const total=dialog.locator('[data-figure="cost"] b');
+    const expected=await page.evaluate(()=>window.__startupExpectedHorseFinance().total);
+    const text=()=>total.textContent().then(value=>String(value).replace(/[\u2066-\u2069]/g,""));
+    assert.ok((await text()).includes(expected.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})),"Detail retained the partial startup financial snapshot");
+    await page.evaluate(()=>window.__startupChangePrice());
+    const revised=await page.evaluate(()=>window.__startupExpectedHorseFinance().total);
+    assert.ok(revised>expected);
+    await page.waitForFunction(expected=>{
+      const row=document.querySelector('dialog [data-figure="cost"]');
+      return row?.textContent.replace(/[\u2066-\u2069]/g,"").includes(expected);
+    },revised.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}));
+    await context.close();
+  });
+  // فحوص تحديث تطبيق أندرويد الإجباري حُذفت: إسطبلي تطبيق ويب يتحدث مع الصفحة، بلا متجر ولا تحميل نسخ.
+  for(const state of ["waiting","blocked"]) await check(`Authentication ${state} keeps data hidden and offers recovery without a Google flash`,async()=>{
+    const {page,context}=await open({authDelay:"60",authFailure:state,updateDelay:"30"});
+    await page.getByRole("button",{name:"إعادة المحاولة",exact:true}).waitFor();
+    await noActions(page);
+    const result=await measurement(page,`auth-${state}`);
+    assert.equal(result.timings.dashboardVisible,undefined);
+    await context.close();
+  });
+  assert.deepEqual(report.errors,[]);
+})().catch(e=>{report.errors.push(e.message);console.error(e.stack);process.exitCode=1;}).finally(async()=>{
+  await browser?.close();server?.kill();
+  fs.writeFileSync(path.join(output,"startup-timing.json"),JSON.stringify(report,null,2));
+});
