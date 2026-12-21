@@ -31,7 +31,7 @@ async function main(){
         await nav.getByRole("button",{name:"المالية"}).click();
         assert.equal(await page.locator(".page-back").count(),0);
         assert.equal(await page.getByRole("button",{name:"المصروفات",exact:true}).getAttribute("aria-pressed"),"true");
-        if(role==="admin"){await page.getByRole("button",{name:"التقارير",exact:true}).click();await page.getByRole("heading",{name:"صافي كل خيل"}).waitFor();const summary=page.getByRole("region",{name:"الحركة المالية"});await summary.getByRole("heading",{name:/تقرير.*عُرض في/}).waitFor();assert.equal(await summary.locator("progress").count(),0);}
+        if(role==="admin"){await page.getByRole("button",{name:"التقارير",exact:true}).click();await page.getByRole("heading",{name:"صافي كل خيل"}).waitFor();const summary=page.getByRole("region",{name:"الحركة المالية"});await summary.getByRole("heading",{name:/تقرير.*حتى تاريخ/}).waitFor();assert.equal(await summary.locator("progress").count(),0);}
         await nav.getByRole("button",{name:"المخزون"}).click();await page.getByRole("heading",{name:/المستلزمات/}).waitFor();
       }
       if(role==="visitor"){
