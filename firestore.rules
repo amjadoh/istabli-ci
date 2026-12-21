@@ -235,6 +235,12 @@ service cloud.firestore {
         allow read: if isEmployee(sid);
         allow write: if false; // Business records and account links are managed on the server.
       }
+      // إسطبلي (T-091، خصوصية نقل الملكية): فترات الملاك السابقين لكل خيل (الاسم والمعرّف وحصته من كل بند). لمالك الإسطبل ونائبه
+      // والموظف فقط؛ مالك الخيل (الجديد أو القديم) ووكيله والزائر لا يقرؤونها. يكتبها الخادم وحده عند نقل الملكية.
+      match /ownerPeriods/{horseId} {
+        allow read: if isEmployee(sid);
+        allow write: if false;
+      }
       match /horses/{horseId} {
         allow get: if isEmployee(sid) || isHorseOwner(sid, existing());
         allow list: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));

@@ -4,7 +4,7 @@ import { ar as domainLabels } from "./i18n/ar";
 import { t,costReason } from "./i18n";
 import { horseStatement } from "./owner-statement";
 import { FINANCE } from "./i18n/finance";
-import { incomeParts } from "./account-labels";
+import { dueInMonthLabel, incomeParts } from "./account-labels";
 import { netWords } from "./net-status";
 import { TERMS } from "./terms";
 import { useEffect, useState } from "react";
@@ -111,7 +111,8 @@ export function HorseFinancialPanel({
   const account = f.privateHorse ? undefined : horseAccount(reportState, horse, day, end);
   const items = account?.items || [];
   // إسطبلي (فحص TestSprite D3): «القادم» من horseStatement كالكشف ورئيسية المالك، بكامل بنود أول موعد.
-  const future = account ? horseStatement(reportState, horse, day, account).upcoming : [];
+  const statement = account ? horseStatement(reportState, horse, day, account) : undefined;
+  const future = statement?.upcoming || [];
   const late = money(items
     .filter((x) => x.remaining > 0 && x.dueDate < day).reduce((n, x) => n + x.remaining, 0));
   const [open, setOpen] = useState(false);
@@ -146,7 +147,7 @@ export function HorseFinancialPanel({
               {f.advanceCredit > 0 && <small>{FINANCE.credit} {amount(f.advanceCredit)} {t("currency")}</small>}
               {f.outstanding > 0 && (
                 <small className={late > 0 ? "value-negative" : "muted"}>
-                  {late > 0 ? t("AppText13", {value1: FINANCE.late, value2: amount(late)}) : future.length ? FINANCE.next + " " + displayUpcoming(future) : FINANCE.today}
+                  {late > 0 ? t("AppText13", {value1: FINANCE.late, value2: amount(late)}) : !statement?.dueToday && statement?.incurred ? dueInMonthLabel(day.slice(0, 7)) : future.length ? FINANCE.next + " " + displayUpcoming(future) : FINANCE.today}
                 </small>
               )}
             </div>

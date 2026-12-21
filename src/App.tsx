@@ -1985,10 +1985,10 @@ function AppScreens() {
                         {!f.privateHorse && (() => {
                           // إسطبلي (فحص TestSprite D3): «القادم» من horseStatement كالكشف ورئيسية المالك، بكامل بنود أول موعد
                           // (كان من أفق نهاية الشهر فيُسقط إيواء الشهر القادم: «القادم 200» والكشف «القادم 1,700» في التاريخ نفسه).
-                          const { late, dueToday, upcoming: future } = horseStatement(s, h, today());
+                          const { late, dueToday, upcoming: future, incurred } = horseStatement(s, h, today());
                           return (
                             <b className={`small ${late ? "value-negative" : dueToday ? "value-warning" : "muted"}`}>
-                              {accountToDateText(late, dueToday, future.length ? displayUpcoming(future) : "")}
+                              {accountToDateText(late, dueToday, future.length ? displayUpcoming(future) : "", incurred, today().slice(0, 7))}
                             </b>
                           );
                         })()}

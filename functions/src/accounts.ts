@@ -43,6 +43,10 @@ export const paymentTiming = (h: Row, month?: string): PaymentTiming => {
   return value === "start" ? "start" : "end";
 };
 /** A boarding cycle covers its key's month; it is due on day 1 (paid in advance) or on the month's last day. */
+/** إسطبلي (G-06، قرار أمجد ٢١ ديسمبر): مصروف على المالك وقع فعلًا حتى `day` ولم يحل موعد دفع شهره بعد. يُعرض ضمن «مستحق {الشهر}»
+ *  من يوم وقوعه وبلا تاريخ استحقاق، ولا يكون «متأخر» إلا بعد موعد دفع الخيل (`dueDate` كما هو). */
+export const incurredExpense = (x: Pick<AccountItem, "kind" | "incurredAt" | "dueDate">, day: string) =>
+  x.kind === "expense" && !!x.incurredAt && x.incurredAt <= day && x.dueDate > day;
 export function cycleDueDate(h: Row, key: string) {
   const month = key.slice(0, 7);
   if (paymentTiming(h, month) !== "start") return endOfMonth(month + "-01");
@@ -66,12 +70,33 @@ export const hasReceipts = (s: Pick<State, "income">, h: Row) =>
 export const correctionAdvanceLimit = (original: Row) => original.accountVersion ? Number(original.advanceAmount || 0) : 0;
 /** إسطبلي (D-021، قرار أمجد ٢١ ديسمبر): كشف الخيل كله بكل ملاكه (الإيراد، وتجميد الدورات، والأقفال). */
 export const ALL_OWNERS = "*";
-/** فترات الملاك السابقين المحفوظة على الخيل عند نقل ملكيته (horse.save مع ownerTransfer). */
-export const ownerPeriodsOf = (h: Row) => ((h?.ownerPeriods || []) as Row[]);
+/** فترات الملاك السابقين للخيل، تُحفظ عند نقل ملكيته (horse.save مع ownerTransfer).
+ *  إسطبلي (T-091، خصوصية): مكانها مجموعة `ownerPeriods` (وثيقة بمعرّف الخيل، للإدارة والموظف)، لا وثيقة الخيل التي يقرؤها مالكه الجديد.
+ *  `h.ownerPeriods` قراءة لوثائق قديمة فقط؛ أول حفظ للخيل ينقلها. */
+export const ownerPeriodsOf = (s: { ownerPeriods?: Row[] } | undefined, h: Row) =>
+  (((s?.ownerPeriods || []).find((x) => x.id === h?.id)?.periods || h?.ownerPeriods || []) as Row[]);
+const PRIOR_OWNERS = "\u0000prior";
+/** ما يُحفظ على وثيقة الخيل للمالك الحالي: مجموع ما أخذه الملاك السابقون من كل بند، والحجوزات التي بقيت رسومها عليهم. بلا اسم ولا معرّف. */
+export function priorOwnerShares(periods: Row[], currentOwner: string) {
+  const items = new Map<string, number>(), bookingIds = new Set<string>();
+  for (const p of periods) {
+    if (String(p.ownerId) === currentOwner) continue;
+    for (const x of (p.items || []) as Row[]) items.set(String(x.id), (items.get(String(x.id)) || 0) + cents(x.amount));
+    for (const b of (p.bookingIds || []) as string[]) bookingIds.add(String(b));
+  }
+  if (!items.size && !bookingIds.size) return undefined;
+  return { items: [...items].map(([id, c]) => ({ id, amount: c / 100 })), bookingIds: [...bookingIds] };
+}
+/** الفترات التي يُقسم بها الكشف: الحقيقية لمن يقرؤها، وإلا ملخص وثيقة الخيل (يكفي لكشف المالك الحالي وحده). */
+const accountPeriods = (s: { ownerPeriods?: Row[] }, h: Row) => {
+  const real = ownerPeriodsOf(s, h);
+  if (real.length || !h?.priorOwnerShares) return real;
+  return [{ ownerId: PRIOR_OWNERS, items: h.priorOwnerShares.items || [], bookingIds: h.priorOwnerShares.bookingIds || [] }] as unknown as Row[];
+};
 /** إسطبلي (D-021): كشوف الخيل باسم أصحابها: المالك الحالي (`key` فاضي = كشفه) وكل مالك سابق له فترة على الخيل.
  *  الشاشات اللي تجمع المستحقات (الرئيسية، النظرة الشهرية، المتابعة، حذف الحساب) تمر عليها كلها، فما يختفي مبلغ بقي على المالك القديم. */
-export const ownerViews = (h: Row) => [{ id: String(h.ownerId ?? ""), name: String(h.ownerName || ""), key: undefined as string | undefined },
-  ...[...new Map(ownerPeriodsOf(h).filter((p) => String(p.ownerId) !== String(h.ownerId ?? ""))
+export const ownerViews = (s: { ownerPeriods?: Row[] } | undefined, h: Row) => [{ id: String(h.ownerId ?? ""), name: String(h.ownerName || ""), key: undefined as string | undefined },
+  ...[...new Map(ownerPeriodsOf(s, h).filter((p) => String(p.ownerId) !== String(h.ownerId ?? ""))
     .map((p) => [String(p.ownerId), String(p.ownerName || "")])).entries()].map(([id, name]) => ({ id, name, key: id as string | undefined }))];
 /** معرّف الحجز اللي انسجلت منه رسوم خدمة على الخيل (حضور، عدم حضور، إلغاء متأخر). */
 export const chargeBookingId = (c: Row) => String(c?.bookingId || "");
@@ -87,7 +112,7 @@ export function horseAccount(
 ) {
   s=accountingView(s); h=s.horses.find(x=>x.id===h.id)||h;
   const receipts = s.income.filter((i) => i.horseId === h.id && isReceipt(i));
-  const periods = ownerPeriodsOf(h);
+  const periods = accountPeriods(s, h);
   // مالك غير الحالي بدون فترة على الخيل: ما له بنود فيه (مثلاً نُقل الخيل منه وما كان دفع شي).
   const viewer = owner === ALL_OWNERS || (!periods.length && (owner === undefined || String(owner) === String(h.ownerId ?? ""))) ? undefined
     : String(owner ?? h.ownerId ?? "");
@@ -243,7 +268,7 @@ export function horseAccount(
       dueDate: chargeDueDate(h, c.date), name: chargeLabel(c), amount: money(Number(c.amount)), paid: 0, remaining: 0,
       createdAt: String(c.createdAt || c.recordedAt || c.date) });
   // إسطبلي (D-021): لكل مالك بنوده: المالك السابق حصته المحفوظة وقت النقل (ورسوم حجوزاته اللي بقت باسمه)، والحالي الباقي.
-  if (viewer !== undefined) splitOwnerItems(h, items, viewer, recordedCharges(h, horizon));
+  if (viewer !== undefined) splitOwnerItems(h, periods, items, viewer, recordedCharges(h, horizon));
   const payers = viewer === undefined ? receipts : receipts.filter((r) => String(r.ownerId ?? h.ownerId ?? "") === viewer);
   const paid = new Map<string, number>();
   let credit = 0;
@@ -325,8 +350,8 @@ export function horseAccount(
 }
 /** إسطبلي (D-021): يقسم بنود الخيل بين ملاكه. حصة المالك السابق مبلغ ثابت لكل بند (`items` في فترته)، ورسوم حجز بقي باسمه
  *  (`bookingIds`) كاملة له. المالك الحالي له البند ناقص حصص الملاك السابقين. بند ما بقى لصاحب الكشف منه شي ما يطلع له. */
-function splitOwnerItems(h: Row, items: Map<string, AccountItem>, viewer: string, charges: Row[]) {
-  const periods = ownerPeriodsOf(h), current = String(h.ownerId ?? "");
+function splitOwnerItems(h: Row, periods: Row[], items: Map<string, AccountItem>, viewer: string, charges: Row[]) {
+  const current = String(h.ownerId ?? "");
   const bookingOwner = new Map<string, string>();
   for (const p of periods) for (const b of (p.bookingIds || []) as string[]) bookingOwner.set(String(b), String(p.ownerId));
   const chargeOwner = new Map<string, string>();

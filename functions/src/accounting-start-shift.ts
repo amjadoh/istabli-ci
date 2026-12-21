@@ -7,7 +7,7 @@ import type { Row, State } from "./domain";
 import { money } from "./domain";
 import { amountText } from "./amount-text";
 import { accountingStart } from "./accounting-boundary";
-import { ALL_OWNERS, horseAccount } from "./accounts";
+import { ALL_OWNERS, horseAccount, ownerViews } from "./accounts";
 import { businessDay } from "./dates";
 import { receiptCash } from "./receipt-cash";
 
@@ -87,11 +87,12 @@ export type OwnerShift = { ownerId: string; ownerName: string; before: number; a
 /** المتأخر (مستحق حلّ موعده ولم يُسدَّد) على الملاك اليوم. */
 function lateByOwner(s: State, today: string) {
   const out = new Map<string, { name: string; cents: number }>();
-  for (const h of s.horses) {
-    const late = horseAccount(s, h, today, undefined, ALL_OWNERS).items.filter((x) => x.dueDate < today)
+  // إسطبلي (D-021، متابعة النقل): خيل انتقلت ملكيته: متأخر كل مالك بحصته (ownerViews)، لا كل الخيل على مالكه الحالي.
+  for (const h of s.horses) for (const view of ownerViews(s, h)) {
+    const late = horseAccount(s, h, today, undefined, view.key).items.filter((x) => x.dueDate < today)
       .reduce((n, x) => n + Math.round(x.remaining * 100), 0);
-    const key = String(h.ownerId || "");
-    const row = out.get(key) || { name: String(h.ownerName || s.owners.find((o) => o.id === key)?.displayName || ""), cents: 0 };
+    const key = view.id;
+    const row = out.get(key) || { name: String(view.name || s.owners.find((o) => o.id === key)?.displayName || ""), cents: 0 };
     row.cents += late;
     out.set(key, row);
   }

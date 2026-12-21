@@ -380,7 +380,7 @@ export function connect(callback: typeof emit) {
         // إسطبلي: حساب الزائر الخاص بالعضو يُقرأ مهما كانت صفته (زائر صار مالكاً يبقى يرى رصيد زياراته).
         const watched = collections.filter(c => a.role === "employee" ? !["expenses", "expensePayments", "income", "financialPeriods", "financialReports"].includes(c) : staff(a) || (a.role === "visitor" ? visitorCollections.includes(c) : ![
           "users", "owners", "mealTypes", "inventoryTransactions", "expenses",
-          "expensePayments", "financialReports", "financialPeriods",
+          "expensePayments", "financialReports", "financialPeriods", "ownerPeriods",
         ].includes(c)));
         // وحجوزاته كزائر تُقرأ باستعلام ثانٍ بجانب حجوزات خيله، وتُدمج النتيجتان في قائمة حجوزاته.
         const ownVisits = !staff(a) && a.role !== "visitor";

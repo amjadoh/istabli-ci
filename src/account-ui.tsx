@@ -4,11 +4,11 @@ import { DecimalInput } from "./decimal-input";
 import { FINANCE } from "./i18n/finance";
 import {horseStatement} from "./owner-statement";
 import { TERMS } from "./terms";
-import { advanceOverLimit, paymentBlockReason, previewShowsCredit, servicePauseText, statementTotalsLabels } from "./account-labels";
+import { advanceOverLimit, dueInMonthLabel, paymentBlockReason, previewShowsCredit, servicePauseText, statementTotalsLabels } from "./account-labels";
 import { useEffect, useRef, useState } from "react";
 import type { State, Row } from "../functions/src/domain";
 import {
-  horseAccount,
+  horseAccount, incurredExpense,
   planPayment,
   accountRevision, correctionAdvanceLimit,
   isReceipt, preserveAccountCharges,
@@ -198,7 +198,7 @@ export function HorseAccount({
     validDate = /^\d{4}-\d{2}-\d{2}$/.test(paidAt);
   const schedule = view === "statement" ? horseStatement(state,horse,today,account) : undefined;
   // Older unpaid months must be settled first: monthly is locked and arrears takes over.
-  const ownerCharges=account.items.filter(i=>i.kind==="expense" && i.dueDate<=today);
+  const ownerCharges=account.items.filter(i=>i.kind==="expense" && (i.dueDate<=today || incurredExpense(i,today)));
   const overdue = (before: string) => account.items.filter((x) => x.remaining > 0 && x.dueDate.slice(0, 7) < before);
   const monthlyLocked = !editing && overdue(month).length > 0;
   const paymentType = monthlyLocked && selectedType === "monthly" ? "arrears" : selectedType;
@@ -212,7 +212,8 @@ export function HorseAccount({
   );
   const manualOn = paymentType === "partial" && !editing && manualItems !== null;
   // بنود يقدر يختارها: عليها متبقٍ وحل موعدها لين شهر تاريخ الاستلام أو قبله.
-  const manualChoices = account.items.filter((x) => x.remaining > 0 && x.dueDate.slice(0, 7) <= month);
+  // إسطبلي (G-06): ومصروف وقع فعلًا يُسدَّد في أي وقت، ولو كان موعد دفع شهره لم يحل بعد.
+  const manualChoices = account.items.filter((x) => x.remaining > 0 && (x.dueDate.slice(0, 7) <= month || (validDate && incurredExpense(x, paidAt))));
   const chosenItems = manualOn ? manualItems!.filter((id) => manualChoices.some((x) => x.id === id)) : [];
   const selectedData = { ...data, periods: validPeriods, ...(manualOn && chosenItems.length ? { itemIds: chosenItems } : {}) };
   const initialPlan = planPayment(paymentState, paymentHorse, selectedData, today);
@@ -386,6 +387,8 @@ export function HorseAccount({
             <dl className="ledger">
               {schedule.late > 0 && <><dt>{FINANCE.late}</dt><dd>{money(schedule.late)} {t("currency")}</dd></>}
               <dt>{FINANCE.today}</dt><dd>{money(schedule.dueToday)} {t("currency")}</dd>
+              {/* إسطبلي (G-06، قرار أمجد ٢١ ديسمبر): مصروف وقع فعلًا ولم يحل موعد دفع شهره: «مستحق {الشهر}» بلا تاريخ استحقاق، لا «القادم». */}
+              {schedule.incurred > 0 && <><dt>{dueInMonthLabel(today.slice(0, 7))}</dt><dd>{money(schedule.incurred)} {t("currency")}</dd></>}
               {schedule.upcoming.length > 0 && <><dt>{FINANCE.next}</dt><dd>{displayUpcoming(schedule.upcoming)}</dd></>}
             </dl>
             {/* إسطبلي (الجولة ٢٧، إصلاح البند ٧): الرقم الكبير حتى اليوم، فمداه تحته «حتى <اليوم>». مدى البنود والدفعات في المجموعين أدناه. */}
@@ -425,11 +428,13 @@ export function HorseAccount({
                         ? x.paid ? FINANCE.late + t("partialPayment3") : FINANCE.late
                         : x.dueDate === today
                           ? x.paid ? FINANCE.today + t("partialPayment3") : FINANCE.today
+                          : incurredExpense(x, today)
+                            ? x.paid ? dueInMonthLabel(today.slice(0, 7)) + t("partialPayment3") : dueInMonthLabel(today.slice(0, 7))
                           : x.paid ? FINANCE.next + t("partialPayment3") : FINANCE.next}
                   </span>
                 </div>
                 <p className="small">
-                  {t("dueDate")} {displayDate(x.dueDate)} {t("amount")} {money(x.amount)} {t("currency")}
+                  {incurredExpense(x, today) ? <>{t("expenseDate")} {displayDate(x.incurredAt!)}</> : <>{t("dueDate")} {displayDate(x.dueDate)}</>} {t("amount")} {money(x.amount)} {t("currency")}
                 </p>
                 <p className="small">
                   {t("paid3")} {money(x.paid)} {t("outstanding3")} {money(x.remaining)} {t("currency")}

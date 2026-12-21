@@ -1,7 +1,7 @@
 import { countForm } from "./i18n";
 import { t } from "./i18n";
 import type { AccountItem } from "../functions/src/accounts";
-import { endOfMonth, horseAccount } from "../functions/src/accounts";
+import { endOfMonth, horseAccount, incurredExpense } from "../functions/src/accounts";
 import { money, type Row, type State } from "../functions/src/domain";
 import { isPrivateHorse } from "../functions/src/services";
 import { groupDues, upcomingDues } from "../functions/src/upcoming-dues";
@@ -9,7 +9,7 @@ import { openingItemName } from "./item-names";
 
 /** `through`: آخر يوم تنحسب بنوده في المكوّنات و`monthDue` (D-025: بطاقة مالك الخيل لين نهاية الشهر). الافتراضي اليوم (الكشف ولوحة الإدارة). */
 export function splitStatement(items: AccountItem[], horse: Row, day: string, through = day) {
-  let late = 0, dueToday = 0, monthDue = 0;
+  let late = 0, dueToday = 0, monthDue = 0, incurred = 0;
   type Part = {name: string; amount: number; count: number; unit: string};
   const parts = {
     boarding: new Map<string, Part>(), service: new Map<string, Part>(),
@@ -19,8 +19,15 @@ export function splitStatement(items: AccountItem[], horse: Row, day: string, th
   };
   const charges = new Map<string, Row>((horse.serviceCharges || []).map((c: Row) => ["service_charge_" + c.id, c]));
   for (const item of items) {
-    if (!item.remaining || item.dueDate > through) continue;
+    if (!item.remaining) continue;
     const cents = Math.round(item.remaining * 100);
+    // إسطبلي (G-06، قرار أمجد ٢١ ديسمبر): مصروف على المالك وقع فعلًا يدخل «مستحق {الشهر}» من يوم وقوعه ولو كان موعد دفع شهره بعد المدى
+    // (خيل يدفع أول كل شهر: بيطري 15 نوفمبر موعده 1 ديسمبر). في الكشف «حتى اليوم» يُعرض رقمًا مستقلًا (`incurred`) خارج «المتبقي».
+    if (item.dueDate > through) {
+      if (!incurredExpense(item, through) || item.incurredAt! > day) continue;
+      incurred += cents;
+      if (through === day) continue;
+    }
     if (item.dueDate < day) late += cents;
     else monthDue += cents;
     if (item.dueDate === day) dueToday += cents;
@@ -42,7 +49,7 @@ export function splitStatement(items: AccountItem[], horse: Row, day: string, th
   }
   return {
     late: late / 100, dueToday: dueToday / 100, due: (late + dueToday) / 100,
-    monthDue: monthDue / 100,
+    monthDue: monthDue / 100, incurred: incurred / 100,
     upcoming: upcomingDues(items, day), components: Object.values(parts).flatMap(group => [...group.values()]),
   };
 }
@@ -61,7 +68,7 @@ export function horseStatement(state: State, horse: Row, day: string, account = 
       // نكمل بنود أول موعد فقط، ونحتفظ بباقي المواعيد المسجلة في الكشف الأصلي.
       upcoming = next ? [next, ...split.upcoming.filter(due => due.date > next.date)] : [];
       if ((next && next.date <= horizon) || horse.status === "archived" || months === 1200) break;
-      if (!next && !projected.items.some(x => x.dueDate > day && x.amount > 0) && (!horse.dueDate || horse.dueDate <= horizon) &&
+      if (!next && !projected.items.some(x => x.dueDate > day && x.amount > 0 && !incurredExpense(x, day)) && (!horse.dueDate || horse.dueDate <= horizon) &&
           !horse.services?.some((s: Row) => s.history?.some((p: Row) => p.month > horizon.slice(0,7)))) break;
     }
   }
@@ -86,7 +93,7 @@ function duesAfterMonth(state: State, horse: Row, day: string, known: ReturnType
     const projected = horseAccount(state, horse, day, horizon);
     const next = upcomingDues(projected.items, monthEnd)[0];
     if ((next && next.date <= horizon) || months === 1200) return next ? [next] : [];
-    if (!next && !projected.items.some(x => x.dueDate > monthEnd && x.amount > 0) && (!horse.dueDate || horse.dueDate <= horizon) &&
+    if (!next && !projected.items.some(x => x.dueDate > monthEnd && x.amount > 0 && !incurredExpense(x, monthEnd)) && (!horse.dueDate || horse.dueDate <= horizon) &&
         !horse.services?.some((s: Row) => s.history?.some((p: Row) => p.month > horizon.slice(0,7)))) return [];
   }
 }
@@ -114,5 +121,5 @@ export function ownerMonthTotals(rows: HorseStatement[], day: string) {
 export function ownerTotals(rows: HorseStatement[]) {
   // إسطبلي (الجولة ٢٩): «مستحق اليوم» في مجموع بطاقة مالك الخيل، كما في بطاقة كل خيل.
   return { due: money(rows.reduce((n,r) => n+r.due,0)), late: money(rows.reduce((n,r) => n+r.late,0)),
-    dueToday: money(rows.reduce((n,r) => n+r.dueToday,0)), upcoming: groupDues(rows.flatMap(row => row.upcoming)) };
+    dueToday: money(rows.reduce((n,r) => n+r.dueToday,0)), incurred: money(rows.reduce((n,r) => n+r.incurred,0)), upcoming: groupDues(rows.flatMap(row => row.upcoming)) };
 }

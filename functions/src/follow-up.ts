@@ -134,7 +134,7 @@ export function operationalFollowUp(state: State, today: string, role = "admin")
         message: "تحتاج رسوم الإيواء أو بداية الاستحقاق إلى مراجعة قبل تأكيد المتوقع من المالك" });
     }
     // إسطبلي (D-021): كشف المالك الحالي وكشف كل مالك سابق بقي عليه شي، كلٌّ باسمه.
-    for (const view of ownerViews(horse)) {
+    for (const view of ownerViews(state, horse)) {
     const account = horseAccount(ledgerState, horse, today, end, view.key);
     const items = account.items.filter(item => item.remaining > 0 && Number.isFinite(item.remaining));
     if (account.items.some(item => !Number.isFinite(item.remaining))) receivablesComplete = false;

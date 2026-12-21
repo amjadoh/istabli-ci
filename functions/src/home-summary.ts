@@ -17,7 +17,7 @@ export function ownerReceivablesToDate(input: State, today: string) {
   const lateOwners = new Map<string,{name:string; amount:number}>();
   let dueToday = 0;
   // إسطبلي (D-021): خيل انتقلت ملكيته: كشف المالك الحالي وكشف كل مالك سابق بقي عليه شي، كلٌّ باسمه.
-  for (const h of s.horses.filter((h) => !isPrivateHorse(h))) for (const view of ownerViews(h)) {
+  for (const h of s.horses.filter((h) => !isPrivateHorse(h))) for (const view of ownerViews(s, h)) {
     const account = horseAccount(s, h, today, undefined, view.key);
     credit = money(credit + account.credit);
     for (const item of account.items) {

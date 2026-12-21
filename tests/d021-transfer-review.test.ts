@@ -41,7 +41,7 @@ const lines = (s: State, day: string, owner?: string) => view(s, day, owner).ite
 /** مجموع المبالغ في كشف كل مالك (الحالي وكل سابق) مقابل كشف الخيل كله. */
 function ownersVsWhole(s: State, day: string) {
   const h = horse(s);
-  const owners = [String(h.ownerId), ...new Set(ownerPeriodsOf(h).map((p) => String(p.ownerId)).filter((x) => x !== String(h.ownerId)))];
+  const owners = [String(h.ownerId), ...new Set(ownerPeriodsOf(s, h).map((p) => String(p.ownerId)).filter((x) => x !== String(h.ownerId)))];
   const charged = (owner?: string) => view(s, day, owner).items.reduce((n, x) => n + cents(x.amount), 0);
   return { owners: owners.reduce((n, o) => n + charged(o === String(h.ownerId) ? undefined : o), 0), whole: charged(ALL_OWNERS) };
 }
@@ -115,7 +115,7 @@ test("خاصية D-021: أي تاريخ نقل وأي خيار وأي طريقة
       if (prepay) s = pay(s, prepay, payDay);
       const before = horseAccount(s, horse(s), "2027-01-15", HORIZON, ALL_OWNERS).items.map((x) => [x.id, x.amount]);
       s = moveTo(s, "o2", d1, c1);
-      if (laterPay && ownerPeriodsOf(horse(s)).some((p) => p.ownerId === "o1")) s = pay(s, laterPay, d1, "o1");
+      if (laterPay && ownerPeriodsOf(s, horse(s)).some((p) => p.ownerId === "o1")) s = pay(s, laterPay, d1, "o1");
       if (d2raw && d2raw > d1) s = moveTo(s, "o3", d2raw, c2);
       const after = horseAccount(s, horse(s), "2027-01-15", HORIZON, ALL_OWNERS).items.map((x) => [x.id, x.amount]);
       assert.deepEqual(after, before, "كشف الخيل كله (الإيراد) ما يتغيّر بالنقل");
@@ -123,7 +123,7 @@ test("خاصية D-021: أي تاريخ نقل وأي خيار وأي طريقة
       assert.equal(sums.owners, sums.whole, `${policy} ${c1}@${d1} ${c2}@${d2raw}`);
       // الدفعات كلها محسوبة مرة وحدة: مجموع دفعات الملاك = دفعات الخيل.
       const h = horse(s);
-      const owners = [undefined, ...new Set(ownerPeriodsOf(h).map((p) => String(p.ownerId)).filter((x) => x !== String(h.ownerId)))];
+      const owners = [undefined, ...new Set(ownerPeriodsOf(s, h).map((p) => String(p.ownerId)).filter((x) => x !== String(h.ownerId)))];
       assert.equal(owners.reduce((n, o) => n + cents(view(s, "2027-01-15", o).paid), 0), cents(view(s, "2027-01-15", ALL_OWNERS).paid));
     }), { numRuns: 60, seed: 21 });
 });

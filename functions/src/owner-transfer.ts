@@ -3,7 +3,7 @@
 //   «move»: المبلغ ينتقل للمالك الجديد (والحجوزات الجاية اللي عليها فلوس معه).
 //   «keep»: المبلغ يبقى على المالك القديم، والجديد يبدأ معه من صفر من يوم النقل (والحجوزات الجاية تبقى باسم القديم).
 // ما فيه خدمة نقل فلوس بين الملاك: مالك الإسطبل يصفّي مع المالك، والتطبيق يسجّل اختياره بس.
-// التنفيذ: فترة للمالك القديم على الخيل (`ownerPeriods`) فيها حصته من كل بند وقت النقل، وكشف كل مالك يقرأ حصته (horseAccount).
+// التنفيذ: فترة للمالك القديم في مجموعة `ownerPeriods` (وثيقة بمعرّف الخيل) فيها حصته من كل بند وقت النقل، وكشف كل مالك يقرأ حصته (horseAccount).
 import { ALL_OWNERS, horseAccount, ownerPeriodsOf, type AccountItem } from "./accounts";
 import { stayDays } from "./boarding";
 import { businessDay } from "./dates";
@@ -101,7 +101,10 @@ export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferCho
   const account = horseAccount(s, old, day, horizon);
   const keep = keepSharesOf(s, old, account.items, day, horizon);
   const items = account.items.map((x) => {
-    const share = choice === "keep" ? keep.get(x.id)! : Math.min(cents(x.amount), cents(x.paid));
+    // إسطبلي (G-07 وG-09، قرار أمجد ٢١ ديسمبر): «ينتقل اللي عليه بس، والمسدد يبقى عند القديم»، ومقدّمة القديم «تبقى للقديم ويصفّيها
+    // مالك الإسطبل». ففي «move» يبقى للقديم ما سدّده عن أيامه هو فقط (حتى حصته قبل يوم النقل)، وما دفعه عن أيام بعد النقل
+    // يصير دفعة مقدّمة له، ولا يغطي أيام المالك الجديد. كان: كل المسدد على البند يبقى بند القديم، فتنتقل المقدّمة عمليًا للجديد.
+    const share = choice === "keep" ? keep.get(x.id)! : Math.min(cents(x.amount), cents(x.paid), keep.get(x.id)!);
     return { id: x.id, kind: x.kind, dueDate: x.dueDate, name: x.name, amount: share / 100,
       ...(x.expenseId ? { expenseId: x.expenseId } : {}), ...(x.cycleKey ? { cycleKey: x.cycleKey } : {}) };
   }).filter((x) => cents(x.amount) > 0);
@@ -117,14 +120,15 @@ export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferCho
 export function keepRemaining(s: State, old: Row, day: string) {
   const period = ownerTransferPeriod(s, old, "keep", day, day, { uid: "" }, "");
   if (!period) return 0;
-  const next = { ...old, ownerId: "\u0000next", ownerPeriods: [...ownerPeriodsOf(old), period] };
-  const state = { ...s, horses: s.horses.map((x) => (x.id === old.id ? next : x)) };
+  const next = { ...old, ownerId: "\u0000next" };
+  const state = { ...s, horses: s.horses.map((x) => (x.id === old.id ? next : x)),
+    ownerPeriods: [...(s.ownerPeriods || []).filter((x) => x.id !== old.id), { id: old.id, periods: [...ownerPeriodsOf(s, old), period] }] };
   return horseAccount(state, next, day, statementHorizon(state, next, day), String(old.ownerId ?? "")).outstanding;
 }
 
 /** كشف المالك السابق لخيل منتقل (بنوده ودفعاته هو بس)، للحفظ في سجل نشاطه فيقراه من التطبيق بدون ما يشوف وثيقة الخيل. */
 export function transferredAccountRecord(s: State, h: Row, ownerId: string, day: string, now: string) {
-  const periods = ownerPeriodsOf(h).filter((p) => String(p.ownerId) === ownerId);
+  const periods = ownerPeriodsOf(s, h).filter((p) => String(p.ownerId) === ownerId);
   const account = horseAccount(s, h, day, statementHorizon(s, h, day), ownerId);
   return {
     id: transferredAccountId(h.id, ownerId),
@@ -148,7 +152,7 @@ export const transferredAccountId = (horseId: string, ownerId: string) => `${hor
 /** بعد أي أمر غيّر خيل له ملاك سابقين أو دفعاته: يتحدّث كشف كل مالك سابق المحفوظ في سجل نشاطه. */
 export function refreshTransferredAccounts(before: State, s: State, day: string, now: string) {
   for (const h of s.horses) {
-    const periods = ownerPeriodsOf(h);
+    const periods = ownerPeriodsOf(s, h);
     if (!periods.length) continue;
     const old = before.horses.find((x) => x.id === h.id);
     const receipts = (st: State) => JSON.stringify(st.income.filter((r) => r.horseId === h.id));

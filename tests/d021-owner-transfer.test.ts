@@ -163,7 +163,7 @@ test("D-021: الحجوزات الجاية برسوم تتبع نفس الاخت
   assert.equal(moved.bookings.find((b) => b.id === "d021_b1")!.ownerId, "o2");
   const kept = transfer(withBooking(), "keep");
   assert.equal(kept.bookings.find((b) => b.id === "d021_b1")!.ownerId, "o1");
-  assert.deepEqual(horse(kept).ownerPeriods.at(-1).bookingIds.sort(), ["d021_b1", "d021_b2"]);
+  assert.deepEqual(kept.ownerPeriods[0].periods.at(-1).bookingIds.sort(), ["d021_b1", "d021_b2"]);
   // القديم يشوف حجزه اللي بقي باسمه، والجديد ما يشوفه.
   assert.ok(visibleState(kept, oldOwner).bookings.some((b) => b.id === "d021_b1"));
   assert.ok(!visibleState(kept, newOwner).bookings.some((b) => b.id === "d021_b1"));
@@ -183,6 +183,7 @@ test("D-021: خيل ما عليه شي: يتغيّر المالك بدون سؤ�
   const after = applyCommand(s, staff, { action: "horse.save", id: H, requestId: "d021_free", data: form(s, { ownerId: "o2" }) }, at("2026-11-20"));
   assert.equal(horse(after).ownerId, "o2");
   assert.equal(horse(after).ownerPeriods, undefined);
+  assert.deepEqual(after.ownerPeriods, []);
 });
 
 test("T-036: تنبيه تغيير المالك ينحسب من نفس الاختيار", () => {

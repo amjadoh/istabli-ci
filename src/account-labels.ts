@@ -66,13 +66,18 @@ export function horseCardFigures(f: HorseCardInput, month: string, admin: boolea
 
 /** سطر حالة الحساب في بطاقة الخيل: تراكمي حتى اليوم، ولا يستعمل «تم السداد» (معناها الوحيد: ما دفعه الملاك).
  * إسطبلي (الجولة ٣٠، قرار أمجد ٢ ديسمبر، الخيار «أ»): بلا بادئة. «متأخر» و«مستحق اليوم» تعنيان حتى اليوم بطبيعتهما. */
-export function accountToDateText(late: number, dueToday: number, upcoming: string) {
+export function accountToDateText(late: number, dueToday: number, upcoming: string, incurred = 0, month = "") {
   // إسطبلي (الجولة ٢٦): المبلغ وعملته بمسافة لا تنكسر، فإن انقسم السطر انتقلا معًا.
   const unit = t("currency"), keep = (text: string) => text.replace(` ${unit}`, ` ${unit}`);
   return late ? `${FINANCE.late} ${displayAmount(late)} ${unit}`
     : dueToday ? `${FINANCE.today} ${displayAmount(dueToday)} ${unit}`
+      // إسطبلي (G-06): مصروف وقع فعلًا ولم يحل موعد دفع شهره: «مستحق {الشهر}» بلا تاريخ، قبل «القادم».
+      : incurred ? `${dueInMonthLabel(month)} ${displayAmount(incurred)}\u00a0 ${unit}`
       : upcoming ? `${FINANCE.next} ${keep(upcoming)}` : t("nothingOutstanding");
 }
+
+/** «مستحق {الشهر}» باسم الشهر وحده (بلا السنة)، كما في بطاقة مالك الخيل (D-025). */
+export const dueInMonthLabel = (month: string) => t("dueInMonth", { month: displayMonthName(month).replace(/\s*\S*\d{4}\S*$/, "") });
 
 /** مجموعا كشف الحساب بمداهما: المستحق المسجل حتى نهاية الشهر، والدفعات المستلمة كلها حتى اليوم. */
 export function statementTotalsLabels(today: string) {

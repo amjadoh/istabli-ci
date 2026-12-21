@@ -141,3 +141,5 @@ for (const action of [
     ]),
   ] as Collection[];
 needs["stock.move"] = ["horses", "mealTypes", "inventoryTransactions"];
+// إسطبلي (T-091): فترات الملاك السابقين في مجموعة مستقلة؛ كل أمر يقرأ الخيل يقرؤها معه (كشف الخيل يُقسم بها).
+for (const action of Object.keys(needs)) if (needs[action].includes("horses") && !needs[action].includes("ownerPeriods")) needs[action] = [...needs[action], "ownerPeriods"];

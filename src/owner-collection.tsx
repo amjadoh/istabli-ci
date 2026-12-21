@@ -8,7 +8,7 @@ import {byTime,executionLabel} from "./service-day";
 import { FINANCE } from "./i18n/finance";
 import { displayAmount, displayNumber, displayUpcoming } from "./format";
 import { ownerMonthTotals, type HorseStatement } from "./owner-statement";
-import { displayMonthName } from "./format";
+import { dueInMonthLabel } from "./account-labels";
 import { businessDay } from "../functions/src/dates";
 
 const todayKey = () => businessDay(new Date().toISOString());
@@ -25,11 +25,13 @@ function Components({ row }: { row: HorseStatement }) {
   </ul>;
 }
 
-function Dates({ late, upcoming, dueToday = 0 }: Pick<HorseStatement, "late" | "upcoming"> & { dueToday?: number }) {
-  if (!late && !dueToday && !upcoming.length) return null;
+function Dates({ late, upcoming, dueToday = 0, incurred = 0, month = "" }: Pick<HorseStatement, "late" | "upcoming"> & { dueToday?: number; incurred?: number; month?: string }) {
+  if (!late && !dueToday && !incurred && !upcoming.length) return null;
   return <span className="owner-dates">
     {late > 0 && <span className="value-negative">{FINANCE.late} {rial(late)}</span>}
     {dueToday > 0 && <span>{FINANCE.today} {rial(dueToday)}</span>}
+    {/* إسطبلي (G-06): مصروف وقع فعلًا ولم يحل موعد دفع شهره: «مستحق {الشهر}» بلا تاريخ استحقاق. */}
+    {incurred > 0 && <span>{dueInMonthLabel(month)} {rial(incurred)}</span>}
     {upcoming.length > 0 && <span>{FINANCE.next} {displayUpcoming(upcoming)}</span>}
   </span>;
 }
@@ -39,7 +41,7 @@ function MonthLines({ late, due, month, upcoming }: { late: number; due: number;
   if (!late && !due && !upcoming.length) return null;
   return <span className="owner-dates">
     {late > 0 && <span className="value-negative">{FINANCE.late} {rial(late)}</span>}
-    {due > 0 && <span>{t("dueInMonth", { month: displayMonthName(month).replace(/\s*\S*\d{4}\S*$/, "") })} {rial(due)}</span>}
+    {due > 0 && <span>{dueInMonthLabel(month)} {rial(due)}</span>}
     {upcoming.length > 0 && <span>{FINANCE.next} {displayUpcoming(upcoming)}</span>}
   </span>;
 }
@@ -63,14 +65,14 @@ export function OwnerDueCard({rows, onStatement, day = todayKey()}: {rows: Horse
     <button className="button outline owner-statement" type="button" onClick={onStatement}>{FINANCE.ownerStatement}</button>
   </section>;
 }
-export function CollectionCard({row, owner, open}: {row: HorseStatement; owner: boolean; open: () => void}) {
+export function CollectionCard({row, owner, open, day = todayKey()}: {row: HorseStatement; owner: boolean; open: () => void; day?: string}) {
   return <section className="card" data-tour="collect-card">
     <h2><bdi dir="auto">{row.horse.name}</bdi></h2>
     {!owner && <p className="muted"><bdi dir="auto">{row.horse.ownerName}</bdi></p>}
     {owner && <>{row.due > 0 ? <strong>{FINANCE.due} {rial(row.due)}</strong> : <strong className="value-positive">{t("nothingOutstanding")}</strong>}
       <Components row={row}/></>}
     {row.credit > 0 && <p>{FINANCE.credit} {rial(row.credit)}</p>}
-    <Dates late={row.late} dueToday={row.dueToday} upcoming={row.upcoming}/>
+    <Dates late={row.late} dueToday={row.dueToday} upcoming={row.upcoming} incurred={row.incurred} month={day.slice(0, 7)}/>
     <button type="button" className="button outline" onClick={open}>{FINANCE.ownerStatement}</button>
   </section>;
 }

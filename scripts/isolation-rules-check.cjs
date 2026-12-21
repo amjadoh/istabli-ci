@@ -105,6 +105,15 @@ async function main(){
    query(collection(db,`stables/${sid}/${p}`),limit(1)),
   ];
 
+  // ---- ٠) إسطبلي (T-091): فترات الملاك السابقين للخيل: للإدارة والموظف، ولا يقرؤها مالك خيل ولا وكيله ولا زائر في إسطبلهم نفسه ----
+  section('فترات الملاك السابقين: لا يقرؤها مالك الخيل');
+  await allow(read(dbs.employeeA,A,'ownerPeriods','x1'),'employeeA يقرأ فترات الملاك السابقين');
+  for(const who of ['ownerA','viewerA','visitorA']){
+   await deny(read(dbs[who],A,'ownerPeriods','x1'),`${who} يقرأ فترات الملاك السابقين لخيله`);
+   await deny(list(dbs[who],A,'ownerPeriods'),`${who} يستعرض فترات الملاك السابقين`);
+   await deny(getDocs(query(collection(dbs[who],`stables/${A}/ownerPeriods`),where('ownerId','==','o1'))),`${who} يستعلم فترات الملاك السابقين بمعرّف مالكه`);
+  }
+
   // ---- ١) ضابط: أعضاء كل إسطبل يقرؤون إسطبلهم فعلاً (فالرفض بعده سببه العزل لا خطأ في البيانات) ----
   section('ضابط: كل عضو يقرأ إسطبله');
   for(const sid of [A,B]){

@@ -2948,7 +2948,7 @@ export const en = {
   "ownerTransferMovesAll": "Moves to {newOwner}: {amount} SAR outstanding for this horse and upcoming bookings with fees ({count}). {currentOwner} keeps only what they paid.",
   "ownerTransferMovesAmount": "Moves to {newOwner}: {amount} SAR outstanding for this horse. {currentOwner} keeps only what they paid.",
   "ownerTransferMovesBookings": "Moves to {newOwner}: upcoming bookings with fees ({count}).",
-  "ownerTransferMovesPrepaid": "What {currentOwner} paid in advance for the coming days moves to {newOwner}.",
+  "ownerTransferMovesPrepaid": "What {currentOwner} paid in advance for the coming days stays as their advance payment to settle with them; it does not move to {newOwner}.",
   "ownerTransferKeepsAll": "Stays with {currentOwner}: {amount} SAR outstanding and upcoming bookings with fees ({count}) in their name. {newOwner} starts from zero today.",
   "ownerTransferKeepsAmount": "Stays with {currentOwner}: {amount} SAR outstanding. {newOwner} starts from zero today.",
   "ownerTransferKeepsBookings": "Stay in {currentOwner}'s name: upcoming bookings with fees ({count}). {newOwner} starts from zero today.",

@@ -14,7 +14,7 @@ export function monthlyOverview(input:State,month:string,today:string){
  const owners=s.horses.filter(h=>!isPrivateHorse(h)).map(h=>{
   let old=0,current=0;
   // إسطبلي (D-021): خيل انتقلت ملكيته: المتبقي على المالك الحالي وعلى كل مالك سابق (مثل لوحة مستحقات الملاك في الرئيسية).
-  for(const view of ownerViews(h))for(const item of horseAccount(s,h,asOf,end,view.key).items){const m=item.dueDate.slice(0,7);if(m<month)old+=item.remaining;else if(m===month)current+=item.remaining;}
+  for(const view of ownerViews(s,h))for(const item of horseAccount(s,h,asOf,end,view.key).items){const m=item.dueDate.slice(0,7);if(m<month)old+=item.remaining;else if(m===month)current+=item.remaining;}
   oldOwner+=old;currentOwner+=current;return {horse:h,old:money(old),current:money(current),remaining:money(old+current)};
  });
  const payables:Array<{expenseId:string;name:string;period:string;remaining:number}>=[];

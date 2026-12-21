@@ -6,6 +6,8 @@ const maximumRecords = 4000;
 
 export async function readSynchronizationState(db: Firestore, tx: Transaction, base: string, names: Collection[]) {
   const state = emptyState();
+  // إسطبلي (T-091): كشف الخيل يحتاج فترات ملاكه السابقين، فتُقرأ معه دائمًا.
+  if (names.includes("horses") && !names.includes("ownerPeriods")) names = [...names, "ownerPeriods"];
   for (const name of names) {
     const query = db.collection(`${base}/${storageCollection(name)}`).limit(maximumRecords + 1);
     const snapshot = await tx.get(query);

@@ -74,7 +74,7 @@ export async function requestDeletion(db: Firestore, uid: string, email: string,
         }
       }
       const day=businessDay(new Date().toISOString()), state=emptyState();
-      for(const group of ["horses","income","expenses","settings","visitorAccounts","registrationRequests","bookings","expensePayments","financialPeriods"] as const) {
+      for(const group of ["horses","ownerPeriods","income","expenses","settings","visitorAccounts","registrationRequests","bookings","expensePayments","financialPeriods"] as const) {
         const snapshot=await tx.get(base.collection(storageCollection(group)));
         state[group]=snapshot.docs.map(doc=>normalizeRecord(group,doc.id,doc.data()));
       }
@@ -89,7 +89,7 @@ export async function requestDeletion(db: Firestore, uid: string, email: string,
       if(state.visitorAccounts.some(v=>(suspend.includes(sid) || v.visitorId===uid) && visitorBalance(v).balance>0) ||
         horses.some(h=>horseAccount(state,h,day,day).items.some(i=>i.dueDate<=day && i.remaining>0)) ||
         // إسطبلي (D-021): خيل انتقلت ملكيته وبقي على صاحب الحساب مبلغ منه («يبقى على المالك القديم»).
-        state.horses.some(h=>[...new Set(ownerPeriodsOf(h).map(p=>String(p.ownerId)))].some(id=>own(id) && id!==String(h.ownerId) &&
+        state.horses.some(h=>[...new Set(ownerPeriodsOf(state,h).map(p=>String(p.ownerId)))].some(id=>own(id) && id!==String(h.ownerId) &&
           horseAccount(state,h,day,day,id).items.some(i=>i.dueDate<=day && i.remaining>0))) ||
         suspend.includes(sid) && monthlyOverview(state,day.slice(0,7),day).unpaid>0)
         throw new HttpsError("failed-precondition","يوجد مبلغ مستحق. سدّد أو تواصل مع الإسطبل.");

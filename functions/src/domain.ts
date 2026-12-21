@@ -14,7 +14,7 @@ import {
   monthEnd,
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
-import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, ownerPeriodsOf } from "./accounts";
+import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { stockWindow } from "./stock-values";
@@ -63,6 +63,8 @@ export const collections = [
   "bookings",
   "bookingSlots",
   "visitorAccounts",
+  // إسطبلي (T-091): فترات الملاك السابقين لكل خيل (وثيقة بمعرّف الخيل)، للإدارة والموظف فقط؛ مالك الخيل الجديد لا يقرؤها.
+  "ownerPeriods",
 ] as const;
 export type Collection = (typeof collections)[number];
 export type State = Record<Collection, Row[]> & { historyReview?: { month: string; needed: boolean }; closedMonths?: string[]; openMonths?: string[] };
@@ -102,6 +104,7 @@ export const emptyState = (): State => ({
   bookings: [],
   bookingSlots: [],
   visitorAccounts: [],
+  ownerPeriods: [],
 });
 export const staff = (a: Actor) => a.role === "admin" || a.role === "employee";
 /** حالات طلب التسجيل التي ما زالت مفتوحة (لم تُقبل ولم تُرفض). */
@@ -401,7 +404,7 @@ export function visibleState(s: State, a: Actor): State {
     // المالك السابق لا يرى حجزًا لخيل لم يعد له، ولو بقي باسمه (طلب معلّق قبل النقل)؛ والمؤكد ينتقل إلى المالك الجديد في horse.save.
     // إسطبلي (D-021): وحجز بقي باسم المالك القديم بعد نقل الملكية باختيار «يبقى على المالك القديم» (bookingIds في فترته).
     bookings: (s.bookings || []).filter((b) => (b.who === "owner" && b.ownerId === (a.ownerRecordId || a.uid)
-      && s.horses.some((h) => h.id === b.horseId && (h.ownerId === (a.ownerRecordId || a.uid) || ownerPeriodsOf(h).some((p) =>
+      && s.horses.some((h) => h.id === b.horseId && (h.ownerId === (a.ownerRecordId || a.uid) || ownerPeriodsOf(s, h).some((p) =>
         p.ownerId === (a.ownerRecordId || a.uid) && (p.bookingIds || []).includes(b.id))))) || ownVisit(b)),
     visitorAccounts,
     users: s.users.filter((u) => u.id === a.uid),
@@ -1014,7 +1017,15 @@ export function applyCommand(
         }
         if (plan.entries.length) saved.priorBoarding = plan.entries;
         else delete saved.priorBoarding;
-        if (transferPeriod) saved.ownerPeriods = [...ownerPeriodsOf(old!), transferPeriod];
+        // إسطبلي (T-091، خصوصية): فترات الملاك السابقين (الاسم والمعرّف والحصص) لا تُحفظ على وثيقة الخيل التي يقرؤها مالكه الجديد،
+        // بل في مجموعة ownerPeriods. على الخيل مجموع ما أُخذ من كل بند فقط (priorOwnerShares) ليحسب المالك الحالي كشفه.
+        if (old && (transferPeriod || ownerChanged)) {
+          const all = [...ownerPeriodsOf(s, old), ...(transferPeriod ? [transferPeriod] : [])] as Row[];
+          delete saved.ownerPeriods;
+          if (all.length) s.ownerPeriods = [...(s.ownerPeriods || []).filter((x) => x.id !== id), { id, periods: all, updatedAt: now }];
+          const prior = priorOwnerShares(all, String(saved.ownerId ?? ""));
+          if (prior) saved.priorOwnerShares = prior; else delete saved.priorOwnerShares;
+        } else if (old?.priorOwnerShares) saved.priorOwnerShares = old.priorOwnerShares;
       }
       // إسطبلي (الجولة ٣٢، N-09، حكم المدير): الحجوزات المؤكدة لهذا الخيل تنتقل مع الخيل إلى مالكه الجديد (يراها في «حجوزاتي»، ورسومها
       // على كشفه). الطلب المعلّق يبقى باسم من طلبه فلا يُؤكَّد (BOOKING_OWNER_CHANGED)، ولا يراه أحد المالكين؛ الإدارة ترفضه.
@@ -1814,7 +1825,7 @@ export function applyCommand(
       }
       // إسطبلي (D-021): دفعة المالك السابق لخيل منتقل تروح لبنود فترته بس، ودفعة الحالي لبنوده (D-108 الأقدم أول داخل كل كشف).
       const payer = String(original ? original.ownerId ?? h.ownerId : d.payerId || h.ownerId);
-      const payerPeriod = payer === String(h.ownerId) ? undefined : ownerPeriodsOf(h).find((p) => String(p.ownerId) === payer);
+      const payerPeriod = payer === String(h.ownerId) ? undefined : ownerPeriodsOf(s, h).find((p) => String(p.ownerId) === payer);
       ensure(payer === String(h.ownerId) || !!payerPeriod, PREVIOUS_OWNER_UNKNOWN);
       const plan = planPayment(s, h, { ...d, amount }, today, payer);
       if (d.paymentType === "monthly" && !correcting)

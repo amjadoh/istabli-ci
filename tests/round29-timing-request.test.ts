@@ -183,7 +183,7 @@ test("بطاقة الطلب: مالك الإسطبل يقبل أو يرفض، و
 });
 
 test("الأوامر الثلاثة في قائمة الخادم المغلقة، ولها اسم في السجل، ورسائل الخادم بالإنجليزية، والنصوص في اللغتين", () => {
-  assert.deepEqual(needs["timing.change.request"], ["horses", "registrationRequests", "settings"]);
+  assert.deepEqual(needs["timing.change.request"], ["horses", "registrationRequests", "settings", "ownerPeriods"]);
   assert.deepEqual(needs["timing.change.cancel"], ["registrationRequests"]);
   assert.ok(needs["timing.change.review"].includes("horses") && needs["timing.change.review"].includes("settings") && financialActions.has("timing.change.review"));
   assert.ok(needs["stable.setup"].includes("registrationRequests"), "تجهيز الإسطبل يقرأ الطلبات ليغلقها");

@@ -3,7 +3,8 @@ import { t } from "./i18n";
 import { FINANCE } from "./i18n/finance";
 import type {State} from "../functions/src/domain";
 import {businessDay} from "../functions/src/dates";
-import {horseAccount} from "../functions/src/accounts";
+import {horseAccount, incurredExpense} from "../functions/src/accounts";
+import {dueInMonthLabel} from "./account-labels";
 import {isPrivateHorse} from "../functions/src/services";
 import {horseStatement} from "./owner-statement";
 import {horseFinance} from "../functions/src/finance";
@@ -22,8 +23,10 @@ export function statementRows(state: State, ownerId: string, day: string, horseI
     // إسطبلي (الجولة ٢٧، ح-13 وD29): «المتبقي على هذا الخيل» حتى اليوم كما في الكشف؛ القادم في صفوف «القادم».
     rows.push([h.name,FINANCE.horseBalance,day,summary.due]);
     if (account.credit) rows.push([h.name,FINANCE.credit,day,account.credit]);
+    // إسطبلي (G-06): مصروف وقع فعلًا ولم يحل موعد دفع شهره: «مستحق {الشهر}» بتاريخ الكشف، والبند بتاريخ المصروف لا بتاريخ استحقاق.
+    if (summary.incurred > 0) rows.push([h.name,dueInMonthLabel(day.slice(0,7)),day,summary.incurred]);
     for (const due of summary.upcoming) rows.push([h.name,FINANCE.next,due.date,due.amount]);
-    for (const item of account.items) rows.push([h.name,item.kind==="boarding" && language==="en" ? t("boarding2")+" "+item.name.slice(-7) : item.kind==="opening" ? openingItemName(item) : item.name,item.dueDate,item.amount,item.paid,item.remaining]);
+    for (const item of account.items) rows.push([h.name,item.kind==="boarding" && language==="en" ? t("boarding2")+" "+item.name.slice(-7) : item.kind==="opening" ? openingItemName(item) : item.name,incurredExpense(item,day) ? item.incurredAt! : item.dueDate,item.amount,item.paid,item.remaining]);
     for (const receipt of state.income.filter(r => r.horseId === h.id && r.status !== "pending" && r.collectedAt && businessDay(r.collectedAt) <= day)) {
       rows.push([h.name,t("receipt2") + receipt.id,businessDay(receipt.collectedAt),receipt.amount,"","",
         receipt.status === "void" ? t("cancelled") : receipt.status === "replaced" ? t("corrected") : t("recorded")]);

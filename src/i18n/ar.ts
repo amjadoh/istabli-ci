@@ -2947,7 +2947,7 @@ export const ar = {
   "ownerTransferMovesAll": "ينتقل إلى {newOwner}: المتبقي على هذا الخيل {amount} ر.س، و{count} من الحجوزات القادمة برسوم. ويبقى لدى {currentOwner} ما دفعه فقط.",
   "ownerTransferMovesAmount": "ينتقل إلى {newOwner}: المتبقي على هذا الخيل {amount} ر.س. ويبقى لدى {currentOwner} ما دفعه فقط.",
   "ownerTransferMovesBookings": "تنتقل إلى {newOwner}: {count} من الحجوزات القادمة برسوم.",
-  "ownerTransferMovesPrepaid": "ينتقل إلى {newOwner} ما دفعه {currentOwner} عن الأيام القادمة قبل موعدها.",
+  "ownerTransferMovesPrepaid": "يبقى ما دفعه {currentOwner} عن الأيام القادمة دفعةً مقدّمة له تُصفّى معه، ولا ينتقل إلى {newOwner}.",
   "ownerTransferKeepsAll": "يبقى على {currentOwner}: المتبقي {amount} ر.س، و{count} من الحجوزات القادمة برسوم باسمه. ويبدأ {newOwner} من صفر من اليوم.",
   "ownerTransferKeepsAmount": "يبقى على {currentOwner}: المتبقي {amount} ر.س. ويبدأ {newOwner} من صفر من اليوم.",
   "ownerTransferKeepsBookings": "تبقى باسم {currentOwner}: {count} من الحجوزات القادمة برسوم. ويبدأ {newOwner} من صفر من اليوم.",

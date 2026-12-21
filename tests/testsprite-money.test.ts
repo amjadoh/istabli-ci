@@ -35,19 +35,22 @@ test("D2: مصروف بعد سداد الشهر يستحق مع الدورة ا�
   assert.equal(account.items.find((x) => x.id === "expense_vet")!.dueDate, "2027-01-01");
   assert.deepEqual([account.charged, account.paid, horseStatement(s, h, day).due], [4700, 4500, 0]);
   assert.equal(ownerReceivablesToDate(s, day).outstanding, 0);
-  // رقم بطاقة الخيل «المتبقي حتى نهاية الشهر» يشمل المصروف المسجل في ديسمبر ولو استحق 01/01 (مسألة تعريف تنتظر قرار أمجد).
+  // رقم بطاقة الخيل «المتبقي حتى نهاية الشهر» يشمل المصروف المسجل في ديسمبر ولو استحق 01/01 (انحسم في G-06: يظهر «مستحق ديسمبر»).
   assert.equal(horseFinance(s, h, "2026-12").outstanding, 200);
 });
 
-test("D3: «القادم» في 01/01/2027 رقم واحد (1,700) في الكشف ورئيسية المالك وبطاقتي الخيل", () => {
+// إسطبلي (G-06، قرار أمجد ٢١ ديسمبر): المصروف الذي وقع فعلًا (200 يوم 5 ديسمبر) ليس «القادم» ولا يُعرض له تاريخ استحقاق؛ يظهر
+// «مستحق ديسمبر 200». فصار «القادم» رسوم يناير وحدها 1,500 (كان 1,700 مع المصروف).
+test("D3: «القادم» في 01/01/2027 رقم واحد (1,500) في الكشف ورئيسية المالك وبطاقتي الخيل، والمصروف «مستحق ديسمبر» 200", () => {
   const s = paidThenExpense(), h = s.horses[0];
   const statement = horseStatement(s, h, day);
-  assert.deepEqual(statement.upcoming, [{ date: "2027-01-01", amount: 1700 }]);
+  assert.deepEqual(statement.upcoming, [{ date: "2027-01-01", amount: 1500 }]);
+  assert.equal(statement.incurred, 200);
   assert.deepEqual(ownerTotals([statement]).upcoming, statement.upcoming);
   // بطاقة القائمة وملف الخيل يقرآن «القادم» من horseStatement، لا من بنود أفق نهاية الشهر (كانت تعطي 200).
   const app = readFileSync("src/App.tsx", "utf8"), finance = readFileSync("src/finance-ui.tsx", "utf8");
-  assert.match(app, /const \{ late, dueToday, upcoming: future \} = horseStatement\(s, h, today\(\)\);/);
-  assert.match(finance, /horseStatement\(reportState, horse, day, account\)\.upcoming/);
+  assert.match(app, /const \{ late, dueToday, upcoming: future, incurred \} = horseStatement\(s, h, today\(\)\);/);
+  assert.match(finance, /const statement = account \? horseStatement\(reportState, horse, day, account\) : undefined;\n  const future = statement\?\.upcoming \|\| \[\];/);
   for (const [name, source] of [["App.tsx", app], ["finance-ui.tsx", finance]]) assert.doesNotMatch(source, /upcomingDues\(/, name);
 });
 
