@@ -2,6 +2,7 @@
 // إسطبلي (D-021، ٢١ ديسمبر): تغيير مالك خيل عليه مبلغ أو حجز صار يطلب اختيار مالك الإسطبل؛ الاختبار يرسل «move» (المبلغ ينتقل)، وهو السلوك اللي يتأكد منه.
 // ورفض الحجز بسبب (C-13)، وحجز مالك الخيل (C-39، الصف 177)، و«حجوزاتي» بعد نقل الخيل (N-09)، ووحدات الأسعار (C-06، الصف 67)،
 // و«تنتظر التأكيد» والعنوان (C-09، الصف 65)، والمعلّق من أيام سابقة (C-02)، و«لم تتم» (V-10)، والمبالغ بمنزلتين (E-16).
+import { ownBookingsOrder } from "../src/list-order";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -250,7 +251,9 @@ test("N-09: «حجوزاتي» تعرض حجز الخيل لمالكه الحا�
   const mine = visibleState(s, saad);
   assert.deepEqual(mine.bookings.map((b) => b.id), [id], "المالك الحالي");
   // «حجوزاتي» تعرض قائمة الحالة كما هي، و«ليس حجزك» لا يظهر للمالك الحالي (الحجز باسمه وخيله خيله).
-  assert.match(services, /const list = \[\.\.\.\(state\.bookings \|\| \[\]\)\]\.sort/);
+  // إسطبلي (D-127): الترتيب صار في ownBookingsOrder (الملغي والمرفوض تحت القائم)، ولا يُسقط حجزًا.
+  assert.match(services, /const list = ownBookingsOrder\(state\.bookings \|\| \[\]\)/);
+  assert.deepEqual(ownBookingsOrder(mine.bookings).map((b) => b.id), [id]);
   const b = mine.bookings[0];
   assert.equal(b.ownerId, "saad");
   assert.ok(mine.horses.some((x) => x.id === b.horseId && x.ownerId === b.ownerId));
