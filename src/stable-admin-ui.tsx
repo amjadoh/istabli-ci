@@ -243,7 +243,12 @@ export function PagePanel({ stableId, logo = "", onEditIdentity }: { stableId: s
   // إسطبلي (D-128): النشر مباشر، إلا صفحة أخفتها إدارة المنصة.
   const reviewed = page.hidden?.by === "platform";
   let shown = !reviewed;
-  const publish = async () => { await save(); shown = (await pageCommand("submit") as { published?: boolean } | undefined)?.published !== false; };
+  // ينشر ما في هذه الشاشة وحده: مسودة أو غلاف غيّره غيره بين الحفظ والنشر يُرفض، وتُعرض الحالة الجديدة ليراجعها.
+  const publish = async () => {
+    const saved = await save() as { options?: Record<string, unknown> } | undefined;
+    try { shown = (await pageCommand("submit", { expected: { ...saved?.options, cover: page.options.cover } }) as { published?: boolean } | undefined)?.published !== false; }
+    catch (e) { await load(false).catch(() => {}); throw e; }
+  };
   const link = publicPageLink(shareOrigin(), stableId);
   return (
     <div dir={interfaceDirection}>

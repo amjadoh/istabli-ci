@@ -228,7 +228,7 @@ export function HorseAccount({
   const manualChoices = account.items.filter((x) => x.remaining > 0 && (x.dueDate.slice(0, 7) <= month || (validDate && incurredExpense(x, paidAt))));
   const chosenItems = manualOn ? manualItems!.filter((id) => manualChoices.some((x) => x.id === id)) : [];
   const selectedData = { ...data, periods: validPeriods, ...(manualOn && chosenItems.length ? { itemIds: chosenItems } : {}), ...(payerKey && !editing ? { payerId: payerKey } : {}) };
-  const initialPlan = planPayment(paymentState, paymentHorse, selectedData, today, payerKey);
+  const initialPlan = planPayment(paymentState, paymentHorse, selectedData, today, payerKey, editing);
   const chargedAmount =
     paymentType === "monthly" && !editing ? initialPlan.selectedBalance : Number(amount);
   const plan = planPayment(
@@ -237,6 +237,7 @@ export function HorseAccount({
     { ...selectedData, amount: chargedAmount },
     today,
     payerKey,
+    editing,
   );
   // إسطبلي (العطل 9): «المتبقي حتى نهاية الشهر» بعد الدفعة بالرقم الذي ستعرضه البطاقة والكشف بعد حفظها.
   const remainingAfter = view === "pay" && validDate && Number.isFinite(chargedAmount) && chargedAmount > 0

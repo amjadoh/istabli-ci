@@ -51,7 +51,7 @@ test("14: النموذج يسأل «من الدافع؟» بالاسم والم�
 test("14: الدافع يمر في المعاينة والتوزيع والحفظ والتصحيح: دفعة فهد لبنوده، ولا يتغير ما على سعد", () => {
   const source = readFileSync("src/account-ui.tsx", "utf8");
   assert.match(source, /horseAccount\(paymentState, paymentHorse, today, undefined, payerKey\)/);
-  assert.equal(source.split("today, payerKey)").length - 1 + (source.match(/today,\s*payerKey,\s*\)/g) || []).length, 3, "الخطة الأولى والنهائية والمعاينة");
+  assert.equal(source.split("today, payerKey)").length - 1 + (source.match(/today,\s*payerKey,\s*editing,?\s*\)/g) || []).length, 3, "الخطة الأولى والنهائية والمعاينة");
   assert.match(source, /\.\.\.\(payerKey && !editing \? \{ payerId: payerKey \} : \{\}\)/);
   const s = move(stable(), "saad"), data = { paymentType: "partial", periods: [], amount: 520, paidAt: DAY };
   const plan = planPayment(s, horse(s), data, DAY, "fahd");

@@ -153,6 +153,13 @@ export function horseMonthBalance(state: State, horse: Row, month: string, today
   const items = isPrivateHorse(horse) ? [] : horseAccount(source, horse, day, end, owner).items;
   return balanceOf(items, horse, day, end);
 }
+/** المتبقي حتى نهاية الشهر على كل مالك سابق للخيل، باسمه، من المصدر نفسه (شهر مقفل: من لقطته وصاحب الخيل وقتها، ولو حُفظ تقريره قبل حصص الملاك). */
+export function previousMonthBalances(state: State, horse: Row, month: string, today: string) {
+  const basis = state.financialPeriods.find((p) => p.closed && p.id === month)?.basis;
+  const then = (basis?.horses as Row[] | undefined)?.find((h) => h.id === horse.id) || horse;
+  return ownerViews(state, then).filter((view) => view.key !== undefined)
+    .map((view) => ({ ownerName: view.name, outstanding: horseMonthBalance(state, then, month, today, view.key).total })).filter((x) => x.outstanding > 0);
+}
 function balanceOf(items: AccountItem[], horse: Row, day: string, end: string) {
   const split = splitStatement(items, horse, day, end, true), total = money(split.late + split.monthDue);
   const inside = items.filter((x) => x.remaining > 0 && (x.dueDate <= end || (incurredExpense(x, end) && x.incurredAt! <= day)));

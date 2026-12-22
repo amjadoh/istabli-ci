@@ -40,6 +40,7 @@ const SUSPENDED = "الإسطبل موقوف مؤقتًا من إدارة الم
 const INVITES_TEAM = "الدعوات لإدارة الإسطبل والموظف فقط";
 const INVITES_STAFF = "يدعو الموظف مالك خيل أو وكيله فقط؛ دعوة الموظف والنائب من مالك الإسطبل";
 const DEPUTY_EMAIL_REQUIRED = "اكتب بريد النائب؛ دعوة النائب لا تُنشأ بلا بريد";
+const PAGE_CHANGED = "تغيّرت مسودة الصفحة أو صورة غلافها من جهاز آخر؛ راجعها ثم انشرها";
 const NOT_VISITABLE = "هذا الإسطبل غير متاح للزيارة الآن";
 const NOT_PLATFORM_ADMIN = "هذه الصفحة لإدارة المنصة فقط";
 const PAGE = 30;
@@ -381,8 +382,9 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           if (live?.exists && live.data()?.whatsapp) tx.update(live.ref, { whatsapp: "" });
           const reception = request.data?.reception === undefined ? page.options.reception || "" : readReception(request.data.reception);
           const receptionDate = reception === (page.options.reception || "") ? page.options.receptionDate || "" : receptionDay(new Date().toISOString());
-          writePage(tx, stableId, { ...page, options: { ...page.options, ...options, reception, receptionDate } });
-          return { ok: true };
+          const saved = { ...page.options, ...options, reception, receptionDate };
+          writePage(tx, stableId, { ...page, options: saved });
+          return { ok: true, options: saved };
         });
       }
       if (action === "submit")
@@ -396,6 +398,10 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
             livePage = await tx.get(db.doc(publicPath(stableId))),
             suspension = isSuspended(stable) ? (await tx.get(db.doc(suspensionPath(stableId)))).data() : undefined;
           ensure(!isSuspended(stable), `${SUSPENDED}؛ لا يمكن نشر الصفحة الآن`);
+          // إسطبلي (D-128): النشر مباشر، فما يُنشر هو ما راجعه الناشر: مسودة أو غلاف حفظه غيره بعده لا يُنشر معه. طلب بلا `expected` (نسخة أقدم) كما كان.
+          const expected = request.data?.expected;
+          ensure(expected == null || (["description", "publishWhatsapp", "website", "mapUrl", "reception", "cover"] as const)
+            .every((key) => String(page.options[key] || "") === String(expected[key] || "")), PAGE_CHANGED);
           ensure(stable.city, "اكتب مدينة الإسطبل من «بيانات الإسطبل» أولًا");
           ensure(page.options.description, "اكتب وصفًا قصيرًا لإسطبلك أولًا");
           ensure(!page.options.publishWhatsapp || settings.whatsapp, "اكتب رقم واتساب الإسطبل في «بيانات الإسطبل» أولًا، أو ألغِ خيار إظهاره");

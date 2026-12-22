@@ -86,7 +86,7 @@ export function migrateOwnerPeriods(s: State) {
     if (!Array.isArray(h.ownerPeriods)) {
       // إسطبلي (D-129): خيل انتقل قبل القرار: يُكتب على وثيقته يوم استلام مالكه الحالي، فيرى الموعد الذي تراه الإدارة.
       const saved = (s.ownerPeriods || []).find((x) => x.id === h.id), now = saved && priorOwnerShares((saved.periods || []) as Row[], String(h.ownerId ?? ""));
-      if (now && (now.dueFrom || "") !== (h.priorOwnerShares?.dueFrom || "")) h.priorOwnerShares = now;
+      if (now && ((now.dueFrom || "") !== (h.priorOwnerShares?.dueFrom || "") || now.own?.some((x, i) => x.start !== h.priorOwnerShares?.own?.[i]?.start))) h.priorOwnerShares = now;
       continue;
     }
     const periods = ownerPeriodsOf(s, h);

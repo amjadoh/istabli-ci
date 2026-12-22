@@ -26,7 +26,7 @@ export function statementRows(state: State, ownerId: string, day: string, horseI
     if (summary.incurred > 0) rows.push([h.name,dueInMonthLabel(day.slice(0,7)),day,summary.incurred]);
     for (const due of summary.upcoming) rows.push([h.name,FINANCE.next,due.date,due.amount]);
     for (const item of account.items) rows.push([h.name,item.kind==="opening" ? openingItemName(item) : savedName(item.name),incurredExpense(item,day) ? item.incurredAt! : item.dueDate,item.amount,item.paid,item.remaining]);
-    for (const receipt of state.income.filter(r => r.horseId === h.id && r.status !== "pending" && r.collectedAt && businessDay(r.collectedAt) <= day)) {
+    for (const receipt of state.income.filter(r => r.horseId === h.id && String(r.ownerId ?? h.ownerId) === ownerId && r.status !== "pending" && r.collectedAt && businessDay(r.collectedAt) <= day)) {
       rows.push([h.name,t("receipt2") + receipt.id,businessDay(receipt.collectedAt),receipt.amount,"","",
         receipt.status === "void" ? t("cancelled") : receipt.status === "replaced" ? t("corrected") : t("recorded")]);
     }

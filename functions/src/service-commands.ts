@@ -7,13 +7,13 @@ import { ensure, date, money, staff, serviceCorrectionChangesAmount, type Actor,
 import {readSchedule,agreedSchedule} from "./service-schedule";
 import { assertOpenPeriod } from "./periods";
 import { LAYER_LIMITS, riyadhDay, safeName } from "./layer-text";
-import { endOfMonth, horseAccount, refreshAccountBalance, wholeItemId } from "./accounts";
+import { endOfMonth, horseAccount, refreshAccountBalance } from "./accounts";
 import { MAX_PAUSES, PAUSE_NOT_FOUND, PAUSE_NOT_MONTHLY, PAUSE_RESUME_CLOSED, endPause, pauseInMonth, pauseMonths, pauseProblem, pausesOf } from "./service-pause";
 import { accountingStart } from "./accounting-boundary";
 import { horsePresentOn } from "./feeding";
 import { amountText } from "./amount-text";
 import { arabicCount } from "./arabic-count";
-import { staffServiceCancelProblem } from "./staff-rules";
+import { paidItems, staffServiceCancelProblem } from "./staff-rules";
 import {
   BOARDING_SERVICE_ID, SERVICE_UNITS, SESSION_DURATIONS, BOOKING_WINDOW_DAYS, MAX_SERVICE_CHARGES,
   OPEN_BOOKING, addDays, bookingFee, bookingPolicy, policyWording, bookingPrice, cents, generateSlots,
@@ -213,8 +213,8 @@ export function noShowFeeWaiveProblem(s: State, b: Row, today: string): string {
     const h = (s.horses || []).find((x) => x.id === b.horseId);
     const fee = ((h?.serviceCharges || []) as Row[]).find((x) => x.id === `booking_no_show_${b.id}`);
     if (!h || !fee || fee.cancelled) return FEE_WAIVE_NONE;
-    const item = horseAccount(s, h, today).items.find((x) => x.id === `service_charge_${fee.id}`);
-    return item && Number(item.paid || 0) > 0 ? FEE_WAIVE_PAID : "";
+    // إسطبلي (D-021): رسوم حجز بقي باسم مالك سابق («يبقى») على كشفه هو؛ كان يُقرأ كشف الحالي وحده فتُلغى وهي مسددة.
+    return paidItems(s, h, today).has(`service_charge_${fee.id}`) ? FEE_WAIVE_PAID : "";
   }
   const line = visitorBalance(visitorAccount(s, b.visitorId)).lines.find((x) => x.id === `no_show_${b.id}`);
   if (!line) return FEE_WAIVE_NONE;
@@ -461,7 +461,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       const valid = typeof d.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.from) && typeof d.to === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.to);
       const paidMonths = valid && d.to >= d.from && d.to.slice(0, 4) < "2100"
         ? horseAccount(s, h, today, endOfMonth(d.to)).items
-          .filter((x) => wholeItemId(x.id).startsWith(`service_${d.serviceId}_`) && x.paid > 0).map((x) => x.id.slice(-7)) : [];
+          .filter((x) => x.serviceId === d.serviceId && !x.id.startsWith("service_charge_") && x.paid > 0).map((x) => x.id.slice(-7)) : [];
       const problem = pauseProblem(entry, { from: d.from, to: d.to, feeRule: d.feeRule }, today, paidMonths);
       ensure(!problem, problem);
       ensure(subscriptionPrice(entry!, d.from.slice(0, 7)) !== null, PAUSE_NOT_MONTHLY);

@@ -442,7 +442,7 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       // وخدمات الحجز المعروضة في الصفحة العامة المنشورة تتبع دليل الخدمات. كل ذلك في نفس المعاملة.
       const stable = ["settings.save", "request.accept"].includes(c.action) ? await tx.get(db.doc(base)) : undefined;
       const live = ["service.save", "settings.save"].includes(c.action) ? await tx.get(db.doc(publicPath(stableId))) : undefined;
-      const livePage = c.action === "settings.save" && live?.exists ? readPage((await tx.get(db.doc(pagePath(stableId)))).data()) : undefined;
+      const livePage = live?.exists ? readPage((await tx.get(db.doc(pagePath(stableId)))).data()) : undefined;
       // إسطبلي (D-128، P-031): موظف ألغى رسوم عدم الحضور: إشعار لمالك الإسطبل ونائبه يُكتب مع الإلغاء نفسه. إلغاء مالك الإسطبل أو نائبه بلا إشعار.
       const waiverManagers = c.action === "booking.fee.waive" && actor.role === "employee"
         ? (await tx.get(db.collection(`${base}/users`).where("role", "==", "admin"))).docs.filter((doc) => activeMember(doc.data())) : [];
@@ -498,7 +498,7 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       }
       // إسطبلي (D-128): الاسم والمدينة والحي ورقم واتساب المعروض تنتقل إلى الصفحة المنشورة مع حفظ «بيانات الإسطبل»، أيًّا كان من حفظها، ويصل مدير
       // المنصة إشعار «صفحة معدّلة». (كان الرقم القديم يُسحب وحده، والباقي ينتظر مراجعة نسخة جديدة.) الشعار المنشور يتغير بنشر مالك الإسطبل.
-      if (livePage && live?.exists) {
+      if (c.action === "settings.save" && livePage && live?.exists) {
         const main = next.settings.find((x) => x.id === "main") || ({ id: "main" } as Row);
         const details = { name: savedName(next.settings), city: String(main.city || stable?.data()?.city || ""),
           district: String(main.district ?? stable?.data()?.district ?? ""), whatsapp: String(main.whatsapp || "") };
@@ -517,7 +517,17 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       if (visitorCopies) writeVisitorServices(tx, stableId, next.services, visitorCopies);
       if (c.action === "service.save" && live?.exists) {
         const services = publicServices(next.services);
-        if (JSON.stringify(services) !== JSON.stringify(live.data()?.services || [])) tx.update(db.doc(publicPath(stableId)), { services });
+        const shown = (live.data()?.services || []) as { name: string }[];
+        // إسطبلي (D-128، P-077): خدمة انضافت للصفحة المنشورة أو تغيّر اسمها نص جديد يراه الناس، فيصل مدير المنصة «صفحة معدّلة». السعر والمدة بلا إشعار.
+        const added = services.some((x) => !shown.some((y) => y.name === x.name));
+        if (JSON.stringify(services) !== JSON.stringify(shown)) {
+          const version = livePage!.lastVersion + 1;
+          tx.update(live.ref, { services, ...(added ? { version } : {}) });
+          if (added) {
+            tx.set(db.doc(pagePath(stableId)), { ...livePage, lastVersion: version, live: { version } });
+            tx.set(db.doc(inboxPath(`page_${stableId}_${version}`)), publishedPageEvent(stableId, version, { name: String(live.data()?.name || ""), city: String(live.data()?.city || "") }, "edit", instant));
+          }
+        }
       }
       if (c.action === "settings.save" && stable && (renamed || stable.data()?.name !== savedName(next.settings))) {
         const name = savedName(next.settings);

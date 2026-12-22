@@ -15,7 +15,7 @@ import {
   monthEnd,
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
-import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, ownerPeriodsOf, priorOwnerShares } from "./accounts";
+import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { stockWindow } from "./stock-values";
@@ -1643,6 +1643,8 @@ export function applyCommand(
         createdAt: old?.createdAt ?? now,
         // إسطبلي (D-128، P-044): من سجّله، من حسابه لا من الطلب. لا يتغيّر بأي تعديل، وسجل قديم بلا هوية يبقى بلا هوية.
         ...(!old ? { createdBy: a.uid } : old.createdBy ? { createdBy: old.createdBy } : {}),
+        // ومن عدّله غير مسجّله: بعد تعديل المالك أو نائبه لا يعدّله الموظف (كتصحيح الشراء، P-053). ويبقى العلم مع كل تعديل.
+        ...(old && old.createdBy !== a.uid ? { editedByOther: a.uid } : old?.editedByOther ? { editedByOther: old.editedByOther } : {}),
         updatedAt: now,
       });
       if (paidBy === "stable" && cost > 0) {
@@ -1780,11 +1782,13 @@ export function applyCommand(
       // إسطبلي (G-02، قرار أمجد ٢١ ديسمبر): الإقفال التلقائي من المهمة المجدولة وحدها، وبعد انتهاء المهلة (نهاية الشهر الذي يلي شهر الفتح).
       const auto = d.auto === true;
       if (auto) ensure(a.uid === MONTHLY_SCHEDULER && expiredReopened([p!], today).length === 1, MONTH_AUTO_RECLOSE_EARLY);
-      const live = { ...s, financialPeriods: s.financialPeriods.filter((x) => x.id !== month) } as State;
+      // إسطبلي (D-129): باسم صاحب الخيل في ذلك الشهر، في التقرير ولقطته، ولو انتقلت ملكيته بعده.
+      const owned = monthOwnership(s, month);
+      const live = { ...owned, financialPeriods: s.financialPeriods.filter((x) => x.id !== month) } as State;
       const summary = structuredClone(financialSummary(live, month, today));
       Object.assign(summary, stockWindow(s, month));
       const before = p!.edits?.filter((x: Row) => x.kind === "reopen").at(-1)?.before || null;
-      Object.assign(p!, { closed: true, reopened: false, summary, basis: periodBasis(s), reclosedAt: now,
+      Object.assign(p!, { closed: true, reopened: false, summary, basis: periodBasis({ ...s, horses: owned.horses }), reclosedAt: now,
         edits: [...(p!.edits || []), { kind: "reclose", at: now, by: a.uid, byName: a.displayName, ...(auto ? { auto: true } : {}), before, after: monthFigures(summary) }] });
       const report = s.financialReports.find((r) => r.id === month);
       if (report) {
@@ -1902,7 +1906,7 @@ export function applyCommand(
       const payer = String(original ? original.ownerId ?? h.ownerId : d.payerId || h.ownerId);
       const payerPeriod = payer === String(h.ownerId) ? undefined : ownerPeriodsOf(s, h).find((p) => String(p.ownerId) === payer);
       ensure(payer === String(h.ownerId) || !!payerPeriod, PREVIOUS_OWNER_UNKNOWN);
-      const plan = planPayment(s, h, { ...d, amount }, today, payer);
+      const plan = planPayment(s, h, { ...d, amount }, today, payer, original);
       if (d.paymentType === "monthly" && !correcting)
         ensure(
           !plan.account.items.some((x) => x.remaining > 0 && x.dueDate.slice(0, 7) < paidAt.slice(0, 7)),

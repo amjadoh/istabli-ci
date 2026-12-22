@@ -5,14 +5,16 @@
 import type { State } from "../functions/src/domain";
 import { horseFinance } from "../functions/src/finance";
 import { businessDay } from "../functions/src/dates";
-import { withMonthBalance } from "./owner-statement";
+import { monthOwnership } from "../functions/src/accounts";
+import { previousMonthBalances, withMonthBalance } from "./owner-statement";
 import { t } from "./i18n";
-import { previousOwnersOf } from "./report-data";
 import { FINANCE } from "./i18n/finance";
 import { statusLabels } from "./record-labels";
 
 // إسطبلي (تنظيف ما قبل الإطلاق، البند ٤): الورقة كاملة دائمًا (التصدير لمالك الإسطبل وحده).
-export function horseSheet(s: State, month: string): [string[], unknown[][]] {
+export function horseSheet(state: State, month: string): [string[], unknown[][]] {
+  // إسطبلي (D-129): شهر مقفل أو مفتوح للتعديل: باسم صاحب الخيل في ذلك الشهر، كتقريره.
+  const s = monthOwnership(state, month);
   const headers = [
     t("horses"),
     t("owner"),
@@ -52,7 +54,7 @@ export function horseSheet(s: State, month: string): [string[], unknown[][]] {
       c.complete ? t("complete") : c.missing.join(t("label")),
     ];
     // إسطبلي (الجولة الخامسة، البند 18): حصة كل مالك سابق سطر باسمه: المتبقي عليه وحده، بلا إيراد ولا تكلفة (في سطر الخيل).
-    return [row, ...previousOwnersOf(c).filter((x) => x.outstanding > 0).map((x) => headers.map((_, i) => i === 0 ? h.name : i === 1 ? x.ownerName : i === 2 ? t("previousOwner") : i === OUTSTANDING ? x.outstanding : ""))];
+    return [row, ...previousMonthBalances(s, h, month, businessDay(new Date().toISOString())).map((x) => headers.map((_, i) => i === 0 ? h.name : i === 1 ? x.ownerName : i === 2 ? t("previousOwner") : i === OUTSTANDING ? x.outstanding : ""))];
   });
   return [headers, rows];
 }

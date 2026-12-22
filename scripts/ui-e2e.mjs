@@ -1616,7 +1616,8 @@ if (ready) {
       assert.equal(await displayedAmount(line.locator(".spread b")), charge.amount);
       // إسطبلي: بيانات العرض صارت فيها هللات (الجولة السابعة)، فالجمع العشري يعطي 284.46000000000004؛ المقارنة بالهللة لا تخفف الفحص.
       await eventually(async () => assert.equal(Math.round(await horseBalance(horse) * 100), Math.round((ids.balanceBeforeUse + charge.amount) * 100)));
-      assert.equal(await button(line, "إلغاء التسجيل").count(), 0);
+      // إسطبلي (D-128، P-025): الموظف يلغي ما سجّله بنفسه في يومه، فالزر ظاهر له هنا (كان لمالك الإسطبل وحده).
+      assert.equal(await button(line, "إلغاء التسجيل").count(), 1);
       ids.charge = charge.id;
     });
   });

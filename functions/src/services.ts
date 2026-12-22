@@ -396,11 +396,12 @@ export function placesTaken(slots: Row[], serviceId: string, date: string, time:
  * ولو كان تاريخه أقدم. كان الترتيب بالتاريخ ثم المعرّف، فيسبق `no_show_` جلسة مسددة في يومه ويُرفع منع الحجز. بند بلا وقت تسجيل: بتاريخه،
  * والجلسة قبل الرسوم عند التساوي، ثم المعرّف (ترتيب ثابت).
  */
-const chargeOrder = (c: Row) => String(c.createdAt || c.date || "");
+// بوقت واحد للطرفين: بند قديم بتاريخه وحده = بداية يومه بالرياض، لا بمقارنة النص مع وقت غرينتش.
+const chargeOrder = (c: Row) => Date.parse(String(c.createdAt || "")) || Date.parse(String(c.date || "").slice(0, 10) + "T00:00:00+03:00") || 0;
 export function visitorBalance(account: Row | undefined) {
   const charges = ((account?.charges || []) as Row[])
     .filter((c) => !c.void)
-    .sort((a, b) => chargeOrder(a).localeCompare(chargeOrder(b)) || Number(a.kind !== "session") - Number(b.kind !== "session") || String(a.id).localeCompare(String(b.id)));
+    .sort((a, b) => chargeOrder(a) - chargeOrder(b) || Number(a.kind !== "session") - Number(b.kind !== "session") || String(a.id).localeCompare(String(b.id)));
   const payments = ((account?.payments || []) as Row[]).filter((p) => !p.void);
   let left = payments.reduce((n, p) => n + cents(p.amount), 0);
   const paidTotal = left;

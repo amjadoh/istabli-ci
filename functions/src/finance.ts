@@ -11,7 +11,7 @@ import {
   coveredFeedPlan,ownerExpense,
 } from "./estimates";
 import { businessDay } from "./dates";
-import { ALL_OWNERS, horseAccount, incurredExpense, ownerViews } from "./accounts";
+import { ALL_OWNERS, horseAccount, incurredExpense, monthOwnership, ownerViews } from "./accounts";
 import { stayDays, billingStartDay } from "./boarding";
 import { activeReceipt, receiptCash, visitorCash, visitorRevenue } from "./receipt-cash";
 import { chargeReversals, serviceRevenue } from "./services";
@@ -80,7 +80,7 @@ export function expensePeriodState(s: State, period: string): State {
     : s;
 }
 export function horseFinance(s: State, h: Row, month: string) {
-  s=accountingView(s); h=s.horses.find(x=>x.id===h.id)||h;
+  s=monthOwnership(accountingView(s),month); h=s.horses.find(x=>x.id===h.id)||h;
   const closed = s.financialPeriods?.find((p) => p.id === month && p.closed);
   if (closed) {
     const row = closed.summary.horses.find((r: Row) => r.id === h.id);
@@ -295,7 +295,7 @@ export function financialSummary(s: State, month: string, asOf = businessDay(new
     return {...f,revenue:money(f.revenue-charge),total:money(f.total-charge),other:money(f.other-charge),
       horses:f.horses.map((h:Row)=>historicalHorse(h,f.reportVersion))} as ReturnType<typeof calculateSummary>;
   }
-  return calculateSummary(s, month, asOf);
+  return calculateSummary(monthOwnership(s, month), month, asOf);
 }
 function calculateSummary(s: State, month: string, asOf:string) {
   const consumption = recordedConsumption(s,month);

@@ -83,13 +83,19 @@ const PRIOR_OWNERS = "\u0000prior";
 /** إسطبلي (D-129، قرار محمد بتفويض أمجد ٢٢ ديسمبر): «يبقى على القديم والجديد يبدأ من صفر من اليوم»: ما على المالك الجديد يُستحق يوم النقل لا قبله.
  *  بداية ملك صاحب كل فترة، والأخيرة للمالك الحالي؛ "" لمن لم يستلم بـ«يبقى». وفي «ينتقل» تنتقل المبالغ بمواعيدها كما كانت على من قبله. */
 const ownershipStarts = (periods: Row[]) => periods.reduce<string[]>((starts, p) => [...starts, p.choice === "keep" ? String(p.from || "") : starts.at(-1)!], [""]);
-type PriorShares = { items: { id: string; amount: number }[]; bookingIds: string[]; own?: { id: string; amount: number; dueFrom?: string }[]; dueFrom?: string };
+type PriorShares = { items: { id: string; amount: number }[]; bookingIds: string[]; own?: { id: string; amount: number; start: number; dueFrom?: string }[]; dueFrom?: string };
 /** ما يُحفظ على وثيقة الخيل للمالك الحالي: مجموع ما أخذه الملاك السابقون من كل بند، والحجوزات التي بقيت رسومها عليهم. بلا اسم ولا معرّف.
  *  إسطبلي (D-129): ومعه حصصه هو من فترة سابقة له على الخيل (أ ← ب ← أ) لأنها تبقى بموعدها، و`dueFrom` يوم استلامه الخيل بـ«يبقى». */
 export function priorOwnerShares(periods: Row[], currentOwner: string): PriorShares | undefined {
   const items = new Map<string, number>(), bookingIds = new Set<string>();
   const starts = ownershipStarts(periods), dueFrom = starts.at(-1)!;
-  const own = periods.flatMap((p, i) => String(p.ownerId) !== currentOwner ? [] : ((p.items || []) as Row[]).map((x) => ({ id: String(x.id), amount: Number(x.amount), ...(starts[i] ? { dueFrom: starts[i] } : {}) })));
+  // `start`: ما أخذته الفترات قبلها من البند، فتقع الحصة على أيامها هي (أ ← ب ← ج ← ب).
+  const passed = new Map<string, number>();
+  const own = periods.flatMap((p, i) => ((p.items || []) as Row[]).flatMap((x) => {
+    const id = String(x.id), start = passed.get(id) || 0;
+    passed.set(id, start + cents(x.amount));
+    return String(p.ownerId) !== currentOwner ? [] : [{ id, amount: Number(x.amount), start: start / 100, ...(starts[i] ? { dueFrom: starts[i] } : {}) }];
+  }));
   for (const p of periods) {
     if (String(p.ownerId) === currentOwner) continue;
     for (const x of (p.items || []) as Row[]) items.set(String(x.id), (items.get(String(x.id)) || 0) + cents(x.amount));
@@ -109,10 +115,30 @@ const accountPeriods = (s: { ownerPeriods?: Row[] }, h: Row) => {
 export const ownerViews = (s: { ownerPeriods?: Row[] } | undefined, h: Row) => [{ id: String(h.ownerId ?? ""), name: String(h.ownerName || ""), key: undefined as string | undefined },
   ...[...new Map(ownerPeriodsOf(s, h).filter((p) => String(p.ownerId) !== String(h.ownerId ?? ""))
     .map((p) => [String(p.ownerId), String(p.ownerName || "")])).entries()].map(([id, name]) => ({ id, name, key: id as string | undefined }))];
+/** إسطبلي (D-129، بطلب أمجد ٢٢ ديسمبر): تقرير شهر أُقفل ثم فُتح للتعديل يبقى باسم صاحب الخيل في نهاية ذلك الشهر (من لقطته)، ولو انتقل الخيل بعده.
+ *  للعرض والحساب فقط: يعيد الخيل بمالكه وقتها وبالفترات التي سبقته، ودفعة سُجّلت بعد النقل بتاريخ داخل الشهر تُحسب على بنوده. */
+export function monthOwnership(s: State, month: string): State {
+  const then = (s.financialPeriods || []).find((p) => p.id === month && (p.closed || p.reopened))?.basis?.horses as Row[] | undefined;
+  if (!then) return s;
+  const end = endOfMonth(month + "-01"), was = new Map(then.map((h) => [h.id, h])), later = new Map<string, Set<string>>();
+  const horses = s.horses.map((h) => {
+    const old = was.get(h.id), periods = ownerPeriodsOf(s, h), kept = periods.filter((p) => String(p.from) <= end);
+    if (!old || (String(old.ownerId ?? "") === String(h.ownerId ?? "") && kept.length === periods.length)) return h;
+    later.set(h.id, new Set([String(old.ownerId ?? ""), ...kept.map((p) => String(p.ownerId))]));
+    const { priorOwnerShares: _shares, ownerPeriods: _periods, ...rest } = h, shares = priorOwnerShares(kept, String(old.ownerId ?? ""));
+    return { ...rest, ownerId: old.ownerId, ownerName: old.ownerName, ...(shares ? { priorOwnerShares: shares } : {}) } as Row;
+  });
+  if (!later.size) return s;
+  const owner = new Map(horses.map((h) => [h.id, h]));
+  return { ...s, horses,
+    ownerPeriods: (s.ownerPeriods || []).map((x) => later.has(x.id) ? { ...x, periods: ((x.periods || []) as Row[]).filter((p) => String(p.from) <= end) } : x),
+    income: s.income.map((r) => later.has(r.horseId) && r.ownerId && !later.get(r.horseId)!.has(String(r.ownerId)) && businessDay(r.collectedAt) <= end
+      ? { ...r, ownerId: owner.get(r.horseId)!.ownerId } : r) };
+}
 /** إسطبلي (D-129): بند له موعدان (خدمة أُوقفت ثم رجعت في شهرها، أو خيل رجع لمالكه الأول) يظهر جزأين: الأقدم موعدًا بمعرّف البند نفسه، وما بعده
- *  بالمعرّف ومعه «~2». فالدفعة المسجلة على البند تبقى عليه، وما زاد منها على الجزء الأول يغطي بقية أجزائه قبل أي بند آخر. */
-const partId = (id: string, n: number) => n < 2 ? id : id.startsWith("service_") ? id.replace(/_([^_]*)$/, `~${n}_$1`) : id.replace("_", `~${n}_`);
-export const wholeItemId = (id: string) => id.replace(/~\d+(?=_)/, "");
+ *  بالمعرّف ومعه «/2» («/» لا يقبلها أي معرّف وثيقة، فلا يصادف معرّف خدمة أخرى). فالدفعة المسجلة على البند تبقى عليه، وما زاد منها على الجزء الأول يغطي بقية أجزائه قبل أي بند آخر. */
+const partId = (id: string, n: number) => n < 2 ? id : id.startsWith("service_") ? id.replace(/_([^_]*)$/, `/${n}_$1`) : id.replace("_", `/${n}_`);
+export const wholeItemId = (id: string) => id.replace(/\/\d+(?=_)/, "");
 /** البنود بلا تجزئة بالمواعيد: لحصص نقل الملكية، المحفوظة لكل بند. */
 export function wholeItems(items: AccountItem[]): AccountItem[] {
   const out = new Map<string, AccountItem>();
@@ -428,6 +454,9 @@ export function horseAccount(
  *  إسطبلي (D-129): يعيد لكل بند باقٍ أجزاء صاحب الكشف منه بترتيب الأيام (الفترة الأقدم لها أول المبلغ، والحالي آخره) وأقرب موعد لكل جزء. */
 function ownerPieces(h: Row, periods: Row[], items: Map<string, AccountItem>, viewer: string, charges: Row[]) {
   const current = String(h.ownerId ?? ""), out = new Map<string, Piece[]>();
+  // معرّف الإيواء فيه يوم بداية الاحتساب؛ لو عُدّلت بعد النقل في الشهر نفسه تبقى الحصة المحفوظة على شهرها (كانت تسقط عن السابق وتقع على الحالي).
+  const itemId = (id: unknown) => { const key = String(id), month = /^boarding_\d{4}-\d{2}/.exec(key)?.[0];
+    return !month || items.has(key) ? key : [...items.keys()].find((x) => x.startsWith(month)) || key; };
   const bookingOwner = new Map<string, string>();
   for (const p of periods) for (const b of (p.bookingIds || []) as string[]) bookingOwner.set(String(b), String(p.ownerId));
   const chargeOwner = new Map<string, string>();
@@ -435,17 +464,17 @@ function ownerPieces(h: Row, periods: Row[], items: Map<string, AccountItem>, vi
   if (viewer === current) {
     // كشف المالك الحالي من الملخص وحده، فيطابق ما تراه الإدارة (من الفترات) ما يراه هو (من وثيقة خيله).
     const shares = periods.some((p) => p.ownerId === PRIOR_OWNERS) ? h.priorOwnerShares as PriorShares : priorOwnerShares(periods, current);
-    const taken = new Map((shares?.items || []).map((x) => [String(x.id), cents(x.amount)]));
+    const taken = new Map((shares?.items || []).map((x) => [itemId(x.id), cents(x.amount)]));
     for (const [id, item] of items) {
       const other = chargeOwner.get(id), total = cents(item.amount), prior = taken.get(id) || 0;
       if (other && other !== current) continue;
       if (prior && total <= prior) continue;
       const pieces: Piece[] = [];
-      let left = total - prior, start = 0;
-      for (const x of (shares?.own || []).filter((x) => x.id === id)) {
+      let left = total - prior;
+      for (const x of (shares?.own || []).filter((x) => itemId(x.id) === id)) {
         const part = Math.min(left, cents(x.amount));
-        if (part > 0) pieces.push({ start, cents: part, dueFrom: x.dueFrom || "" });
-        start += part; left -= part;
+        if (part > 0) pieces.push({ start: Math.min(cents(x.start), total - part), cents: part, dueFrom: x.dueFrom || "" });
+        left -= part;
       }
       pieces.push({ start: total - left, cents: left, dueFrom: shares?.dueFrom || "" });
       out.set(id, pieces);
@@ -458,7 +487,7 @@ function ownerPieces(h: Row, periods: Row[], items: Map<string, AccountItem>, vi
   periods.forEach((p, i) => {
     const who = String(p.ownerId);
     for (const x of (p.items || []) as Row[]) {
-      const id = String(x.id), item = items.get(id);
+      const id = itemId(x.id), item = items.get(id);
       if (!item) continue;
       const total = cents(item.amount), before = passed.get(id) || 0;
       passed.set(id, before + cents(x.amount));
@@ -533,6 +562,20 @@ export function refreshAccountBalance(s: State, h: Row, today: string, now: stri
   h.dueDate = boarding.find(x => x.remaining > 0)?.cycleKey || nextMonth(boarding.at(-1)?.cycleKey || h.accountAnchor);
   h.updatedAt = now;
 }
+/** تصحيح لا يغيّر مبلغ الدفعة ولا نوعها ولا أشهرها (طريقة الدفع أو التاريخ أو الملاحظة) يُبقي توزيعها الأصلي على بنوده، ما دامت تتسع له.
+ *  كان يعيد التوزيع على الأقدم، فتنتقل دفعة اختار الموظف بندها إلى بند آخر. `undefined`: يُعاد التوزيع. */
+function keptAllocations(items: AccountItem[], original: Row, data: Record<string, any>, amount: number) {
+  const saved = (original.allocations || []) as Row[], months = (list: unknown[]) => [...new Set(list.map(String))].sort().join();
+  if (!original.accountVersion || cents(amount) !== cents(original.amount) || data.paymentType !== original.paymentType ||
+    (data.paymentType === "arrears" && months(data.periods || []) !== months(saved.map((x) => String(x.dueDate).slice(0, 7))))) return undefined;
+  const room = new Map(items.map((x) => [x.id, cents(x.remaining)])), out: Row[] = [];
+  for (const x of saved) {
+    const id = room.has(String(x.id)) ? String(x.id) : wholeItemId(String(x.id)), left = (room.get(id) || 0) - cents(x.amount);
+    if (left < 0) return undefined;
+    room.set(id, left); out.push({ ...x, id });
+  }
+  return out;
+}
 /** بنود التوزيع اليدوي (D-108)، أو undefined لو التوزيع تلقائي على الأقدم أول. */
 export function manualItems(data: Record<string, any>) {
   return Array.isArray(data.itemIds) && data.itemIds.length ? new Set<string>(data.itemIds.map(String)) : undefined;
@@ -544,6 +587,8 @@ export function planPayment(
   today: string,
   /** إسطبلي (D-021): المالك اللي يدفع (الحالي بدونه). دفعة المالك السابق تروح لبنود فترته بس. */
   payer?: string,
+  /** الدفعة الأصلية في التصحيح (و`s` بعد إخراجها من الكشف). */
+  original?: Row,
 ) {
   const account = horseAccount(s, h, today, undefined, payer);
   const month = String(data.paidAt || "").slice(0, 7),
@@ -580,6 +625,8 @@ export function planPayment(
       });
     left -= part;
   }
+  const kept = original && keptAllocations(account.items, original, data, amount);
+  if (kept) { allocations.splice(0, allocations.length, ...kept); left = cents(amount) - kept.reduce((n, x) => n + cents(x.amount), 0); }
   return {
     account,
     amount,

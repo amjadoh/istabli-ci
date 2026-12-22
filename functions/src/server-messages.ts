@@ -1,11 +1,13 @@
 import { AMOUNT_PATTERN } from "./amount-text";
 export const serverMessages = {
+  pageDraftChanged: { ar: "تغيّرت مسودة الصفحة أو صورة غلافها من جهاز آخر؛ راجعها ثم انشرها", en: "The page draft or its cover image was changed on another device. Review it, then publish." },
   suspendedPublish: { ar: "الإسطبل موقوف مؤقتًا من إدارة المنصة؛ لا يمكن نشر الصفحة الآن", en: "The platform has temporarily suspended this stable. The page can't be published now." },
   // إسطبلي (D-128): حدود الموظف الجديدة (functions/src/staff-rules.ts).
   staffOwnToday: { ar: "هذا الإجراء لمالك الإسطبل أو نائبه؛ ويستطيع الموظف إجراءه على ما سجّله بنفسه في يوم تسجيله فقط.", en: "Only the stable owner or deputy stable owner can do this. Staff can do it only for their own records, on the day they were recorded." },
   staffRecordOnly: { ar: "يلغي الموظف الخدمة المسجّلة حسب عدد المرات فقط؛ إلغاء هذا البند لمالك الإسطبل أو نائبه.", en: "Staff can cancel only services recorded per use. Only the stable owner or deputy stable owner can cancel this item." },
   staffItemPaid: { ar: "على هذا البند دفعة مسجّلة؛ تعديله أو إلغاؤه لمالك الإسطبل أو نائبه.", en: "This item has a recorded payment. Only the stable owner or deputy stable owner can change or cancel it." },
   staffItemTransferred: { ar: "انتقلت ملكية الخيل بعد تسجيل هذا البند؛ تعديله أو إلغاؤه لمالك الإسطبل أو نائبه.", en: "The horse changed owners after this item was recorded. Only the stable owner or deputy stable owner can change or cancel it." },
+  staffCorrectedByManager: { ar: "عدّل مالك الإسطبل أو نائبه هذا السجل؛ أي تعديل بعده لهما.", en: "The stable owner or deputy stable owner edited this record. Only they can change it now." },
   staffMonthLocked: { ar: "هذا الشهر مقفل على الموظف؛ التصحيح فيه لمالك الإسطبل أو نائبه.", en: "This month is closed for staff. Only the stable owner or deputy stable owner can make corrections in it." },
   settingsStaffFields: { ar: "يعدّل الموظف اسم الإسطبل وموقعه وأرقام التواصل فقط؛ بقية الإعدادات لمالك الإسطبل أو نائبه.", en: "Staff can edit only the stable's name, location and contact numbers. Other settings are for the stable owner or deputy stable owner." },
   invitesStaff: { ar: "يدعو الموظف مالك خيل أو وكيله فقط؛ دعوة الموظف والنائب من مالك الإسطبل", en: "Staff can invite only a horse owner or an owner's agent. The stable owner invites staff and deputies." },

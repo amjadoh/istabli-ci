@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { applyCommand, emptyState, employeeLedger, visibleState, EXPENSE_OWNER_BILLED_STAFF, type Actor, type Row, type State } from "../functions/src/domain";
 import { accountRevision, horseAccount } from "../functions/src/accounts";
 import { bookingPolicy } from "../functions/src/services";
-import { recordedByMeToday, staffPurchaseProblem, staffServiceCancelProblem, STAFF_ITEM_PAID, STAFF_ITEM_TRANSFERRED, STAFF_MONTH_LOCKED, STAFF_OWN_TODAY, STAFF_RECORD_ONLY, SETTINGS_STAFF_FIELDS } from "../functions/src/staff-rules";
+import { recordedByMeToday, staffPurchaseProblem, staffServiceCancelProblem, STAFF_CORRECTED_BY_MANAGER, STAFF_ITEM_PAID, STAFF_ITEM_TRANSFERRED, STAFF_MONTH_LOCKED, STAFF_OWN_TODAY, STAFF_RECORD_ONLY, SETTINGS_STAFF_FIELDS } from "../functions/src/staff-rules";
 import { canInvite, canManageMembership } from "../functions/src/access";
 import { costs } from "../functions/src/estimates";
 import { visitorCash } from "../functions/src/receipt-cash";
@@ -139,7 +139,6 @@ test("P-044: الموظف يعدّل فاتورته في يومها أكثر م�
   let s = bill(stable(), staff, { createdBy: "primary", createdAt: "2030-01-01" });
   assert.deepEqual([s.expenses[0].createdBy, s.expenses[0].createdAt], ["employee", "2026-12-10T12:00:00.000Z"]);
   s = edit(s, vet({ cost: 250, createdBy: "x", createdAt: "2026-12-12T00:00:00Z" }));
-  s = edit(s, vet({ cost: 275.5 }), admin);
   s = edit(s, vet({ cost: 260 }));
   assert.deepEqual([s.expenses[0].cost, s.expenses[0].createdBy, s.expenses[0].createdAt], [260, "employee", "2026-12-10T12:00:00.000Z"]);
   assert.equal(items(s, "2026-12-31").filter((x) => x[0] === "بيطري").length, 1);
@@ -147,6 +146,9 @@ test("P-044: الموظف يعدّل فاتورته في يومها أكثر م�
   fails(() => edit(s, vet({ cost: 240 }), staff, "2026-12-10T21:00:00.000Z"), EXPENSE_OWNER_BILLED_STAFF);
   fails(() => edit(s, vet({ cost: 240 }), other), EXPENSE_OWNER_BILLED_STAFF);
   assert.equal(edit(s, vet({ cost: 240 }), admin, "2026-12-15T09:00:00.000Z").expenses[0].createdBy, "employee");
+  // المالك عدّلها 500: الموظف لا يرجّعها، ولو حفظها المالك مرة ثانية أو أُرسل العلم فارغًا.
+  const fixed = edit(s, vet({ cost: 500 }), admin);
+  for (const state of [fixed, edit(fixed, vet({ cost: 510 }), admin)]) fails(() => edit(state, vet({ cost: 200, editedByOther: "" })), STAFF_CORRECTED_BY_MANAGER);
 });
 test("P-044: لا تتحول الفاتورة لمصروف إسطبل ولا العكس، بأي حقل؛ ولا تعديل على بند عليه دفعة أو سداد أو بلا هوية", () => {
   const s = bill(stable());
@@ -192,6 +194,14 @@ test("P-053: 100 ← 120 ← 90: الفرق من آخر تصحيح، والمص�
   assert.deepEqual([root.performedBy, root.createdAt, root.total], ["employee", "2026-12-10T12:00:00.000Z", 100]);
   // نفس الطلب مرة ثانية لا يغيّر شيئًا.
   assert.deepEqual(fix(s, 90, "fix_00001", "fix_00002"), s);
+});
+test("P-053: شراء صحّحه مالك الإسطبل أو نائبه لا يصحّحه الموظف بعده ولو في يومه؛ ومالك الإسطبل يقدر", () => {
+  const mine = fix(buy(stable()), 110, "buy_0001", "fix_00001"), s = fix(mine, 120, "fix_00001", "fix_00002", admin);
+  fails(() => fix(s, 90, "fix_00002", "fix_00003"), STAFF_CORRECTED_BY_MANAGER);
+  assert.equal(s.expenses[0].cost, 120);
+  assert.equal(fix(s, 90, "fix_00002", "fix_00003", admin).expenses[0].cost, 90);
+  const root = s.inventoryTransactions.find((x) => x.id === "buy_0001")!;
+  assert.equal(staffPurchaseProblem(visibleState(s, staff), staff, root, "2026-12-10T15:00:00.000Z"), STAFF_CORRECTED_BY_MANAGER, "ولا يظهر له الزر");
 });
 test("P-053: تصحيح الموظف لا يمد يومه ولا يعطيه شراء غيره، ولا تسوية في شهر مقفل أو مفتوح للتعديل", () => {
   const s = buy(stable());
