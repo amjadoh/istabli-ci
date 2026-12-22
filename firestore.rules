@@ -1,0 +1,381 @@
+rules_version = '2';
+// إسطبلي (المرحلة ٢): عزل الإسطبلات.
+// كل بيانات الإسطبل تحت stables/{sid}/، وكل دالة مساعدة تأخذ معرّف الإسطبل وتقرأ عضوية الحساب فيه
+// (stables/{sid}/users/{uid}). عضو إسطبل لا يقرأ شيئاً من إسطبل آخر، ولا صلاحية عامة لأي بريد.
+// خارج الإسطبلات: فهرس عضويات الحساب users/{uid}/memberships (يقرؤه صاحبه فقط، ويكتبه الخادم).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions (كلها مربوطة بمعرّف الإسطبل) ---
+    // إسطبلي: الفحص الوحيد لهوية الحساب في القواعد (تقابله requireVerifiedAccount في functions/src/access.ts).
+    // المقبول: حساب Google، أو بريد إلكتروني وكلمة مرور؛ والبريد المؤكَّد شرط في الاثنين لأن العضوية تُطابَق بالبريد.
+    // حساب بريد وكلمة مرور لم يؤكَّد بريده لا يقرأ شيئاً، وكل طريقة دخول أخرى (مجهول، جوال، رمز مخصص…) مرفوضة.
+    function isVerifiedAccount() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider in ['google.com', 'password']
+        && request.auth.token.email_verified == true
+        // إسطبلي: جلسة الدخول سبعة أيام كما في الخادم والتطبيق؛ رمز قديم (أو مسروق يُجدَّد) لا يقرأ شيئاً بعدها.
+        && request.auth.token.auth_time is int
+        && request.time < timestamp.value(request.auth.token.auth_time * 1000) + duration.value(7, 'd');
+    }
+
+    function memberPath(sid) {
+      return /databases/$(database)/documents/stables/$(sid)/users/$(request.auth.uid);
+    }
+
+    function isSignedIn(sid) {
+      return isVerifiedAccount()
+        && exists(memberPath(sid))
+        && get(memberPath(sid)).data.membershipApproved == true
+        && get(memberPath(sid)).data.disabled == false
+        && get(memberPath(sid)).data.get('deleted', false) != true
+        && get(memberPath(sid)).data.email.lower() == request.auth.token.email.lower();
+    }
+
+    function isEmailVerified(sid) {
+      return isSignedIn(sid);
+    }
+
+    function isAdmin(sid) {
+      return isSignedIn(sid) && getUserRole(sid) == 'admin';
+    }
+
+    // المدير الأساسي للإسطبل: عضويته تحمل primary (يكتبها الخادم وحده عند إنشاء الإسطبل).
+    function isPrimaryAdmin(sid) {
+      return isAdmin(sid) && get(memberPath(sid)).data.get('primary', false) == true;
+    }
+
+    function isEmployee(sid) {
+      return isSignedIn(sid) && getUserRole(sid) in ['admin', 'employee'];
+    }
+
+    // إسطبلي (M2): عضوية يقرؤها الموظف: مالك خيل أو زائر فقط (لا مالك الإسطبل ونائبه ولا الموظفون ولا وكلاء الملاك).
+    function employeeSeesMember(sid) {
+      return isSignedIn(sid) && getUserRole(sid) == 'employee' && resource.data.role in ['owner', 'visitor'];
+    }
+
+    function isOwner(sid) {
+      return isSignedIn(sid) && getUserRole(sid) == 'owner';
+    }
+
+    function isViewer(sid) {
+      return isSignedIn(sid) && getUserRole(sid) == 'viewer';
+    }
+
+    function isVisitor(sid) {
+      return isSignedIn(sid) && getUserRole(sid) == 'visitor';
+    }
+
+    function getUserRole(sid) {
+      return exists(memberPath(sid)) ? get(memberPath(sid)).data.role : 'none';
+    }
+
+    function ownerRecordId(sid) {
+      return get(memberPath(sid)).data.get('ownerRecordId', request.auth.uid);
+    }
+
+    function isHorseOwner(sid, horseData) {
+      return (isOwner(sid) || isViewer(sid)) && horseData.ownerId == ownerRecordId(sid);
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Helpers ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt'])
+        && data.email is string && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.role in ['admin', 'employee', 'owner', 'viewer', 'visitor']
+        && (!('phoneNumber' in data) || data.phoneNumber is string)
+        && (data.createdAt == request.time || data.createdAt is timestamp);
+    }
+
+    function isValidHorse(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() <= 100
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.status in ['active', 'training', 'sick', 'sold', 'archived', 'boarding', 'boarding_breeding', 'private']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMealType(data) {
+      return data.keys().hasAll(['name', 'unit', 'pricePerUnit', 'currentStock', 'minThreshold'])
+        && data.name is string && data.name.size() <= 100
+        && data.unit is string && data.unit.size() <= 20
+        && data.pricePerUnit is number && data.pricePerUnit >= 0
+        && data.currentStock is number
+        && data.minThreshold is number;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['name', 'cost', 'frequency', 'createdAt'])
+        && data.name is string && data.name.size() <= 200
+        && data.cost is number && data.cost >= 0
+        && data.frequency in ['once', 'daily', 'weekly', 'monthly']
+        && data.createdAt is timestamp
+        && (!('horseIds' in data) || (data.horseIds is list && (data.horseIds.size() == 0 || data.horseIds[0] is string)));
+    }
+
+    function isValidIncome(data) {
+      return data.keys().hasAll(['horseId', 'amount', 'dueDate', 'status'])
+        && !data.keys().hasAny(['receiptAuditLocked','cashRecognitionAt','reversalAt','correctsReceiptId','replacedBy','changedAt','changedBy','changedByName','changeReason','correctionRootId'])
+        && data.horseId is string && data.horseId.size() <= 128
+        && data.amount is number && data.amount >= 0
+        && data.status in ['pending', 'collected']
+        && data.dueDate is timestamp;
+    }
+
+    function isValidRegistrationRequest(data) {
+      return data.keys().hasAll(['ownerId', 'horseName', 'status', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() <= 128
+        && data.horseName is string && data.horseName.size() <= 100
+        && data.status in ['pending', 'reviewing', 'awaiting_owner_approval', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- خارج الإسطبلات ---
+
+    // فهرس إسطبلات الحساب: يقرؤه صاحبه فقط، ويكتبه الخادم وحده مع كل تغيير في العضوية.
+    match /users/{userId}/memberships/{stableId} {
+      allow read: if isVerifiedAccount() && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    // --- إسطبلي (المرحلة ٣): ما يقرؤه العامة بلا تسجيل دخول ---
+    // الصفحات العامة المعتمدة: يكتبها الخادم وحده عند اعتماد المشرف نسخة محددة، بحقول مسموحة صراحة.
+    // المسودات والنسخ المعلّقة والمرفوضة والمخفية ليست هنا أصلاً. الاستعراض بصفحات صغيرة فقط.
+    match /publicStables/{sid} {
+      allow get: if true;
+      allow list: if request.query.limit != null && request.query.limit <= 20;
+      allow write: if false;
+      // الصور العامة (شعار وغلاف النسخة المعتمدة): نسخة منفصلة عن الصور الداخلية.
+      match /images/{kind} {
+        allow get: if true;
+        allow list, write: if false;
+      }
+    }
+    // إسطبلي: شروط وأحكام الإسطبل الحالية (الإيواء والزيارة): تُعرض قبل الموافقة وفي صفحته، ويكتبها الخادم وحده.
+    match /stableTerms/{sid} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+    // «عن إسطبلي»: سطر الشفافية الذي يكتبه مشرف المنصة.
+    match /platformPublic/{name} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+    // الدعوات وسجلات إدارة المنصة: للخادم وحده. مشرف المنصة نفسه لا يقرأ شيئاً من هنا مباشرة؛
+    // يعمل عبر وظيفة الخادم platformAdmin التي تعيد حقولاً تشغيلية محددة.
+    match /pushDevices/{deviceId} { allow read, write: if false; }
+    match /invites/{inviteId} { allow read, write: if false; }
+    match /platformReviews/{sid} { allow read, write: if false; match /{nested=**} { allow read, write: if false; } }
+    match /platformInbox/{eventId} { allow read, write: if false; }
+    match /platformReports/{reportId} { allow read, write: if false; }
+    match /platformReportUsage/{usageId} { allow read, write: if false; }
+
+    // --- الإسطبل وكل ما تحته ---
+    match /stables/{sid} {
+      // وثيقة الإسطبل (الاسم والمنشئ): لأعضائه فقط، ولا استعراض لقائمة الإسطبلات.
+      allow get: if isSignedIn(sid);
+      allow list: if false;
+      allow write: if false;
+
+      // 1. Users Collection (عضويات الإسطبل)
+      match /users/{userId} {
+        // إسطبلي (M2، أمر ٥ ديسمبر): مالك الإسطبل ونائبه يقرآن العضويات كلها. الموظف يقرأ وثيقته، ومن غيرها مالكي الخيل والزوار
+        // فقط (ما تحتاجه شاشاته: خيارات مالك الخيل، بريد صاحب طلب الإيواء، جوال صاحب الحجز)؛ واستعلامه يحدد role بـ in (src/member-scope.ts).
+        allow get: if isSignedIn(sid) && (request.auth.uid == userId || isAdmin(sid) || employeeSeesMember(sid));
+        allow list: if isAdmin(sid) || employeeSeesMember(sid);
+        // Memberships and roles are managed by verified administrator Cloud Functions.
+        allow create, delete: if false;
+        // إسطبلي: العضو لا يغيّر من وثيقته إلا رقم الجولة؛ الاسم والجوال عبر profile.save في الخادم (ينظّفها ويقصّها).
+        allow update: if isSignedIn(sid) && request.auth.uid == userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['tourVersion'])
+          && incoming().tourVersion is int && incoming().tourVersion >= 0 && incoming().tourVersion <= 1000;
+      }
+      match /users/{userId}/staffAlerts/{alertId} {
+        // إسطبلي (D-127): «request_update» حدث طلب أو حجز لصاحبه (مالك الخيل ووكيله والزائر)، و«staff_request» للإدارة والموظف وحدهما.
+        // النوعان منفصلان: من كان موظفًا وصار مالك خيل أو زائرًا لا يقرأ تنبيهات الإدارة القديمة في صندوقه.
+        function memberAlert(kind) { return kind in ['app_update', 'management_message', 'feedback_resolved', 'request_update']; }
+        function staffAlert(kind) { return memberAlert(kind) || kind in ['stock_low', 'stock_empty', 'collection_due', 'staff_request']; }
+        function managerOnlyAlert(kind) { return kind in ['app_feedback', 'month_reclose', 'page_approved', 'page_rejected', 'employee_invite', 'employee_waiver']; }
+        allow get: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && !managerOnlyAlert(resource.data.get('kind', ''))) || memberAlert(resource.data.kind));
+        // استعلام الموظف يحدد الأنواع المسموحة، فلا يقرأ تنبيه إدارة قديم بعد تغيّر عضويته.
+        allow list: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && staffAlert(resource.data.kind)) || memberAlert(resource.data.kind));
+        allow update: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && !managerOnlyAlert(existing().get('kind', ''))) || memberAlert(existing().kind)) && incoming().diff(existing()).affectedKeys().hasOnly(['read']) && incoming().read is bool;
+        allow create, delete: if false;
+      }
+      // إسطبلي (المرحلة ٣): صور الإسطبل وثائق يكتبها الخادم بعد فحصها. الشعار لأعضاء الإسطبل،
+      // وصورة الغلاف (مسودة الصفحة العامة) لمديره. حالة الصفحة العامة عبر وظيفة الخادم stablePage فقط.
+      match /files/{fileId} {
+        allow get: if (fileId == 'logo' && isSignedIn(sid)) || (fileId == 'cover' && isAdmin(sid));
+        allow list, write: if false;
+      }
+      match /page/{docId} { allow read, write: if false; }
+      match /pushDevices/{deviceId} { allow read, write: if false; }
+      match /stockAlertState/{itemId} { allow read, write: if false; }
+      match /staffAlertEvents/{eventId} { allow read, write: if false; }
+      match /appUpdateState/{versionId} { allow read, write: if false; }
+
+      // 1. Horses Collection
+      match /owners/{ownerId} {
+        allow read: if isEmployee(sid);
+        allow write: if false; // Business records and account links are managed on the server.
+      }
+      // إسطبلي (T-091، خصوصية نقل الملكية): فترات الملاك السابقين لكل خيل (الاسم والمعرّف وحصته من كل بند). لمالك الإسطبل ونائبه
+      // والموظف فقط؛ مالك الخيل (الجديد أو القديم) ووكيله والزائر لا يقرؤونها. يكتبها الخادم وحده عند نقل الملكية.
+      match /ownerPeriods/{horseId} {
+        allow read: if isEmployee(sid);
+        allow write: if false;
+      }
+      match /horses/{horseId} {
+        allow get: if isEmployee(sid) || isHorseOwner(sid, existing());
+        allow list: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        allow write: if false;
+      }
+
+      // 3. Meal Types & Inventory
+      match /mealTypes/{mealTypeId} {
+        // إسطبلي (مراجعة الأمان ٥ ديسمبر، M1): فيها تكلفة الشراء والرصيد وقيم الدفعات، فهي للموظف ومالك الإسطبل وحدهما.
+        // واجهة مالك الخيل ووكيله لا تقرؤها (src/service.ts تستثني mealTypes من قراءاتهما).
+        allow read: if isEmployee(sid);
+        allow write: if false;
+      }
+
+      // 4. Meal Configs (Subcollection or linked by ID)
+      // Here we use a different path if we want to allow easier queries
+      match /horses/{horseId}/meals/{mealId} {
+        allow read: if isEmailVerified(sid) && (isEmployee(sid) || isHorseOwner(sid, get(/databases/$(database)/documents/stables/$(sid)/horses/$(horseId)).data));
+        allow write: if false;
+      }
+
+      // 5. Feeding Logs
+      match /feedingLogs/{logId} {
+        allow read: if isEmailVerified(sid) && (isEmployee(sid) || isHorseOwner(sid, get(/databases/$(database)/documents/stables/$(sid)/horses/$(existing().horseId)).data));
+        allow write: if false;
+      }
+
+      // 6. Inventory Transactions
+      match /inventoryTransactions/{txId} {
+        allow read: if isEmployee(sid);
+        allow write: if false;
+      }
+
+      // 7. Notifications
+      match /notifications/{notifId} {
+        allow read: if isEmailVerified(sid) && resource.data.userId == request.auth.uid;
+        allow write: if false;
+      }
+
+      // 8. Expenses Collection
+      match /expenses/{expenseId} {
+        // إسطبلي (أمر ٥ ديسمبر: تكلفة التغذية والمستلزمات لمالك الإسطبل ونائبه والموظفين): المصروفات ومنها فواتير شراء المخزون
+        // (التكلفة والكمية وسعر الوحدة) لا يقرؤها مالك الخيل ولا وكيله. ما يُحمَّل على المالك يصله في كشفه من الدخل والخادم.
+        allow read: if isAdmin(sid);
+        allow write: if false;
+      }
+      match /expensePayments/{paymentId} {
+        allow read: if isAdmin(sid);
+        allow write: if false;
+      }
+      match /financialPeriods/{periodId} {
+        allow read: if isAdmin(sid);
+        allow write: if false;
+      }
+      match /financialReports/{reportId} {
+        allow read: if isAdmin(sid);
+        allow write: if false;
+      }
+      // 4. Settings Collection (Stable Identity)
+      // إسطبلي: كانت مقروءة للعامة لصفحة الترحيب؛ صارت لأعضاء الإسطبل فقط (الترحيب يعرض هوية إسطبلي وحدها).
+      // إسطبلي: الزائر (أي حساب Google ينضم من الصفحة العامة) لا يقرأ الإعدادات: فيها الجوال والعنوان وواتساب
+      // ولو لم يُنشر، وإعداد المحاسبة. ما يحتاجه الزائر (الاسم) من وثيقة الإسطبل، والتواصل من النسخة العامة.
+      // الكتابة عبر settings.save في الخادم فقط (كانت للمدير مباشرة فتتجاوز finance.setup ومزامنة الاسم).
+      match /pushReminders/{id} { allow read, write: if false; }
+      match /pushDeliveries/{id} { allow read, write: if false; }
+      match /operationUpdates/ledger { allow get: if isEmployee(sid); }
+      match /settings/{docId} {
+        allow read: if isSignedIn(sid) && !isVisitor(sid);
+        allow write: if false;
+      }
+
+      // 9. Activities Collection
+      match /activities/{activityId} {
+        allow list: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        allow get: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        // إسطبلي: سجل النشاط هو أيضاً إيصال منع التكرار للأوامر، ويكتبه الخادم وحده.
+        allow create: if false;
+      }
+
+      // 10. Incomes Collection
+      match /incomes/{incomeId} {
+        allow read: if isAdmin(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        allow write: if false;
+      }
+
+      match /income/{incomeId} {
+        allow read: if isAdmin(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        allow write: if false;
+      }
+      // Services and bookings are written only by the server, inside one transaction.
+      // The catalogue and slot counts carry no personal data; each booker reads only their own bookings.
+      // إسطبلي (س5): وثيقة الخدمة فيها سعر مالك الخيل وتاريخ الأسعار، فلا يقرؤها الزائر. يقرأ نسخته في visitorServices.
+      match /services/{serviceId} {
+        allow read: if isSignedIn(sid) && !isVisitor(sid);
+        allow write: if false;
+      }
+      // نسخة الزائر بحقول مسموحة صراحة (functions/src/visitor-services.ts): خدمات الحجز المفعّلة وخدمات نموذج طلب الإيواء. يكتبها الخادم وحده.
+      match /visitorServices/{serviceId} {
+        allow read: if isSignedIn(sid);
+        allow write: if false;
+      }
+      match /bookingSlots/{slotId} {
+        allow read: if isSignedIn(sid);
+        allow write: if false;
+      }
+      // إسطبلي: حجز الزائر وحسابه يتبعان الحساب الذي حجز (visitorId = معرّف الحساب) مهما صارت صفته في الإسطبل؛
+      // زائر قُبل طلب إيوائه فصار مالكاً يبقى يقرأ زياراته السابقة ورصيدها. لا أحد يقرأ حجوزات زائر آخر.
+      match /bookings/{bookingId} {
+        allow read: if isEmployee(sid)
+          || ((isOwner(sid) || isViewer(sid)) && resource.data.who == 'owner' && resource.data.ownerId == ownerRecordId(sid))
+          || (isSignedIn(sid) && resource.data.who == 'visitor' && resource.data.visitorId == request.auth.uid);
+        allow write: if false;
+      }
+      match /visitorAccounts/{accountId} {
+        allow read: if isEmployee(sid) || (isSignedIn(sid) && resource.data.visitorId == request.auth.uid);
+        allow write: if false;
+      }
+      match /memberInvitations/{invitationId} { allow read, write: if false; }
+      // بلاغات التطبيق: يقرأ المدير بلاغاته، والمدير الأساسي لهذا الإسطبل (عضويته تحمل primary) كل بلاغات إسطبله.
+      // الكتابة والمرفقات عبر وظيفة الخادم appFeedback فقط.
+      match /appFeedback/{feedbackId} {
+        allow read: if isAdmin(sid);
+        allow write: if false;
+        match /{nested=**} { allow read, write: if false; }
+      }
+      match /feedbackUsage/{usageId} { allow read, write: if false; }
+      // 11. Registration Requests
+      match /registrationRequests/{requestId} {
+        allow list: if isEmployee(sid) || (isSignedIn(sid) && resource.data.ownerId == ownerRecordId(sid));
+        allow get: if isEmployee(sid) || (isSignedIn(sid) && resource.data.ownerId == ownerRecordId(sid));
+        allow write: if false;
+      }
+    }
+  }
+}
