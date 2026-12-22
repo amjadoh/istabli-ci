@@ -35,3 +35,19 @@ test("D-124: سطر البدء تحت الخدمة في شهر بدئها أو �
   assert.equal(line("2027-01", "2026-12-25"), "");
   assert.equal(line("2026-12"), "");
 });
+test("T-123: معاينة الرجوع تشمل أيام الفترة السابقة، ومعاينة الإيقاف تذكر رسوم الشهر بعده، والكشف يذكر فترتي الخدمة", async () => {
+  const { serviceStopPreview } = await import("../src/service-start-ui");
+  const stopped: Row = { ...horse, entryDate: "2026-12-01", services: [{ serviceId: "walk", billing: "monthly", name: "تمشية",
+    history: [{ month: "2026-12", price: null, served: [{ price: 620, until: "2026-12-10" }] }] }] };
+  assert.equal(serviceStartPreview(stopped, 620, "2026-12-22", "2026-12-22", "walk"), 380);
+  const running: Row = { id: "", serviceId: "walk", billing: "monthly", history: [{ month: "2026-12", price: 620, startDate: "2026-12-01", startSetOn: "2026-12-01" }] };
+  assert.equal(serviceStopPreview({ ...stopped, services: [running] }, running, "2026-12-22"), 420);
+  const { HorseAccount } = await import("../src/account-ui");
+  const { emptyState } = await import("../functions/src/domain");
+  const month = today.slice(0, 7), state = emptyState();
+  state.horses = [{ id: "h", name: "ريح", ownerId: "o", status: "boarding", entryDate: month + "-01", dueDate: month + "-01", boardingFee: 0, billingPolicy: "per_day", feeding: [],
+    services: [{ serviceId: "walk", name: "تمشية", billing: "monthly", history: [{ month, price: null, served: [{ price: 620, until: month + "-10" }, { price: 620, from: month + "-12", until: month + "-20", setOn: month + "-12" }] }] }] }];
+  const html = renderToStaticMarkup(createElement(HorseAccount, { state, horse: state.horses[0], canPay: false, onPay: async () => {} })).replace(/[⁦-⁩]/g, "");
+  const d = (day: string) => `${day}/${month.slice(5)}/${month.slice(0, 4)}`;
+  assert.ok(html.includes(`فترة تقديم الخدمة: من ${d("01")} إلى ${d("09")}، ومن ${d("12")} إلى ${d("19")}`), html.slice(0, 3000));
+});

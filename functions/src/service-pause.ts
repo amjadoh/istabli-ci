@@ -42,12 +42,12 @@ export const pausesOf = (entry: Row | undefined) => ((entry?.pauses || []) as Se
 export const pausedOn = (entry: Row | undefined, day: string) => pausesOf(entry).some((p) => p.from <= day && day <= p.to);
 
 /** أيام الإيقاف في شهر ضمن أيام الإقامة، وما يُخصم منها. */
-export function pauseInMonth(entry: Row | undefined, h: Row, month: string, from = "") {
+export function pauseInMonth(entry: Row | undefined, h: Row, month: string, from = "", until = "") {
   const stay = stayDates(h, month);
   let days = 0, deducted = 0;
   for (const day of stay) {
-    // إسطبلي (D-124): أيام قبل تاريخ بدء الخدمة ليست من أيامها، فلا يُخصم إيقافها.
-    if (from && day < from) continue;
+    // إسطبلي (D-124): أيام قبل تاريخ بدء الخدمة ليست من أيامها، فلا يُخصم إيقافها. وكذلك من يوم إيقافها النهائي (`until`، T-123).
+    if ((from && day < from) || (until && day >= until)) continue;
     const p = pausesOf(entry).find((x) => x.from <= day && day <= x.to);
     if (!p) continue;
     days++;

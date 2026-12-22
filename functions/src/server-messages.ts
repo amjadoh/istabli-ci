@@ -10,6 +10,7 @@ export const serverMessages = {
   serviceStartBeforeBooks: { ar: "تاريخ بدء الخدمة يسبق بداية الحسابات في الإسطبل", en: "The service start date is before the stable's accounting start." },
   serviceStartClosedMonth: { ar: "تاريخ بدء الخدمة يحتسب رسومًا في شهر مقفل؛ اختر تاريخًا في شهر مفتوح", en: "This service start date would add fees to a closed month. Choose a date in an open month." },
   serviceStartTooLate: { ar: "تاريخ بدء الخدمة لا يتجاوز نهاية الشهر القادم", en: "The service start date can't be later than the end of next month." },
+  serviceStartServedDays: { ar: "تاريخ بدء الخدمة يقع في أيام محتسبة قبل إيقافها؛ اختر يوم الإيقاف أو يومًا بعده", en: "This service start date falls on days already charged before the service was stopped. Choose the stop date or later." },
   serviceAlreadyChargedInMonth: { ar: "الخدمة محتسبة على هذا الخيل في شهر هذا التاريخ", en: "This service is already charged to this horse in that month." },
   "boardingStartBeforeArrivalMonth": {
     "ar": "بداية احتساب رسوم الإيواء لا تسبق شهر دخول الخيل",

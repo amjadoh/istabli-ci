@@ -16,7 +16,7 @@ import {
   BOARDING_SERVICE_ID, SERVICE_UNITS, SESSION_DURATIONS, BOOKING_WINDOW_DAYS, MAX_SERVICE_CHARGES,
   OPEN_BOOKING, addDays, bookingFee, bookingPolicy, bookingPrice, cents, generateSlots,
   ownsBooking, isLateCancellation, isPrivateHorse, lineTotal, perUsePrice, slotDocId, slotStart,
-  subscriptionPrice, subscribedPrice, upcomingService, serviceStartProblem, startedHistory, upcomingServiceBookings, validTime, visitorBalance, weekday, normalizePhone, overlaps, EXIT_CANCELS_BOOKING,
+  subscriptionPrice, subscribedPrice, upcomingService, serviceStartProblem, servedUntil, startedHistory, upcomingServiceBookings, validTime, visitorBalance, weekday, normalizePhone, overlaps, EXIT_CANCELS_BOOKING,
 } from "./services";
 
 export const serviceActions = new Set([
@@ -421,10 +421,11 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
           e.history = startedHistory(e.history, price!, starts.get(e.serviceId)!, today);
           return;
         }
-        // تعديل السعر يبقي تاريخ البدء المسجل في الشهر نفسه؛ والإيقاف يمحوه.
+        // تعديل السعر يبقي تاريخ البدء المسجل في الشهر نفسه. والإيقاف النهائي يبقي الأيام التي قُدّمت إلى أمس (T-123)، وما بعد الشهر لا يُحتسب.
         const same = e.history.find((x: Row) => x.month === month);
+        const served = e.billing !== "monthly" ? [] : price === null ? servedUntil(e, month, today) : same?.served || [];
         const kept = price !== null && same?.startDate ? { startDate: same.startDate, startSetOn: same.startSetOn } : {};
-        e.history = [...e.history.filter((x: Row) => x.month !== month), { month, price, ...kept }]
+        e.history = [...e.history.filter((x: Row) => x.month !== month), { month, price, ...kept, ...(served.length ? { served } : {}) }]
           .sort((x: Row, y: Row) => x.month.localeCompare(y.month));
       };
       for (const e of entries) {

@@ -27,6 +27,8 @@ export type AccountItem = {
   pause?: { days: number; deducted: number; rule: string };
   /** إسطبلي (D-124): تاريخ بدء الخدمة الشهرية إن وقع في شهر البند. */
   startDate?: string;
+  /** إسطبلي (T-123): أيام تقديم خدمة شهرية أُوقفت في شهر البند. */
+  served?: { from: string; to: string }[];
   /** إسطبلي (D-108): وقت إنشاء البند، لترتيب بندين بنفس الموعد (الأقدم إنشاء أول). */
   createdAt?: string;
 };
@@ -265,7 +267,7 @@ export function horseAccount(
     add({ id: `service_${line.serviceId}_${line.month}`, kind: "service", serviceId: line.serviceId,
       // إسطبلي (D-124): لا تُستحق قبل بدء الخدمة ولا قبل يوم تسجيلها، فلا تظهر متأخرة يوم الموافقة.
       dueDate: [cycleDueDate(h, line.month + "-01"), line.notDueBefore || ""].sort()[1], name: `${line.name} ${line.month}`,
-      amount: line.amount, paid: 0, remaining: 0, ...(line.pause ? { pause: line.pause } : {}), ...(line.startDate ? { startDate: line.startDate } : {}) });
+      amount: line.amount, paid: 0, remaining: 0, ...(line.pause ? { pause: line.pause } : {}), ...(line.startDate ? { startDate: line.startDate } : {}), ...(line.served ? { served: line.served } : {}) });
   for (const c of recordedCharges(h, horizon).filter((c) => !booksStart || businessDay(c.date) >= booksStart))
     add({ id: `service_charge_${c.id}`, kind: "service", serviceId: c.serviceId,
       dueDate: chargeDueDate(h, c.date), name: chargeLabel(c), amount: money(Number(c.amount)), paid: 0, remaining: 0,

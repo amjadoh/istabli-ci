@@ -2,22 +2,29 @@
 // الإسطبل: الافتراضي اليوم، وتحته رسوم شهر البدء بالدالة نفسها التي يحسب بها الكشف (monthlyServiceCharge).
 import type { Row } from "../functions/src/domain";
 import { businessDay } from "../functions/src/dates";
-import { lastServiceStart, monthlyServiceCharge, serviceStartOf, startedHistory, upcomingService } from "../functions/src/services";
+import { lastServiceStart, monthlyServiceCharge, servedUntil, serviceStartOf, startedHistory, upcomingService } from "../functions/src/services";
 import { DateInput } from "./date-input";
 import { displayAmount, displayDate, displayMonthName } from "./format";
 import { t } from "./i18n";
 
 export const serviceStartToday = () => businessDay(new Date().toISOString());
-/** رسوم شهر البدء لو بدأت الخدمة في `start` (للمعاينة قبل الحفظ). */
-export const serviceStartPreview = (horse: Row, price: number, start: string, today = serviceStartToday()) =>
+const entryOf = (horse: Row | undefined, serviceId = "") => ((horse?.services || []) as Row[]).find((e) => e.serviceId === serviceId);
+/** رسوم شهر البدء لو بدأت الخدمة في `start` (للمعاينة قبل الحفظ)، ومعها أيام قُدّمت في الشهر نفسه قبل إيقافها (T-123). */
+export const serviceStartPreview = (horse: Row, price: number, start: string, today = serviceStartToday(), serviceId = "") =>
   /^\d{4}-\d{2}-\d{2}$/.test(start) && Number.isFinite(price)
-    ? monthlyServiceCharge(horse, { id: "", billing: "monthly", history: startedHistory([], price, start, today) }, start.slice(0, 7)).cents / 100 : null;
-export function ServiceStartField({ horse, price, value, onChange, notBefore = "", name = "" }: { horse?: Row; price: number; value: string; onChange: (v: string) => void;
+    ? monthlyServiceCharge(horse, { id: "", billing: "monthly", pauses: entryOf(horse, serviceId)?.pauses, history: startedHistory(entryOf(horse, serviceId)?.history || [], price, start, today) }, start.slice(0, 7)).cents / 100 : null;
+/** إسطبلي (T-123): رسوم الشهر لو أُوقفت الخدمة اليوم: الأيام التي قُدّمت إلى أمس. */
+export const serviceStopPreview = (horse: Row, entry: Row, today = serviceStartToday()) => {
+  const month = today.slice(0, 7), served = servedUntil(entry, month, today);
+  return monthlyServiceCharge(horse, { ...entry, history: [...((entry.history || []) as Row[]).filter((x) => x.month < month), { month, price: null, served } as unknown as Row] }, month).cents / 100;
+};
+export function ServiceStartField({ horse, price, value, onChange, notBefore = "", name = "", serviceId = "" }: { horse?: Row; /** خدمة أُوقفت قبل: تبدأ من يوم إيقافها أو بعده، وأيامها السابقة في المعاينة. */ serviceId?: string; price: number; value: string; onChange: (v: string) => void;
   /** أقل تاريخ غير دخول الخيل (العرض المعدّل لا يبدأ قبل اليوم). */ notBefore?: string; name?: string }) {
-  const today = serviceStartToday(), amount = horse ? serviceStartPreview(horse, price, value, today) : null;
+  const today = serviceStartToday(), amount = horse ? serviceStartPreview(horse, price, value, today, serviceId) : null;
+  const stopped = ((entryOf(horse, serviceId)?.history || []) as Row[]).flatMap((x) => (x.served || []) as { until: string }[]).map((x) => x.until);
   return <div className="service-start">
     <label className="field"><span>{t("serviceStartDate")}{name && <> · <bdi dir="auto">{name}</bdi></>} <b>*</b></span>
-      <DateInput required min={[String(horse?.entryDate || ""), notBefore].sort()[1] || undefined} max={lastServiceStart(today)} value={value} onChange={(e) => onChange(e.target.value)} /></label>
+      <DateInput required min={[String(horse?.entryDate || ""), notBefore, ...stopped].sort().at(-1) || undefined} max={lastServiceStart(today)} value={value} onChange={(e) => onChange(e.target.value)} /></label>
     <p className="muted small">{t("serviceStartHint")}</p>
     {amount !== null && <p className="small service-start-preview" role="status">{t("serviceStartPreview", { month: displayMonthName(value.slice(0, 7)), amount: displayAmount(amount) })}</p>}
   </div>;

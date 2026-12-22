@@ -5,7 +5,7 @@ import { t as message, language, arabicHours } from "./i18n";
 import { describeServerMessage, renderServerMessage } from "../functions/src/server-messages";
 import { BOOKING_HORSE_NOT_YOURS, bookingConfirmProblem, bookingOwnerChanged } from "../functions/src/service-commands";
 import { CircleCheck } from "lucide-react";
-import { displayAmount, peopleCount, riyals } from "./format";
+import { displayAmount, displayMonthName, peopleCount, riyals } from "./format";
 /**
  * Services section: the stable's catalogue, horse services (monthly or per
  * use) and bookings for owners and visitors. Every write goes through the
@@ -30,7 +30,7 @@ import { confirmedBookingQuote, type BookingQuote } from "./booking-quote";
 import { StopReview } from "./booking-stop";
 import { Bidi } from "./bidi";
 import { ServicePauses } from "./service-pause-ui";
-import { ServiceStartField, ServiceStartLine, serviceStartToday } from "./service-start-ui";
+import { ServiceStartField, ServiceStartLine, serviceStartToday, serviceStopPreview } from "./service-start-ui";
 import { AttendanceBox, AttendanceButtons, FeeWaiverLine, RejectBox, WaiveFeeBox, canWaiveFee } from "./booking-confirm";
 import { BillingStartQuestion, InfoTip, billingStartDate, defaultBillingMonth } from "./billing-start";
 import { stableSetup } from "../functions/src/stable-setup";
@@ -845,8 +845,11 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
                 <span><Bidi text={x.name} /><small>{x.billing === "monthly" ? message("monthly") : message("perUse2")}</small></span></label>
               <DecimalInput min={0} aria-label={message("servicesuiText4", {value1: x.name})} disabled={draft[x.id] === undefined}
                 value={draft[x.id] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [x.id]: e.target.value }))} />
-              {added(x) && <ServiceStartField horse={horse} price={Number(draft[x.id])} value={starts[x.id] ?? serviceStartToday()} name={x.name}
+              {added(x) && <ServiceStartField horse={horse} price={Number(draft[x.id])} value={starts[x.id] ?? serviceStartToday()} name={x.name} serviceId={x.id}
                 onChange={(v) => setStarts((d) => ({ ...d, [x.id]: v }))} />}
+              {/* إسطبلي (T-123): إيقاف خدمة شهرية نهائيًا: رسوم ما قُدّم منها هذا الشهر تبقى، وتظهر قبل الحفظ. */}
+              {draft[x.id] === undefined && x.billing === "monthly" && current.filter(({ e }) => e.serviceId === x.id).map(({ e }) => (
+                <p key="stop" className="muted small service-stop" role="status">{message("serviceStopPreview", { month: displayMonthName(month), amount: money(serviceStopPreview(horse, e)) })}</p>))}
             </div>
           ))}
           <div className="svc-acts">

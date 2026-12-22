@@ -121,7 +121,8 @@ test("price change and stop apply from the current month only", () => {
   s = run(s, admin, "horse.services.save", { services: [] }, "h1", "2027-01-03T10:00:00Z");
   const a = horseAccount(s, s.horses[0], "2027-02-10");
   assert.deepEqual(a.items.filter((x) => x.kind === "service").map((x) => [x.id, x.amount]), [
-    ["service_pool_2026-11", 350], ["service_pool_2026-12", 500],
+    // إسطبلي (T-123، ٢٢ ديسمبر): أُوقفت 3 يناير بعد يومي خدمة، و«الشهر كاملًا» يبقي شهر الإيقاف. كان يناير يسقط كله، وهو ما غيّره القرار.
+    ["service_pool_2026-11", 350], ["service_pool_2026-12", 500], ["service_pool_2027-01", 500],
   ]);
 });
 

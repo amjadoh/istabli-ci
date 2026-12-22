@@ -11,7 +11,7 @@
  */
 import type { Actor, Row, State } from "./domain";
 import { businessDay } from "./dates";
-import { stayDays, boardingTerms } from "./boarding";
+import { boardingTerms } from "./boarding";
 import { monthlyServiceCents, monthDaysOf, pauseInMonth, pauseNote, stayDates } from "./service-pause";
 
 export const BOARDING_SERVICE_ID = "boarding";
@@ -97,15 +97,47 @@ export const subscribedPrice = (entry: Row, month: string): number | null => {
   const now = subscriptionPrice(entry, month), next = now === null ? upcomingService(entry, month) : null;
   return next ? Number(next.price) : now;
 };
-/** إسطبلي (D-124): رسوم الخدمة الشهرية في شهر، دالة واحدة للكشف والتقرير والمعاينات. الأيام المحتسبة: أيام الإقامة من تاريخ بدء الخدمة. */
-export function monthlyServiceCharge(h: Row, entry: Row, month: string) {
-  const price = subscriptionPrice(entry, month) ?? 0, start = serviceStartOf(entry, month);
-  const from = start && String(start.startDate).slice(0, 7) === month ? String(start.startDate) : "";
-  const days = from ? [...stayDates(h, month)].filter((d) => d >= from).length : stayDays(h, month);
+/** إسطبلي (T-123، D-124): فترة قُدّمت فيها الخدمة ثم أُوقفت، محفوظة على سطر شهر الإيقاف (`served`): من `from` (أو أول الشهر) إلى اليوم الذي
+ *  قبل `until` (يوم الإيقاف لا يُحتسب، كيوم الخروج D-106). سطر قديم بلا `served` يبقى على حسابه. */
+export type ServedSpan = { price: number; until: string; from?: string; setOn?: string };
+const servedIn = (entry: Row | undefined, month: string) =>
+  (((entry?.history || []) as Row[]).find((x) => x.month === month)?.served || []) as ServedSpan[];
+/** فترات الخدمة في الشهر بعد إيقافها اليوم: ما سبق، والفترة السارية إلى أمس. خدمة لم تبدأ بعد، أو أُوقفت يوم بدئها، بلا فترة. */
+export function servedUntil(entry: Row, month: string, today: string): ServedSpan[] {
+  const price = subscriptionPrice(entry, month), start = serviceStartOf(entry, month), before = servedIn(entry, month);
+  const from = start && String(start.startDate) > month + "-01" ? String(start.startDate) : month + "-01";
+  if (price === null || from >= today) return before;
+  return [...before, { price, until: today, ...(start && String(start.startDate).slice(0, 7) === month ? { from: String(start.startDate) } : {}),
+    ...(start?.startSetOn ? { setOn: String(start.startSetOn) } : {}) }];
+}
+/** إسطبلي (D-124): رسوم الخدمة الشهرية في شهر، دالة واحدة للكشف والتقرير والمعاينات. الأيام المحتسبة: أيام الإقامة من تاريخ بدء الخدمة إلى إيقافها.
+ *  - «بعدد أيام الإقامة»: أيام كل فترة بسعرها (فترتان بسعر واحد تُجمعان ثم تُقرّبان مرة).
+ *  - «الشهر كاملًا»: الشهر مرة واحدة بآخر سعر، ولو أُوقفت فيه أو رجعت. بلا أي يوم خدمة: صفر.
+ *  `undatedFrom`: بداية احتساب الإيواء؛ فترة بلا تاريخ بدء لا تُحتسب قبل شهرها. */
+export function monthlyServiceCharge(h: Row, entry: Row, month: string, undatedFrom = "") {
+  const current = subscriptionPrice(entry, month), start = serviceStartOf(entry, month), stay = [...stayDates(h, month)];
+  const spans = [...servedIn(entry, month).map((x) => ({ price: Number(x.price), from: x.from || "", until: x.until, setOn: x.setOn || "", dated: !!x.setOn })),
+    ...(current === null ? [] : [{ price: current, from: start && String(start.startDate).slice(0, 7) === month ? String(start.startDate) : "", until: "",
+      setOn: String(start?.startSetOn || ""), dated: !!start }])]
+    .filter((x) => x.dated || !undatedFrom || month >= undatedFrom.slice(0, 7))
+    .map((x) => ({ ...x, days: stay.filter((d) => d >= x.from && (!x.until || d < x.until)) })).filter((x) => x.days.length);
+  const days = spans.reduce((n, x) => n + x.days.length, 0), price = spans.at(-1)?.price ?? current ?? 0, full = monthDaysOf(month);
   // إسطبلي (الجولة ٣٠، م٧-١): «تُخصم أيام الإيقاف» تطرح أيام الإيقاف من الأيام المحتسبة، بالهللة كـ«بعدد أيام الإقامة».
-  const paused = pauseInMonth(entry, h, month, from);
-  return { price, days, start, paused,
-    cents: monthlyServiceCents(cents(price), monthDaysOf(month), days, boardingTerms(h, month).policy === "per_day", paused.deducted) };
+  const pausedIn = (list: typeof spans) => list.map((x) => pauseInMonth(entry, h, month, x.from, x.until))
+    .reduce((n, p) => ({ days: n.days + p.days, deducted: n.deducted + p.deducted }), { days: 0, deducted: 0 });
+  let paused = pausedIn(spans), amount = 0;
+  if (boardingTerms(h, month).policy === "per_day") {
+    for (const each of new Set(spans.map((x) => x.price))) {
+      const same = spans.filter((x) => x.price === each);
+      amount += monthlyServiceCents(cents(each), full, same.reduce((n, x) => n + x.days.length, 0), true, pausedIn(same).deducted);
+    }
+  } else if (days && !(paused.deducted > 0 && paused.deducted >= days)) {
+    // أيام الإيقاف المخصومة تُطرح ولو أُوقفت الخدمة نهائيًا أثناءها، فلا يزيد الإيقاف النهائي ما على المالك.
+    const from = spans[0].from;
+    paused = pauseInMonth(entry, h, month, from);
+    amount = monthlyServiceCents(cents(price), full, stay.filter((d) => d >= from).length, false, paused.deducted);
+  }
+  return { price, days, spans, paused, cents: amount };
 }
 export const SERVICE_START_INVALID = "حدد تاريخ بدء الخدمة";
 export const SERVICE_START_BEFORE_ENTRY = "تاريخ بدء الخدمة يسبق دخول الخيل إلى الإسطبل";
@@ -113,6 +145,7 @@ export const SERVICE_START_ABSENT = "الخيل لم يكن في الإسطبل 
 export const SERVICE_START_BEFORE_BOOKS = "تاريخ بدء الخدمة يسبق بداية الحسابات في الإسطبل";
 export const SERVICE_START_CLOSED = "تاريخ بدء الخدمة يحتسب رسومًا في شهر مقفل؛ اختر تاريخًا في شهر مفتوح";
 export const SERVICE_START_TOO_LATE = "تاريخ بدء الخدمة لا يتجاوز نهاية الشهر القادم";
+export const SERVICE_START_SERVED = "تاريخ بدء الخدمة يقع في أيام محتسبة قبل إيقافها؛ اختر يوم الإيقاف أو يومًا بعده";
 export const SERVICE_ALREADY_CHARGED = "الخدمة محتسبة على هذا الخيل في شهر هذا التاريخ";
 /** آخر تاريخ يُقبل لبدء الخدمة: نهاية الشهر القادم. */
 export const lastServiceStart = (today: string) => `${monthAfter(today.slice(0, 7))}-${String(monthDaysOf(monthAfter(today.slice(0, 7)))).padStart(2, "0")}`;
@@ -127,11 +160,16 @@ export function serviceStartProblem(h: Row, entry: Row | undefined, start: unkno
   if (closed.some((m) => m >= start.slice(0, 7))) return SERVICE_START_CLOSED;
   if (!stayDates(h, start.slice(0, 7)).has(start)) return SERVICE_START_ABSENT;
   if (entry && subscriptionPrice(entry, start.slice(0, 7)) !== null) return SERVICE_ALREADY_CHARGED;
+  // إسطبلي (T-123): لا تتداخل فترتان: الفترة الجديدة من يوم الإيقاف أو بعده.
+  if (((entry?.history || []) as Row[]).some((x) => ((x.served || []) as ServedSpan[]).some((p) => p.until > start))) return SERVICE_START_SERVED;
   return "";
 }
-/** إسطبلي (D-124): سجل السعر بعد بدء الخدمة في `start`: يبدأ سطرًا جديدًا في شهر البدء، وما قبله كما هو. */
-export const startedHistory = (history: Row[], price: number, start: string, today: string): Row[] =>
-  [...history.filter((x) => x.month < start.slice(0, 7)), { month: start.slice(0, 7), price, startDate: start, startSetOn: today } as unknown as Row];
+/** إسطبلي (D-124): سجل السعر بعد بدء الخدمة في `start`: يبدأ سطرًا جديدًا في شهر البدء، وما قبله كما هو. وفترة قُدّمت في الشهر نفسه
+ *  قبل إيقافها (`served`) تبقى محتسبة (T-123). */
+export function startedHistory(history: Row[], price: number, start: string, today: string): Row[] {
+  const month = start.slice(0, 7), served = history.find((x) => x.month === month)?.served;
+  return [...history.filter((x) => x.month < month), { month, price, startDate: start, startSetOn: today, ...(served?.length ? { served } : {}) } as unknown as Row];
+}
 export const horseSubscription = (h: Row, serviceId: string) =>
   ((h.services || []) as Row[]).find((x) => x.serviceId === serviceId);
 
@@ -152,7 +190,9 @@ const monthAfter = (m: string) => {
 /** إسطبلي (الجولة ٣٠، م٧-١): `pause` أيام الإيقاف في الشهر وما خُصم منها، ليظهر الاختيار في كشف مالك الخيل. */
 export type MonthlyLine = { serviceId: string; name: string; month: string; amount: number; pause?: { days: number; deducted: number; rule: string };
   /** إسطبلي (D-124): تاريخ بدء الخدمة إن وقع في هذا الشهر، وأقرب يوم تُستحق فيه (بدؤها أو يوم تسجيلها). */
-  startDate?: string; notDueBefore?: string };
+  startDate?: string; notDueBefore?: string;
+  /** إسطبلي (T-123): أيام تقديم الخدمة في شهر أُوقفت فيه (من وإلى، شاملين). */
+  served?: { from: string; to: string }[] };
 /** Monthly subscriptions charged for each month the horse stays, up to `stop`.
  *  إسطبلي (الجولة ٢٦، ح-8، قرار ٢٨ نوفمبر ٢ب): الخدمة الشهرية تتبع الإيواء: لا تُحسب قبل بداية الاحتساب (`from`)،
  *  وفي «بعدد أيام الإقامة» تُجزّأ بأيام الإقامة في شهر الدخول والخروج. */
@@ -163,12 +203,13 @@ export function monthlyServiceLines(h: Row, stop: string, from = ""): MonthlyLin
     if (entry.billing !== "monthly" || !entry.history?.length) continue;
     let month = [...entry.history].map((x: Row) => x.month).sort()[0];
     for (let i = 0; i < 1200 && `${month}-01` <= stop; i++, month = monthAfter(month)) {
-      const { price, days, start, paused, cents: amount } = monthlyServiceCharge(h, entry, month);
       // إسطبلي (D-124): تاريخ بدء محدد يغلب بداية احتساب الإيواء؛ وبلا تاريخ تتبع الخدمة الإيواء كما كانت.
-      if (price <= 0 || days <= 0 || (!start && from && month < from.slice(0, 7))) continue;
-      const note = pauseNote(paused), startDate = start && String(start.startDate).slice(0, 7) === month ? String(start.startDate) : "";
+      const { price, spans, paused, cents: amount } = monthlyServiceCharge(h, entry, month, from);
+      if (!spans.length || (price <= 0 && amount <= 0)) continue;
+      const note = pauseNote(paused), startDate = spans[0].from, notDueBefore = spans.flatMap((x) => [x.setOn && x.from, x.setOn]).sort().at(-1);
       out.push({ serviceId: entry.serviceId, name: entry.name, month, amount: fromCents(amount), ...(note ? { pause: note } : {}),
-        ...(startDate ? { startDate } : {}), ...(start ? { notDueBefore: [startDate, String(start.startSetOn || "")].sort()[1] } : {}) });
+        ...(startDate ? { startDate } : {}), ...(notDueBefore ? { notDueBefore } : {}),
+        ...(spans.some((x) => x.until) ? { served: spans.map((x) => ({ from: x.days[0], to: x.days.at(-1)! })) } : {}) });
     }
   }
   return out;

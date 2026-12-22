@@ -57,7 +57,7 @@ export function ServiceRequestCard({request:r,actor,act,horse}:{request:Row;acto
     <p>{priceText(r,r.agreedPrice??r.offeredPrice??r.requestedPrice)}</p>{r.schedule && <p>{scheduleLabel(r.schedule)}</p>}
     {monthly && startShown && <p>{t("serviceStartsOn",{date:displayDate(startShown)})}</p>}
     {r.frequency && <p>{r.frequency}</p>}{r.notes && <p><bdi dir="auto">{r.notes}</bdi></p>}
-    {r.status==="pending" && isManager && <>{monthly && <ServiceStartField horse={horse} price={Number(edit?price:r.requestedPrice)} value={start} onChange={setStart} notBefore={edit?serviceStartToday():""}/>}
+    {r.status==="pending" && isManager && <>{monthly && <ServiceStartField horse={horse} price={Number(edit?price:r.requestedPrice)} value={start} onChange={setStart} notBefore={edit?serviceStartToday():""} serviceId={r.serviceId}/>}
       {!edit?<div className="actions">
       <button className="button" disabled={busy || (monthly && !start)} onClick={()=>void run("approve")}>{t("approveAndEnable")}</button>
       <button className="button outline" disabled={busy} onClick={()=>setEdit(true)}>{t("editOffer")}</button>

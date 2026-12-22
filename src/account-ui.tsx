@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { language, t } from "./i18n";
 import { DateInput } from "./date-input";
 import { DecimalInput } from "./decimal-input";
 import { FINANCE } from "./i18n/finance";
@@ -427,7 +427,9 @@ export function HorseAccount({
                     {/* إسطبلي (الجولة ٣٠، م٧-١): الخدمة الموقوفة أيامًا واختيار رسومها، لمالك الخيل ولمالك الإسطبل. */}
                     {x.pause && <small className="muted account-pause" data-pause-rule={x.pause.rule}> · {servicePauseText(x.pause)}</small>}
                     {/* إسطبلي (D-124): شهر بدء الخدمة يذكر تاريخ البدء الذي احتُسبت منه. */}
-                    {x.startDate && <small className="muted account-service-start"> · {t("serviceStartsOn", { date: displayDate(x.startDate) })}</small>}
+                    {x.startDate && !x.served && <small className="muted account-service-start"> · {t("serviceStartsOn", { date: displayDate(x.startDate) })}</small>}
+                    {/* إسطبلي (T-123): خدمة أُوقفت في الشهر: أيام تقديمها. */}
+                    {x.served && <small className="muted account-service-served"> · {t("serviceServedDays", { periods: x.served.map((p) => t("serviceServedPeriod", { from: displayDate(p.from), to: displayDate(p.to) })).join(language === "ar" ? "، و" : ", then ") })}</small>}
                   </b>
                   <span className={`pill ${x.remaining && x.dueDate < today ? "red" : ""}`}>
                     {!x.remaining
