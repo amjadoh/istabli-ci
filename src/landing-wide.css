@@ -1,0 +1,246 @@
+/* إسطبلي: الصفحة الرئيسية قبل الدخول على الحاسب (src/landing-wide.tsx و src/landing-explorer.tsx)، بشكل موقع لا تطبيق:
+   أقسام بعرض النافذة ومحتوى في الوسط (١١٢٠)، خلفيات هادئة متناوبة، عناوين كبيرة، وخطوط فاصلة بدل البطاقات.
+   تُعرض في نسخة المتصفح العريضة فقط، فكل القواعد مشروطة بـ html.wide-web وعرض ١٠٢٤ فأكثر. شاشة الجوال (landing.css) لا تتأثر.
+   الألوان من متغيرات الهوية (brand.json)، والظلال دافئة بلون الحبر. إسطبلي (الجولة ٢٨): لا رمادي ولا فضي؛ الشريط الختامي بلون «قهوة» #1E140D
+   في المظهرين، وصورة الخيل فيه تذوب في لونه (mix-blend-mode: lighten وتدرج من جهة النص).
+   وصور خيل الإسطبل (public/horses): رأس الحصان الذي رُسم منه الشعار في إطار الحذوة بالتعريف، وشريط «من إسطبلنا»، وصورة الدعوة الختامية. */
+@media (min-width: 1024px) {
+  html.wide-web .landing-wide { max-width: none; margin: 0; padding: 0; text-align: start; }
+  html.wide-web .landing-wide :where(h1, h2, h3, p, ul, ol, figure) { margin: 0; }
+  html.wide-web .landing-wide :where(ul, ol) { padding: 0; list-style: none; }
+  html.wide-web .landing-wide .button { width: auto; margin: 0; cursor: pointer; }
+  /* كل قسم بعرض النافذة، ومحتواه في عمود وسطه ١١٢٠. */
+  html.wide-web .landing-wide > * { padding-inline: max(40px, calc((100% - 1120px) / 2)); box-sizing: border-box; }
+
+  /* ---- التعريف: النص في جهة البداية، وفي الجهة الأخرى شاشة نسخة المتصفح الحقيقية في إطار متصفح، على خلفية كريمية هادئة (قهوة في الداكن). ---- */
+  html.wide-web .lw-hero { display: grid; grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr); align-items: center; gap: clamp(36px, 4.4vw, 64px); padding-block: clamp(56px, 6.5vw, 96px) clamp(72px, 8vw, 116px);
+    background: radial-gradient(90% 120% at 12% -10%, var(--metal-top), transparent 62%), radial-gradient(60% 90% at 100% 110%, color-mix(in srgb, var(--metal-edge) 16%, transparent), transparent 70%), linear-gradient(180deg, var(--surface-2), var(--paper)); }
+  html.wide-web .lw-eyebrow { display: inline-flex; align-items: center; gap: 10px; padding-block: 6px; padding-inline: 6px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 14px; font-weight: 600; }
+  html.wide-web .lw-hero-logo { display: block; width: auto; height: 190px; margin-bottom: 18px; }
+  html.wide-web .lw-eyebrow { padding-inline: 16px; }
+  html.wide-web .lw-hero h1 { margin-top: 24px; font-size: clamp(40px, 3.9vw, 60px); line-height: 1.32; font-weight: 800; letter-spacing: -0.8px; text-wrap: balance; }
+  html.wide-web .lw-lead { margin-top: 20px; max-width: 32em; font-size: clamp(17px, 1.3vw, 18.5px); line-height: 2; }
+  html.wide-web .lw-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  html.wide-web .lw-hero-actions .button { min-height: 58px !important; padding: 12px 26px; border-radius: 16px; font-size: 16.5px; }
+  html.wide-web .lw-note { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 30px; font-size: 14.5px; }
+  html.wide-web .lw-note li { display: inline-flex; align-items: center; gap: 7px; line-height: 1.8; }
+  html.wide-web .lw-devices { position: relative; padding-top: 38%; }
+  /* إسطبلي (الجولة ٢٨): رأس الحصان الذي رُسم منه الشعار في إطار على شكل الحذوة (قوس من أعلى وخط رفيع حوله كخط الشعار)،
+     في جهة النهاية خلف إطار المتصفح الذي يطل من أمامه. الرأس يتجه إلى خارج الصفحة، والإطار يبدأ تحت الأنف (٣٨٪ من العرض) فلا يغطيه (يُعكس في الإنجليزية). */
+  html.wide-web .lw-hero-photo { position: absolute; top: 0; inset-inline-end: 0; width: 40%; aspect-ratio: 4 / 5; }
+  html.wide-web .lw-hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50% 50% 22px 22px / 40% 40% 22px 22px; box-shadow: 0 30px 60px -30px rgba(43, 26, 16, 0.45); }
+  html.wide-web .lw-hero-photo::before { content: ""; position: absolute; inset: -12px -12px 18% -12px; border: 1.5px solid var(--brand-edge); border-bottom: 0; border-radius: 50% 50% 0 0 / 44% 44% 0 0; opacity: 0.6; pointer-events: none; }
+  html.wide-web[dir="ltr"] .lw-hero-photo img { transform: scaleX(-1); }
+  html.wide-web .lw-devices > .lw-browser { position: relative; z-index: 1; width: clamp(480px, 82%, 100%); }
+  /* إطار المتصفح (للتعريف وللمستكشف): شريط علوي بثلاث نقاط وخانة عنوان، ثم اللقطة بنسبتها ١٢٨٠×٨٠٠ بلا مدّ. */
+  html.wide-web :is(.lw-browser, .lw-screen) { overflow: hidden; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--metal-edge) 55%, var(--line)); background: #1c120c; box-shadow: 0 40px 90px #2b1a1040, 0 8px 24px #2b1a1026; }
+  html.wide-web .lw-browser-bar { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; background: linear-gradient(180deg, #493629, #332318); border-bottom: 1px solid #413023; direction: ltr; }
+  html.wide-web .lw-browser-bar i { width: 8px; height: 8px; border-radius: 50%; background: #806c5c; }
+  html.wide-web .lw-browser-bar span { flex: 1; max-width: 240px; height: 14px; margin-inline: auto; border-radius: 7px; background: #1c120c; }
+  html.wide-web .lw-browser img { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 800; }
+
+  /* ---- الأقسام: إيقاع عمودي واسع، خط فاصل رفيع، وخلفيتان هادئتان بالتناوب. ---- */
+  html.wide-web .lw-section { padding-block: clamp(76px, 8vw, 116px); border-top: 1px solid var(--line); background: var(--paper); }
+  html.wide-web :is(.lw-explorer, .lw-privacy, .lw-mobile) { background: var(--surface-2); }
+  html.wide-web .lw-section[id] { scroll-margin-top: 0; }
+  html.wide-web .lw-kicker { margin-bottom: 10px; font-size: 14px; font-weight: 800; letter-spacing: 0.4px; }
+  html.wide-web .lw-section-head { max-width: 46em; margin: 0 auto 48px; text-align: center; }
+  html.wide-web .lw-section :is(.lw-section-head h2, .lw-explorer-title), html.wide-web .lw-explorer > h2 { font-size: clamp(32px, 3vw, 42px); line-height: 1.45; font-weight: 800; letter-spacing: -0.5px; text-wrap: balance; }
+  html.wide-web .lw-section-head p:not(.lw-kicker) { margin-top: 12px; font-size: 17.5px; line-height: 2; }
+  html.wide-web .lw-section-more { display: flex; justify-content: center; margin-top: 40px; }
+  html.wide-web .landing-wide .lw-section-more .button { min-height: 54px !important; min-width: 240px; padding: 12px 28px; border-radius: 16px; font-size: 16px; text-decoration: none; }
+  html.wide-web .landing-wide h3 { font-size: 21px; line-height: 1.6; font-weight: 800; }
+
+  /* ---- مستكشف التطبيق: تبويبات الحسابات بخط سفلي، ثم قائمة الإمكانات بجهة، وبالجهة الأخرى شاشة نسخة المتصفح كبيرة في إطار متصفح وتحتها وصفها. ---- */
+  html.wide-web .lw-explorer > .lw-kicker { text-align: center; }
+  html.wide-web .lw-explorer > h2 { text-align: center; }
+  html.wide-web .lw-explore-lead { max-width: 42em; margin: 12px auto 40px; text-align: center; font-size: 17.5px; line-height: 2; }
+  html.wide-web .lw-audiences { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0 0 32px; border-bottom: 1px solid var(--line); }
+  html.wide-web .lw-audiences > button { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; min-width: 0; padding: 14px 16px 18px; border: 0; border-radius: 14px 14px 0 0; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+  html.wide-web .lw-audiences > button::after { content: ""; position: absolute; inset-inline: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: transparent; }
+  html.wide-web .lw-audiences > button[aria-selected="true"]::after { background: var(--ink); }
+  html.wide-web .lw-audiences > button:hover { background: var(--paper); }
+  html.wide-web .lw-audiences > button:focus-visible, html.wide-web .lw-cap:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: -2px; }
+  html.wide-web .lw-audience-art { flex: none; width: 48px; height: 48px; border-radius: 50%; overflow: hidden; border: 1px solid var(--line); }
+  html.wide-web .lw-audience-art img { display: block; width: 100%; height: 100%; object-fit: cover; filter: sepia(0.55) saturate(0.75) contrast(1.02); }
+  html.wide-web .lw-audiences > button[aria-selected="true"] .lw-audience-art img { filter: none; }
+  html.wide-web .lw-audience-name { display: grid; gap: 1px; min-width: 0; }
+  html.wide-web .lw-audience-name b { font-size: 18px; font-weight: 600; line-height: 1.6; }
+  html.wide-web .lw-audiences > button[aria-selected="true"] .lw-audience-name b { font-weight: 800; }
+  html.wide-web .lw-audience-name small { font-size: 13.5px; line-height: 1.6; }
+  html.wide-web .lw-explore-panel { display: grid; grid-template-columns: minmax(240px, 296px) minmax(0, 1fr); gap: clamp(24px, 3vw, 44px); align-items: stretch; }
+  html.wide-web .lw-cap-side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  html.wide-web .lw-caps { display: grid; }
+  html.wide-web .lw-cap { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 58px !important; padding: 10px 12px; overflow: hidden; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 15.5px; font-weight: 600; line-height: 1.6; text-align: start; cursor: pointer; }
+  html.wide-web .lw-cap:hover { background: var(--paper); }
+  html.wide-web .lw-cap[aria-selected="true"] { background: var(--paper); font-weight: 800; box-shadow: inset 3px 0 0 var(--ink); }
+  html.wide-web[dir="rtl"] .lw-cap[aria-selected="true"] { box-shadow: inset -3px 0 0 var(--ink); }
+  html.wide-web .lw-cap-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+  html.wide-web .lw-cap-name { min-width: 0; }
+  /* شريط التقدم على الإمكانية الظاهرة: هو مؤقت الانتقال التلقائي (٦ ثوانٍ)، ويتوقف معه. */
+  html.wide-web .lw-progress { position: absolute; bottom: -1px; inset-inline-start: 0; width: 0; height: 3px; background: var(--brand-edge); animation: lw-progress 6s linear forwards; }
+  html.wide-web .lw-explorer[data-auto="paused"] .lw-progress { animation-play-state: paused; }
+  html.wide-web .landing-wide .lw-explore-cta { width: 100%; min-height: 54px !important; border-radius: 16px; font-size: 15.5px; }
+  html.wide-web .lw-explore-stage { display: grid; gap: 28px; align-content: start; min-width: 0; }
+  html.wide-web .lw-explore-stage:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 6px; border-radius: 14px; }
+  html.wide-web .lw-screen { box-shadow: 0 30px 70px #2b1a1033, 0 6px 18px #2b1a101f; }
+  /* الشاشات فوق بعضها بالنسبة نفسها، وتتبدل بتلاشٍ متقاطع. */
+  html.wide-web .lw-screen-view { position: relative; aspect-ratio: 1280 / 800; }
+  html.wide-web .lw-screen-view img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; }
+  html.wide-web .lw-screen-view img[data-active] { opacity: 1; }
+  html.wide-web .lw-stage-copy { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 3vw, 48px); align-items: start; min-width: 0; min-height: 176px; }
+  html.wide-web .landing-wide .lw-stage-copy h3 { font-size: clamp(22px, 2vw, 27px); line-height: 1.5; letter-spacing: -0.3px; }
+  html.wide-web .lw-stage-text { margin-top: 10px; font-size: 16.5px; line-height: 2; }
+  html.wide-web .lw-points-label { margin-bottom: 10px; font-size: 13.5px; font-weight: 800; line-height: 1.6; letter-spacing: 0.3px; }
+  html.wide-web .lw-points { display: grid; gap: 8px; }
+  html.wide-web .lw-points li { display: flex; align-items: flex-start; gap: 10px; font-size: 15.5px; line-height: 1.85; }
+  html.wide-web .lw-points svg { margin-top: 6px; }
+  html.wide-web .lw-sample-note { margin-top: 22px; text-align: center; font-size: 13.5px; line-height: 1.8; }
+
+  /* ---- إسطبلات من الدليل العام: بطاقات حقيقية خفيفة (حتى ست) في ثلاثة أعمدة. ---- */
+  html.wide-web .lw-stable-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  html.wide-web .lw-stable { display: flex; align-items: flex-start; gap: 16px; height: 100%; box-sizing: border-box; padding: 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); text-decoration: none; }
+  html.wide-web .lw-stable:hover { border-color: var(--brand-edge); }
+  html.wide-web .lw-stable-copy { display: grid; gap: 8px; justify-items: start; min-width: 0; }
+  html.wide-web .lw-stable-copy b { font-size: 18px; font-weight: 800; line-height: 1.6; overflow-wrap: anywhere; }
+  html.wide-web .landing-wide .lw-stable .pill { padding: 3px 12px; font-size: 12.5px; line-height: 1.7; }
+  html.wide-web .lw-stable-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.9; overflow-wrap: anywhere; }
+  html.wide-web .landing-wide :is(.lw-stable, .lw-know):focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 3px; }
+
+  /* ---- الخصوصية وفصل البيانات: العنوان والروابط بجهة، وست حقائق مفتوحة بخط فاصل بالجهة الأخرى. ---- */
+  html.wide-web .lw-privacy { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 2fr); gap: clamp(32px, 4vw, 64px); align-items: start; }
+  html.wide-web .lw-privacy-head { display: grid; gap: 14px; justify-items: start; }
+  html.wide-web .lw-privacy-head .lw-kicker { margin-bottom: 0; }
+  html.wide-web .lw-privacy-head h2 { font-size: clamp(30px, 2.8vw, 40px); line-height: 1.45; font-weight: 800; letter-spacing: -0.5px; text-wrap: balance; }
+  html.wide-web .lw-privacy-head p:not(.lw-kicker) { font-size: 17.5px; line-height: 2; }
+  html.wide-web .lw-privacy-head .legal-links { gap: 8px 20px; font-size: 15px; }
+  html.wide-web .lw-privacy-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 32px; }
+  html.wide-web .lw-fact { display: grid; gap: 10px; align-content: start; padding-top: 22px; border-top: 1px solid color-mix(in srgb, var(--metal-edge) 45%, var(--line)); }
+  html.wide-web .lw-fact-icon { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 4px; border-radius: 12px; border: 1px solid var(--brand-edge); background: var(--paper); }
+  html.wide-web .landing-wide .lw-fact h3 { font-size: 18px; line-height: 1.7; }
+  html.wide-web .lw-fact p { font-size: 15.5px; line-height: 2; }
+
+  /* ---- شريط «معرفة الخيل»: ثلاثة أعمدة مفتوحة مرقّمة تفتح مقالاتها. ---- */
+  html.wide-web .lw-know-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; counter-reset: lw-know; }
+  html.wide-web .lw-know { display: flex; flex-direction: column; gap: 12px; height: 100%; box-sizing: border-box; padding-top: 24px; border-top: 2px solid var(--ink); color: var(--ink); text-decoration: none; counter-increment: lw-know; }
+  html.wide-web .lw-know::before { content: counter(lw-know, decimal-leading-zero); font-size: 14px; font-weight: 800; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+  html.wide-web .landing-wide .lw-know h3 { font-size: 23px; line-height: 1.55; letter-spacing: -0.2px; }
+  html.wide-web .lw-know p { flex: 1; font-size: 16px; line-height: 2; }
+  html.wide-web .lw-know-more { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; }
+  html.wide-web .lw-know:hover .lw-know-more { text-decoration: underline; text-underline-offset: 5px; }
+
+  /* ---- أسئلة شائعة: قائمة مفتوحة بخطوط فاصلة. ---- */
+  html.wide-web .lw-faq-list { max-width: 860px; margin-inline: auto; border-top: 1px solid color-mix(in srgb, var(--metal-edge) 45%, var(--line)); }
+  html.wide-web .lw-faq-list details { border-bottom: 1px solid color-mix(in srgb, var(--metal-edge) 45%, var(--line)); }
+  html.wide-web .lw-faq-list summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; padding: 14px 8px; list-style: none; cursor: pointer; font-size: 19px; font-weight: 800; line-height: 1.7; }
+  html.wide-web .lw-faq-list summary::-webkit-details-marker { display: none; }
+  html.wide-web .lw-faq-list summary::after { content: "+"; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); font-size: 22px; font-weight: 400; line-height: 1; }
+  html.wide-web .lw-faq-list details[open] summary::after { content: "−"; }
+  html.wide-web .lw-faq-list summary:hover::after { border-color: var(--brand-edge); }
+  html.wide-web .lw-faq-list summary:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 2px; border-radius: 12px; }
+  html.wide-web .lw-faq-list details p { padding: 0 8px 26px; max-width: 46em; font-size: 16.5px; line-height: 2.05; }
+
+  /* ---- «إسطبلي على جوالك»: المكان الوحيد لشاشات الجوال (أربعة إطارات بنسبة اللقطة، بلا مدّ)، ورابط المتجر بعد نشره فقط. ---- */
+  html.wide-web .lw-phone-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 3vw, 44px); max-width: 1040px; margin-inline: auto; }
+  html.wide-web .lw-phone-row li { display: grid; gap: 18px; justify-items: center; align-content: start; text-align: center; }
+  html.wide-web .lw-phone-frame { display: block; width: 100%; max-width: 212px; aspect-ratio: 585 / 1266; overflow: hidden; border-radius: 30px; border: 6px solid var(--task-box, #6a5646); background: #21160f; box-shadow: 0 26px 60px #2b1a1047; }
+  html.wide-web .lw-phone-frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  html.wide-web .lw-phone-row b { font-size: 16.5px; font-weight: 800; line-height: 1.6; }
+  html.wide-web .lw-android-card { display: flex; align-items: center; justify-content: space-between; gap: 40px; max-width: 860px; margin: 56px auto 0; padding: 32px 40px; border: 1px solid var(--line); border-radius: 24px; background: var(--paper); }
+  html.wide-web .lw-android-copy { display: grid; gap: 16px; justify-items: start; }
+  html.wide-web .lw-android-copy p { display: flex; align-items: flex-start; gap: 10px; font-size: 17px; line-height: 2; }
+  html.wide-web .lw-android-copy svg { margin-top: 7px; }
+  html.wide-web .lw-qr { flex: none; display: grid; gap: 10px; justify-items: center; text-align: center; font-size: 13px; }
+  html.wide-web .lw-qr svg { display: block; border-radius: 14px; border: 1px solid var(--line); }
+
+  /* ---- «من إسطبلنا»: شريط صور خيل الإسطبل بين الأقسام، صورة عريضة وثلاث طولية بارتفاع واحد، والثانية والرابعة أنزل قليلًا (إيقاع هادئ). ---- */
+  html.wide-web .lw-gallery { padding-block: clamp(56px, 6vw, 88px) clamp(80px, 8vw, 116px); border-top: 1px solid var(--line); background: var(--paper); }
+  html.wide-web .lw-gallery-list { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: clamp(14px, 1.6vw, 22px); }
+  html.wide-web .lw-gallery-list li { height: clamp(240px, 23vw, 300px); overflow: hidden; border-radius: 22px; box-shadow: 0 26px 50px -30px rgba(43, 26, 16, 0.5); }
+  html.wide-web .lw-gallery-list li:nth-child(even) { transform: translateY(28px); }
+  html.wide-web .lw-gallery-list img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  html.wide-web .lw-gallery-list [data-photo="bay-standing"] img { object-position: 42% 50%; }
+
+  /* ---- الدعوة الختامية: شريط «قهوة» بعرض النافذة في المظهرين، وصورة الخيل كبيرة تذوب في خلفيته من جهة النص (بلا نص فوقها).
+     إسطبلي (الجولة ٢٨): حصان من خيل الإسطبل يخبّ نحو جهة القراءة (يُعكس في العربية)، وظلاله لا تغمق عن الشريط (lighten). ---- */
+  html.wide-web .lw-closing { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; min-height: clamp(340px, 30vw, 440px); overflow: hidden; background: #1E140D; --text-color: #F4ECE3; }
+  html.wide-web .lw-closing-copy { position: relative; z-index: 1; display: grid; gap: 28px; justify-items: start; padding-block: 64px; }
+  html.wide-web .lw-closing-copy h2 { font-size: clamp(34px, 3.4vw, 50px); line-height: 1.4; font-weight: 800; letter-spacing: -0.6px; text-wrap: balance; }
+  html.wide-web .landing-wide .lw-closing-copy .button { --text-color: var(--ink); min-height: 58px !important; min-width: 230px; padding: 12px 30px; border-radius: 16px; font-size: 16.5px; }
+  html.wide-web .lw-closing-art { position: absolute; inset-block: 0; inset-inline-end: 0; width: 58%; overflow: hidden; background: #1E140D; }
+  html.wide-web .lw-closing-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; mix-blend-mode: lighten; }
+  html.wide-web .lw-closing-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to right, #1E140D 0, transparent 38%), linear-gradient(to top, rgba(30, 20, 13, 0.5), transparent 32%); pointer-events: none; }
+  html.wide-web[dir="rtl"] .lw-closing-art img { transform: scaleX(-1); }
+  html.wide-web[dir="rtl"] .lw-closing-art::after { background: linear-gradient(to left, #1E140D 0, transparent 38%), linear-gradient(to top, rgba(30, 20, 13, 0.5), transparent 32%); }
+
+  /* ---- إسطبلي (الجولة ٢٨، قرار أمجد ١ ديسمبر): الموقع في الفاتح أفتح من التطبيق وبتدرجات هادئة.
+     «لا يخليه نفس درجة التطبيق خليه افتح اكثر ويدرج ويبدع في التصميم». الداكن «قهوة» كما هو، فكل ما هنا مشروط بـ[data-theme="light"].
+     رموز الموقع وحده (لا تمس لوحة التطبيق في brand.json): عاجي #FFFDF9 أساسًا، وكريمي #FCF9F5 للطبقات، وأغمق مساحة #FAF6F1 (ورق التطبيق).
+     التوهجات بلون بيج الحذوة (#C9AE93) وسيبيا الحصان (#8C6A4F) بشفافية صغيرة تبقي كل مساحة أفتح من ورق التطبيق،
+     وقوسا حذوة رفيعان خلف التعريف بخطوط من التدرج نفسه (بلا صور). بلا color-mix (WebView 108). يغطيه فحص «هوية الموقع». ---- */
+  html.wide-web[data-theme="light"] {
+    --site-ivory: #FFFDF9; --site-cream: #FCF9F5; --site-floor: #FAF6F1;
+    --site-glow-beige: rgba(201, 174, 147, 0.07); --site-glow-sepia: rgba(140, 106, 79, 0.035); --site-line-art: rgba(140, 106, 79, 0.05);
+    --site-shadow-device: 0 56px 96px -36px rgba(58, 37, 22, 0.32), 0 22px 40px -22px rgba(58, 37, 22, 0.22), 0 0 0 1px rgba(58, 37, 22, 0.05);
+    --site-shadow-card: 0 1px 2px rgba(58, 37, 22, 0.04), 0 14px 32px -18px rgba(58, 37, 22, 0.16);
+  }
+  /* الرأس والأرضية: عاجي بخط رفيع، والصفحات الداخلية بطبقة كريمية تذوب في العاجي بدل شريط أغمق. */
+  html.wide-web[data-theme="light"] .app:has(> header > .site-nav) > header { background: linear-gradient(180deg, var(--site-ivory), var(--site-cream)); }
+  html.wide-web[data-theme="light"] .app > main:has(> .site-footer) { background: var(--site-ivory); }
+  html.wide-web[data-theme="light"] .app > main:has(> .site-footer):has(> .content.layer),
+  html.wide-web[data-theme="light"] .app > main:has(> .site-footer):has(.kn-page) {
+    background: radial-gradient(60% 320px at 85% 0, var(--site-glow-beige), transparent 70%) local, linear-gradient(180deg, var(--site-cream) 0, var(--site-ivory) 300px) local; }
+  /* التعريف: طبقات ضوء دافئة (توهج بيج من أعلى جهة النهاية، وسيبيا خافت من أسفل جهة البداية) وقوسا حذوة رفيعان، فوق عاجي ينزل إلى كريمي. */
+  html.wide-web[data-theme="light"] .lw-hero {
+    background:
+      radial-gradient(circle at 88% 118%, transparent 0 318px, var(--site-line-art) 318px 320px, transparent 320px 352px, var(--site-line-art) 352px 353px, transparent 353px),
+      radial-gradient(55% 75% at 92% -8%, var(--site-glow-beige), transparent 68%),
+      radial-gradient(45% 60% at 0% 108%, var(--site-glow-sepia), transparent 70%),
+      linear-gradient(180deg, var(--site-ivory) 0%, var(--site-cream) 100%); }
+  html.wide-web[data-theme="light"] .lw-browser { box-shadow: var(--site-shadow-device); }
+  html.wide-web[data-theme="light"] .lw-screen { box-shadow: var(--site-shadow-device); }
+  html.wide-web[data-theme="light"] .lw-phone-frame { box-shadow: var(--site-shadow-device); }
+  /* الأقسام: عاجي بخط فاصل رفيع، والأقسام الثلاثة المتناوبة بغسلة كريمية متدرجة وتوهج خافت بدل خلفية أغمق. */
+  html.wide-web[data-theme="light"] .lw-section { background: var(--site-ivory); }
+  html.wide-web[data-theme="light"] .lw-explorer { background: radial-gradient(50% 420px at 50% 0, var(--site-glow-beige), transparent 72%), linear-gradient(180deg, var(--site-cream), var(--site-ivory) 520px); }
+  html.wide-web[data-theme="light"] .lw-privacy { background: radial-gradient(40% 70% at 100% 0, var(--site-glow-beige), transparent 70%), linear-gradient(180deg, var(--site-ivory), var(--site-cream)); }
+  html.wide-web[data-theme="light"][dir="ltr"] .lw-privacy { background: radial-gradient(40% 70% at 0 0, var(--site-glow-beige), transparent 70%), linear-gradient(180deg, var(--site-ivory), var(--site-cream)); }
+  html.wide-web[data-theme="light"] .lw-gallery { background: radial-gradient(45% 70% at 12% 100%, var(--site-glow-beige), transparent 72%), radial-gradient(40% 60% at 90% 0, var(--site-glow-sepia), transparent 70%), var(--site-ivory); }
+  html.wide-web[data-theme="light"] .lw-gallery-list li { box-shadow: 0 26px 50px -30px rgba(58, 37, 22, 0.42), 0 0 0 1px rgba(58, 37, 22, 0.05); }
+  html.wide-web[data-theme="light"] .lw-mobile { background: radial-gradient(60% 55% at 50% 100%, var(--site-glow-sepia), transparent 72%), linear-gradient(180deg, var(--site-cream), var(--site-ivory)); }
+  /* البطاقات تبقى بلون بطاقة التطبيق (#FFFDFA) وتبرز بظل دافئ ناعم بدل خلفية أغمق حولها. */
+  html.wide-web[data-theme="light"] :is(.lw-stable, .lw-android-card, .lw-eyebrow) { box-shadow: var(--site-shadow-card); }
+  html.wide-web[data-theme="light"] .lw-android-card { background: var(--surface); }
+  html.wide-web[data-theme="light"] :is(.lw-audiences > button:hover, .lw-cap:hover, .lw-cap[aria-selected="true"]) { background: var(--surface); }
+  /* التذييل: كريمي ينزل إلى ورق التطبيق (أغمق مساحة في الموقع)، بخط علوي رفيع. */
+  html.wide-web[data-theme="light"] .site-footer { background: linear-gradient(180deg, var(--site-cream), var(--site-floor)); }
+  @keyframes lw-progress { to { width: 100%; } }
+  @keyframes lw-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: no-preference) {
+    html.wide-web .landing-wide .button { transition: transform 0.15s ease, border-color 0.2s ease; }
+    html.wide-web .landing-wide .button:active { transform: scale(0.98); }
+    html.wide-web .lw-screen-view img { transition: opacity 0.4s ease; }
+    html.wide-web .lw-stage-copy { animation: lw-fade 0.35s ease; }
+    html.wide-web .lw-audiences > button, html.wide-web .lw-cap, html.wide-web .lw-stable { transition: background-color 0.2s ease, border-color 0.2s ease; }
+    /* ظهور هادئ عند بلوغ القسم (يضبطه src/landing-wide.tsx): ما لم يُبلغ بعد مخفي قليلًا للأسفل، ثم يظهر. */
+    html.wide-web .landing-wide [data-reveal="wait"] { opacity: 0; transform: translateY(18px); }
+    html.wide-web .landing-wide [data-reveal="in"] { transition: opacity 0.6s ease, transform 0.6s ease; }
+  }
+  /* مع تقليل الحركة: لا تلاشٍ ولا شريط تقدم (والانتقال التلقائي لا يعمل أصلًا). */
+  @media (prefers-reduced-motion: reduce) {
+    html.wide-web .lw-progress { display: none; animation: none; }
+  }
+}
+/* حاسب صغير (١٠٢٤–١٢٧٩): أعمدة أضيق وأحجام أهدأ. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  html.wide-web .landing-wide > * { padding-inline: 32px; }
+  html.wide-web .lw-hero { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
+  html.wide-web .lw-hero-actions .button { padding: 12px 20px; font-size: 15.5px; }
+  html.wide-web .lw-audience-art { width: 40px; height: 40px; }
+  html.wide-web .lw-audience-name small { display: none; }
+  html.wide-web .lw-explore-panel { grid-template-columns: 230px minmax(0, 1fr); }
+  html.wide-web .lw-cap { font-size: 14.5px; }
+  html.wide-web .lw-stage-copy { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  html.wide-web .lw-privacy { grid-template-columns: minmax(0, 1fr); }
+  html.wide-web .lw-know-grid { gap: 28px; }
+}
