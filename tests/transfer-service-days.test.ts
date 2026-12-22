@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
 import { applyCommand, emptyState, type Actor, type State } from "../functions/src/domain";
-import { horseAccount, ALL_OWNERS } from "../functions/src/accounts";
+import { accountRevision, horseAccount, ALL_OWNERS } from "../functions/src/accounts";
 
 const admin: Actor = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" };
 const cents = (n: number) => Math.round(n * 100);
@@ -44,6 +44,27 @@ test("D-126: خدمة وقفت بعد النقل: القديم أيامه، وا
 test("D-126: «الشهر كاملًا» كما هو (G-08): شهر النقل كله على القديم", () => {
   const s = move(stable("full_month", 620), "saad", "2026-12-15");
   assert.deepEqual([amount(s, "service", "fahd"), amount(s, "service")], [62000, 0]);
+});
+test("D-126 (مراجعة): رجع الخيل للمالك الأول في الشهر نفسه ثم نُقل لثالث: أيام كل مالك مرة واحدة", () => {
+  // فهد 1-9 و20-24 = 14 يومًا، وسعد 10-19 = 10، وناصر 25-31 = 7. كانت أيام فهد الأولى تُحفظ مرتين فتنقص حصة ناصر.
+  const s = move(move(move(stable("per_day", 620), "saad", "2026-12-10"), "fahd", "2026-12-20"), "nasser", "2026-12-25");
+  assert.deepEqual(["fahd", "saad", "nasser"].map((o) => amount(s, "service", o)), [28000, 20000, 14000]);
+  assert.deepEqual(["fahd", "saad", "nasser"].map((o) => amount(s, "boarding", o)), [140000, 100000, 70000]);
+});
+test("D-126 (مراجعة): بداية حسابات وسط الشهر: حصة القديم من بدايتها لا من دخول الخيل", () => {
+  const before = stable("per_day", 620);
+  before.settings = [{ id: "main", accountingStartDate: "2026-12-10" }];
+  const s = move(before, "saad", "2026-12-15");
+  assert.deepEqual([amount(s, "boarding", "fahd"), amount(s, "boarding")], [50000, 170000]);
+  assert.deepEqual([amount(s, "service", "fahd"), amount(s, "service")], [10000, 34000]);
+});
+test("D-126 (مراجعة): «ينتقل» وخدمة الشهر مدفوعة: للقديم أيامه 280.00 والزايد مقدّمة له، والجديد عليه 340.00", () => {
+  const before = stable("per_day", 620);
+  const s = applyCommand(before, admin, { action: "income.pay", id: "rih_horse", requestId: "tsd_pay_full", data: { paymentType: "partial", amount: 3720, paidAt: "2026-12-14",
+    method: "cash", periods: ["2026-12"], allowAdvance: true, expectedRevision: accountRevision(before, before.horses[0]) } }, "2026-12-14T09:00:00Z");
+  const after = move(s, "saad", "2026-12-15", "move");
+  assert.deepEqual([amount(after, "service", "fahd"), amount(after, "service")], [28000, 34000]);
+  assert.equal(cents(horseAccount(after, after.horses[0], "2026-12-31", undefined, "fahd").credit), 34000 + 170000);
 });
 test("خاصية D-126: أي سعر ويوم بدء ونقلين: مجموع الملاك = الشهر بالهللة، وحصة القديم بأيامه", async () => {
   const day = (n: number) => "2026-12-" + String(n).padStart(2, "0");

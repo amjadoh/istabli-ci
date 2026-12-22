@@ -47,6 +47,10 @@ async function main() {
   const guest = "stables/delete_visitor";
   await ref(guest+"/users/"+uid).set({...member,role:"visitor"});
   await ref(guest+"/registrationRequests/old").set({ownerId:uid,ownerName:"زائر التجربة",notes:"ملاحظة الزائر",boardingFee:160});
+  // إسطبلي (D-127): تنبيه الإدارة بحجزه فيه اسمه نصًا فيُحذف مع حسابه، وتنبيه غيره يبقى. واسمه في سجل العمليات يُعلَّم.
+  for (const [id,subjectId] of [["mine",uid],["others",other]]) await ref(guest+"/users/boss/staffAlerts/"+id).set({kind:"staff_request",subjectId,body:"زائر"});
+  await ref(guest+"/users/boss").set({role:"admin",membershipApproved:true,disabled:false});
+  await ref(guest+"/activities/paid").set({action:"visitor.payment",ownerId:uid,personName:"زائر التجربة",amount:50});
   await ref("pushDevices/delete-device").set({userId:uid});
   // إسطبلي: تغيّر عمدًا. يتحقق الخادم من كل الموانع في كل الإسطبلات أولًا، ثم يطلب اسم الإسطبل الفارغ آخر شيء، بغض النظر عن ترتيب الإسطبلات.
   const data={confirmation:"حذف",stableNames:{delete_first:"إسطبل التجربة"}};
@@ -66,6 +70,8 @@ async function main() {
   assert.deepEqual(deleted,[uid]);
   // إسطبلي: قد يسبق طلب الزائر القديم إنشاء سجل مالك له.
   assert.deepEqual((await ref(guest+"/registrationRequests/old").get()).data(),{ownerId:uid,ownerName:"زائر التجربة (حساب محذوف)",notes:"",boardingFee:160});
+  assert.deepEqual((await db.collection(guest+"/users/boss/staffAlerts").get()).docs.map(d=>d.id),["others"]);
+  assert.equal((await ref(guest+"/activities/paid").get()).get("personName"),"زائر التجربة (حساب محذوف)");
   assert.equal((await ref(a).get()).exists,false);
   for (const p of [b+"/users/"+uid,"users/"+uid,"users/"+uid+"/memberships/delete_second","pushDevices/delete-device"])
     assert.equal((await ref(p).get()).exists,false,p);

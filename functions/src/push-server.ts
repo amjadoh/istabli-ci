@@ -112,7 +112,9 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
       await db.runTransaction(async tx => {
         if ((await tx.get(ref)).exists) return;
         tx.create(ref,{key:"inbox:"+key,kind,event:event.kind,...storedAlertText(alertTexts(eventText(event,"ar"),eventText(event,"en")),languages.get(uid)),
-          page:pushCopy[event.kind][2],entityId:event.entityId || "",userId:uid,read:false,createdAt,deliveryState:"pending"});
+          page:pushCopy[event.kind][2],entityId:event.entityId || "",userId:uid,
+          // صاحب الحجز المذكور اسمه في تنبيه الإدارة: حذف حسابه يزيل التنبيه (account-deletion).
+          ...(event.bookerName ? {subjectId:event.visitorId || event.ownerId || ""} : {}),read:false,createdAt,deliveryState:"pending"});
       });
     }
   }

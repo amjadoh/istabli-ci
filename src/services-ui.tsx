@@ -5,6 +5,7 @@ import { t as message, language } from "./i18n";
 import { describeServerMessage, renderServerMessage } from "../functions/src/server-messages";
 import { BOOKING_HORSE_NOT_YOURS, bookingConfirmProblem, bookingOwnerChanged } from "../functions/src/service-commands";
 import { CircleCheck } from "lucide-react";
+import { ownBookingsOrder } from "./list-order";
 import { countPhrase, displayPhone, displayAmount, displayMonthName, peopleCount, riyals } from "./format";
 /**
  * Services section: the stable's catalogue, horse services (monthly or per
@@ -531,7 +532,7 @@ export function MyBookings({ state, act, markVisits = false }: { state: State; a
   const { done, actFor } = useDone(act);
   const [cancelId, setCancelId] = useState("");
   const [moveId, setMoveId] = useState("");
-  const list = [...(state.bookings || [])].sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
+  const list = ownBookingsOrder(state.bookings || []);
   if (!list.length) return <section className="card" dir={interfaceDirection}><p className="muted svc-empty">{message("noBookings")}</p></section>;
   return (
     <section className="card" dir={interfaceDirection}>

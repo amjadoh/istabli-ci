@@ -94,7 +94,7 @@ export function choiceFor(month: string, entryDate: string, today: string): Bill
 const monthsText = (n: number) => countWords(n, "month", true);
 /** «عن شهر واحد سابق»، «شهرين سابقين»، «3 أشهر سابقة»، «24 شهرًا سابقًا». */
 const priorText = (n: number) => language === "en" ? `${formatNumber(n)} earlier ${n === 1 ? "month" : "months"}`
-  : `${countWords(n, "month", true)} ${n === 1 ? "سابق" : n === 2 ? "سابقين" : n % 100 >= 3 && n % 100 <= 10 ? "سابقة" : "سابقًا"}`;
+  : `${countWords(n, "month", true)} ${n === 1 ? "سابق" : n === 2 ? "سابقين" : n % 100 < 3 ? "سابق" : n % 100 <= 10 ? "سابقة" : "سابقًا"}`;
 const daysText = (n: number) => countWords(n, "day", true);
 const amount = (n: number) => Math.round(n * 100) % 100 ? formatAmount(n) : formatNumber(n);
 const dayName = (day: string) => `${Number(day.slice(8))} ${formatMonthName(day.slice(0, 7))}`;

@@ -105,6 +105,8 @@ function changeSlot(s: State, b: Row, delta: 1 | -1, now: string) {
   doc.counts = { ...(doc.counts || {}), [b.time]: next };
   doc.updatedAt = now;
 }
+/** صفة الحجوزات بعد العدد: «3 حجوزات قائمة»، «11 حجزًا قائمًا»، «100 حجز قائم». */
+const standing = (n: number) => (n % 100 < 3 ? "قائم" : n % 100 <= 10 ? "قائمة" : "قائمًا");
 function setStatus(b: Row, status: string, a: Actor, now: string, extra: Record<string, any> = {}) {
   Object.assign(b, extra, { status, updatedAt: now });
   b.history = [...(b.history || []), { status, at: now, by: a.uid, byName: a.displayName }];
@@ -355,7 +357,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         // ويُعيد أماكنها. لا رسوم على إلغاء من الإسطبل. يشترط تأكيداً صريحاً من المدير حتى لا يُلغى شيء دون علمه.
         if (old && old.active !== false && base.active === false) {
           const open = upcomingServiceBookings(s.bookings, id, Date.parse(now));
-          const n = open.length, count = n === 1 ? "حجزًا واحدًا قائمًا" : n === 2 ? "حجزين قائمين" : n % 100 > 10 ? `${arabicCount(n, "booking")} قائمًا` : `${arabicCount(n, "booking")} قائمة`;
+          const n = open.length, count = n === 1 ? "حجزًا واحدًا قائمًا" : n === 2 ? "حجزين قائمين" : `${arabicCount(n, "booking")} ${standing(n)}`;
           ensure(!n || d.confirmCancelBookings === true, `إيقاف الخدمة يلغي ${count}؛ أكّد الإيقاف لإلغائها`);
           if (n || d.expectedBookingIds !== undefined) {
             const reviewed = Array.isArray(d.expectedBookingIds) ? new Set(d.expectedBookingIds) : undefined;
@@ -376,7 +378,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
               && (!base.days.includes(weekday(b.date)) || !grid.has(b.time) || Number(b.duration) !== Number(base.duration)))
             .sort((x, y) => `${x.date}${x.time}`.localeCompare(`${y.date}${y.time}`));
           // إسطبلي: العدد بصيغة المفرد والمثنى والجمع.
-          const n = stranded.length, count = n === 1 ? "حجز قائم لا يناسب" : n === 2 ? "حجزان قائمان لا يناسبان" : n % 100 > 10 ? `${arabicCount(n, "booking")} قائمًا لا تناسب` : `${arabicCount(n, "booking")} قائمة لا تناسب`;
+          const n = stranded.length, count = n === 1 ? "حجز قائم لا يناسب" : n === 2 ? "حجزان قائمان لا يناسبان" : `${arabicCount(n, "booking")} ${standing(n)} لا تناسب`;
           ensure(!n,
             `يوجد ${count} الجدول الجديد (أقربها ${stranded[0]?.date} ${stranded[0]?.time}). غيّر موعدها أو ألغها أولاً، أو أبقِ الأيام والساعات والمدة كما هي.`);
         }

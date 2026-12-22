@@ -174,7 +174,7 @@ export function fillState(input: State, actor: Actor, gen: number, now = new Dat
       for(const [field,value] of Object.entries(row)) {
         if(value && typeof value==="object") localize(value);
         else if(typeof value==="string" && (field==="name" || field==="expenseName"))
-          row[field]=value.replace(/^شراء /,"Purchase of ").replace(/^إيواء /,"Boarding ").replace(/ جلسات\)/," sessions)").replace(/^رسوم عدم حضور: /,"No-show fee: ");
+          row[field]=value.replace(/^شراء /,"Purchase of ").replace(/^إيواء /,"Boarding ").replace(/\(جلستان\)/,"(2 sessions)").replace(/ (?:جلسات|جلسة)\)/," sessions)").replace(/^رسوم عدم حضور: /,"No-show fee: ");
       }
     };
     for(const collection of collections) {

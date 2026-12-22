@@ -1616,7 +1616,7 @@ function AppScreens() {
     if (title && showsForegroundPush(data, { uid: stables.uid || "", current: stables.current, ready: !!rawActor?.dataReady }))
       setArrival({ key: data.page + ":" + (data.entityId || Date.now()), title, body: body || "", open: () => openPush(data) });
   }), [stables.uid, stables.current, rawActor?.dataReady]);
-  useEffect(() => setArrival(null), [stables.uid]);
+  useEffect(() => setArrival(null), [stables.uid, stables.current]);
   const arrivalNotice = arrival && <ArrivalNotice key={"arrival:" + arrival.key} title={arrival.title} body={arrival.body}
     onOpen={() => { arrival.open(); setArrival(null); }} onDismiss={() => setArrival(null)} />;
   const openPage = (page: string) => {
@@ -2828,7 +2828,7 @@ function AppScreens() {
                 {heading(message("alertsAndRecentChanges"))}
                 {isStaff && requestCount > 0 && (
                   <Button kind="gold" onClick={() => go("requests")}>
-                    {countText(requestCount, message("requestWaiting"), message("requestsWaiting2"), message("requestsWaiting"))} {message("yourReview")}
+                    {countText(requestCount, message("requestWaiting"), message("requestsWaiting2"), message("requestsWaiting"), message("requestsWaitingOverTen"))} {message("yourReview")}
                   </Button>
                 )}
                 {newestFirst(s.activities)
@@ -3003,7 +3003,8 @@ function AppScreens() {
           </div>
         )}
       </main>
-      <FeedbackLauncher visible={!!isAdmin && a?.dataReady === true && !feedbackOpen && !helpOpen && !form && !detail && !accountHorseId && !releaseOpen && !accountMenuOpen && !busy && !tourOpen} onOpen={()=>setFeedbackOpen(true)}/>
+      {/* إسطبلي (D-127): لا يطفو فوق «معاينة» و«إرسال الإشعار» في صفحة الإشعارات؛ الصندوق يُفتح من قائمة الحساب. */}
+      <FeedbackLauncher visible={!!isAdmin && tab !== "notifications" && a?.dataReady === true && !feedbackOpen && !helpOpen && !form && !detail && !accountHorseId && !releaseOpen && !accountMenuOpen && !busy && !tourOpen} onOpen={()=>setFeedbackOpen(true)}/>
       {tourOpen && (a || authPhase === "signed-out") && <ProductTour steps={tourSteps(a && { role: a.role, primary: a.role === "admin" ? isPrimaryAdmin : undefined }).filter(step => step.id !== "switch" || canPreview(rawActor, isPlatformAdmin))} name={a?.displayName || ""} prepare={prepareTourStep} onClose={closeTour} />}
       {navigation}
       {/* إسطبلي (الجولة ٣٢، E-25 وA-04): الرسالة والخطأ ومؤشر التنفيذ فوق النافذة المفتوحة (الطبقة العليا). */}
@@ -3112,7 +3113,8 @@ function AppScreens() {
             // إسطبلي (الجولة ٣٢، B-21): التصدير لمالك الخيل، ولمالك الإسطبل ونائبه بمالك الخيل المفتوح (لا للموظف).
             onExport={exportOwner ? (format, all) => runExport(() => exportStatement(s,exportOwner,today(),format,all ? undefined : accountHorseId,a?.role === "admin")) : undefined}
             exportScope={ownerId ? "mine" : "owner"}
-            key={accountHorseId}
+            // السند في المفتاح: إن أُعيد رسم النافذة قبل وصول رد الحفظ تُفتح بعده على السند، لا على نموذج دفعة فارغ (دفعة ثانية بالخطأ).
+            key={accountHorseId + ":" + (savedReceipt || "")}
             initialView={accountView}
             openReceiptId={savedReceipt}
             onDirtyChange={setAccountDirty}

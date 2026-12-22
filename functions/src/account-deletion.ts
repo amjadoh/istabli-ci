@@ -121,6 +121,8 @@ export function redactNames(value: any, uid: string, owners: Set<string>, horses
     if (key.endsWith("Name") && row[key.slice(0,-4)] === uid) row[key] = label(row[key]);
   }
   if ("ownerName" in row && (owners.has(row.ownerId) || (!row.ownerId && horses.has(row.id) && (names.has(row.ownerName) || names.has(String(row.ownerName).replace(/ \(حساب محذوف\)$/u,"")))))) row.ownerName = label(row.ownerName);
+  // إسطبلي (D-127): اسم الزائر في سطر «سجل العمليات» (activityDetail).
+  if ("personName" in row && (row.ownerId === uid || owners.has(row.ownerId))) row.personName = label(row.personName);
   if (row.visitorId === uid) {
     for (const field of ["displayName","visitorName"]) if (field in row) row[field] = label(row[field]);
     for (const field of ["phone","visitorPhone"]) if (field in row) row[field] = "";
@@ -179,6 +181,9 @@ export async function finishDeletion(db: Firestore, auth: Auth, uid: string,expi
           await snap.ref.update(after,{lastUpdateTime:snap.updateTime});
       }
     }
+    // إسطبلي (D-127): تنبيهات الإدارة بحجوزاته فيها اسمه نصًا («سارة: جلسة ركوب…») فتُحذف.
+    for await (const person of documents(base.collection("users")))
+      for (const id of new Set([uid,...owners])) await erase(person.ref.collection("staffAlerts").where("subjectId","==",id));
     if(!expired) {
       for(const [group,field,name] of [["termsAcceptances","uid","name"],["appFeedback","createdBy","createdByName"]]) {
         for await(const doc of documents(base.collection(group).where(field,"==",uid))) {

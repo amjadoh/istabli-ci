@@ -5,6 +5,7 @@
 // ما فيه خدمة نقل فلوس بين الملاك: مالك الإسطبل يصفّي مع المالك، والتطبيق يسجّل اختياره بس.
 // التنفيذ: فترة للمالك القديم في مجموعة `ownerPeriods` (وثيقة بمعرّف الخيل) فيها حصته من كل بند وقت النقل، وكشف كل مالك يقرأ حصته (horseAccount).
 import { ALL_OWNERS, horseAccount, ownerPeriodsOf, priorOwnerShares, type AccountItem } from "./accounts";
+import { accountingView } from "./accounting-boundary";
 import { billingStartDay, boardingTerms, stayDays } from "./boarding";
 import { businessDay } from "./dates";
 import type { Row, State } from "./domain";
@@ -171,6 +172,8 @@ function chargeDatesOf(h: Row, horizon: string) {
  *  كان: يحسب على بند المالك الحالي كأنه الخيل كله، فنقل ثاني بالأيام في نفس الشهر (أ←ب 15 نوفمبر ثم ب←ج 20 نوفمبر)
  *  يحمّل ب أيام ج كلها (533.33 بدل 166.67) وج ما عليه شي. */
 function keepSharesOf(s: State, h: Row, items: AccountItem[], day: string, horizon: string) {
+  // إسطبلي (D-126، مراجعة): الإقامة كما يقرؤها الكشف (من بداية الحسابات)، وإلا عُدّت على القديم أيام قبلها ليست في البند.
+  h = accountingView(s).horses.find((x) => x.id === h.id) || h;
   const dates = chargeDatesOf(h, horizon), from = billingStartDay(h, s.income);
   const whole = new Map(horseAccount(s, h, day, horizon, ALL_OWNERS).items.map((x) => [x.id, x]));
   return new Map(items.map((x) => {
@@ -186,12 +189,16 @@ export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferCho
   const horizon = statementHorizon(s, old, day);
   const account = horseAccount(s, old, day, horizon);
   const keep = keepSharesOf(s, old, account.items, day, horizon);
+  // إسطبلي (D-126، مراجعة): خيل رجع لمالك سابق في الشهر نفسه ثم نُقل منه: حصته المحفوظة من فترته الأولى لا تُحفظ مرة ثانية (كانت تُنقص المالك التالي).
+  const saved = new Map<string, number>();
+  for (const p of ownerPeriodsOf(s, old)) if (String(p.ownerId) === String(old.ownerId ?? ""))
+    for (const x of (p.items || []) as Row[]) saved.set(String(x.id), (saved.get(String(x.id)) || 0) + cents(x.amount));
   const items = account.items.map((x) => {
     // إسطبلي (G-07 وG-09، قرار أمجد ٢١ ديسمبر): «ينتقل اللي عليه بس، والمسدد يبقى عند القديم»، ومقدّمة القديم «تبقى للقديم ويصفّيها
     // مالك الإسطبل». ففي «move» يبقى للقديم ما سدّده عن أيامه هو فقط (حتى حصته قبل يوم النقل)، وما دفعه عن أيام بعد النقل
     // يصير دفعة مقدّمة له، ولا يغطي أيام المالك الجديد. كان: كل المسدد على البند يبقى بند القديم، فتنتقل المقدّمة عمليًا للجديد.
     const share = choice === "keep" ? keep.get(x.id)! : Math.min(cents(x.amount), cents(x.paid), keep.get(x.id)!);
-    return { id: x.id, kind: x.kind, dueDate: x.dueDate, name: x.name, amount: share / 100,
+    return { id: x.id, kind: x.kind, dueDate: x.dueDate, name: x.name, amount: Math.max(0, share - (saved.get(x.id) || 0)) / 100,
       ...(x.expenseId ? { expenseId: x.expenseId } : {}), ...(x.cycleKey ? { cycleKey: x.cycleKey } : {}) };
   }).filter((x) => cents(x.amount) > 0);
   const kept = bookingsKeptByPrevious(s, old);

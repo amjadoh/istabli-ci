@@ -1443,6 +1443,7 @@ export const ar = {
   "dark": "داكن",
   "management": "الإدارة",
   "requestsWaiting": "طلبات تنتظر",
+  "requestsWaitingOverTen": "طلبًا ينتظر",
   "requestsWaiting2": "طلبان ينتظران",
   "requestWaiting": "طلب ينتظر",
   "accessWillBeBlockedUntilTheMember": "سيمنع العضو من استخدام الحساب حتى إعادة تفعيله.",

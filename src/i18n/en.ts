@@ -1444,6 +1444,7 @@ export const en = {
   "dark": "Dark",
   "management": "Management",
   "requestsWaiting": "requests waiting for",
+  "requestsWaitingOverTen": "requests waiting for",
   "requestsWaiting2": "2 requests waiting for",
   "requestWaiting": "1 request waiting for",
   "accessWillBeBlockedUntilTheMember": "Access will be blocked until the member is enabled again.",

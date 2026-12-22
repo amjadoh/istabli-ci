@@ -59,12 +59,13 @@ test("member reports use only the target stable inbox and approved managers with
     }
   }
   await assert.rejects(send("employee",{...route, stableId:b}));
-  await assert.rejects(send("employee",{destination:"platform"}));
   await assert.rejects(send("employee",{...route,kind:"other"}));
   assert.ok(![...rows.keys()].some(p=>p.startsWith("platformReports/") || p.startsWith("platformInbox/")));
   member(b,"employee","viewer");
   for(let i=1;i<LAYER_LIMITS.reportsPerAccountPerDay;i++) await send("employee",{...route,requestId:"request-other-"+i});
   await assert.rejects(send("employee",{...route,stableId:b,requestId:"request-over-limit"}),/حد البلاغات/);
+  // إسطبلي (D-035، D-127): العضو يختار «إدارة التطبيق» كذلك (كان مرفوضًا)، وبالحد اليومي نفسه.
+  await assert.rejects(send("employee",{destination:"platform",stableId:a,requestId:"request-platform-over"}),/حد البلاغات/);
 });
 
 test("unjoined accounts choose a published stable or platform, while a manager contacts the platform",async () => {
