@@ -138,3 +138,5 @@ export const stableOwnedHorse = (v: Record<string, any>) => v.status === "privat
 /** إسطبلي (العطل 10): خطأ الاتصال والمزامنة المعروض فوق الشاشة يزول وحده حين يزول سببه. كان يُنسخ إلى خطأ الشاشة ولا يُمسح بعد وصول
  *  البيانات، فيغطي الجرس والقائمة حتى يُغلق باليد. خطأ عملية (غير خطأ الاتصال) يبقى كما هو. */
 export const screenError = (shown: string, previousIssue: string, issue: string) => issue || (previousIssue && shown === previousIssue ? "" : shown);
+/** إسطبلي (العطل 13): من يظهر له «سجل العمليات»: كل عضو تسمح له القواعد بقراءته (الزائر لا). */
+export const showsActivityLog = (role: string | undefined) => role !== "visitor";

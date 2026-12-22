@@ -51,6 +51,7 @@ import { BRAND } from "./brand";
 import { createStartupDataGate, requiresStartupMaintenance, type StartupDataProgress } from "./startup-data";
 import { businessDay } from "../functions/src/dates";
 import { storageCollection, normalizeRecord } from "../functions/src/records";
+import { VISITOR_SERVICES } from "../functions/src/visitor-services";
 import { EMPLOYEE_MEMBER_ROLES, withOwnProfile } from "./member-scope";
 import { validStableId } from "../functions/src/access";
 import { startIntent } from "./router";
@@ -447,7 +448,8 @@ export function connect(callback: typeof emit) {
           }, err => { if (!stale() && actor === a) void failAuthentication(err); }));
         }
         for (const { key, c } of feeds) {
-          const ref = collection(db!, "stables", stableId, storageCollection(c));
+          // إسطبلي (س5): خدمات الزائر من نسخته (بلا سعر مالك الخيل ولا تاريخ الأسعار)؛ وثيقة الخدمة نفسها محجوبة عنه.
+          const ref = collection(db!, "stables", stableId, c === "services" && a.role === "visitor" ? VISITOR_SERVICES : storageCollection(c));
           const today = businessDay(new Date().toISOString());
           const q = c === "users" && a.role === "employee" ? query(ref, where("role", "in", [...EMPLOYEE_MEMBER_ROLES]))
             : staff(a) ? ref
@@ -458,7 +460,6 @@ export function connect(callback: typeof emit) {
               : query(ref, where("who", "==", "owner"), where("ownerId", "==", a.ownerRecordId || a.uid)))
             : c === "visitorAccounts" ? query(ref, where("visitorId", "==", a.uid))
             : c === "bookingSlots" ? query(ref, where("date", ">=", today))
-            : c === "services" && a.role === "visitor" ? query(ref, where("visitorVisible", "==", true))
             : ref;
           subscriptions.push(onSnapshot(q, { includeMetadataChanges: true }, snapshot => {
             if (stale() || actor !== a) return;

@@ -21,8 +21,9 @@ async function main(){
     setDoc(doc(db,S+'users/owner2'),member('owner2@example.test','owner',{ownerRecordId:'o2'})),
     setDoc(doc(db,S+'users/visitor'),member('visitor@example.test','visitor')),
     setDoc(doc(db,S+'users/visitor2'),member('visitor2@example.test','visitor')),
-    // إسطبلي: visitorVisible يكتبه الخادم مع كل حفظ خدمة؛ الزائر يقرأ هذه وحدها.
-    setDoc(doc(db,S+'services/ride'),{kind:'booking',name:'ride',visitorPrice:150,active:true,visitorVisible:true}),
+    // إسطبلي (س5): وثيقة الخدمة فيها سعر مالك الخيل وتاريخ الأسعار؛ والزائر يقرأ نسخته في visitorServices وحدها.
+    setDoc(doc(db,S+'services/ride'),{kind:'booking',name:'ride',visitorPrice:150,ownerPrice:100,priceHistory:[{price:90}],active:true,visitorVisible:true}),
+    setDoc(doc(db,S+'visitorServices/ride'),{kind:'booking',name:'ride',visitorPrice:150,active:true,visitorVisible:true}),
     setDoc(doc(db,S+'bookingSlots/ride_2026-11-10'),{serviceId:'ride',date:'2026-11-10',counts:{'17:00':2}}),
     setDoc(doc(db,S+'bookings/b_owner'),{who:'owner',ownerId:'o1',horseId:'h1',serviceId:'ride',date:'2026-11-10',time:'17:00'}),
     setDoc(doc(db,S+'bookings/b_visitor'),{who:'visitor',visitorId:'visitor',serviceId:'ride',date:'2026-11-10',time:'17:00'}),
@@ -50,14 +51,19 @@ async function main(){
   const staff=context('staff'),owner=context('owner'),owner2=context('owner2'),visitor=context('visitor'),visitor2=context('visitor2');
   // Catalogue and slot counts are readable by members only and written only by the server.
   for(const db of [staff,owner,visitor]){
-    await assertSucceeds(getDoc(doc(db,S+'services/ride')));
+    await (db===visitor?assertFails:assertSucceeds)(getDoc(doc(db,S+'services/ride')));
+    await (db===visitor?assertFails:assertSucceeds)(getDocs(collection(db,S+'services')));
+    await assertSucceeds(getDocs(collection(db,S+'visitorServices')));
+    await assertFails(setDoc(doc(db,S+'visitorServices/ride'),{visitorPrice:0}));
     await assertSucceeds(getDocs(query(collection(db,S+'bookingSlots'),where('date','>=','2026-11-09'))));
     await assertFails(setDoc(doc(db,S+'services/forged'),{kind:'booking',visitorPrice:0}));
     await assertFails(setDoc(doc(db,S+'bookingSlots/ride_2026-11-10'),{counts:{'17:00':0}}));
     await assertFails(setDoc(doc(db,S+'bookings/forged'),{who:'visitor',visitorId:'visitor'}));
     await assertFails(updateDoc(doc(db,S+'visitorAccounts/visitor'),{payments:[{amount:999}]}));
   }
+  await assertFails(getDocs(query(collection(visitor,S+'services'),where('visitorVisible','==',true))));
   await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),S+'services/ride')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),S+'visitorServices/ride')));
   // Each booker reads only their own bookings and account.
   await assertSucceeds(getDocs(query(collection(owner,S+'bookings'),where('who','==','owner'),where('ownerId','==','o1'))));
   await assertFails(getDocs(query(collection(owner2,S+'bookings'),where('who','==','owner'),where('ownerId','==','o1'))));

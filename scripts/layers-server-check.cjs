@@ -241,7 +241,10 @@ async function main() {
     // إسطبلي: تنتهي آخر اليوم السابع بتوقيت الرياض (اليوم المكتوب «صالح حتى …»)، لا في ساعة الإنشاء من ذلك اليوم.
     ok(first.expiresAtMs >= Date.now() + 7 * 86400000 - 60000 && first.expiresAtMs < Date.now() + 8 * 86400000, "تنتهي بعد ٧ أيام");
     same(new Date(first.expiresAtMs + 1).toISOString().slice(11, 19), "21:00:00", "آخر لحظة من يوم الرياض");
-    same(await changes(), [`invites/${first.id}`]);
+    // إسطبلي (العطل 6): إنشاء الدعوة سطر واحد في «سجل العمليات» بلا بريد ولا رابط.
+    const inviteWrites = await changes();
+    same(inviteWrites.filter((p) => !p.includes("/activities/")), [`invites/${first.id}`]);
+    same((await read(inviteWrites.find((p) => p.startsWith(`stables/${A}/activities/`)))).action, "invite.create");
     await refusedUntouched("بصمة دعوة غير موجّهة لا تكفي لقبولها", () => call("inviteAccept","guest1",{token:"addressed-"+first.id}), /الرابط لم يعد صالحًا/);
     same((await call("invitePreview","guest1",{token:"addressed-"+first.id})).valid,false);
     const stored = await read(`invites/${first.id}`);
@@ -267,7 +270,7 @@ async function main() {
       await refusedUntouched(`${uid} عضو قائم يقبل دعوة`, () => call("inviteAccept", uid, { token: first.token }), /عضو في هذا الإسطبل من قبل/);
     // دعوة جديدة لنفس سجل المالك تلغي السابقة.
     const second = await invite("adminA", A, { action: "create", role: "owner", ownerRecordId: "layers-owner-1" });
-    same(await changes(), [`invites/${first.id}`, `invites/${second.id}`].sort());
+    same((await changes()).filter((p) => !p.includes("/activities/")), [`invites/${first.id}`, `invites/${second.id}`].sort());
     same((await read(`invites/${first.id}`)).status, "revoked");
     same(await call("invitePreview", null, { token: first.token }), { valid: false });
     await refusedUntouched("قبول دعوة ملغاة", () => call("inviteAccept", "guest1", { token: first.token }), /لم يعد صالحًا/);
@@ -541,6 +544,16 @@ async function main() {
     await refusedUntouched("زائر أُزيل", () => join("limit", A), /أُزيل حسابك/);
     // إسطبلي: «مغادرة الإسطبل»: الزائر يغادر بنفسه فيخرج من قائمة إسطبلاته ويتحرر مكانه في حد العشرة، ويعود إن شاء.
     await join("leaver", A);
+    // إسطبلي (س6): وعليه رسوم غير مسددة أو له حجز قادم لا يغادر، ولا يُكتب شيء.
+    const leaverAccount = db.doc(`stables/${A}/visitorAccounts/leaver`), leaverVisit = db.doc(`stables/${A}/bookings/layers-leaver-visit`);
+    await leaverAccount.set({ visitorId: "leaver", displayName: "زائر", charges: [{ id: "c1", kind: "no_show", amount: 75.65, date: "2026-01-02" }], payments: [] });
+    last = await snapshot();
+    await refusedUntouched("زائر عليه رسوم يغادر", () => call("manageMember", "leaver", { stableId: A, action: "leave" }), /رسوم غير مسددة/);
+    await leaverAccount.delete();
+    await leaverVisit.set({ who: "visitor", visitorId: "leaver", status: "pending", date: "2999-01-01", time: "10:00" });
+    last = await snapshot();
+    await refusedUntouched("زائر له حجز قادم يغادر", () => call("manageMember", "leaver", { stableId: A, action: "leave" }), /حجز قادم/);
+    await leaverVisit.delete();
     last = await snapshot();
     await call("manageMember", "leaver", { stableId: A, action: "leave" });
     const left = await changes();
@@ -553,6 +566,10 @@ async function main() {
     await refusedUntouched("مغادرة إسطبل ليس عضواً فيه", () => call("manageMember", "leaver", { stableId: B, action: "leave" }), notMember);
     // الزائر يحجز زيارة بنظام الحجز القائم.
     await call("ensureProfile", "guest1", { stableId: A });
+    // إسطبلي (س5): دخول الزائر ينشئ نسخه من الخدمات بلا سعر مالك الخيل ولا تاريخ الأسعار.
+    const visitorCopies = (await db.collection(`stables/${A}/visitorServices`).get()).docs.map((d) => d.data());
+    ok(visitorCopies.length > 0 && visitorCopies.every((x) => !("ownerPrice" in x) && !("priceHistory" in x)), "نسخ الزائر من الخدمات");
+    last = await snapshot();
     const services = (await db.collection(`stables/${A}/services`).get()).docs.map((d) => ({ ...d.data(), id: d.id }));
     const svc = services.find((x) => x.id === "layers-ride"), price = bookingPrice(svc, "visitor");
     await operate("guest1", A, "booking.create", "layers-booking-1", { data: { serviceId: svc.id, date: day(3), time: "17:00", acceptPolicy: true, expectedPrice: price, expectedPolicy: bookingPolicy(svc, price, "visitor").text } });

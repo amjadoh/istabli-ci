@@ -636,8 +636,8 @@ async function visitorFlow(v: number) {
     await c.call("ensureProfile", {}, V);
     const terms = await c.get(`stableTerms/${s.id}`, V);
     h.check("visitors", "الزائر يقرأ شروط الزيارة الحالية", terms?.visit?.version === s.terms.visit && String(terms.visit.text).length > 20, JSON.stringify(terms?.visit?.version), s.id);
-    const rows = (await c.query(base, "services", { where: [["visitorVisible", "==", true]] }, V)) || [];
-    h.check("visitors", "الزائر يرى خدمات الحجز فقط", rows.some((x) => x.id === RIDING) && rows.some((x) => x.id === visitSvcId(idx)) && rows.every((x) => x.kind === "booking"), rows.map((x) => x.name).join("، "), s.id);
+    const rows = (await c.query(base, "visitorServices", {}, V)) || [];
+    h.check("visitors", "الزائر يرى خدمات الحجز فقط", rows.some((x) => x.id === RIDING) && rows.some((x) => x.id === visitSvcId(idx)) && rows.every((x) => x.kind === "booking" && !("ownerPrice" in x) && !("priceHistory" in x)), rows.map((x) => x.name).join("، "), s.id);
     return rows.filter((x) => x.kind === "booking");
   });
   const riding = services.find((x) => x.id === RIDING) as Row, visit = services.find((x) => x.id === visitSvcId(idx)) as Row;

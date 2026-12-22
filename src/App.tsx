@@ -15,7 +15,7 @@ import { displayUpcoming } from "./format";
 import { BRAND, brandAccentStyle } from "./brand";
 import { ReportDialog as Modal, TopLayerStatus } from "./report-dialog";
 // إسطبلي (الجولة ٣٢، المسار F2): قواعد خالصة للنماذج والطلبات والإخفاء (تُختبر مباشرة).
-import { formDirty, singleChoice, expenseKindPatch, expenseOwnerField, expensePreviousOwners as previousOwnersOf, horseExpenseFields, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, stableOwnedHorse, screenError, type RuleField } from "./app-rules";
+import { formDirty, singleChoice, expenseKindPatch, expenseOwnerField, expensePreviousOwners as previousOwnersOf, horseExpenseFields, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, stableOwnedHorse, screenError, showsActivityLog, type RuleField } from "./app-rules";
 import { canDeleteMealType, canRemoveMember } from "../functions/src/visibility-guards";
 import { HorseNetReport } from './horse-net-report';
 import { MonthlyReports } from './monthly-dashboard';
@@ -1778,7 +1778,8 @@ function AppScreens() {
             {isStaff && <button onClick={()=>go("owners")}><Users size={18}/><span>{message("owners")}</span><ChevronLeft size={16}/></button>}
             {isStaff && <button onClick={()=>go("requests")}><ClipboardList size={18}/><span>{message("requests2")}</span><ChevronLeft size={16}/></button>}
             {isAdmin && <button onClick={()=>go("members")}><Users size={18}/><span>{message("members")}</span><ChevronLeft size={16}/></button>}
-            <button onClick={()=>go("activity")}><History size={18}/><span>{message("activityLog")}</span><ChevronLeft size={16}/></button>
+            {/* إسطبلي (العطل 13): لا «سجل العمليات» للزائر: القواعد لا تسمح له بقراءته فكان فارغًا دائمًا، وعملياته كلها في «حجوزاتي» و«طلباتي». */}
+            {showsActivityLog(a.role) && <button onClick={()=>go("activity")}><History size={18}/><span>{message("activityLog")}</span><ChevronLeft size={16}/></button>}
             <h3>{message("contact")}</h3>
             {isAdmin && !previewing && <button onClick={()=>go("notifications")}><Send size={18}/><span>{message("notifyMembers")}</span><ChevronLeft size={16}/></button>}
             <button onClick={()=>go("notifications")}><Bell size={18}/><span>{message("notifications")}</span><ChevronLeft size={16}/></button>
@@ -2789,7 +2790,7 @@ function AppScreens() {
                 {isAdmin && !previewing && <InvitesPanel primary={isPrimaryAdmin} stableName={name} owners={s.owners} />}
               </>
             )}
-            {tab === "activity" && (
+            {tab === "activity" && showsActivityLog(a.role) && (
               <>
                 {heading(message("alertsAndRecentChanges"))}
                 {isStaff && requestCount > 0 && (
@@ -2880,11 +2881,11 @@ function AppScreens() {
                   />
                   <LegalLinks />
                   {!previewing && <button className="button outline" onClick={() => navigate("/delete-account")}>{message("deleteAccount")}</button>}
-                  <MenuLink
+                  {showsActivityLog(a.role) && <MenuLink
                     icon={<History />}
                     label={message("activityLog")}
                     onClick={() => go("activity")}
-                  />
+                  />}
                   <MenuLink
                     icon={<Users />}
                     label={message("myAccountDetails")}

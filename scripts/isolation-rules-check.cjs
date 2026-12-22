@@ -37,7 +37,7 @@ async function main(){
   // كل مسارات بيانات الإسطبل: مجموعات الخادم (domain.collections عبر storageCollection) وما حولها.
   const domainPaths=collections.map(storageCollection);
   const extraPaths=sid=>[`users/${adminOf[sid]}/staffAlerts`,'appFeedback','appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage',
-   'pushDevices','appUpdateState','memberInvitations','notifications','feedingLogs','horses/x1/meals','income','sampleData','page'];
+   'pushDevices','appUpdateState','memberInvitations','notifications','feedingLogs','horses/x1/meals','income','sampleData','page','visitorServices'];
   const allPaths=sid=>[...domainPaths,...extraPaths(sid)];
   // ما لا يقرؤه أحد من التطبيق حتى مدير الإسطبل نفسه (للخادم وحده).
   const serverOnly=new Set(['appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage','pushDevices','appUpdateState','memberInvitations','sampleData','page']);
@@ -143,11 +143,13 @@ async function main(){
   for(const uid of aMembers.filter(u=>u!=='visitorA'))await allow(read(dbs[uid],A,'settings','x1'),uid+' إعدادات إسطبله');
   for(const db of [dbs.visitorA,dbs.dual]){await deny(read(db,A,'settings','x1'),'زائر «أ» يقرأ الإعدادات');await deny(list(db,A,'settings'),'زائر «أ» يستعرض الإعدادات');}
   await allow(list(dbs.dual,B,'horses'),'موظف «ب» (حساب بصفتين) يستعرض خيل «ب»');
-  // إسطبلي: الزائر يقرأ ما كتبه الخادم مرئياً له (خدمات الحجز المفعّلة وخدمات نموذج الإيواء) ويستعلم بقيده؛
-  // لا خدمات الخيل الأخرى ولا الموقوفة ولا الاستعراض المفتوح.
-  await allow(read(dbs.dual,A,'services','visit_on'),'نفس الحساب زائر في «أ» يقرأ خدمة حجز مفعّلة');
-  await allow(read(dbs.visitorA,A,'services','horse_reg'),'زائر «أ» يقرأ خدمة في نموذج الإيواء');
-  await allow(getDocs(query(collection(dbs.visitorA,`stables/${A}/services`),where('visitorVisible','==',true))),'زائر «أ» يستعرض خدماته المرئية');
+  // إسطبلي (س5): وثائق الخدمات محجوبة عن الزائر كلها (فيها سعر مالك الخيل وتاريخ الأسعار)، ويقرأ نسخته التي يكتبها الخادم في visitorServices.
+  for(const db of [dbs.dual,dbs.visitorA]){
+   for(const id of ['visit_on','horse_reg'])await deny(read(db,A,'services',id),'زائر «أ» يقرأ وثيقة خدمة '+id);
+   await deny(getDocs(query(collection(db,`stables/${A}/services`),where('visitorVisible','==',true))),'زائر «أ» يستعرض الخدمات بقيده السابق');
+   await allow(read(db,A,'visitorServices','x1'),'زائر «أ» يقرأ نسخته من خدمة');
+   await allow(list(db,A,'visitorServices'),'زائر «أ» يستعرض نسخته من الخدمات');
+  }
   await deny(getDocs(query(collection(dbs.visitorA,`stables/${A}/services`),where('kind','==','booking'))),'زائر «أ» يستعلم بغير قيده');
   for(const id of ['x1','visit_off','horse_svc'])await deny(read(dbs.visitorA,A,'services',id),'زائر «أ» يقرأ خدمة '+id);
   await deny(list(dbs.visitorA,A,'services'),'زائر «أ» يستعرض كل الخدمات');

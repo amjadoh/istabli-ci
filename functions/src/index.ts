@@ -12,6 +12,8 @@ import { onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { assertOwnerLink, memberOwnerLink } from "./owners";
 import { needs } from "./operate-needs";
 import { EXIT_CANCELS_BOOKING, HORSE_SAVE_BOOKING_STATUSES } from "./services";
+import { visitorLeaveProblem } from "./visitor-leave";
+import { VISITOR_SERVICES, visitorServiceChanges } from "./visitor-services";
 import { storageCollection, normalizeRecord } from "./records";
 import { assertSession, sessionRevoked } from "./session-policy";
 import { ledgerMarker } from "./ledger-refresh";
@@ -26,6 +28,7 @@ import {
   collections,
   Actor,
   Command,
+  Row,
   ensure,
 } from "./domain";
 import {
@@ -234,6 +237,13 @@ export const createStable = onCall(options, async (request) => {
     );
   }
 });
+/** إسطبلي (س5): يكتب فرق نسخ الزائر عن الخدمات داخل المعاملة القائمة. */
+function writeVisitorServices(tx: FirebaseFirestore.Transaction, stableId: string, services: Row[], saved: FirebaseFirestore.QuerySnapshot) {
+  const ref = db.collection(`${stablePath(stableId)}/${VISITOR_SERVICES}`);
+  const { set, remove } = visitorServiceChanges(services, saved.docs.map((d) => ({ ...d.data(), id: d.id }) as Row));
+  for (const { id, data } of set) tx.set(ref.doc(id), data);
+  for (const id of remove) tx.delete(ref.doc(id));
+}
 /** التحقق من عضوية الحساب في الإسطبل المطلوب عند فتح التطبيق، وإصلاح فهرس عضويته إن اختلف. */
 export const ensureProfile = onCall(options, async (request) => {
   const { u, identity } = await verifiedAccount(request);
@@ -274,6 +284,11 @@ export const ensureProfile = onCall(options, async (request) => {
       const stable = await tx.get(db.doc(stablePath(stableId))),
         indexRef = db.doc(membershipPath(u.uid, stableId)),
         index = await tx.get(indexRef);
+      // إسطبلي (س5): نسخ الخدمات التي يقرؤها الزائر تُطابَق بالخدمات عند دخوله (الترحيل، وما كُتب خارج service.save). القراءة قبل أي كتابة.
+      const shown = member.role === "visitor" ? {
+        services: await tx.get(db.collection(`${stablePath(stableId)}/services`).where("visitorVisible", "==", true).limit(400)),
+        saved: await tx.get(db.collection(`${stablePath(stableId)}/${VISITOR_SERVICES}`).limit(400)),
+      } : null;
       // إسطبلي: اسم أو جوال مخزّن بغير نص (أو طويل أو برموز مخفية) يُصلَح عند الدخول، فلا يصل إلى شاشات غيره.
       const repair: Record<string, string | boolean> = {};
       if (request.data?.language !== undefined) {
@@ -287,6 +302,7 @@ export const ensureProfile = onCall(options, async (request) => {
       if (member.displayName !== name) repair.displayName = name;
       if (member.phoneNumber !== undefined && member.phoneNumber !== phone) repair.phoneNumber = phone;
       if (Object.keys(repair).length) tx.update(ref, repair);
+      if (shown) writeVisitorServices(tx, stableId, shown.services.docs.map((d) => normalizeRecord("services", d.id, d.data())), shown.saved);
       const wanted = membershipIndex(stable.data()?.name, member);
       // إسطبلي (الجولة ٣٣، ج-01): primary الغائب (فهرس قبل الجولة ٣٢) يُكتب true أو false صريحًا (membershipIndexStale).
       if (membershipIndexStale(index.exists ? index.data() : undefined, wanted))
@@ -424,6 +440,7 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       // وخدمات الحجز المعروضة في الصفحة العامة المنشورة تتبع دليل الخدمات. كل ذلك في نفس المعاملة.
       const stable = ["settings.save", "request.accept"].includes(c.action) ? await tx.get(db.doc(base)) : undefined;
       const live = ["service.save", "settings.save"].includes(c.action) ? await tx.get(db.doc(publicPath(stableId))) : undefined;
+      const visitorCopies = c.action === "service.save" ? await tx.get(db.collection(`${base}/${VISITOR_SERVICES}`).limit(400)) : undefined;
       // إسطبلي: سجلات «البيانات التجريبية» التي يغيّرها هذا الأمر تُعلَّم فلا يمسحها «مسح البيانات التجريبية».
       const sample = await tx.get(db.doc(samplePath(stableId)));
       const changedKeys: string[] = [];
@@ -479,6 +496,8 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
         const main = next.settings.find((x) => x.id === "main");
         if (main && String(main.whatsapp || "") !== String(live.data()?.whatsapp || "")) tx.update(db.doc(publicPath(stableId)), { whatsapp: "" });
       }
+      // إسطبلي (س5): نسخة الزائر تتغير مع الخدمة في المعاملة نفسها، فلا يرى سعرًا قديمًا بعد حفظ الجديد.
+      if (visitorCopies) writeVisitorServices(tx, stableId, next.services, visitorCopies);
       if (c.action === "service.save" && live?.exists) {
         const services = publicServices(next.services);
         if (JSON.stringify(services) !== JSON.stringify(live.data()?.services || [])) tx.update(db.doc(publicPath(stableId)), { services });
@@ -534,6 +553,14 @@ export const manageMember = onCall(options, async (request) => {
         const ownerRef = me.data()?.ownerRecordId ? db.doc(`${base}/owners/${me.data()!.ownerRecordId}`) : null;
         const owner = ownerRef ? await tx.get(ownerRef) : null;
         const mine = await openInvitesOf(tx, stableId, caller);
+        // إسطبلي (س6): الزائر يسدد رسومه ويلغي حجوزاته القادمة قبل المغادرة.
+        if (me.data()?.role === "visitor") {
+          const account = await tx.get(db.doc(`${base}/visitorAccounts/${caller}`));
+          const visits = await tx.get(db.collection(`${base}/bookings`).where("who", "==", "visitor").where("visitorId", "==", caller).limit(4000));
+          const problem = visitorLeaveProblem(account.exists ? normalizeRecord("visitorAccounts", account.id, account.data()!) : undefined,
+            visits.docs.map((d) => normalizeRecord("bookings", d.id, d.data())), Date.now());
+          ensure(!problem, problem);
+        }
         if (ownerRef && owner?.exists && owner.data()?.linkedUserId === caller)
           tx.update(ownerRef, { linkedUserId: "", updatedAt: Timestamp.now() });
         tx.update(callerRef, { disabled: true, deleted: true, deletedAt: new Date().toISOString(), leftBySelf: true });

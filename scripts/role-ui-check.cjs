@@ -78,7 +78,10 @@ module.exports = async function checkRoleScreens(browser, base) {
         await openMenu(); await button(menu,"سجل الملاك").click(); await fits();
         await openMenu(); await button(menu,"الطلبات").click(); await fits();
       }
-      await openMenu(); await button(menu,"سجل العمليات").click(); await fits();
+      // إسطبلي (العطل 13): الزائر لا يرى «سجل العمليات».
+      await openMenu();
+      if (role === "visitor") { assert.equal(await button(menu,"سجل العمليات").count(), 0); await page.locator(".account-menu-backdrop").click(); }
+      else { await button(menu,"سجل العمليات").click(); await fits(); }
       if (admin) {
         // إسطبلي: نبدّل الإسطبل من البوابة ونقرأ العناصر الفعلية في قائمة المستلمين مرتين.
         await page.goto(base + "/tests/ui/app.html?scenario=stable-pick&primary=" + Number(role === "primary"));

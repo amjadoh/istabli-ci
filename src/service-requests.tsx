@@ -57,13 +57,13 @@ export function ServiceRequestCard({request:r,actor,act,horse}:{request:Row;acto
     <p>{priceText(r,r.agreedPrice??r.offeredPrice??r.requestedPrice)}</p>{r.schedule && <p>{scheduleLabel(r.schedule)}</p>}
     {monthly && startShown && <p>{t("serviceStartsOn",{date:displayDate(startShown)})}</p>}
     {r.frequency && <p>{r.frequency}</p>}{r.notes && <p><bdi dir="auto">{r.notes}</bdi></p>}
-    {r.status==="pending" && isManager && <>{monthly && <ServiceStartField horse={horse} price={Number(edit?price:r.requestedPrice)} value={start} onChange={setStart}/>}
+    {r.status==="pending" && isManager && <>{monthly && <ServiceStartField horse={horse} price={Number(edit?price:r.requestedPrice)} value={start} onChange={setStart} notBefore={edit?serviceStartToday():""}/>}
       {!edit?<div className="actions">
       <button className="button" disabled={busy || (monthly && !start)} onClick={()=>void run("approve")}>{t("approveAndEnable")}</button>
       <button className="button outline" disabled={busy} onClick={()=>setEdit(true)}>{t("editOffer")}</button>
       <button className="text-link" disabled={busy} onClick={()=>void run("reject")}>{t("declineRequest")}</button></div>:
       <form onSubmit={e=>{e.preventDefault();void run("offer")}}><label className="field">{t("offerPrice")}<DecimalInput min="0" max="1000000" step="0.01" required value={price} onChange={e=>setPrice(e.target.value)}/></label>
-        <button className="button" disabled={busy}>{t("sendOfferToOwner")}</button></form>}</>}
+        <button className="button" disabled={busy || (monthly && !start)}>{t("sendOfferToOwner")}</button></form>}</>}
     {r.status==="awaiting_owner_approval" && ["owner","viewer"].includes(actor.role) && <div className="actions"><button className="button" disabled={busy} onClick={()=>void run("accept")}>{t("acceptOffer")}</button>
       <button className="button outline" disabled={busy} onClick={()=>void run("reject")}>{t("declineOffer2")}</button></div>}
   </section>;

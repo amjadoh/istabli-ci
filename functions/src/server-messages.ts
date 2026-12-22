@@ -1,5 +1,6 @@
 import { AMOUNT_PATTERN } from "./amount-text";
 export const serverMessages = {
+  visitorLeaveBooking: { ar: "لديك حجز قادم في هذا الإسطبل. ألغِه من «حجوزاتي» أولًا، ثم غادر الإسطبل.", en: "You have an upcoming booking at this stable. Cancel it in My bookings first, then leave the stable." },
   expenseAmountStaff: { ar: "تعديل مبلغ مصروف مسجّل أو شهره أو تكراره لمالك الإسطبل أو نائبه.", en: "Only the stable owner or deputy can change a recorded expense's amount, month or frequency." },
   returnDateRequired: { ar: "حدد تاريخ رجوع الخيل إلى الإسطبل", en: "Choose the date the horse returned to the stable." },
   returnDateRange: { ar: "تاريخ الرجوع يجب أن يكون بين تاريخ الخروج واليوم", en: "The return date must be between the departure date and today." },
@@ -2036,6 +2037,9 @@ export function serverMessage(key: unknown, language: "ar" | "en") {
 }
 
 const parameterized = {
+  // إسطبلي (س6): visitor-leave.ts.
+  visitorLeaveFees: ["عليك رسوم غير مسددة في هذا الإسطبل (", " ر.س). سدّدها أولًا، ثم غادر الإسطبل.", "You have unpaid fees at this stable (SAR ", "). Pay them first, then leave the stable."],
+  visitorLeaveBoth: ["عليك رسوم غير مسددة (", " ر.س) ولديك حجز قادم في هذا الإسطبل. سدّد الرسوم وألغِ الحجز أولًا، ثم غادر الإسطبل.", "You have unpaid fees (SAR ", ") and an upcoming booking at this stable. Pay the fees and cancel the booking first, then leave the stable."],
   amountDue: ["المبلغ يتجاوز المستحق (", " ر.س)", "Amount exceeds the ", " SAR due."],
   // إسطبلي (الجولة ٣١، الإصلاح الثالث، د-ح١ / د-م١ / د-م٤): رسائل بمبلغ (domain.ts: openingBlocksStart وemployeeDropsDue).
   openingBlocksStart: ["على هذا الخيل «رصيد سابق» ", " ر.س. صفّر الرصيد السابق أولًا، ثم غيّر بداية الاحتساب.", "This horse has an opening balance of SAR ", ". Clear the opening balance first, then change the billing start."],

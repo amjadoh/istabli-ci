@@ -7,6 +7,7 @@ import ts from "typescript";
 import * as domain from "../functions/src/domain";
 import * as ledgerRefresh from "../functions/src/ledger-refresh";
 import * as records from "../functions/src/records";
+import * as visitorServices from "../functions/src/visitor-services";
 import * as session from "../functions/src/session-policy";
 import * as dates from "../functions/src/dates";
 import * as access from "../functions/src/access";
@@ -159,7 +160,7 @@ function harness(authTime = Math.floor(Date.now() / 1000) - 3600, memberships: M
     "./native-push": { androidPush: false },
     "./firebase-project.json": { projectId: "isolated-test", apiKey: "isolated-key", databaseId: "isolated-db" },
     "../functions/src/session-policy": session, "../functions/src/domain": domain,
-    "../functions/src/ledger-refresh": ledgerRefresh, "../functions/src/records": records, "../functions/src/dates": dates, "../functions/src/access": access,
+    "../functions/src/ledger-refresh": ledgerRefresh, "../functions/src/records": records, "../functions/src/visitor-services": visitorServices, "../functions/src/dates": dates, "../functions/src/access": access,
     // إسطبلي (M2، ٥ ديسمبر): نطاق عضويات الموظف (مالكو الخيل والزوار ووثيقته) وحدة خالصة بلا اتصال.
     "./member-scope": memberScope,
     "./auth-recovery": recovery, "./startup-data": {
@@ -586,6 +587,10 @@ test("an owner subscribes to his horses' bookings, his own visitor bookings and 
   const v = harness(); await v.start(); v.deliverProfile({ ...profile, role: "visitor" });
   assert.deepEqual(on(v, "bookings").map(s => s.filters), [["who==visitor", `visitorId==${me}`]]);
   assert.deepEqual(on(v, "visitorAccounts").map(s => s.filters), [[`visitorId==${me}`]]);
+  // إسطبلي (س5): الزائر يشترك في نسخته من الخدمات، لا في وثائقها (فيها سعر مالك الخيل وتاريخ الأسعار).
+  assert.equal(on(v, "services").length, 0);
+  assert.equal(on(v, "visitorServices").length, 1);
+  on(v, "visitorServices")[0].next(snap([{ id: "ride", kind: "booking", name: "ركوب", visitorPrice: 150 }]));
   v.dispose();
   const a = harness(); await a.start(); a.deliverProfile();
   assert.deepEqual(on(a, "bookings").map(s => s.filters), [undefined]);

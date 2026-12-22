@@ -332,10 +332,14 @@ service cloud.firestore {
       }
       // Services and bookings are written only by the server, inside one transaction.
       // The catalogue and slot counts carry no personal data; each booker reads only their own bookings.
-      // إسطبلي: الزائر يرى ما يكتبه الخادم مرئياً له (visitorVisible): خدمات الحجز المفعّلة وخدمات نموذج طلب الإيواء،
-      // لا خدمات الخيل الأخرى ولا الموقوفة، ويستعلم بنفس القيد.
+      // إسطبلي (س5): وثيقة الخدمة فيها سعر مالك الخيل وتاريخ الأسعار، فلا يقرؤها الزائر. يقرأ نسخته في visitorServices.
       match /services/{serviceId} {
-        allow read: if isSignedIn(sid) && (!isVisitor(sid) || resource.data.visitorVisible == true);
+        allow read: if isSignedIn(sid) && !isVisitor(sid);
+        allow write: if false;
+      }
+      // نسخة الزائر بحقول مسموحة صراحة (functions/src/visitor-services.ts): خدمات الحجز المفعّلة وخدمات نموذج طلب الإيواء. يكتبها الخادم وحده.
+      match /visitorServices/{serviceId} {
+        allow read: if isSignedIn(sid);
         allow write: if false;
       }
       match /bookingSlots/{slotId} {

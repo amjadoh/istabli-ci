@@ -2,7 +2,7 @@
 // الفاشل = عيب مؤكد حتى يُصلح؛ والناجح يثبت سلامة المسار. الأرقام في سطور [r31-p5]. القسم: dl/r31-review.md «الدورة الخامسة».
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyCommand, emptyState, visibleState, HORSE_CHANGED_SINCE_OPENED, EXPENSE_OWNER_BILLED_STAFF, type Actor, type Row, type State } from "../functions/src/domain";
+import { applyCommand, emptyState, visibleState, HORSE_CHANGED_SINCE_OPENED, EXPENSE_AMOUNT_STAFF, EXPENSE_OWNER_BILLED_STAFF, type Actor, type Row, type State } from "../functions/src/domain";
 import { horseAccount, accountRevision } from "../functions/src/accounts";
 import { boardingTerms } from "../functions/src/boarding";
 import { horseFormRevision } from "../functions/src/horse-revision";
@@ -83,7 +83,7 @@ test("د٥-٤ (الحكم ١): خيل قديم بلا بعض الحقول: ال�
   assert.ok(!tryRun(() => edit(t, { name: "بلا بصمة" }, "2026-12-02")).error);
 });
 
-test("د٥-٥ (الحكم ٨): الموظف يسجل مصروفًا جديدًا على المالك، ويعدّل مصروف الإسطبل، ولا يعدّل بند المالك ولا يحوّل إليه ولا يحذف", () => {
+test("د٥-٥ (الحكم ٨): الموظف يسجل مصروفًا جديدًا على المالك، ولا يغيّر مبلغ مصروف مسجّل، ولا يعدّل بند المالك ولا يحوّل إليه ولا يحذف", () => {
   let s = add(stable(), {}, "2026-12-01");
   const ownerExp = { name: "زيارة بيطرية", cost: 300, frequency: "once", allocationScope: "selected", horseIds: [H], expenseKind: "operating", chargedTo: "owner", incurredAt: "2026-12-05" };
   const stableExp = { name: "صيانة", cost: 200, frequency: "once", allocationScope: "selected", horseIds: [H], expenseKind: "operating", chargedTo: "stable", incurredAt: "2026-12-05" };
@@ -99,7 +99,8 @@ test("د٥-٥ (الحكم ٨): الموظف يسجل مصروفًا جديدًا
     ownerDelete: tryRun(() => applyCommand(s, employee, { action: "expense.delete", id: oid, requestId: "p5_expense_5", data: {} }, at("2026-12-06"))).error,
   };
   seen("د٥-٥", results);
-  assert.equal(results.stableAmount, "قُبل");
+  // إسطبلي (العطل 8، ٢٢ ديسمبر): كان مقبولًا (200 ← 250)، ويخالف D-032 بنص أمجد «وما يقدر يغيّر مبلغ مسجّل» (٢١ ديسمبر، الأحدث).
+  assert.equal(results.stableAmount, EXPENSE_AMOUNT_STAFF);
   assert.equal(results.stableToOwner, EXPENSE_OWNER_BILLED_STAFF);
   assert.equal(results.ownerEdit, EXPENSE_OWNER_BILLED_STAFF);
   assert.equal(results.ownerToStable, EXPENSE_OWNER_BILLED_STAFF);
