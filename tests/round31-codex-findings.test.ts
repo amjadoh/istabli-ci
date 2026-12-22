@@ -598,13 +598,14 @@ test("ح-1 (خاصية، حالة رجوع): تسلسل البذرة 23 من ا�
   assert.equal(ok, 14, "كلها ناجحة عدا نقل البداية بعد الدفعة (مرفوض برسالته)");
 });
 
-test("ح-1 (حكم المدير، خاصية): أي تسلسل من [إرجاع البداية، الاسم، الملاحظات، دفعة، إلغاء دفعة، خدمة بالمرة، إقفال شهر]: كل سطر من جانب المالك = جانب التقرير، واللقطات المقفلة لا تتغير", () => {
+// إسطبلي (مراجعة الدفعة أ): بالحسابين: خدمة قديمة بلا تاريخ، وخدمة بتاريخ بدء كما تُحفظ الآن.
+for (const dated of [false, true]) test("ح-1 (حكم المدير، خاصية): أي تسلسل من [إرجاع البداية، الاسم، الملاحظات، دفعة، إلغاء دفعة، خدمة بالمرة، إقفال شهر]: كل سطر من جانب المالك = جانب التقرير، واللقطات المقفلة لا تتغير" + (dated ? " (خدمة بتاريخ بدء، D-124)" : ""), () => {
   let steps = 0, okSteps = 0, namesAfterRecognition = 0, paid = 0, voided = 0, firstPay = 99;
   for (let seed = 1; seed <= 100; seed++) {
     let r = seed * 7919;
     const rand = (n: number) => { r = (r * 48271) % 2147483647; return r % n; };
     let s = add(pStable(), { entryDate: "2026-10-01", dueDate: P_MONTHS[1 + rand(2)] + "-01", boardingFee: [600, 0][rand(2)] }, "2026-10-01");
-    s = legacyServiceCommand(s, admin, { action: "horse.services.save", id: H, requestId: "r31p_svc", data: { services: [{ serviceId: "pool", price: 200 }] } }, at("2026-10-02"));
+    s = (dated ? applyCommand : legacyServiceCommand)(s, admin, { action: "horse.services.save", id: H, requestId: "r31p_svc", data: { services: [{ serviceId: "pool", price: 200 }] } }, at("2026-10-02"));
     let mi = 0, dayOfMonth = 3;
     const frozen = new Map<string, string>();
     for (let step = 0; step < 16; step++) {

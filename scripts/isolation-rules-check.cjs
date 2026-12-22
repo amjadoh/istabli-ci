@@ -178,6 +178,17 @@ async function main(){
    await deny(read(dbs[uid],B,`users/${uid}/staffAlerts`,'x1'),`${uid} صندوق باسمه داخل «ب»`);
   }
 
+  // إسطبلي (س5): نسخة الزائر من الخدمات في «ب»: لا يقرؤها زائر «أ» ولا غير العضو ولا من بلا دخول، ولا يكتبها أحد منهم.
+  for(const [who,db] of [['زائر «أ»',dbs.visitorA],['حساب بلا إسطبل',dbs.nobody],['بلا دخول',anonymous]]){
+   const copy=doc(db,`stables/${B}/visitorServices/x1`);
+   await deny(getDoc(copy),`${who} يقرأ نسخة خدمة في «ب»`);
+   await deny(list(db,B,'visitorServices'),`${who} يستعرض نسخ الخدمات في «ب»`);
+   await deny(getDocs(query(collection(db,`stables/${B}/visitorServices`),where('visitorVisible','==',true))),`${who} يستعلم نسخ الخدمات في «ب»`);
+   await deny(setDoc(doc(db,`stables/${B}/visitorServices/forged`),{visitorPrice:0}),`${who} ينشئ نسخة خدمة في «ب»`);
+   await deny(updateDoc(copy,{visitorPrice:0}),`${who} يعدّل نسخة خدمة في «ب»`);
+   await deny(deleteDoc(copy),`${who} يحذف نسخة خدمة في «ب»`);
+  }
+
   // ---- ٤) من ليس عضواً في أي إسطبل، وغير المسجل، ودخول غير Google: لا يقرؤون شيئاً ----
   section('بلا عضوية أو بلا حساب بريده مؤكَّد');
   for(const [who,db] of [['حساب بلا إسطبل',dbs.nobody],['بلا دخول',anonymous]])for(const sid of [A,B]){

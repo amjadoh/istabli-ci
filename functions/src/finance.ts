@@ -11,7 +11,7 @@ import {
   coveredFeedPlan,ownerExpense,
 } from "./estimates";
 import { businessDay } from "./dates";
-import { ALL_OWNERS, horseAccount } from "./accounts";
+import { ALL_OWNERS, horseAccount, incurredExpense } from "./accounts";
 import { stayDays, billingStartDay } from "./boarding";
 import { activeReceipt, receiptCash, visitorCash, visitorRevenue } from "./receipt-cash";
 import { chargeReversals, serviceRevenue } from "./services";
@@ -211,9 +211,12 @@ function calculateHorseFinance(s: State, h: Row, month: string, consumption = re
   // إسطبلي (الجولة ٣١، م٤): «خدمات عن أشهر سابقة» سطر مستقل للخدمات الشهرية عن الأشهر المقفلة نفسها (الخدمة الشهرية تتبع الإيواء).
   const priorServices = privateHorse ? 0 : priorServicesRevenue(h, account.items, month);
   const revenue = money(expected + serviceExpected + priorBoarding + priorServices);
+  // إسطبلي (مراجعة الدفعة أ، D-025 وT-121): «المتبقي حتى نهاية الشهر» في التقرير بقاعدة بطاقة الخيل ورئيسية مالكه: ما موعده بعد نهاية الشهر
+  // خارجه، إلا مصروفًا على المالك وقع فعلًا (G-06). كان التقرير يضيف خدمات موعدها أول الشهر التالي (برق 2,420 وبطاقته 1,920).
+  const ledgerItems = account?.items.filter((x) => x.dueDate <= end || incurredExpense(x, end)) || [];
   const ledgerBoarding = account
     ? money(
-        account.items
+        ledgerItems
           .filter((x) => x.kind === "boarding")
           .reduce((n, x) => n + x.remaining, 0),
       )
@@ -221,13 +224,13 @@ function calculateHorseFinance(s: State, h: Row, month: string, consumption = re
   // إسطبلي (الجولة ٢٧، إصلاح البند ٤): «رصيد سابق» صف مستقل باسمه، لا يُخلط بالخدمات والمصروفات.
   const ledgerExtras = account
     ? money(
-        account.items
+        ledgerItems
           .filter((x) => x.kind !== "boarding" && x.kind !== "opening")
           .reduce((n, x) => n + x.remaining, 0),
       )
     : extrasOutstanding;
   const ledgerOpening = account
-    ? money(account.items.filter((x) => x.kind === "opening").reduce((n, x) => n + x.remaining, 0))
+    ? money(ledgerItems.filter((x) => x.kind === "opening").reduce((n, x) => n + x.remaining, 0))
     : 0;
   return {
     id: h.id,

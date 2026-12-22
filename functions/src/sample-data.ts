@@ -11,6 +11,7 @@ import { HttpsError } from "./localized-error";
 import { onCall } from "firebase-functions/v2/https";
 import { collections, emptyState, ensure, type Actor, type Collection, type Row, type State } from "./domain";
 import { storageCollection, normalizeRecord } from "./records";
+import { VISITOR_SERVICES } from "./visitor-services";
 import { resolveAccess, type AccountIdentity } from "./access";
 import { stableIdOf, stablePath, memberPath } from "./stables";
 
@@ -221,8 +222,11 @@ export function sampleDataFunction(db: Firestore, options: Record<string, unknow
             return !tracked.has(`financialReports/${d.id}`) && d.data().createdBy === MONTHLY_SCHEDULER
               && Array.isArray(horses) && horses.length > 0 && horses.every((h: Row) => gone.has(`horses/${h.id}`));
           }));
-          ensure(direct.length + derived.length + slotDocs.length + 3 <= 350, "البيانات التجريبية أكبر من حد العملية الواحدة");
+          // إسطبلي (س5): نسخة الزائر من خدمة تجريبية (visitorServices) تُمسح معها، فلا يرى الزائر خدمة لم تعد موجودة.
+          const copies = direct.filter(({ t }) => t.c === "services" && !originals.has(key(t))).map(({ t }) => db.doc(`${base}/${VISITOR_SERVICES}/${t.id}`));
+          ensure(direct.length + derived.length + slotDocs.length + copies.length + 3 <= 350, "البيانات التجريبية أكبر من حد العملية الواحدة");
           for (const d of derived) tx.delete(d.ref);
+          for (const ref of copies) tx.delete(ref);
           for (const { t, ref } of direct) {
             const original = originals.get(key(t));
             if (original) tx.set(ref, original); else tx.delete(ref);

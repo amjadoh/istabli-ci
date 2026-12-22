@@ -1119,6 +1119,8 @@ export function applyCommand(
       const back = date(d.entryDate);
       ensure(back >= businessDay(h.exitDate) && back <= today, RETURN_DATE_RANGE);
       assertOpenPeriod(s, back);
+      // إسطبلي (مراجعة الدفعة أ): والأشهر من الرجوع إلى اليوم كلها مفتوحة: شهر فُتح للتعديل وبعده شهر مقفل كان يطالب المالك برسوم المقفل.
+      for (const p of s.financialPeriods) if (String(p.id) > back.slice(0, 7)) assertOpenPeriod(s, String(p.id));
       const restoreOn = (x: Row, day: string) => {
         x.stayPeriods = [...stays, { entryDate: day }];
         Object.assign(x, { status: x.previousStatus || "boarding", exitDate: null, exitReason: null, updatedAt: now });

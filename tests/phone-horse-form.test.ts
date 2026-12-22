@@ -79,6 +79,20 @@ test("D-125: الاستعادة تحتاج تاريخ رجوع بين الخرو
   const closed = { ...s, financialPeriods: [{ id: "2026-12", closed: true, summary: { horses: [] } }] } as State;
   assert.throws(() => run(closed, "horse.restore", { entryDate: "2026-12-22" }, id, "2027-01-03"), /مقفل/);
 });
+test("المراجعة: رجوع في شهر فُتح للتعديل وبعده شهر مقفل يُرفض: كان يحتسب 3,100 عن ديسمبر المقفل في الكشف وتقريره 0", () => {
+  const day = "2027-01-05";
+  let s = run(stable(), "horse.save", form({ name: "غيمة", status: "boarding", ownerId: "saad", boardingFee: 3100, entryDate: "2026-11-01", dueDate: "2026-11-01" }), undefined, "2026-11-01");
+  const id = s.horses[0].id;
+  s = run(s, "horse.checkout", { exitDate: "2026-11-20", exitReason: "customer_request" }, id, "2026-11-20");
+  s = run(s, "finance.rollover", {}, undefined, day);
+  s = run(s, "finance.reopen", { month: "2026-11", reason: "تصحيح" }, undefined, day);
+  assert.deepEqual(s.financialPeriods.filter((p) => p.closed).map((p) => p.id), ["2026-12"]);
+  assert.throws(() => run(s, "horse.restore", { entryDate: "2026-11-25" }, id, day), /مقفل/);
+  // بتاريخ في الشهر الحالي يُقبل، وبعد فتح ديسمبر يُقبل تاريخ نوفمبر.
+  assert.equal(run(s, "horse.restore", { entryDate: day }, id, day).horses[0].status, "boarding");
+  s = run(s, "finance.reopen", { month: "2026-12", reason: "تصحيح" }, undefined, day);
+  assert.equal(run(s, "horse.restore", { entryDate: "2026-11-25" }, id, day).horses[0].status, "boarding");
+});
 test("D-125: رجوع 22/12 = 30 يومًا (3,000)، وتراجع عن إخراج بالخطأ بتاريخ الخروج نفسه = 31 يومًا (3,100)", () => {
   const s = away(), id = s.horses[0].id;
   const total = (x: State) => horseAccount(x, x.horses[0], TODAY).charged;

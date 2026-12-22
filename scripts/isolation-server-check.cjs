@@ -60,7 +60,9 @@ async function main() {
     // إسطبلي (المرحلة ٣): مجموعات الطبقات (الصور، الصفحة العامة، الدعوات، سجلات المنصة) داخلة في اللقطة أيضاً.
     "files", "page", "invites", "publicStables", "images", "platformReviews", "platformInbox", "platformReports", "platformReportUsage", "platformPublic",
     // إسطبلي: عداد إسطبلات الحساب، وحد ملاحظات الحساب اليومي، وسجل البيانات التجريبية (للخادم وحده).
-    "accountLimits", "feedbackAccountUsage", "sampleData"])];
+    "accountLimits", "feedbackAccountUsage", "sampleData",
+    // إسطبلي (س5، D-125): نسخة الزائر من الخدمات.
+    "visitorServices"])];
   const canon = (value) => {
     if (Array.isArray(value)) return value.map(canon);
     if (value && typeof value.toDate === "function") return { $time: value.toDate().toISOString() };
@@ -347,6 +349,26 @@ async function main() {
     for (const uid of ["a_employee", "a_owner", "a_visitor", "a_admin2", "roamer", "outsider"])
       for (const action of ["horse.save", "settings.save", "income.pay", "booking.create", "request.create", "profile.save"])
         await refusedUntouched(`${uid} ${action} على «ب»`, () => operate(uid, B, action, `x-cross-${uid}-${action.replace(/\./g, "-")}`, payloads(TB)[action]), notMember, "failed-precondition");
+
+    // ================= نسخة الزائر من الخدمات (visitorServices): كل إسطبل بنسخه، بلا سعر مالك الخيل ولا تاريخ الأسعار =================
+    await section("نسخ الخدمات للزائر");
+    const copiesOf = async (sid) => (await db.collection(`stables/${sid}/visitorServices`).get()).docs;
+    for (const T of [TA, TB]) {
+      const copies = await copiesOf(T.sid);
+      assert.deepEqual(copies.map((d) => d.id), [T.ride], "خدمة الحجز وحدها، وحفظ الخدمة كتبها");
+      for (const field of ["ownerPrice", "ownerFree", "priceHistory", "createdBy"]) assert.equal(field in copies[0].data(), false, field);
+      assert.equal(copies[0].data().visitorPrice, 150); tick(6);
+    }
+    for (const uid of ["a_visitor", "outsider"])
+      await refusedUntouched(`${uid} يطابق نسخ «ب»`, () => call("ensureProfile", uid, { stableId: B }), notMember);
+    // نسخة ناقصة ونسخة يتيمة في «أ»: دخول زائره يصلحهما فيه وحده.
+    await db.doc(`stables/${A}/visitorServices/${TA.ride}`).delete();
+    await db.doc(`stables/${A}/visitorServices/orphan`).set({ kind: "booking", name: "محذوفة" });
+    last = await snapshot();
+    await call("ensureProfile", "a_visitor", { stableId: A });
+    const synced = await onlyInside("مطابقة نسخ الزائر", A);
+    for (const id of [TA.ride, "orphan"]) assert.ok(synced.includes(`stables/${A}/visitorServices/${id}`), id);
+    assert.deepEqual((await copiesOf(A)).map((d) => d.id), [TA.ride]); tick(3);
     // إسطبلي (الجولة ٣٢، A-18): مصروف خيل «سدّده الإسطبل» من «أ» على «ب» يُرفض ولا يُنشئ مصروفًا ولا سدادًا في «ب».
     await refusedUntouched("expense.save (من دفع: الإسطبل) على «ب»", () => operate("adminA", B, "expense.save", "x-cross-expense-paid-by",
       { data: { name: "بيطري", cost: 100, frequency: "once", allocationScope: "selected", horseIds: [TB.horse], expenseKind: "operating", chargedTo: "owner", incurredAt: today, paidBy: "stable" } }),

@@ -21,6 +21,10 @@ test("sample fill and clear preserve unrelated stable records, edited horses and
   assert.equal(fill.writes,db.counts.reduce((a,b)=>a+b,0));
   assert.equal(db.counts.length,2);
   await assert.rejects(call("fill"));
+  // إسطبلي (س5): دخول زائر بعد التعبئة ينسخ خدماتها المعروضة له، والمسح يزيل النسخة مع خدمتها ولا يمس نسخة خدمة حقيقية.
+  const sampleServices=[...db.rows.keys()].filter(k=>k.startsWith(base+"services/")).map(k=>k.split("/").at(-1)!);
+  assert.ok(sampleServices.length>0);
+  for(const id of sampleServices)db.rows.set(base+"visitorServices/"+id,{kind:"booking",name:"نسخة"});
   // Daily scheduler writes after filling may require multiple transactions to clear.
   for(let i=0;i<650;i++) db.rows.set(base+"inventoryTransactions/later-"+i,{movementKind:"feeding",mealTypeId:"sample-1-feed-alfalfa"});
   const cleared=await call("clear");

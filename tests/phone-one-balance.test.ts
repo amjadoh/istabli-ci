@@ -6,7 +6,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { applyCommand, emptyState, type Actor, type State } from "../functions/src/domain";
 import { accountRevision, horseAccount, planPayment } from "../functions/src/accounts";
-import { horseFinance } from "../functions/src/finance";
+import { financialSummary, horseFinance } from "../functions/src/finance";
+import { reportData } from "../src/report-data";
 import * as statement from "../src/owner-statement";
 import { OwnerDueCard } from "../src/owner-collection";
 import { HorseFinancialPanel } from "../src/finance-ui";
@@ -65,4 +66,13 @@ test("العطل 9: الشاشات الثلاث تعرض الرقم نفسه، �
   assert.ok(account.includes(`${t("balanceThroughMonthLine", { month: displayMonthName(month) }).replace(/[⁦-⁩]/g, "")} ${total}`), account.slice(0, 600));
   assert.ok(account.includes("حتى " + now.split("-").reverse().join("/")));
   assert.equal(horseAccount(live, h, now).items.length, 5);
+});
+test("المراجعة: تقرير مالك الإسطبل الشهري بالرقم نفسه: كان يعرض لبرق 2,420 («حتى نهاية الشهر») وبطاقته 1,920", () => {
+  const s = barq(), report = financialSummary(s, MONTH);
+  assert.equal(report.outstanding, 1920);
+  assert.equal(report.horses.find((h) => h.id === "barq")!.outstanding, 1920);
+  assert.equal(reportData(s, MONTH).lines.find(([label]) => label === "برق" + t("outstanding5"))![1], 1920, "PDF وExcel المحفوظ");
+  // الحدوتان لا تسقطان: تدخلان في الشهر الذي تُستحقان فيه.
+  assert.equal(financialSummary(s, "2027-01").outstanding, statement.horseMonthBalance(s, s.horses[0], "2027-01", "2027-01-31").total);
+  assert.equal(financialSummary(s, MONTH).services, 920, "والإيراد كما هو بتاريخ الخدمة");
 });
