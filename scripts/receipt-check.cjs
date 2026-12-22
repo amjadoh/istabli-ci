@@ -31,9 +31,9 @@ async function pageFor(width,url){
     // إسطبلي (الجولة ٣٣، ورقة العين ٣٢): «المبلغ المستلم (ر.س)» (كان «(ريال)»).
     await account.getByLabel('المبلغ المستلم (ر.س)',{exact:true}).fill('800');await account.getByLabel('سبب التصحيح (إلزامي)',{exact:true}).fill('المبلغ الصحيح 800');await save.click();
     const original=await account.evaluate(()=>window.__accountQA());assert.equal(original.income.length,2);assert.equal(original.income[0].status,'replaced');assert.equal(original.income[1].amount,800);
-    // إسطبلي (الجولة ٢٧، ح-13): «المتبقي على هذا الخيل» في الكشف حتى اليوم (المتأخر + المستحق اليوم)؛ القادم 700 تحته ولا يدخل فيه. كان 2,700 حتى نهاية الشهر.
+    // إسطبلي (الجولة ٢٧، ح-13): «المتبقي على هذا الخيل» في الكشف حتى اليوم (المتأخر + المستحق اليوم)؛ القادم 700 تحته ولا يدخل فيه. كان 2,700 حتى نهاية الشهر. (D-125: ويظهر تحته سطر مستقل «المتبقي حتى نهاية الشهر» 2,700 = 2,000 + 700.)
     // إسطبلي (الجولة ٣٣): مسافة غير منكسرة (\u00a0) بين مبلغ «القادم» و«ر.س» (كانت مسافة عادية).
-    assert.match(clean(await account.locator('.account-balance').textContent()),/^المتبقي على هذا الخيل2,000\.00 ر\.س.*القادم700\.00\u00a0ر\.س في 31\/10\/2026حتى 20\/10\/2026$/);
+    assert.match(clean(await account.locator('.account-balance').textContent()),/^المتبقي على هذا الخيل2,000\.00 ر\.س.*القادم700\.00\u00a0ر\.س في 31\/10\/2026المتبقي حتى نهاية أكتوبر 20262,700\.00\u00a0?\s?ر\.سحتى 20\/10\/2026$/);
     await account.locator('.account-receipt').last().locator('summary').click();await account.getByRole('button',{name:'إلغاء الدفعة',exact:true}).click();
     await account.getByLabel('سبب الإلغاء (إلزامي)',{exact:true}).fill('تسجيل بالخطأ');await account.getByRole('button',{name:'تأكيد إلغاء الدفعة',exact:true}).click();
     // إسطبلي (الجولة ٢٧، ح-13): بعد الإلغاء حتى اليوم 2,800 (كان 3,500 حتى نهاية الشهر = 2,800 + القادم 700).
