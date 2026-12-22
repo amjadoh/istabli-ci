@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- نسخة التجربة (ISTABLI_ENV=qa) بس: اسم مختلف عشان تنعرف جنب التطبيق الحي -->
+    <string name="app_name">إسطبلي تجربة</string>
+    <string name="title_activity_main">إسطبلي تجربة</string>
+</resources>

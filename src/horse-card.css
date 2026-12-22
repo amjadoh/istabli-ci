@@ -1,0 +1,47 @@
+/* Horse card finance (management view): three figures, one warning line, details on demand.
+   Colors come from theme tokens so the same markup serves the dark and light themes. */
+.horse-card-finance { display: grid; gap: 10px; }
+.hc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.hc-head h2 { font-size: 15px; margin: 0; }
+.hc-head span { font-size: 11.5px; color: var(--muted); }
+.hc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hc-tiles.single { grid-template-columns: 1fr; }
+/* إسطبلي (الجولة ٣٠): «رسوم الإيواء» و«الخدمات» مربعان، فإن زادت المربعات على ثلاثة نزل «صافي الخيل» سطرًا كاملًا. */
+.hc-tiles.split .hc-result { grid-column: 1 / -1; }
+.hc-tiles.split-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hc-tile { background: var(--tile, var(--paper)); border-radius: 14px; padding: 10px; min-width: 0; }
+.hc-tile small { display: block; font-size: 11px; color: var(--muted); }
+.hc-tile b { font-size: 16px; font-variant-numeric: tabular-nums; }
+/* إسطبلي (الجولة ٣٣): «ر.س» داخل مبلغ المربع في سطره، بحجم عملة بقية المربعات (.stat strong small: 11px بوزن عادي)؛ قاعدة
+   .hc-tile small (اسم المربع) كانت تنزله سطرًا وحده. */
+.hc-tile b small { display: inline; font-size: 11px; font-weight: 400; }
+.hc-result { background: linear-gradient(140deg, var(--hero-a, #423123), var(--hero-b, #302116)); }
+.hc-result small { color: #d0c1b1; }
+.hc-result b { color: var(--gold, #b59f8a); }
+.hc-result.negative b { color: #f2a08c; }
+.hc-collect { margin: 0; font-size: 12.5px; color: var(--muted); }
+.hc-collect b { color: var(--ink); }
+/* إسطبلي (الجولة ٣٣، V-88): التحذير عمودي بعرض المربع: «التكلفة غير مكتملة» عنوانًا، ثم السبب، ثم زر «فتح الصنف في المخزون» بعرض
+   المربع داخل حدوده (كان النص في عمود ضيق والزر بلا التفاف يخرج عن البطاقة). */
+.hc-warn { display: flex; flex-direction: column; gap: 10px; align-items: stretch; background: var(--coral-soft); color: var(--coral); border-radius: 14px; padding: 10px 12px; }
+.hc-warn b { display: block; font-size: 12.5px; }
+.hc-warn span { display: block; font-size: 11.5px; color: var(--ink); opacity: .85; overflow-wrap: break-word; }
+.hc-warn .button { width: 100%; margin-top: 0; white-space: normal; }
+.hc-more { width: 100%; border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 12px; padding: 9px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.hc-details h3 { font-size: 12px; color: var(--muted); margin: 14px 0 4px; }
+.hc-details table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hc-details td { padding: 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.hc-details td:last-child { text-align:end; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hc-details td small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.hc-details tr.total td { border-bottom: 0; font-weight: 800; }
+.hc-how { background: none; border: 0; padding: 8px 0 0; color: var(--gold); text-decoration: underline; font: inherit; font-size: 12px; cursor: pointer; }
+@media (max-width: 360px) { .hc-tiles { grid-template-columns: 1fr 1fr; } .hc-tiles .hc-result { grid-column: 1 / -1; } }
+/* إسطبلي (الجولة ٣٢، A-01 وA-02): آخر البطاقة «تسجيل دفعة» و«كشف الحساب والدفعات» جنبًا إلى جنب. */
+.horse-card-account { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.horse-card-account .button { flex: 1 1 140px; }
+.select-all-months { margin: 6px 0; }
+/* إسطبلي (الجولة ٣٢، A-01، الصف 101): الكشف ونموذج الدفعة بملء الشاشة على الجوال (تحت 768px). */
+@media (max-width: 767.98px) {
+  dialog:has(.horse-account) { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  dialog:has(.horse-account) .modal-body { max-height: calc(100dvh - 73px); flex: 1; }
+}

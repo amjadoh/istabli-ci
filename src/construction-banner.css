@@ -1,0 +1,15 @@
+/* إسطبلي: شريط «الموقع تحت الإنشاء». ألوانه من متغيرات الهوية نفسها، ونصه بلون الحبر على سطح فاتح ليُقرأ في المظهرين. */
+.construction-banner {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  background: var(--surface-2);
+  border-bottom: 1.5px solid var(--brand-edge);
+  letter-spacing: 0;
+}
+.construction-banner + header, .construction-banner ~ header { padding-top: 10px; }
+@media (min-width: 1024px) {
+  html.wide-web .app > .construction-banner { order: -4; font-size: 14px; }
+}

@@ -1,0 +1,70 @@
+import { t } from "./i18n";
+import {useState} from "react";
+import type {Actor,Row,State} from "../functions/src/domain";
+import {BOARDING_SERVICE_ID,subscribedPrice} from "../functions/src/services";
+import {scheduleLabel,priceText} from "./service-copy";
+import {businessDay} from "../functions/src/dates";
+import {DecimalInput} from "./decimal-input";
+import type {Act} from "./services-ui";
+import {ServiceStartField,serviceStartToday} from "./service-start-ui";
+import {displayDate} from "./format";
+// إسطبلي (الجولة ٣٢، C-06، الصف 67): السعر ووحدته من مفتاح واحد (priceText): «{المبلغ} ر.س لكل مرة» / «… شهريًا».
+
+
+export function AddServiceRequest({state,actor,act}:{state:State;actor:Actor;act:Act}){
+  const horses=state.horses.filter(h=>h.ownerId===(actor.ownerRecordId||actor.uid) && ["boarding","boarding_breeding"].includes(h.status));
+  const [open,setOpen]=useState(false),[horseId,selectHorse]=useState(""),[serviceId,selectService]=useState("");
+  const [frequency,setFrequency]=useState(""),[notes,setNotes]=useState(""),[busy,setBusy]=useState(false);
+  const horse=horses.find(h=>h.id===horseId)||horses[0];
+  const month=businessDay(new Date().toISOString()).slice(0,7);
+  const choices=state.services.filter(s=>s.kind==="horse" && s.active!==false && s.id!==BOARDING_SERVICE_ID &&
+    !horse?.services?.some((e:Row)=>e.serviceId===s.id && subscribedPrice(e,month)!==null));
+  const service=choices.find(s=>s.id===serviceId)||choices[0];
+  if(!horse || !["owner","viewer"].includes(actor.role))return null;
+  if(!open)return <button className="button outline" onClick={()=>setOpen(true)}>{t("requestAnAdditionalService")}</button>;
+  return <form className="card" onSubmit={async e=>{e.preventDefault();if(!service||busy)return;setBusy(true);
+    try{if(await act("service.add.request",horse.id,{serviceId:service.id,expectedPrice:service.price,expectedSchedule:service.schedule||null,frequency,notes})){
+      setOpen(false);setFrequency("");setNotes("");
+    }}finally{setBusy(false);}
+  }}><h2>{t("requestAnAdditionalService")}</h2>
+    <label className="field">{t("horses")}<select value={horse.id} onChange={e=>{selectHorse(e.target.value);selectService("");}}>
+      {horses.map(h=><option dir="auto" key={h.id} value={h.id}>{h.name}</option>)}</select></label>
+    {service ? <><label className="field">{t("service")}<select value={service.id} onChange={e=>selectService(e.target.value)}>
+      {choices.map(s=><option dir="auto" key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      <p>{t("price3")} {priceText(service,service.price)}</p>{service.schedule && <p>{scheduleLabel(service.schedule)}</p>}
+      <label className="field">{t("requestedFrequency")}<input maxLength={100} value={frequency} onChange={e=>setFrequency(e.target.value)}/></label>
+      <label className="field">{t("noteToTheStable")}<textarea maxLength={200} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+      <button className="button" disabled={busy}>{t("sendRequest")}</button></>:<p>{t("noAdditionalServicesAvailableForThisHorse")}</p>}
+    <button className="button outline" type="button" disabled={busy} onClick={()=>setOpen(false)}>{t("back2")}</button>
+  </form>;
+}
+
+export function ServiceRequestCard({request:r,actor,act,horse}:{request:Row;actor:Actor;act:Act;/** خيل الطلب: لمعاينة رسوم شهر البدء. */horse?:Row}){
+  // إسطبلي (D-124): من يوافق على خدمة شهرية يحدد تاريخ بدئها، والافتراضي اليوم.
+  const monthly=r.billing==="monthly",[start,setStart]=useState(serviceStartToday);
+  const startShown=r.startDate||(r.status==="awaiting_owner_approval"?r.offeredStartDate:"");
+  const [edit,setEdit]=useState(false),[price,setPrice]=useState(String(r.requestedPrice)),[busy,setBusy]=useState(false);
+  const isManager=actor.role==="admin";
+  const run=async(decision:string)=>{
+    if(busy)return;setBusy(true);
+    try{if(await act(isManager?"service.add.review":"service.add.respond",r.id,{decision,
+      ...(monthly && (decision==="offer"||decision==="approve")?{startDate:start}:{}),
+      ...(decision==="offer"?{price:Number(price)}:decision==="approve"?{price:r.requestedPrice}:decision==="accept"?{expectedPrice:r.offeredPrice}:{})}))setEdit(false);
+    }finally{setBusy(false);}
+  };
+  const status=r.status==="pending"?t("pendingReview"):r.status==="approved"?t("serviceEnabled"):r.status==="rejected"?t("requestDeclined"):["owner","viewer"].includes(actor.role)?t("awaitingYourApproval"):t("awaitingOwnerApproval");
+  return <section className="card"><h2>{t("addService2")} {r.serviceName}</h2><p><bdi dir="auto">{r.horseName}</bdi> · {status}</p>
+    <p>{priceText(r,r.agreedPrice??r.offeredPrice??r.requestedPrice)}</p>{r.schedule && <p>{scheduleLabel(r.schedule)}</p>}
+    {monthly && startShown && <p>{t("serviceStartsOn",{date:displayDate(startShown)})}</p>}
+    {r.frequency && <p>{r.frequency}</p>}{r.notes && <p><bdi dir="auto">{r.notes}</bdi></p>}
+    {r.status==="pending" && isManager && <>{monthly && <ServiceStartField horse={horse} price={Number(edit?price:r.requestedPrice)} value={start} onChange={setStart}/>}
+      {!edit?<div className="actions">
+      <button className="button" disabled={busy || (monthly && !start)} onClick={()=>void run("approve")}>{t("approveAndEnable")}</button>
+      <button className="button outline" disabled={busy} onClick={()=>setEdit(true)}>{t("editOffer")}</button>
+      <button className="text-link" disabled={busy} onClick={()=>void run("reject")}>{t("declineRequest")}</button></div>:
+      <form onSubmit={e=>{e.preventDefault();void run("offer")}}><label className="field">{t("offerPrice")}<DecimalInput min="0" max="1000000" step="0.01" required value={price} onChange={e=>setPrice(e.target.value)}/></label>
+        <button className="button" disabled={busy}>{t("sendOfferToOwner")}</button></form>}</>}
+    {r.status==="awaiting_owner_approval" && ["owner","viewer"].includes(actor.role) && <div className="actions"><button className="button" disabled={busy} onClick={()=>void run("accept")}>{t("acceptOffer")}</button>
+      <button className="button outline" disabled={busy} onClick={()=>void run("reject")}>{t("declineOffer2")}</button></div>}
+  </section>;
+}
