@@ -1,4 +1,5 @@
 const {spawnSync}=require('node:child_process');
+const failed=[];
 // آخر فحصين: عزل الإسطبلات في القواعد (كل مجموعة بين إسطبلين) وفي وظائف الخادم الحقيقية (كل عملية).
 for(const script of ['scripts/rules-check.cjs','scripts/feedback-backend-check.cjs','scripts/feed-batches-backend-check.cjs','scripts/services-rules-check.cjs',
   // إسطبلي (مراجعة الأمان ٥ ديسمبر): العزل بين ملاك الإسطبل الواحد (خيل، دفعات، نشاط، طلبات، وجبات، collectionGroup).
@@ -13,6 +14,12 @@ for(const script of ['scripts/rules-check.cjs','scripts/feedback-backend-check.c
   'scripts/abuse-server-check.cjs',
   // إسطبلي: شروط وأحكام الإسطبل (النسخ، بوابة الموافقة، سجل الموافقات) وبيانات التسجيل الجديدة.
   'scripts/terms-server-check.cjs','scripts/account-deletion-check.cjs']){
-  const run=spawnSync(process.execPath,[script],{stdio:'inherit',env:process.env});
-  if(run.status!==0)process.exit(run.status||1);
+  const run=spawnSync(process.execPath,[script],{stdio:'inherit',env:process.env,timeout:15*60_000,killSignal:'SIGKILL'});
+  // يكمل بعد الفشل ويطلع القائمة كاملة في الآخر (أمجد ٢٢ ديسمبر: «كمل كل شئ بعدين صلحها دفعه وحده»). وما تركه فحص فشل في المحاكي يُمسح.
+  if(run.status!==0){
+    failed.push(script);
+    console.error(`\n✗ فشل: ${script}`);
+    if(process.env.FIRESTORE_EMULATOR_HOST)spawnSync('curl',['-s','-X','DELETE',`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-stables/databases/(default)/documents`]);
+  }
 }
+if(failed.length){console.error(`\n✗ فشل ${failed.length} من فحوص الخادم:\n`+failed.map((x)=>'  ✗ '+x).join('\n'));process.exit(1);}

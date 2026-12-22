@@ -1,5 +1,6 @@
 name: CI
-# عام لمشروع جديد: يشتغل على main وفروع الوكلاء. خطوة "Checks" هي اللي يقراها المنظّم.
+# يشتغل على main وفروع الوكلاء. خطوة "Checks" هي اللي يقراها المنظّم.
+# أربعة أجزاء متوازية (scripts/test-all.mjs --part)، وكل جزء يكمل بعد الفشل ويطلع قائمة الإخفاقات كاملة.
 on:
   push:
     branches: [main, 'agent/**']
@@ -9,12 +10,12 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [logic, server, ui, app]
     steps:
       - uses: actions/checkout@v4
       - name: Checks
-        run: |
-          if [ -f package.json ]; then npm ci --ignore-scripts && npm test --if-present
-          elif [ -f requirements.txt ] || [ -f pyproject.toml ]; then
-            python -m pip install -q pytest; [ -f requirements.txt ] && python -m pip install -q -r requirements.txt
-            python -m pytest -q || [ $? -eq 5 ]
-          else echo "ما فيه اختبارات للحين"; fi
+        run: npm ci --ignore-scripts && npm test -- --part=${{ matrix.part }}

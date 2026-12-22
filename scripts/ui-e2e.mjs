@@ -81,8 +81,10 @@ const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^
 /** خطوة واحدة: PASS أو FAIL، وتفشل أيضاً إن ظهر في المتصفح خطأ صفحة أو رفض صلاحية أثناءها. */
 async function step(name, s, fn) {
   const mark = s ? s.log.errors.length : 0;
+  let timer;
   try {
-    await fn();
+    // خطوة تعلق لا توقف الفحص كله: تفشل بعد خمس دقائق ويكمل ما بعدها.
+    await Promise.race([fn(), new Promise((_, no) => { timer = setTimeout(() => no(new Error("علقت الخطوة أكثر من 5 دقائق")), 300_000); })]);
     const fresh = s ? s.log.errors.slice(mark) : [];
     if (fresh.length) throw new Error(`أخطاء في المتصفح: ${fresh.join(" | ")}`);
     results.push({ name, ok: true });
@@ -93,8 +95,10 @@ async function step(name, s, fn) {
     results.push({ name, ok: false, detail });
     console.log(`FAIL ${name}: ${detail}`);
     await shot(s, `FAIL-${slug(name)}`);
+    // نافذة بقيت مفتوحة من خطوة فشلت كانت تُفشل كل ما بعدها: نبدأ التالية من شاشة نظيفة.
+    if (s?.page) await s.page.reload({ timeout: 30_000 }).catch(() => {});
     return false;
-  }
+  } finally { clearTimeout(timer); }
 }
 
 // ---------- قراءة سجلات المحاكي للمطابقة ----------
