@@ -455,7 +455,13 @@ async function main() {
     await refusedUntouched("اعتماد مكرر", () => platform("boss", { action: "decide", stableId: A, version: 1, approve: true }), /تغيّر هذا الطلب/);
     // دليل الخدمات يتبعه المنشور: خدمة حجز جديدة تظهر، وخدمة الخيل وأسعار الملاك لا تظهر أبداً.
     await operate("adminA", A, "service.save", "layers-visit", { data: { ...ride, name: "زيارة الإسطبل", duration: 30, visitorPrice: 0 } });
-    same((await changes()).filter((p) => !p.startsWith(`stables/${A}/`)), [`publicStables/${A}`]);
+    // إسطبلي (D-128، P-077): خدمة جديدة في الصفحة المنشورة نص يراه الناس، فيصل مدير المنصة حدث واحد؛ وتغيير سعرها وحده بلا حدث.
+    same((await changes()).filter((p) => !p.startsWith(`stables/${A}/`)), [`platformInbox/page_${A}_2`, `publicStables/${A}`]);
+    same([(await read(`platformInbox/page_${A}_2`)).change, (await read(`publicStables/${A}`)).version], ["edit", 2]);
+    await operate("adminA", A, "service.save", "layers-visit-price", { id: "layers-visit", data: { ...ride, name: "زيارة الإسطبل", duration: 30, visitorPrice: 20 } });
+    same((await changes()).filter((p) => !p.startsWith(`stables/${A}/`)), [`publicStables/${A}`], "السعر وحده بلا إشعار");
+    await operate("adminA", A, "service.save", "layers-visit-price-back", { id: "layers-visit", data: { ...ride, name: "زيارة الإسطبل", duration: 30, visitorPrice: 0 } });
+    await changes();
     same((await read(`publicStables/${A}`)).services, [{ name: "ركوب الخيل", duration: 60, visitorPrice: 150 }, { name: "زيارة الإسطبل", duration: 30, visitorPrice: 0 }]);
     await operate("adminA", A, "service.save", "layers-walker-2", { id: "layers-walker", data: { kind: "horse", name: "التمشية", billing: "per_use", unit: "session", price: 70 } });
     same((await changes()).filter((p) => !p.startsWith(`stables/${A}/`)), [], "خدمة الخيل لا تغيّر المنشور");
@@ -465,44 +471,44 @@ async function main() {
     last = await snapshot();
     // إسطبلي (D-128، P-067): بعد زوال الإخفاء النشر مباشر: النسخة وصورها وحدث وارد مدير المنصة معًا، بلا طلب مراجعة.
     const direct = await page("adminA", A, { action: "submit" });
-    same([direct.version, direct.published], [2, true]);
+    same([direct.version, direct.published], [3, true]);
     const directWrites = await changes();
-    ok([`platformInbox/page_${A}_2`, `publicStables/${A}`, `publicStables/${A}/images/logo`, `stables/${A}/page/state`].every((p) => directWrites.includes(p)) && !directWrites.some((p) => p.startsWith("platformReviews/")), directWrites.join(" "));
-    const live2 = await read(`publicStables/${A}`), event2 = await read(`platformInbox/page_${A}_2`);
-    same([live2.name, live2.city, live2.whatsapp, live2.description, live2.version, live2.logo], ["اسم لم يُراجع", "أبها", "966559999999", "وصف لم يُراجع", 2, 2]);
+    ok([`platformInbox/page_${A}_3`, `publicStables/${A}`, `publicStables/${A}/images/logo`, `stables/${A}/page/state`].every((p) => directWrites.includes(p)) && !directWrites.some((p) => p.startsWith("platformReviews/")), directWrites.join(" "));
+    const live2 = await read(`publicStables/${A}`), event2 = await read(`platformInbox/page_${A}_3`);
+    same([live2.name, live2.city, live2.whatsapp, live2.description, live2.version, live2.logo], ["اسم لم يُراجع", "أبها", "966559999999", "وصف لم يُراجع", 3, 3]);
     same(Object.keys(live2).sort(), [...PUBLIC_STABLE_KEYS].sort());
     same([event2.published, event2.change, event2.read], [true, "edit", false]);
     // بيانات الإسطبل (من الموظف) تنتقل للمنشور ومعها حدث؛ ثم تُعاد كما كانت.
     await operate("a_employee", A, "settings.save", "layers-settings-live-1", { data: { stableName: "اسم من الموظف", city: "أبها", district: "حي لم يُراجع", whatsapp: "0558888888" } });
-    same([(await read(`publicStables/${A}`)).name, (await read(`publicStables/${A}`)).whatsapp, (await read(`platformInbox/page_${A}_3`)).change], ["اسم من الموظف", "966558888888", "edit"]);
+    same([(await read(`publicStables/${A}`)).name, (await read(`publicStables/${A}`)).whatsapp, (await read(`platformInbox/page_${A}_4`)).change], ["اسم من الموظف", "966558888888", "edit"]);
     await operate("adminA", A, "settings.save", "layers-settings-live-2", { data: { stableName: "اسم لم يُراجع", city: "أبها", district: "حي لم يُراجع", whatsapp: "0559999999" } });
     // إخفاء ثانٍ: ما يُرسل بعده طلب، والمنشور غائب حتى الموافقة.
     await platform("boss", { action: "hide", stableId: A, reason: "وصف يحتاج مراجعة" });
     await page("adminA", A, { action: "save", description: "وصف لم يُراجع", publishWhatsapp: true, website: "https://example.org/other" });
     last = await snapshot();
     const v2 = await page("adminA", A, { action: "submit" });
-    same([v2.version, v2.published], [5, false]);
+    same([v2.version, v2.published], [6, false]);
     const review2 = await read(`platformReviews/${A}`);
-    same([review2.version, review2.content.name, review2.content.city, review2.content.whatsapp, review2.content.description], [5, "اسم لم يُراجع", "أبها", "966559999999", "وصف لم يُراجع"]);
+    same([review2.version, review2.content.name, review2.content.city, review2.content.whatsapp, review2.content.description], [6, "اسم لم يُراجع", "أبها", "966559999999", "وصف لم يُراجع"]);
     same([await exists(`publicStables/${A}`), await exists(`publicStables/${A}/images/logo`), (await read(`stables/${A}`)).page], [false, false, { state: "hidden", pending: true }]);
     last = await snapshot();
     await refusedUntouched("اعتماد النسخة القديمة بعد إرسال جديدة", () => platform("boss", { action: "decide", stableId: A, version: 1, approve: true }), /تغيّر هذا الطلب/);
     same((await platform("boss", { action: "review", stableId: A })).live, null);
-    await platform("boss", { action: "decide", stableId: A, version: 5, approve: false, reason: "الوصف يحتاج توضيحًا" });
+    await platform("boss", { action: "decide", stableId: A, version: 6, approve: false, reason: "الوصف يحتاج توضيحًا" });
     same([(await read(`stables/${A}/page/state`)).request, (await read(`stables/${A}/page/state`)).hidden.by, await exists(`platformReviews/${A}`)],
-      [{ version: 5, status: "rejected", reason: "الوصف يحتاج توضيحًا" }, "platform", false], "الرفض يصل بسببه والصفحة باقية مخفية");
+      [{ version: 6, status: "rejected", reason: "الوصف يحتاج توضيحًا" }, "platform", false], "الرفض يصل بسببه والصفحة باقية مخفية");
     // إسطبلي (D-127): الموافقة والرفض (بسببه) يصلان صندوق كل مالك ونائب في الإسطبل نفسه وحده، لا الموظف ولا غيره.
-    for (const [version, kind] of [[1, "page_approved"], [5, "page_rejected"]]) {
+    for (const [version, kind] of [[1, "page_approved"], [6, "page_rejected"]]) {
       const sent = await db.collectionGroup("staffAlerts").where("kind", "==", kind).get();
       const admins = (await db.collection(`stables/${A}/users`).where("role", "==", "admin").get()).docs.filter((d) => !d.data().disabled && !d.data().deleted && d.data().membershipApproved === true);
       same(sent.docs.map((d) => d.ref.path).sort(), admins.map((d) => `stables/${A}/users/${d.id}/staffAlerts/page_review_${version}`).sort());
-      if (version === 5) same(sent.docs.every((d) => d.data().reason === "الوصف يحتاج توضيحًا" && d.data().texts.ar.body.includes("الوصف يحتاج توضيحًا")), true);
+      if (version === 6) same(sent.docs.every((d) => d.data().reason === "الوصف يحتاج توضيحًا" && d.data().texts.ar.body.includes("الوصف يحتاج توضيحًا")), true);
     }
-    // إرسال آخر واعتماده: ينشر النسخة ٦ بشعارها ورقمها، ويعود النشر مباشرًا بعدها.
+    // إرسال آخر واعتماده: ينشر النسخة ٧ بشعارها ورقمها، ويعود النشر مباشرًا بعدها.
     same((await page("adminA", A, { action: "submit" })).published, false, "الرفض لا يفتح النشر المباشر لصفحة مخفية");
-    await platform("boss", { action: "decide", stableId: A, version: 6, approve: true });
+    await platform("boss", { action: "decide", stableId: A, version: 7, approve: true });
     const live3 = await read(`publicStables/${A}`);
-    same([live3.name, live3.city, live3.whatsapp, live3.version, live3.logo], ["اسم لم يُراجع", "أبها", "966559999999", 6, 6]);
+    same([live3.name, live3.city, live3.whatsapp, live3.version, live3.logo], ["اسم لم يُراجع", "أبها", "966559999999", 7, 7]);
     same(Buffer.from((await read(`publicStables/${A}/images/logo`)).data).equals(JPEG), true);
     same(Object.keys(live3).sort(), [...PUBLIC_STABLE_KEYS].sort());
     // سحب رقم التواصل فوري، ويلغي طلباً معلّقاً (من قبل النشر المباشر) كي لا يعود الرقم باعتماد قديم.
