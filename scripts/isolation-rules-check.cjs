@@ -101,7 +101,7 @@ async function main(){
    query(collection(db,`stables/${sid}/${p}`),where('ownerId','==','o1')),
    query(collection(db,`stables/${sid}/${p}`),where('who','==','visitor'),where('visitorId','==',uid)),
    query(collection(db,`stables/${sid}/${p}`),where('createdBy','==',uid)),
-   query(collection(db,`stables/${sid}/${p}`),where('kind','in',['app_update','management_message','feedback_resolved'])),
+   query(collection(db,`stables/${sid}/${p}`),where('kind','in',['app_update','management_message','feedback_resolved','request_update'])),
    query(collection(db,`stables/${sid}/${p}`),limit(1)),
   ];
 

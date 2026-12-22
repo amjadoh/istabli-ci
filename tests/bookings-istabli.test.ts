@@ -184,8 +184,8 @@ test("overlap helper follows each booking's own duration", () => {
 test("late-cancellation warning shows minutes under an hour and never rounds up to the free window", () => {
   // ٢٥ دقيقة قبل موعد ١٤:٢٥ (الآن ١٤:٠٠ بتوقيت الرياض): كانت تظهر «0 ساعة».
   assert.equal(timeLeftText(hoursUntil({ date: TODAY, time: "14:25" }, NOW)), "25 دقيقة");
-  assert.equal(timeLeftText(0.001), "1 دقيقة");
-  assert.equal(timeLeftText(hoursUntil({ date: TODAY, time: "15:00" }, NOW)), "1 ساعة");
+  assert.equal(timeLeftText(0.001), "دقيقة واحدة");
+  assert.equal(timeLeftText(hoursUntil({ date: TODAY, time: "15:00" }, NOW)), "ساعة واحدة");
   // ١١.٦ ساعة مع مهلة إلغاء مجاني ١٢ ساعة: «11 ساعة» لا «12 ساعة».
   assert.equal(timeLeftText(11.6), "11 ساعة");
 });

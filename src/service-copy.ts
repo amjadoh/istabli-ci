@@ -2,12 +2,12 @@ import { t,language } from "./i18n";
 import * as services from "../functions/src/services";
 import type { Row } from "../functions/src/domain";
 import type { Schedule } from "../functions/src/service-schedule";
-import { displayAmount } from "./format";
+import { countPhrase, displayAmount } from "./format";
 export const DAY_NAMES=[t("sunday"),t("monday"),t("tuesday"),t("wednesday"),t("thursday"),t("friday"),t("saturday")];
 // إسطبلي: اسم اليوم المختصر في شبكة أيام الحجز. بالعربية كما كان (بلا «ال»)، وبالإنجليزية ثلاثة أحرف حتى لا تخرج الشبكة عن الشاشة.
 export const shortDay=(name:string,lang:string)=>lang==="ar"?name.replace("ال",""):name.slice(0,3);
 export const DAY_SHORT=DAY_NAMES.map(name=>shortDay(name,language));
-export const SERVICE_UNITS={session:{label:t("sessionUnit"),plural:t("sessionsUnit")},time:{label:t("occurrence"),plural:t("occurrences")},day:{label:t("dayUnit"),plural:t("daysUnit")}};
+export const SERVICE_UNITS={session:{label:t("sessionUnit")},time:{label:t("occurrence")},day:{label:t("dayUnit")}};
 export const DURATION_LABELS:Record<number,string>={30:t("halfHour"),60:t("oneHour"),90:t("ninetyMinutes")};
 export const BOOKING_STATUS:typeof services.BOOKING_STATUS={pending:t("awaitingConfirmation"),confirmed:t("confirmedStatus"),attended:t("attended"),no_show:t("noShow"),cancelled:t("cancelledStatus"),late_cancelled:t("lateCancelled"),rejected:t("declined")};
 export const unitLabel=(unit:unknown)=>SERVICE_UNITS[unit as keyof typeof SERVICE_UNITS]?.label || t("occurrence");
@@ -17,13 +17,13 @@ export const unitText=(s:Row)=>t(s.kind==="booking"?"perSessionUnit":s.billing==
 /** «{المبلغ} ر.س لكل جلسة» / «… لكل مرة» / «… شهريًا»؛ المبلغ بمنزلتين كبقية التطبيق. */
 export const priceText=(s:Row,amount:unknown)=>
   t(s.kind==="booking"?"amountPerSession":s.billing==="monthly"?"amountMonthly":"amountPerUse",{amount:displayAmount(amount)});
-export function chargeLabel(c:Row){return c.name+(Number(c.quantity)>1?" ("+c.quantity+" "+(SERVICE_UNITS[c.unit as keyof typeof SERVICE_UNITS]?.plural || t("occurrences"))+")":"");}
+export function chargeLabel(c:Row){return c.name+(Number(c.quantity)>1?" ("+countPhrase(Number(c.quantity),services.countUnit(c.unit))+")":"");}
 export const timeLeftText=(hours:number)=>hours>=1?t("timeHours",{hours:Math.floor(hours)}):t("timeMinutes",{minutes:Math.max(1,Math.round(hours*60))});
 export function scheduleLabel(s?:Schedule|null){return s?s.days.map(d=>DAY_NAMES[d]).join(language==="ar"?"، ":", ")+" · "+s.time+" · "+t(s.mode==="auto"?"autoService":"confirmService"):"";}
 export function policyDisplay(policy:services.BookingPolicy,price:number,who:"owner"|"visitor"){
-  if(language==="ar") return policy.text;
+  if(language==="ar") return services.policyWording(policy.text);
   const canonical=services.bookingPolicy({id:"",policy},price,who);
-  if(canonical.text!==policy.text) return policy.text;
+  if(canonical.text!==services.policyWording(policy.text)) return policy.text;
   const {freeHours:hours,noShow,percent}=policy;
   const move=hours===0?t("moveAnytime"):t("moveDeadline",{hours});
   if(!(price>0))return t(who==="owner"?"policyFreeOwner":"policyFreeVisitor")+" "+move;

@@ -341,7 +341,7 @@ test("إسطبلي: role is checked before any collection read; requestId is a r
     const memberAction = ["request.create", "request.accept", "profile.save", "booking.create", "booking.cancel", "booking.move"].includes(action);
     // إسطبلي: طلب إضافة الخدمة والرد على عرضها للمالك وحده، ومراجعتها للمدير قبل قراءة أي مجموعة.
     // إسطبلي (الجولة ٢٩، ق-4): و«طلب تغيير موعد الدفع» وإلغاؤه كذلك لمالك الخيل، ومراجعته لمالك الإسطبل.
-    const ownerOnly = ["service.add.request","service.add.respond","timing.change.request","timing.change.cancel"].includes(action);
+    const ownerOnly = ["request.withdraw","service.add.request","service.add.respond","timing.change.request","timing.change.cancel"].includes(action);
     for (const role of ["visitor", "owner", "viewer"] as const) {
       if (action === "service.add.review" || action === "timing.change.review") assert.throws(() => assertActionAllowed({role},action), /لمالك الإسطبل/);
       // إسطبلي (الجولة ٣٢، C-01): «إلغاء رسوم عدم الحضور» لمالك الإسطبل أو نائبه، يُرفض لغيرهما قبل أي قراءة.

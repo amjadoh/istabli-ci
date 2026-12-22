@@ -1,11 +1,11 @@
 import { direction as interfaceDirection } from "./i18n";
 import { chargeMode } from "../functions/src/service-schedule";
 import { DateInput } from "./date-input";
-import { t as message, language, arabicHours } from "./i18n";
+import { t as message, language } from "./i18n";
 import { describeServerMessage, renderServerMessage } from "../functions/src/server-messages";
 import { BOOKING_HORSE_NOT_YOURS, bookingConfirmProblem, bookingOwnerChanged } from "../functions/src/service-commands";
 import { CircleCheck } from "lucide-react";
-import { displayAmount, displayMonthName, peopleCount, riyals } from "./format";
+import { countPhrase, displayPhone, displayAmount, displayMonthName, peopleCount, riyals } from "./format";
 /**
  * Services section: the stable's catalogue, horse services (monthly or per
  * use) and bookings for owners and visitors. Every write goes through the
@@ -22,7 +22,7 @@ import {
   BOARDING_SERVICE_ID, BOOKING_WINDOW_DAYS, BREAK_OPTIONS, 
   FREE_HOURS_OPTIONS, PERCENT_OPTIONS, SESSION_DURATIONS, addDays,
   bookingFee, bookingPolicy, bookingPrice, generateSlots, hoursUntil, isLateCancellation, perUsePrice,
-  placesTaken, slotStart, subscribedPrice, upcomingServiceBookings, visitorBalance, weekday,
+  placesTaken, slotStart, subscribedPrice, upcomingServiceBookings, upcomingVisitorAmount, visitorBalance, weekday,
   type BookingStatus, type NoShowRule,
 } from "../functions/src/services";
 import "./services.css";
@@ -253,7 +253,7 @@ export function ServiceForm({ initial, bookings, onSave, onCancel }: {
           <label className="field"><span>{message("freeCancellationBeforeTheAppointmentBy")}</span>
             <select value={f.policy.freeHours} onChange={(e) => setPolicy({ freeHours: Number(e.target.value) })}>
               {/* إسطبلي (فحص TestSprite D13-د): بعد «قبل الموعد بـ» بالعربية «ساعتين» و«6 ساعات»، لا «2 ساعة» و«6 ساعة». */}
-              {FREE_HOURS_OPTIONS.map((n) => <option key={n} value={n}>{language === "ar" ? arabicHours(n, true) : `${n} ${message("hours")}`}</option>)}
+              {FREE_HOURS_OPTIONS.map((n) => <option key={n} value={n}>{countPhrase(n, "hour", true)}</option>)}
             </select></label>
           <div className="field"><span>{message("forANoShowOrLateCancellation")}</span>
             <Seg label={message("noShowFee")} value={f.policy.noShow} onChange={(noShow) => setPolicy({ noShow })}
@@ -309,7 +309,7 @@ export function ServiceCatalogue({ state, actor, act }: { state: State; actor: A
   return (
     <div dir={interfaceDirection}>
       <div className="svc-sec"><span>{message("horseServices")}</span><small>{message("billedToTheHorseSAccount")}</small></div>
-      {admin && <div className="svc-tip">{message("setPricesForBoardingTheHorseWalker")}<bdi dir="ltr">Walker</bdi>{message("andOtherHorseServices")}</div>}
+      {admin && <div className="svc-tip">{message("setPricesForBoardingTheHorseWalker")}</div>}
       <section className="card">
         {!hasBoarding && (
           <div className="svc-row">
@@ -439,7 +439,7 @@ export function BookingFlow({ state, actor, act, mode }: {
               <label className="field"><span>{message("visitor")}</span>
                 <select value={guest.visitorId} onChange={(e) => setGuest({ ...guest, visitorId: e.target.value })}>
                   <option value="">{message("newVisitor")}</option>
-                  {(state.visitorAccounts || []).map((v) => <option key={v.id} value={v.id}>{v.displayName}{v.phone ? ` · ${v.phone}` : ""}</option>)}
+                  {(state.visitorAccounts || []).map((v) => <option key={v.id} value={v.id}>{v.displayName}{v.phone ? ` · ${displayPhone(v.phone)}` : ""}</option>)}
                 </select></label>
               {!guest.visitorId && (
                 <div className="svc-two">
@@ -707,13 +707,14 @@ export function VisitorAccounts({ state, act, admin = false }: { state: State; a
       {accounts.map(({ a, b }) => (
         <section className="card" key={a.id}>
           <button type="button" className="svc-acc-head" onClick={() => { setOpen(open === a.id ? "" : a.id); setPay({ account: "", amount: "", method: "cash" }); setVoiding({ id: "", reason: "" }); }}>
-            <span><b><bdi dir="auto">{a.displayName}</bdi></b><small className="muted">{a.phone ? <bdi dir="ltr">{a.phone}</bdi> : message("appAccount")}</small></span>
+            <span><b><bdi dir="auto">{a.displayName}</bdi></b><small className="muted">{a.phone ? <bdi dir="ltr">{displayPhone(a.phone)}</bdi> : message("appAccount")}</small></span>
             <span className={`svc-price ${b.balance > 0 ? "svc-coral" : ""}`}>{money(b.balance)} <small>{message("currency")}</small></span>
           </button>
           {b.blocked && <p className="small svc-coral">{message("outstandingNoShowOrLateCancellationFees")} {money(b.unpaidFees)} {message("sarSettleTheseFeesToBookAgain")}</p>}
           {open === a.id && (
             <>
               {b.lines.length ? <AccountLines lines={b.lines} /> : <p className="muted small">{message("noDues")}</p>}
+              {upcomingVisitorAmount(state.bookings, a.visitorId || a.id, Date.now()) > 0 && <p className="muted small">{message("visitorUpcomingAmount", { amount: money(upcomingVisitorAmount(state.bookings, a.visitorId || a.id, Date.now())) })}</p>}
               {!!(a.payments || []).filter((p: Row) => !p.void).length && <p className="muted small">{message("paid4")} {money(b.paid)} {message("currency")}</p>}
               {admin && ((a.payments || []) as Row[]).filter((p) => !p.void).map((p) => (
                 <div className="svc-line" key={p.id}>
@@ -759,13 +760,15 @@ export function VisitorAccounts({ state, act, admin = false }: { state: State; a
 /** حساب زيارات العضو نفسه. الزائر يراه دائماً؛ ومن صار مالكاً يراه إن كان له حساب زائر سابق (بعنوان يميّزه عن حساب خيله). */
 export function VisitorOwnAccount({ state, actor }: { state: State; actor: Actor }) {
   const account = (state.visitorAccounts || []).find((x) => x.visitorId === actor.uid);
-  const b = visitorBalance(account);
+  const b = visitorBalance(account), upcoming = upcomingVisitorAmount(state.bookings, actor.uid, Date.now());
   if (actor.role !== "visitor" && !account) return null;
   return (
     <div dir={interfaceDirection} aria-label={message("visitAccount")}>
       {actor.role !== "visitor" && <div className="svc-sec"><span>{message("yourPastVisits")}</span></div>}
       <section className="svc-hero"><small>{message("amountDue")}</small><div className="svc-big">{riyals(b.balance)}</div>
-        <small>{message("payAtTheStable")}</small></section>
+        <small>{message("payAtTheStable")}</small>
+        {/* إسطبلي (D-127): المستحق 0 قبل الموعد صحيح؛ السطر يوضح أن على الحجز المؤكد مبلغًا يُضاف عند الحضور. */}
+        {upcoming > 0 && <small>{message("visitorUpcomingAmount", { amount: money(upcoming) })}</small>}</section>
       {b.blocked && <div className="svc-bad"><b>{message("bookingsTemporarilyOnHold")}</b>{message("payTheNoShowOrLateCancellation")}{riyals(b.unpaidFees)}{message("toBookAgain")}</div>}
       <section className="card"><h2>{message("lineItems")}</h2>{b.lines.length ? <AccountLines lines={b.lines} /> : <p className="muted small">{message("noDues")}</p>}
         {b.paid > 0 && <p className="muted small">{message("paid4")} {riyals(b.paid)}</p>}</section>

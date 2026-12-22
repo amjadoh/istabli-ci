@@ -11,7 +11,7 @@ import { horseAccount, cycleDueDate, endOfMonth } from "../functions/src/account
 import { accountingStart } from "../functions/src/accounting-boundary";
 import { t, language } from "./i18n";
 import { BRAND } from "./brand";
-import { formatMonthName, formatNumber, formatAmount } from "./format";
+import { countWords, formatMonthName, formatNumber, formatAmount } from "./format";
 import { MonthSelect } from "./month-select";
 import { DecimalInput } from "./decimal-input";
 import { openingBalanceAllowed, openingBalanceDate } from "../functions/src/stable-setup";
@@ -91,14 +91,11 @@ export function choiceFor(month: string, entryDate: string, today: string): Bill
   return month === today.slice(0, 7) ? "current" : "other";
 }
 
-const pick = (n: number, keys: [string, string, string, string]) => {
-  const [one, two, few, many] = keys as (keyof typeof import("./i18n/ar").ar)[];
-  if (language === "en") return t(n === 1 ? one : many, { count: n });
-  return t(n === 1 ? one : n === 2 ? two : n <= 10 ? few : many, { count: n });
-};
-const monthsText = (n: number) => pick(n, ["countMonthOne", "countMonthTwo", "countMonthFew", "countMonthMany"]);
-const priorText = (n: number) => pick(n, ["countPriorMonthOne", "countPriorMonthTwo", "countPriorMonthFew", "countPriorMonthMany"]);
-const daysText = (n: number) => pick(n, ["countDayOne", "countDayTwo", "countDayFew", "countDayMany"]);
+const monthsText = (n: number) => countWords(n, "month", true);
+/** «عن شهر واحد سابق»، «شهرين سابقين»، «3 أشهر سابقة»، «24 شهرًا سابقًا». */
+const priorText = (n: number) => language === "en" ? `${formatNumber(n)} earlier ${n === 1 ? "month" : "months"}`
+  : `${countWords(n, "month", true)} ${n === 1 ? "سابق" : n === 2 ? "سابقين" : n % 100 >= 3 && n % 100 <= 10 ? "سابقة" : "سابقًا"}`;
+const daysText = (n: number) => countWords(n, "day", true);
 const amount = (n: number) => Math.round(n * 100) % 100 ? formatAmount(n) : formatNumber(n);
 const dayName = (day: string) => `${Number(day.slice(8))} ${formatMonthName(day.slice(0, 7))}`;
 

@@ -6,6 +6,8 @@ export const needs: Record<string, Collection[]> = {
   "service.add.review":["services","registrationRequests"],
   "service.add.respond":["services","registrationRequests"],
   // إسطبلي (الجولة ٢٩، ق-4): «طلب تغيير موعد الدفع»: الطلب يقرأ موعد الإسطبل، والموافقة تغيّر مواعيد كشف الخيل.
+  // إسطبلي (D-127): سحب الطلب لا يحتاج إلا الطلب نفسه.
+  "request.withdraw":["registrationRequests"],
   "timing.change.request":["horses","registrationRequests","settings"],
   "timing.change.cancel":["registrationRequests"],
   "timing.change.review":["horses","registrationRequests","settings"],

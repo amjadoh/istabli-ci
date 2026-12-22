@@ -93,12 +93,12 @@ if (require.main !== module) return;
       await page.evaluate(() => window.__reportMemberships([], ["qa_public_a"]));
       await page.getByRole("button", {name:"إرسال بلاغ أو ملاحظة"}).click();
       assert.doesNotMatch(await changing.innerText(), /إدارة هذا الإسطبل/);
-      assert.match(await changing.innerText(), /إدارة المنصة/);
+      assert.match(await changing.innerText(), /إدارة التطبيق/);
 
       await open("layer-memberships", "/about");
       await page.evaluate(() => window.__reportMemberships([{id:"qa_orphan", name:"فهرس قديم", role:"owner"}]));
       await page.getByRole("button", {name:"إرسال بلاغ أو ملاحظة"}).click();
-      await changing.getByText("الجهة المستلمة · إدارة المنصة", {exact:true}).waitFor();
+      await changing.getByText("الجهة المستلمة · إدارة التطبيق", {exact:true}).waitFor();
 
       // إسطبلي: البحث باسم الإسطبل مستقل عن حقل الخدمة، ويُحفظ مع المدينة عند الرجوع.
       await open("directory-paged", "/stables");

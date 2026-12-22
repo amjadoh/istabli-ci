@@ -113,19 +113,23 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
     if (action === "status") {
       check(["new", "discussion", "resolved"].includes(data.status), "حالة الملاحظة غير صحيحة");
       const resolution=String(data.resolution||"").trim().slice(0,2000);
-      check(data.status!=="resolved"||resolution,"اكتب ملاحظة الحل");
+      check(data.status!=="resolved"||resolution,note.inquiry?"اكتب الرد على السؤال":"اكتب ملاحظة الحل");
       await db.runTransaction(async tx=>{
         requireManager((await tx.get(member)).data());
         const current=await tx.get(ref);check(current.exists,"الملاحظة غير موجودة");const old=current.data()!;
+        const changed=old.status!==data.status || (old.resolution||'')!==resolution;
         // Tell the reporter once, the first time the report becomes resolved.
-        const notify=data.status==="resolved"&&old.status!=="resolved"&&!old.resolvedNotifiedAt&&validId(String(old.createdBy||""));
+        // إسطبلي (D-127): وتعديل الرد على سؤال يحدّث نصه عند صاحبه ويعيده غير مقروء.
+        const reanswered=!!old.inquiry&&data.status==="resolved"&&changed&&!!old.resolvedNotifiedAt;
+        const notify=reanswered||data.status==="resolved"&&old.status!=="resolved"&&!old.resolvedNotifiedAt&&validId(String(old.createdBy||""));
         const reporter=notify?await tx.get(db.doc(memberPath(stableId,old.createdBy))):null;
         const alertRef=reporter?.exists?reporter.ref.collection("staffAlerts").doc(digest("feedback_resolved_"+id).slice(0,40)):null;
         const existingAlert=alertRef?await tx.get(alertRef):null;
-        if(alertRef&&!existingAlert?.exists)tx.create(alertRef,feedbackResolvedAlert({id,title:old.title,text:old.text,createdBy:old.createdBy},now,reporter?.get("language")==="en"?"en":"ar"));
+        const alert=feedbackResolvedAlert({id,title:old.title,text:old.text,createdBy:old.createdBy,inquiry:old.inquiry===true,resolution},now,reporter?.get("language")==="en"?"en":"ar");
+        if(alertRef&&!existingAlert?.exists)tx.create(alertRef,alert);
+        else if(alertRef&&reanswered)tx.update(alertRef,{title:alert.title,body:alert.body,texts:alert.texts,answer:resolution,read:false,createdAt:now});
         if(notify)tx.update(ref,{resolvedNotifiedAt:now});
         // تكرار الطلب نفسه (إعادة محاولة بعد انقطاع) لا يضيف شيئاً إلى سجل الحالة.
-        const changed=old.status!==data.status || (old.resolution||'')!==resolution;
         if(!changed)return;
         const history=old.statusHistory||[];
         check(history.length<500,'سجل الحالة ممتلئ؛ يحتاج أرشفة قبل تغييره');

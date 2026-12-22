@@ -158,7 +158,7 @@ test("the update manifest includes the four 0.5.4 highlights in both languages",
   assert.deepEqual(notes.RELEASE_NOTES[4], {title: ar.release050Title, items: [ar.newStablyIdentity, ar.releaseStableSetup, ar.releaseOpeningBalance, ar.releaseOutstandingToday]});
   assert.equal(ar.release050Title, "الهوية الجديدة وتجهيز الإسطبل");
   assert.equal(ar.newStablyIdentity, "هوية «إسطبلي» الجديدة بشعار الحصان في الحذوة وألوان كريمية. «المظهر» يتبع جوالك، ويمكنك اختيار «فاتح» أو «داكن».");
-  assert.equal(ar.releaseStableSetup, "من القائمة ← «جهّز إسطبلك»: حدّد موعد استحقاق رسوم الإيواء، وأساس احتسابها، ومتى تبدأ الحسابات.");
+  assert.equal(ar.releaseStableSetup, "من «حسابي» ← «جهّز إسطبلك»: حدّد موعد استحقاق رسوم الإيواء، وأساس احتسابها، ومتى تبدأ الحسابات.");
   assert.equal(ar.releaseOpeningBalance, "سجّل مبلغًا قديمًا على الخيل «رصيدًا سابقًا» في سطر واحد.");
   assert.equal(ar.releaseOutstandingToday, "يعرض كشف الحساب «المتبقي على هذا الخيل» حتى اليوم، و«القادم» تحته.");
   const shipped = notes.RELEASE_NOTES[5];

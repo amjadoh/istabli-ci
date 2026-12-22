@@ -279,6 +279,7 @@ async function main() {
     const payloads = (T) => ({
       "owner.save": { id: T.owner, data: { displayName: "مالك معدّل", phoneNumber: "0559998888" } },
       "request.accept": { id: T.request, data: {} },
+      "request.withdraw": { id: T.request, data: {} },
       "horse.save": { id: T.horse, data: { name: "خيل معدّل", ownerId: T.owner, status: "boarding", boardingFee: 1234, entryDate: T.entry, dueDate: T.due, feeding: [{ mealTypeId: T.meal, quantity: 3 }] } },
       "horse.checkout": { id: T.horse, data: { exitDate: today, exitReason: "customer_request" } },
       "horse.restore": { id: T.horse, data: { entryDate: today } },
@@ -598,7 +599,7 @@ async function main() {
       await refusedUntouched(`${uid} بلاغ`, () => call("appFeedback", uid, { stableId: A, action: "create", id: "x_role_note", text: "x", version: "0.1.0", files: [] }), /لمالك الإسطبل ونائبه فقط/);
     // إسطبلي: رقم المتابعة لا يكشف نص البلاغ للمنصة ولا ينشئ إشعارًا خارج الإدارة المعنية.
     const scopedReport = { requestId:"member-report-test", kind:"suggestion", destination:"stable", stableId:A, text:"اقتراح تجريبي داخل الإسطبل" };
-    for (const bad of [{kind:"other"}, {destination:"platform"}, {stableId:B}, {destination:"stable",stableId:"nonexistent"}])
+    for (const bad of [{kind:"other"}, {destination:"nobody"}, {stableId:B}, {destination:"stable",stableId:"nonexistent"}])
       await refusedUntouched("جهة أو نوع غير متاح للعضو", () => call("reportProblem","a_employee",{...scopedReport,...bad}), /اختر|غير متاح/);
     const offered = await call("reportProblem", "a_employee", {action:"memberships", stableId:B, uid:"adminB"});
     assert.deepEqual(offered, {members:[{id:A, role:"employee", name:"إسطبل أ الجديد"}], pageStatus:"none"});
@@ -606,6 +607,10 @@ async function main() {
     assert.equal(outsiderChoices.pageStatus, "former");
     assert.ok(!outsiderChoices.members.some(m => m.id === A));
     assert.deepEqual(diff(last, await snapshot()), [], "التحقق من جهات البلاغ للقراءة فقط");
+    // إسطبلي (D-035، D-127): عضو يرسل مشكلة التطبيق نفسه لإدارة التطبيق: لا يُكتب شيء داخل أي إسطبل.
+    await call("reportProblem","a_employee",{...scopedReport,destination:"platform",requestId:"member-app-report"});
+    const appReport = diff(last, await snapshot());
+    assert.ok(appReport.length && appReport.every(p => /^platform(Reports|Inbox|ReportUsage)\//.test(p)), appReport.join(" "));
     const reportsBefore = await snapshot();
     const receipts = await Promise.all([1,2].map(() => call("reportProblem","a_employee",scopedReport)));
     assert.deepEqual(receipts[0],receipts[1]);
@@ -893,6 +898,6 @@ async function main() {
 }
 // العمليات التي لا تشير إلى وثيقة قائمة (إنشاء جديد أو على مستوى الإسطبل كله أو ملف العضو نفسه): تعمل داخل «أ» وحده.
 // service.save منها: الحفظ بمعرّف غير موجود ينشئ خدمة جديدة بهذا المعرّف داخل الإسطبل نفسه (هكذا تُنشأ خدمة «الإيواء» الثابتة).
-const OWNER_ONLY_ACTIONS = new Set(["service.add.request", "service.add.respond", "timing.change.request", "timing.change.cancel"]);
+const OWNER_ONLY_ACTIONS = new Set(["request.withdraw", "service.add.request", "service.add.respond", "timing.change.request", "timing.change.cancel"]);
 const LOCAL_ACTIONS = new Set(["finance.freeze-history", "finance.reclose", "finance.reopen", "finance.rollover", "finance.setup", "finance.snapshot", "profile.save", "request.create", "service.save", "settings.save", "stable.setup"]);
 main().catch((e) => { console.error(e); process.exitCode = 1; });

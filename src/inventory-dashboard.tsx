@@ -1,9 +1,8 @@
 import { Unit } from "./display-unit";
-import { countForm } from "./i18n";
 import { t } from "./i18n";
 import type { InventoryNeeds, ItemNeeds } from "../functions/src/inventory-needs";
 import type { ItemRunway } from "../functions/src/inventory-runway";
-import { displayAmount, displayDate, displayNumber, displayQuantity } from "./format";
+import { countPhrase, displayAmount, displayDate, displayNumber, displayQuantity } from "./format";
 import { coverageText } from "./stock-overview";
 
 export function InventoryDashboard({ needs }: { needs: InventoryNeeds }) {
@@ -35,7 +34,7 @@ export function InventoryItemNeeds({ item, end }: { item: ItemNeeds; end: string
       <dl><div><dt>{t("scheduledMonthlyRequirement")}</dt><dd>{displayQuantity(item.cycleQuantity)} <Unit value={item.unit} /></dd></div>
       {item.conversion !== 1 && <div><dt>{t("equivalentPurchaseQuantity")}</dt><dd>{displayQuantity(item.purchaseQuantity)} <Unit value={item.purchaseUnit} /></dd></div>}
       <div><dt>{t("estimatedShortageCost")}</dt><dd>{item.cost === undefined && item.shortage > 0 ? t("noPriceRecorded") : t("AppText11", {value1: displayAmount(item.cost || 0)})}</dd></div></dl>
-      {item.horses.map(h => <div className="inventory-horse" key={h.id}><div><b><bdi dir="auto">{h.name}</bdi></b><strong>{displayQuantity(h.quantity)} <Unit value={item.unit} /></strong></div><small>{displayNumber(h.dates.length)} {countForm("datesRemaining", h.dates.length)} {h.dates.length > 4 ? `${displayDate(h.dates[0])} — ${displayDate(h.dates.at(-1))}` : h.dates.map(displayDate).join(t("label"))}</small></div>)}
+      {item.horses.map(h => <div className="inventory-horse" key={h.id}><div><b><bdi dir="auto">{h.name}</bdi></b><strong>{displayQuantity(h.quantity)} <Unit value={item.unit} /></strong></div><small>{t("datesRemaining")} {countPhrase(h.dates.length, "appointment")} · {h.dates.length > 4 ? `${displayDate(h.dates[0])} — ${displayDate(h.dates.at(-1))}` : h.dates.map(displayDate).join(t("label"))}</small></div>)}
       {!!item.unscheduled.length && <p className="notice small">{t("unscheduledDates")} {item.unscheduled.join(t("label"))}{t("theseQuantitiesAreExcludedFromTheRequirement")}</p>}
       {!item.horses.length && !item.unscheduled.length && <p className="muted small">{t("noMealsRemainForThisItemThrough")}</p>}
       <p className="muted small">{t("includesRemainingDatesThroughMonthEndAnd")}</p>

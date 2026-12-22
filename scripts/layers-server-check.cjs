@@ -217,6 +217,10 @@ async function main() {
     const deputyInvite = await invite("adminA", A, { action:"create", role:"admin", recipientEmail:"round5-deputy@example.test" });
     last = await snapshot();
     await refusedUntouched("دعوة النائب الموجهة لا يقبلها حساب آخر", () => call("inviteAccept","guest1",{token:deputyInvite.token}), /موجّهة إلى حساب آخر/);
+    // إسطبلي (D-127): الدعوة الموجهة يعرف غير صاحبها قبل الضغط أنها ليست له، بلا كشف البريد المدعو.
+    same((await call("invitePreview","guest1",{token:deputyInvite.token})).otherAccount,true);
+    same("otherAccount" in (await call("invitePreview","round5-deputy",{token:deputyInvite.token})),false);
+    same("otherAccount" in (await call("invitePreview",null,{token:deputyInvite.token})),false);
     const mobileHandle = "addressed-" + deputyInvite.id;
     await refusedUntouched("إشعار الدعوة يتطلب حساب المدعو", () => call("inviteAccept","guest1",{token:mobileHandle}), /موجّهة إلى حساب آخر/);
     same((await call("invitePreview","guest1",{token:mobileHandle})).valid,false);
@@ -448,6 +452,13 @@ async function main() {
     await platform("boss", { action: "decide", stableId: A, version: 2, approve: false, reason: "الوصف يحتاج توضيحًا" });
     same([(await read(`stables/${A}/page/state`)).request, (await read(`publicStables/${A}`)).version, await exists(`platformReviews/${A}`)],
       [{ version: 2, status: "rejected", reason: "الوصف يحتاج توضيحًا" }, 1, false], "الرفض يصل بسببه والمنشور باقٍ");
+    // إسطبلي (D-127): الموافقة والرفض (بسببه) يصلان صندوق كل مالك ونائب في الإسطبل نفسه وحده، لا الموظف ولا غيره.
+    for (const [version, kind] of [[1, "page_approved"], [2, "page_rejected"]]) {
+      const sent = await db.collectionGroup("staffAlerts").where("kind", "==", kind).get();
+      const admins = (await db.collection(`stables/${A}/users`).where("role", "==", "admin").get()).docs.filter((d) => !d.data().disabled && !d.data().deleted && d.data().membershipApproved === true);
+      same(sent.docs.map((d) => d.ref.path).sort(), admins.map((d) => `stables/${A}/users/${d.id}/staffAlerts/page_review_${version}`).sort());
+      if (version === 2) same(sent.docs.every((d) => d.data().reason === "الوصف يحتاج توضيحًا" && d.data().texts.ar.body.includes("الوصف يحتاج توضيحًا")), true);
+    }
     // إرسال ثالث واعتماده: ينشر النسخة ٣ بشعارها ورقمها.
     await page("adminA", A, { action: "submit" });
     await platform("boss", { action: "decide", stableId: A, version: 3, approve: true });
@@ -752,7 +763,7 @@ async function main() {
     const inbox = (await platform("boss", { action: "inbox" })).items;
     same(inbox.filter((x) => x.type === "stable").map((x) => x.stableId).sort(), [A, B, C].sort());
     same(new Set(inbox.map((x) => x.id)).size, inbox.length);
-    same(Object.keys(inbox[0]).sort(), ["city", "createdAtMs", "id", "name", "read", "stableId", "tracking", "type", "version"]);
+    same(Object.keys(inbox[0]).sort(), ["city", "createdAtMs", "id", "name", "pending", "read", "stableId", "tracking", "type", "version"]);
     const overview = await platform("boss", { action: "overview" });
     same([overview.stables, overview.pages], [3, 0]);
     await platform("boss", { action: "markRead", eventId: `stable_${A}` });

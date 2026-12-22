@@ -33,8 +33,7 @@ const shots = process.env.QA_SCREENSHOTS || "";
       await page.getByRole("group",{name:"أقسام الخدمات"}).getByRole("button",{name:"الخدمات",exact:true}).click();
       const tip = page.locator(".svc-tip").first();
       assert.equal((await tip.innerText()).replace(/\s+/g, " ").trim(),
-        "حدّد أسعار الإيواء والتمشية الآلية (Walker) وغيرها من خدمات الخيل.");
-      assert.equal(await tip.locator("bdi").innerText(), "Walker");
+        "حدّد أسعار الإيواء والتمشية الآلية وغيرها من خدمات الخيل.");
       // إسطبلي: وصف الخدمة صار داخل bdi أيضًا (نص يدخله المستخدم)، فنحصر الفحص في الكلمة اللاتينية داخل اسم الخدمة (الغلاف الخارجي صار bdi أيضًا).
       assert.equal(await page.locator('.svc-row b bdi[dir="ltr"]', { hasText: "Walker" }).count(), 1);
       assert.equal(await page.locator('[dir="rtl"]').first().getAttribute("dir"), "rtl");
@@ -44,7 +43,7 @@ const shots = process.env.QA_SCREENSHOTS || "";
       await shot(page, `manager-catalogue-${width}`);
       if (width === 390) {
         await page.getByRole("button", { name: "+ إضافة خدمة" }).click();
-        assert.equal(await page.getByLabel("اسم الخدمة").getAttribute("placeholder"), "مثلًا: الإيواء، التمشية الآلية (Walker)، المسبح، الحذوة");
+        assert.equal(await page.getByLabel("اسم الخدمة").getAttribute("placeholder"), "مثلًا: الإيواء، التمشية الآلية، المسبح، الحذوة");
         // إسطبلي (الجولة ٣٣، V-16): خيار النوع «حجوزات ومواعيد» (كان «حجز للملاك والزوار»)؛ والخيار الآخر «خدمة للخيل» كما هو.
         await page.getByRole("button", { name: "حجوزات ومواعيد", exact: true }).click();
         assert.equal(await page.getByLabel("اسم الخدمة").getAttribute("placeholder"), "مثلًا: زيارة الإسطبل، ركوب الخيل، المسبح" /* إسطبلي (الجولة ٣٢، ق-68): لا «تدريب» في الأمثلة */);

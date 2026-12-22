@@ -1,7 +1,8 @@
 /** Shared, deterministic rules; the server is the authority for every write. */
+import { activityDetail } from "./activity-detail";
 import { feedingMeasure, feedAvailable, expenseFeedMeal, validateFeedingSchedule, addFeedingDays,
   previousFeedingDay, stockPrecision, feedingAtDate, feedingOnDate,
-  feedingSkipped, horsePresentOn } from "./feeding";
+  feedingSkipped, horsePresentOn, refreshFeedItemLabels } from "./feeding";
 import { consumeScheduledFeeding, hasPendingFeeding, reverseFeedingPortions } from "./feeding-stock";
 import { recordDueServices } from "./service-schedule";
 import { monthlyExpense } from "./estimates";
@@ -427,7 +428,8 @@ export function visibleState(s: State, a: Actor): State {
 /** إسطبلي: الأوامر المتاحة لغير الإدارة (مالك، مشاهد، زائر). يُفحص في الخادم قبل قراءة أي مجموعة. */
 const MEMBER_ACTIONS = ["request.create", "request.accept", "profile.save"];
 export function assertActionAllowed(a: Pick<Actor, "role">, action: string) {
-  if (action === "service.add.request" || action === "service.add.respond") {
+  // إسطبلي (D-127): مالك الخيل أو وكيله يسحب طلبه (إيواء أو خدمة) وهو بانتظار المراجعة.
+  if (action === "service.add.request" || action === "service.add.respond" || action === "request.withdraw") {
     ensure(a.role === "owner" || a.role === "viewer", "هذه العملية متاحة لمالك الخيل ووكيل المالك");
     return;
   }
@@ -691,6 +693,16 @@ export function applyCommand(
         supervisorNotes: text(d.supervisorNotes),
         updatedAt: now,
       });
+      ownerId = r.ownerId;
+      break;
+    }
+    case "request.withdraw": {
+      const r = s.registrationRequests.find((x) => x.id === id && x.ownerId === (a.ownerRecordId || a.uid));
+      ensure(r, "الطلب غير موجود ضمن طلباتك");
+      // «تغيير موعد الدفع» له إلغاؤه (timing.change.cancel). وما راجعه الإسطبل أو أرسل عرضه يُرد عليه ولا يُسحب.
+      ensure(r.requestType !== TIMING_REQUEST, "افتح طلب تغيير موعد الدفع لإلغائه");
+      ensure(r.status === "pending", "لا يمكن سحب الطلب بعد مراجعته. راجع آخر تحديث");
+      Object.assign(r, { status: "cancelled", withdrawnByOwner: true, updatedAt: now });
       ownerId = r.ownerId;
       break;
     }
@@ -996,6 +1008,7 @@ export function applyCommand(
         createdAt: old?.createdAt ?? now,
         updatedAt: now,
       });
+      refreshFeedItemLabels([find(s, "horses", id)], s.mealTypes);
       // إسطبلي (الجولة ٣٠، ق-1): رسوم الأشهر المقفلة التي صار الكشف يطالب بها تُعترف في الشهر الحالي، والمعترف بها في شهر
       // مقفل تبقى. ونقل البداية إلى ما بعد شهر مقفل حُسبت رسومه يُرفض (يُسقط من الكشف مبلغًا في تقرير محفوظ).
       {
@@ -1193,6 +1206,7 @@ export function applyCommand(
         minThreshold: num(d.minThreshold, "حد التنبيه"),
         currentStock: old?.currentStock ?? 0,
       });
+      refreshFeedItemLabels(s.horses.filter((h) => h.feeding?.some((f: Row) => f.mealTypeId === id)), s.mealTypes);
       break;
     }
     case "stock.purchase": {
@@ -1845,7 +1859,7 @@ export function applyCommand(
       // إسطبلي (الجولة ٢٦، ح-5): دفعة قبل بداية الحسابات كانت تُقبل ثم تختفي من الكشف.
       ensure(!accountingStart(s) || paidAt >= accountingStart(s), "تاريخ استلام الدفعة يسبق بداية الحسابات في الإسطبل");
       const amount = money(num(d.amount, "المبلغ المستلم", 0.01));
-      ensure(amount >= 0.01 && amount <= 1000000, "المبلغ يجب أن يكون بين هللة ومليون ريال");
+      ensure(amount >= 0.01 && amount <= 1000000, "المبلغ يجب أن يكون بين 0.01 و1,000,000.00 ر.س");
       ensure(!s.income.some(r => r.id === c.requestId), "معرف الدفعة مستخدم سابقًا");
       ensure(
         ["bank", "cash", "card", "other"].includes(d.method),
@@ -2064,6 +2078,7 @@ export function applyCommand(
     performedBy: a.uid,
     performedByName: a.displayName,
     ...(ownerId ? { ownerId } : {}),
+    ...activityDetail(input, s, c),
     createdAt: now,
   });
   return s;

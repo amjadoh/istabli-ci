@@ -15,7 +15,7 @@ import { BRAND } from "./brand";
 import "./feedback.css";
 import { displayDate, displayNumber } from "./format";
 // إسطبلي: تُحفظ البلاغات داخل الإسطبل، ويغيّر حالتها مالك الإسطبل ونائبه.
-type Note = { kind?: ReportKind; destination?: string; id: string; title?:string; resolution?:string; text: string; files: any[]; version: string; createdAt: string; createdByName: string; visitorNameFallback?: boolean; syncState: string; status: string };
+type Note = { inquiry?: boolean; kind?: ReportKind; destination?: string; id: string; title?:string; resolution?:string; text: string; files: any[]; version: string; createdAt: string; createdByName: string; visitorNameFallback?: boolean; syncState: string; status: string };
 const statusNames: Record<string,string> = { new: t("new2"), discussion: t("inProgress"), resolved: t("resolved4") };
 const chunkSize = 384 * 1024;
 function AttachmentPreview({file}:{file:File}) {
@@ -110,7 +110,7 @@ export function FeedbackPanel({ actor, onBusy }: { actor: Actor; onBusy: (value:
     });
   }
   async function copy(note:Note,selected:number[]=[]){await work(async()=>{
-    const value=t("feedbackText3", {value1: reportKindLabel(note.kind), value2: note.destination === "stable" ? t("stableManagement") : t("platformAdministration"), value3: note.title||"", value4: note.text||t("attachmentsOnly"), value5: statusNames[note.status]||note.status, value6: note.version ? t("version4") + note.version : ""});
+    const value=t("feedbackText3", {value1: note.inquiry ? t("visitorQuestion") : reportKindLabel(note.kind), value2: note.destination === "stable" ? t("stableManagement") : t("appAdministration"), value3: note.title||"", value4: note.text||t("attachmentsOnly"), value5: statusNames[note.status]||note.status, value6: note.version ? t("version4") + note.version : ""});
     if(native){
       const uris:string[]=[];
       for (const index of selected) {
@@ -149,15 +149,16 @@ export function FeedbackPanel({ actor, onBusy }: { actor: Actor; onBusy: (value:
       {visibleNotes.map(note=><section className="feedback-note" key={note.id}>
         <div className="spread"><b>{note.visitorNameFallback ? t("visitor") : note.createdByName}</b><span className="pill">{statusNames[note.status]||t("new2")}</span></div>
         <p className="small muted">{displayDate(note.createdAt)}{note.version && <> {t("version3")} <bdi>{note.version}</bdi></>}</p>
-        <small>{reportKindLabel(note.kind)} · {note.destination === "stable" ? t("stableManagement") : t("platformAdministration")}</small>
-        <h3>{note.title||t("report2")}</h3><p className="feedback-note-text">{note.text||t("attachmentsOnly")}</p>
+        <small>{note.inquiry ? t("visitorQuestion") : reportKindLabel(note.kind)} · {note.destination === "stable" ? t("stableManagement") : t("appAdministration")}</small>
+        {/* إسطبلي (D-127، العطل 12): سؤال الزائر سؤال لا بلاغ، والرد عليه يصله بنصه. */}
+        {!note.inquiry&&<h3>{note.title||t("report2")}</h3>}<p className="feedback-note-text">{note.text||t("attachmentsOnly")}</p>
         {(note.files||[]).map((file,index)=><button className="feedback-file" key={index} disabled={busy} onClick={()=>void download(note,index)}><Paperclip size={18}/><span><bdi>{file.name}</bdi><small>{displayNumber(Math.ceil(file.size/1024))} {t("kb")}</small></span></button>)}
         {(note.files||[]).map((file,index)=>preview[note.id+"_"+index]&&<img className="feedback-full-image" key={index} src={preview[note.id+"_"+index]} alt={file.name}/>)}
         {/* إسطبلي (الجولة ٢٩، D64): أُزيلت «محفوظة / Saved» فوق ملاحظة الحل: بلا معنى بجانب حالة البلاغ. */}
-        {note.resolution&&<p className="notice">{t("resolutionNote")} {note.resolution}</p>}
-        {note.status!=="resolved" && resolving!==note.id && <button className="button outline" onClick={()=>{setResolving(note.id);setResolution("");}}>{t("resolved3")}</button>}
-        <label className="field"><span>{t("reportStatus")}</span><select disabled={busy} value={resolving===note.id?"resolved":note.status} onChange={e=>{const value=e.target.value;if(value==="resolved"){if(note.status!=="resolved"||resolving!==note.id){setResolving(note.id);setResolution(note.resolution||"");}}else{setResolving("");void work(async()=>{await feedbackCommand({action:"status",id:note.id,status:value});});}}}>{Object.entries(statusNames).map(([key,value])=><option value={key} key={key}>{value}</option>)}</select></label>
-        {resolving===note.id&&<div><label className="field"><span>{t("resolutionNoteOptional")}</span><textarea value={resolution} onChange={e=>setResolution(e.target.value)} maxLength={2000} placeholder={t("reportResolved")}/></label><div className="actions"><button className="button gold" disabled={busy} onClick={()=>void work(async()=>{await feedbackCommand({action:"status",id:note.id,status:"resolved",resolution:resolution.trim()||t("reportResolved")});setResolving("");setNotice(t("reportMarkedAsResolved"));})}>{t("save")}</button><button className="button outline" type="button" disabled={busy} onClick={()=>setResolving("")}>{t("cancel")}</button></div></div>}
+        {note.resolution&&<p className="notice">{note.inquiry?t("answerLabel"):t("resolutionNote")} <bdi dir="auto">{note.resolution}</bdi></p>}
+        {note.status!=="resolved" && resolving!==note.id && <button className="button outline" onClick={()=>{setResolving(note.id);setResolution("");}}>{note.inquiry?t("answerQuestion"):t("resolved3")}</button>}
+        <label className="field"><span>{note.inquiry?t("questionStatus"):t("reportStatus")}</span><select disabled={busy} value={resolving===note.id?"resolved":note.status} onChange={e=>{const value=e.target.value;if(value==="resolved"){if(note.status!=="resolved"||resolving!==note.id){setResolving(note.id);setResolution(note.resolution||"");}}else{setResolving("");void work(async()=>{await feedbackCommand({action:"status",id:note.id,status:value});});}}}>{Object.entries(statusNames).map(([key,value])=><option value={key} key={key}>{value}</option>)}</select></label>
+        {resolving===note.id&&<div><label className="field"><span>{note.inquiry?t("answerToQuestion"):t("resolutionNoteOptional")}</span><textarea value={resolution} onChange={e=>setResolution(e.target.value)} maxLength={2000} placeholder={note.inquiry?"":t("reportResolved")}/></label><div className="actions"><button className="button gold" disabled={busy||(!!note.inquiry&&!resolution.trim())} onClick={()=>void work(async()=>{await feedbackCommand({action:"status",id:note.id,status:"resolved",resolution:resolution.trim()||t("reportResolved")});setResolving("");setNotice(note.inquiry?t("answerSent"):t("reportMarkedAsResolved"));})}>{note.inquiry?t("sendAnswer"):t("save")}</button><button className="button outline" type="button" disabled={busy} onClick={()=>setResolving("")}>{t("cancel")}</button></div></div>}
         <div className="actions"><button className="button outline" disabled={busy} onClick={()=>{setSharing(note.id);setShareFiles([]);}}><Copy size={16}/>{t("shareThisReport")}</button></div>
         {sharing===note.id&&<section className="notice"><p>{t("shareSelectedReport")} {note.title||note.text.slice(0,60)}</p>{native&&(note.files||[]).map((file,index)=><label className="check" key={index}><input type="checkbox" checked={shareFiles.includes(index)} onChange={e=>setShareFiles(e.target.checked?[...shareFiles,index]:shareFiles.filter(x=>x!==index))}/><bdi dir="auto">{file.name}</bdi></label>)}<button className="button gold" disabled={busy} onClick={()=>void copy(note,shareFiles)}>{t("shareSelected")}</button><button className="button outline" onClick={()=>setSharing("")}>{t("cancel")}</button></section>}
       </section>)}

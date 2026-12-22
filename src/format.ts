@@ -1,4 +1,5 @@
-import { language, pluralCategory, t } from "./i18n";
+import { language, t } from "./i18n";
+import { arabicCount, type CountNoun } from "../functions/src/arabic-count";
 import type { DatedDue } from "../functions/src/upcoming-dues";
 // Keep storage, calculations and input values numeric. Isolation belongs only to display text.
 const LRI = "\u2066";
@@ -123,6 +124,11 @@ export function displayIdentifier(value: unknown): string {
   const text=String(value??"").replace(/[٠-٩]/g,c=>String("٠١٢٣٤٥٦٧٨٩".indexOf(c))).replace(/[۰-۹]/g,c=>String("۰۱۲۳۴۵۶۷۸۹".indexOf(c)));
   return text?isolateNumber(text):missing;
 }
+/** إسطبلي (D-127): رقم جوال سعودي محفوظ «966500000009» أو «05…» يُعرض «+966 50 000 0009»؛ وغيره كما كُتب. */
+export function displayPhone(value: unknown): string {
+  const digits = displayIdentifier(value).replace(/[^\d]/g, "").replace(/^00/, "").replace(/^0(?=5\d{8}$)/, "966");
+  return /^9665\d{8}$/.test(digits) ? isolateNumber(`+966 ${digits.slice(3, 5)} ${digits.slice(5, 8)} ${digits.slice(8)}`) : displayIdentifier(value);
+}
 export function displayMonthName(value: unknown): string {
   const text = formatMonthName(value);
   return text.replace(/\d{4}$/, (year) => isolateNumber(year));
@@ -143,14 +149,16 @@ export function decimalInputValue(value: string): string {
   return /^\d{1,3}(?:[٬,]\d{3})+(?:\.\d*)?$/.test(digits) ? digits.replace(/[٬,]/g, "") : digits;
 }
 
-// إسطبلي (الجولة ٢٥): أرقام لاتينية كبقية مبالغ التطبيق؛ كان رصيد الزائر وعدد الأشخاص وحدهما بأرقام هندية.
-const arabicNumber = new Intl.NumberFormat("ar-SA-u-nu-latn", { maximumFractionDigits: 2 });
 // إسطبلي (الجولة ٢٩): المبلغ بمنزلتين كبقية مبالغ التطبيق («0.00 ر.س» لا «0 ر.س»)، ومعزول الاتجاه كـdisplayAmount.
 export const riyals = (amount: number) => displayAmount(amount) + " " + t("currency");
-export function peopleCount(n: number) {
-  if (pluralCategory(n) === "one" && n === 1) return t("peopleOne");
-  if (language === "en") return t("peopleMany",{number:n});
-  if (n === 2) return t("twoPeople");
-  const ending = n % 100;
-  return t(ending >= 3 && ending <= 10 ? "fewPeople" : ending >= 11 ? "manyPeople" : "otherPeople",{number:arabicNumber.format(n)});
-}
+const ENGLISH_COUNT: Record<CountNoun, [string, string]> = {
+  second: ["second", "seconds"], minute: ["minute", "minutes"], hour: ["hour", "hours"], day: ["day", "days"], month: ["month", "months"], time: ["time", "times"],
+  session: ["session", "sessions"], horse: ["horse", "horses"], person: ["person", "people"], member: ["member", "members"], request: ["request", "requests"],
+  booking: ["booking", "bookings"], appointment: ["date", "dates"], expense: ["expense", "expenses"], record: ["record", "records"], letter: ["character", "characters"],
+};
+/** إسطبلي (D-127): العدد مع معدوده بلغة الواجهة: «6 ساعات»، «11 يومًا»، «6 hours». `genitive`: بعد حرف جر أو ظرف أو مفعولًا به («عن شهرين»). */
+export const countWords = (n: number, noun: CountNoun, genitive = false, text = formatNumber(n)) => language === "ar"
+  ? arabicCount(n, noun, { genitive, text }) : `${text} ${ENGLISH_COUNT[noun][n === 1 ? 0 : 1]}`;
+/** نفسه والرقم معزول الاتجاه، للشاشات. `countWords` للرسائل والنصوص المركبة. */
+export const countPhrase = (n: number, noun: CountNoun, genitive = false) => countWords(n, noun, genitive, displayNumber(n));
+export const peopleCount = (n: number) => countWords(n, "person");

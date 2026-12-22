@@ -10,7 +10,8 @@ import { resolveAccess } from "./access";
 import { memberPath, stableIdOf, stablePath } from "./stables";
 import { inviteTokenHash } from "./layer-rules";
 import { slotStart } from "./services";
-import { appointmentDue, bookingEvent, bookingTransition, deliverDevice, pushMessage, pushRecipients, type PushEvent, type PushTransport } from "./push-events";
+import { appointmentDue, bookingEvent, bookingTransition, deliverDevice, eventText, INBOX_EVENTS, pushCopy, pushMessage, pushRecipients, STORED_ALERTS, type PushEvent, type PushKind, type PushTransport } from "./push-events";
+import { alertTexts, storedAlertText } from "./alerts";
 
 export const pushKey = (key:string) => createHash("sha256").update(key).digest("hex");
 const HOUR = 3600000;
@@ -101,13 +102,28 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     }
     return sent;
   }
+  /** إسطبلي (D-127): حدث الطلب أو الحجز يُحفظ في «الإشعارات» لكل مستلم، فلا يضيع على من لم يفعّل إشعارات جهازه أو كان التطبيق مفتوحًا عنده.
+   *  المعرّف من الحدث نفسه: إعادة المشغّل لا تكرره ولا تعيد «غير مقروء». */
+  async function keepInInbox(event:PushEvent,key:string,recipients:Iterable<string>,languages:Map<string,unknown>,createdAt:string) {
+    const kind = INBOX_EVENTS[event.kind];
+    if (!kind) return;
+    for (const uid of recipients) {
+      const ref = db.doc(stablePath(event.stableId)+"/users/"+uid+"/staffAlerts/"+pushKey("inbox:"+key).slice(0,40));
+      await db.runTransaction(async tx => {
+        if ((await tx.get(ref)).exists) return;
+        tx.create(ref,{key:"inbox:"+key,kind,event:event.kind,...storedAlertText(alertTexts(eventText(event,"ar"),eventText(event,"en")),languages.get(uid)),
+          page:pushCopy[event.kind][2],entityId:event.entityId || "",userId:uid,read:false,createdAt,deliveryState:"pending"});
+      });
+    }
+  }
   async function notify(event:PushEvent,key:string,deadline:number,changeTime?:string) {
-    if (!(deadline > Date.now())) return 0;
+    const live = deadline > Date.now();
+    if (!live && !INBOX_EVENTS[event.kind]) return 0;
     const members = db.collection(stablePath(event.stableId) + "/users");
     const direct = event.recipientId || event.visitorId || event.bookerId;
     let candidates;
-    if (["booking_new","boarding_new","invite_used"].includes(event.kind)) {
-      const roles = event.kind === "invite_used" ? ["admin"] : ["admin","employee"];
+    if (["booking_new","boarding_new","invite_used","booking_withdrawn"].includes(event.kind)) {
+      const roles = ["invite_used","booking_withdrawn"].includes(event.kind) ? ["admin"] : ["admin","employee"];
       const groups = await Promise.all(roles.map(role => members.where("role","==",role).get()));
       candidates = groups.flatMap(group => group.docs);
     } else if (direct && !event.ownerId) {
@@ -121,6 +137,9 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     const rows = candidates.filter(d=>d.exists).map(d=>({...d.data(),id:d.id}));
     const recipients = new Set(pushRecipients(event,rows));
     if (!recipients.size) return 0;
+    const languages=new Map<string,unknown>(candidates.map(snap=>[snap.id,snap.get("language")]));
+    await keepInInbox(event,key,recipients,languages,changeTime && Number.isFinite(Date.parse(changeTime)) ? new Date(changeTime).toISOString() : new Date().toISOString());
+    if (!live) return 0;
     if (changeTime) {
       // All recipients and devices share the first attempt, including devices first seen during a retry.
       const windowRef=db.doc(stablePath(event.stableId)+"/pushDeliveries/"+pushKey("event:"+key));
@@ -135,7 +154,6 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
       });
     }
     let sent=0;
-    const languages=new Map(candidates.map(snap=>[snap.id,snap.get("language")]));
     for (const uid of recipients) sent += await sendTo(uid,event,key,deadline,languages.get(uid)==="en"?"en":"ar");
     return sent;
   }
@@ -170,9 +188,10 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     const horse = b.who==="owner" && b.horseId ? (await db.doc(stablePath(event.params.sid)+"/horses/"+b.horseId).get()).data() : undefined;
     await notify(bookingEvent(kind,event.params.sid,event.params.id,b,horse?.ownerId ? String(horse.ownerId) : undefined),event.id,deadline,event.time);
   });
+  const requestNames=(row?:Record<string,any>)=>({...(row?.horseName ? {horseName:String(row.horseName)} : {}),...(row?.serviceName ? {serviceName:String(row.serviceName)} : {})});
   const boardingPush=onDocumentCreated({...opt,document:"stables/{sid}/registrationRequests/{id}"},async event=>{
     if(event.data?.data().status!=="pending") return;
-    await notify({kind:"boarding_new",serviceAddition:event.data?.data().requestType==="service_add",timingChange:event.data?.data().requestType==="timing_change",stableId:event.params.sid,entityId:event.params.id},event.id,Infinity,event.time);
+    await notify({kind:"boarding_new",...requestNames(event.data?.data()),serviceAddition:event.data?.data().requestType==="service_add",timingChange:event.data?.data().requestType==="timing_change",stableId:event.params.sid,entityId:event.params.id},event.id,Infinity,event.time);
   });
   const boardingStatusPush = onDocumentUpdated({...opt,document:"stables/{sid}/registrationRequests/{id}"},async event=>{
     const after = event.data?.after.data();
@@ -185,14 +204,15 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     // Existing requests predate applicantId. The create command's receipt records the original applicant.
     const activity = after.applicantId ? undefined : (await db.doc(stablePath(event.params.sid)+"/activities/"+event.params.id).get()).data();
     const recipientId = after.applicantId || (activity?.action === "request.create" ? activity.performedBy : undefined);
-    await notify({kind,serviceAddition:after.requestType==="service_add",...(timingChange ? {timingChange,timingClosed:after.status==="closed"} : {}),stableId:event.params.sid,entityId:event.params.id,ownerId:after.ownerId,recipientId},
+    await notify({kind,...requestNames(after),serviceAddition:after.requestType==="service_add",...(timingChange ? {timingChange,timingClosed:after.status==="closed"} : {}),stableId:event.params.sid,entityId:event.params.id,ownerId:after.ownerId,recipientId},
       event.id,Infinity,event.time);
   });
   const staffAlertPush = onDocumentCreated({...opt,document:"stables/{sid}/users/{uid}/staffAlerts/{id}"},async event=>{
     const row = event.data?.data();
-    if (!row || row.userId !== event.params.uid ||
-        !["app_feedback","management_message","stock_low","stock_empty","collection_due","month_reclose"].includes(row.kind)) return;
-    await notify({kind:row.kind,stableId:event.params.sid,recipientId:event.params.uid,entityId:event.params.id},
+    // إسطبلي (D-127): سؤال الزائر والرد عليه محفوظان بنوعي البلاغ وحلّه مع inquiry، وإشعارهما بعنوان السؤال والرد لا البلاغ.
+    const kind = (row?.inquiry && row.kind === "feedback_resolved" ? "feedback_answered" : row?.inquiry && row.kind === "app_feedback" ? "inquiry_new" : row?.kind) as PushKind;
+    if (!row || row.userId !== event.params.uid || !STORED_ALERTS.has(kind)) return;
+    await notify({kind,...(row.kind === "page_rejected" && row.reason ? {reason:String(row.reason)} : {}),stableId:event.params.sid,recipientId:event.params.uid,entityId:event.params.id},
       event.id,Infinity,event.time);
   });
   const inviteAcceptedPush=onDocumentUpdated({...opt,document:"invites/{id}"},async event=>{

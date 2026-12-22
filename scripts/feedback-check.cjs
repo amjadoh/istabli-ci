@@ -47,7 +47,7 @@ async function pageFor(width,url){
     await modal.getByRole('button',{name:'إرسال البلاغ',exact:true}).click();
     await modal.getByRole('alert').filter({hasText:'انقطع تأكيد الشبكة'}).waitFor();
     await modal.getByRole('button',{name:'إرسال البلاغ',exact:true}).click();
-    await modal.getByRole('status').filter({hasText:'أُرسل البلاغ إلى إدارة المنصة'}).waitFor();
+    await modal.getByRole('status').filter({hasText:'أُرسل البلاغ إلى إدارة التطبيق'}).waitFor();
     assert.doesNotMatch(await modal.textContent(),external);
     const saved=await page.evaluate(()=>window.__feedbackQA());assert.equal(saved.notes.length,1);assert.equal(saved.notes[0].syncState,'queued');
     assert.equal(saved.calls.filter(c=>c.action==='upload').length,2,'Retry must not reupload submitted files');

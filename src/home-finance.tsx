@@ -15,7 +15,7 @@ import { collectionHistory } from "../functions/src/collection-history";
 import { incomeStatement, inventorySufficiency, ownerReceivablesToDate } from "../functions/src/home-summary";
 import { accountingStart } from "../functions/src/accounting-boundary";
 import { businessDay } from "../functions/src/dates";
-import { displayAmount as amount, displayUpcoming, displayDate, displayMonth, displayMonthName, displayNumber } from "./format";
+import { displayAmount as amount, displayUpcoming, displayDate, displayMonth, displayMonthName, displayNumber, countPhrase } from "./format";
 import "./home-finance.css";
 
 const today = () => businessDay(new Date().toISOString());
@@ -137,7 +137,7 @@ export function IncomeStatement({ state }: { state: State }) {
       {s && (
         <table className="hf-table">
           <tbody>
-            <tr><td>{t("ownerDuesAndVisitorPayments")}<small>{displayNumber(months)} {months === 1 ? t("month") : months <= 10 ? t("months2") : t("months")}</small></td><td><bdi>{amount(s.revenue)}</bdi></td></tr>
+            <tr><td>{t("ownerDuesAndVisitorPayments")}<small>{countPhrase(months, "month")}</small></td><td><bdi>{amount(s.revenue)}</bdi></td></tr>
             {/* إسطبلي (D-017): «مصروفات على المالك» تكلفة بنفس مبلغ استردادها في الإيراد، مثل التقرير. */}
             {s.recoveries > 0 && <tr><td>{t("ownerBilledExpenses")}</td><td><bdi>{paren(s.recoveries)}</bdi></td></tr>}
             <tr><td>{t("salaries2")}</td><td>{s.salary==null ? t("breakdownUnavailable") : paren(s.salary)}</td></tr>

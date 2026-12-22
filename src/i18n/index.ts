@@ -1,5 +1,6 @@
 import { ar } from "./ar";
 import { en } from "./en";
+import { arabicCount, COUNT_NOUNS, type CountNoun } from "../../functions/src/arabic-count";
 export type Language = "ar" | "en";
 export const languageKey = "stables.language";
 export function selectLanguage(saved: unknown, device: string): Language {
@@ -22,17 +23,6 @@ export function pluralCategory(count:number, locale:Language=language) {
   return new Intl.PluralRules(locale).select(count);
 }
 const englishSingular: Partial<Record<keyof typeof ar, string>> = {
-  "datesRemaining": "date remaining ·",
-  "horses2": "horse",
-  "horsesWithIncompleteFeedData": "horse has incomplete feed data.",
-  "horsesWhoseCostsExceedIncome": "horse’s costs exceed its income.",
-  "expensesForThisPeriodRemainUnpaid": "expense for this period remains unpaid.",
-  "horsesThroughMonthEndIncludingPreviousDues": "horse · Through month-end, including previous dues",
-  "days": "day",
-  "days2": "day",
-  "times": "time",
-  "times2": "time",
-  "timesPerMonth": "time per month",
   "AppText9": "÷ {value1} horse during the month",
   "servicesuiText13": "{value1} minute",
   "serviceText2": "Wait {value1} second before sending again",
@@ -43,8 +33,6 @@ const englishSingular: Partial<Record<keyof typeof ar, string>> = {
   "servicesuiText10": "Cancellation is free if made at least {value1} hour before the appointment.",
   "moveDeadline": "You can change a confirmed booking at least {hours} hour before it starts.",
   "cancelDeadline": "Cancellation is free if made at least {hours} hour before the appointment.",
-  "followupuiText4": "{value1} day",
-  "followupuiText5": "{value1} day",
   "signinuiText2": "At least {value1} character",
   "accountauthText1": "Use a password with at least {value1} character.",
   "accountauthText2": "Name too long. Enter up to {value1} character.",
@@ -56,29 +44,28 @@ export function countForm(key: keyof typeof ar, count: number, locale: Language 
   return pluralCategory(count, "en") === "one" ? englishSingular[key] ?? en[key] : en[key];
 }
 
-/** \u0625\u0633\u0637\u0628\u0644\u064a (\u0641\u062d\u0635 TestSprite D13-\u062f): \u0639\u062f\u062f \u0627\u0644\u0633\u0627\u0639\u0627\u062a \u0628\u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u0628\u062d\u0633\u0628 \u0627\u0644\u0639\u062f\u062f \u0648\u0627\u0644\u0645\u0648\u0636\u0639: \u00ab\u0633\u0627\u0639\u062a\u0627\u0646\u00bb \u0631\u0641\u0639\u064b\u0627 \u0648\u00ab\u0633\u0627\u0639\u062a\u064a\u0646\u00bb \u0628\u0639\u062f \u062d\u0631\u0641 \u062c\u0631 \u0623\u0648 \u0638\u0631\u0641\u060c
- *  \u0648\u00ab6 \u0633\u0627\u0639\u0627\u062a\u00bb \u0645\u0646 3 \u0625\u0644\u0649 10\u060c \u0648\u00ab12 \u0633\u0627\u0639\u0629\u00bb \u0641\u0645\u0627 \u0641\u0648\u0642. \u0627\u0644\u0633\u0627\u0639\u0629 \u0627\u0644\u0648\u0627\u062d\u062f\u0629 \u062a\u0628\u0642\u0649 \u0643\u0645\u0627 \u0643\u0627\u0646\u062a. */
-export function arabicHours(count: number, genitive = false) {
-  if (count === 2) return genitive ? "\u0633\u0627\u0639\u062a\u064a\u0646" : "\u0633\u0627\u0639\u062a\u0627\u0646";
-  const rest = count % 100;
-  return `${count} ${rest >= 3 && rest <= 10 ? "\u0633\u0627\u0639\u0627\u062a" : "\u0633\u0627\u0639\u0629"}`;
-}
-
 export function translate(locale: Language, key: keyof typeof ar, params: Record<string,string | number> = {}) {
   // Formatted counts can include directional isolation around the digits.
   const count = params.hours ?? params.value1;
   const template = locale === "en" && count !== undefined && englishSingular[key]
     ? countForm(key, Number(String(count).replace(/[\u2066\u2069]/g, "")), locale)
     : (locale === "ar" ? ar : en)[key];
-  // \u00ab{hours} \u0633\u0627\u0639\u0629\u00bb \u0641\u064a \u0627\u0644\u0646\u0635\u0648\u0635 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u0623\u0639\u0644\u0627\u0647 \u064a\u0635\u064a\u0631 \u0627\u0644\u0639\u062f\u062f \u0628\u0635\u064a\u063a\u062a\u0647 \u0648\u0645\u0648\u0636\u0639\u0647 (\u0627\u0644\u0645\u0639\u0627\u0645\u0644\u0627\u062a \u0643\u0645\u0627 \u0647\u064a \u0641\u064a \u0627\u0644\u0644\u063a\u062a\u064a\u0646).
-  const form = locale === "ar" ? arabicHoursForm[key] : undefined;
-  const text = form ? template.replace(/\{(hours|value1)\} \u0633\u0627\u0639\u0629/, () => arabicHours(Number(String(count).replace(/[\u2066\u2069]/g, "")), form === "gen")) : template;
+  // إسطبلي (D-127): العدد مع معدوده في النص العربي بصيغته وموضعه (arabicCount)، والمعاملات كما هي في اللغتين.
+  const counted = locale === "ar" ? COUNTED[key] : undefined;
+  const text = counted ? template.replace(COUNTED_TEXT[counted[0]], (_, name: string) =>
+    arabicCount(Number(String(params[name]).replace(/[\u2066\u2069,]/g, "")), counted[0], { genitive: counted[1] === "gen", text: String(params[name]) })) : template;
   return text.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]));
 }
-/** \u0645\u0648\u0636\u0639 \u0639\u062f\u062f \u0627\u0644\u0633\u0627\u0639\u0627\u062a \u0641\u064a \u0643\u0644 \u0646\u0635: \u00abgen\u00bb \u0628\u0639\u062f \u00ab\u0642\u0628\u0644\u00bb \u0623\u0648 \u00ab\u0628\u0640\u00bb\u060c \u0648\u00abnom\u00bb \u0641\u0627\u0639\u0644\u064b\u0627 \u0623\u0648 \u0648\u062d\u062f\u0647. */
-const arabicHoursForm: Partial<Record<keyof typeof ar, "gen" | "nom">> = {
-  freeCancellationHours: "gen", servicesuiText10: "gen", cancelDeadline: "gen", moveDeadline: "nom", timeHours: "nom",
+/** معدود كل نص فيه عدد، وموضعه: «gen» بعد حرف جر أو ظرف أو مفعولًا به، و«nom» غيره. */
+const COUNTED: Partial<Record<keyof typeof ar, [CountNoun, "gen" | "nom"]>> = {
+  freeCancellationHours: ["hour", "gen"], servicesuiText10: ["hour", "gen"], cancelDeadline: ["hour", "gen"], moveDeadline: ["hour", "nom"], timeHours: ["hour", "nom"],
+  timeMinutes: ["minute", "nom"], servicesuiText13: ["minute", "nom"], serviceText2: ["second", "gen"], signinuiText1: ["second", "gen"],
+  accountauthText1: ["letter", "gen"], accountauthText2: ["letter", "gen"], accountauthText3: ["letter", "gen"], signinuiText2: ["letter", "nom"],
+  AppText9: ["horse", "gen"], AppText15: ["horse", "nom"], followupuiText1: ["request", "nom"], notificationsText2: ["member", "gen"], notificationsText3: ["member", "gen"],
+  stableadminuiText2: ["record", "nom"],
 };
+const COUNTED_TEXT = Object.fromEntries((Object.keys(COUNT_NOUNS) as CountNoun[]).map((noun) => [noun,
+  new RegExp("\\{(\\w+)\\} (?:" + [...new Set(COUNT_NOUNS[noun].slice(3))].sort((x, y) => y.length - x.length).join("|") + ")")])) as Record<CountNoun, RegExp>;
 export function t(key: keyof typeof ar, params?: Record<string,string | number>) {
   return translate(language,key,params);
 }

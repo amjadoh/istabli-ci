@@ -28,8 +28,8 @@ test("تفسر المكونات والخيل المستحق بالهللة وت�
   state.expenses=[{id:"vet",name:"بيطري",frequency:"once",incurredAt:"2026-11-01",allocations:{h1:14.51}}];
   const rows=collectionStatements(state,day), summary=ownerTotals(rows);
   assert.deepEqual(rows.map(r=>r.horse.id),["h1","h2","left"]);
-  assert.deepEqual(rows[0].components.find(x=>x.name==="مسبح"),{name:"مسبح",count:3,unit:"مرات",amount:99.99});
-  assert.deepEqual(rows[0].components.find(x=>x.name==="تمشية"),{name:"تمشية",count:2,unit:"أيام",amount:4.48});
+  assert.deepEqual(rows[0].components.find(x=>x.name==="مسبح"),{name:"مسبح",count:3,quantity:"\u20663\u2069 مرات",amount:99.99});
+  assert.deepEqual(rows[0].components.find(x=>x.name==="تمشية"),{name:"تمشية",count:2,quantity:"يومان",amount:4.48});
   assert.equal(rows[0].components.find(x=>x.name.includes("عدم حضور"))?.count,0);
   assert.equal(rows[0].components.find(x=>x.name==="تدريب")?.amount,12.34);
   const names = rows[0].components.map(part => part.name);

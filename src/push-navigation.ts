@@ -1,4 +1,14 @@
-export type PushOpen = { userId: string; stableId: string; page: string; entityId?: string; inviteToken?: string };
+export type PushOpen = { userId: string; stableId: string; page: string; entityId?: string; inviteToken?: string; /** «1»: محفوظ في صفحة «الإشعارات». */ inbox?: string };
+/** إسطبلي (D-127): إشعار وصل والتطبيق مفتوح: أندرويد لا يعرضه، فيُعرض داخل التطبيق. المحفوظ في إشعارات الإسطبل المفتوح نفسه يعرضه صندوقه
+ *  (freshAlert)، فلا يتكرر. وإشعار حساب آخر لا يُعرض. */
+export const showsForegroundPush = (target: PushOpen, session: { uid: string; current: string | null | undefined; ready: boolean }) =>
+  !!session.uid && target.userId === session.uid && !(target.inbox === "1" && session.ready && target.stableId === session.current);
+/** إسطبلي (D-127): أحدث تنبيه غير مقروء وصل بعد أول قراءة للصندوق (`seen`: معرّفات ما سبق، وnull قبل أول قراءة). القديم لا يُعرض كأنه جديد. */
+export function freshAlert<T extends { id: string; read: boolean; createdAt: string }>(seen: ReadonlySet<string> | null, rows: T[], now: number): T | undefined {
+  if (!seen) return undefined;
+  return rows.filter((x) => !x.read && !seen.has(x.id) && now - Date.parse(x.createdAt) < 600000)
+    .sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))[0];
+}
 
 /** A notification is a navigation hint. Membership and screen access still come from the active session. */
 export function pushDestination(target: PushOpen, session: {

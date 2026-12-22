@@ -1,6 +1,10 @@
 import { t } from "./i18n";
 // إسطبلي: اسم كل عملية في «سجل العمليات» (منطق خالص، ومختبَر أن لكل أمر اسماً).
 import { TERMS } from "./terms";
+import type { Row } from "../functions/src/domain";
+import { displayAmount } from "./format";
+/** إسطبلي (D-127): الخيل أو الزائر، والخدمة، والمبلغ في سطر السجل. سجل قبل القرار بلا تفاصيل: سطر فاضي. */
+export const activityDetailText = (l: Row) => [l.horseName, l.personName, l.serviceName, l.amount === undefined ? "" : displayAmount(l.amount) + " " + t("currency")].filter(Boolean).join(" · ");
 export function actionLabel(action: string) {
   return (
     (
@@ -13,6 +17,7 @@ export function actionLabel(action: string) {
         "member.join": t("memberJoinedByInvitation"),
         "request.review": t("reviewRequest2"),
         "request.accept": t("respondToBoardingOffer"),
+        "request.withdraw": t("withdrawRequestAction"),
         "meal.save": t("updateItem"),
         "meal.delete": t("deleteItem2"),
         "stock.move": t("stockMovement"),
@@ -35,6 +40,7 @@ export function actionLabel(action: string) {
         "terms.save": t("logTermsSaved"),
         "invite.create": t("logInviteCreated"),
         "invite.revoke": t("logInviteCancelled"),
+        "message.send": t("logMessageSent"),
         "member.create": t("registerMember"),
         "member.update": t("changeMembershipType2"),
         "member.disable": t("disableMember2"),

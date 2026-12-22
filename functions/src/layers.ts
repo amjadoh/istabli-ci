@@ -26,7 +26,7 @@ import {
 } from "./layer-rules";
 
 import { retentionExpiry } from "./push-server";
-import { alertTexts, storedAlertText } from "./alerts";
+import { alertTexts, pageReviewAlert, storedAlertText } from "./alerts";
 
 type Verified = { u: { uid: string; email?: string; displayName?: string; phoneNumber?: string }; identity: AccountIdentity };
 type Verify = (request: { auth?: { uid: string; token: any } }) => Promise<Verified>;
@@ -160,7 +160,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           if (email) {
             const id = inviteTokenHash(token);
             tx.create(db.doc(stablePath(stableId)+"/pushReminders/invite-"+id), {
-              event:{kind:"invite_new",entityId:id}, recipientEmail:email,
+              event:{kind:"invite_new",entityId:id,stableName:String(stable.data()?.name || "")}, recipientEmail:email,
               expiresAt:Timestamp.fromMillis(now+2*3600000), expireAt:retentionExpiry(now),
             });
           }
@@ -217,10 +217,13 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       return { valid: false };
     const stable = await db.doc(stablePath(invite.data()!.stableId)).get();
     if (!stable.exists || isSuspended(stable.data())) return { valid: false };
+    // إسطبلي (D-127): دعوة لبريد محدد وفاتحها داخل بحساب آخر: يعرف قبل الضغط أنها ليست له (القبول يرفضها كما كان). البريد المدعو لا يُعاد.
+    const signedInAs = request.auth?.token?.email_verified === true ? String(request.auth.token.email || "").trim().toLowerCase() : "";
+    const otherAccount = !!invite.data()!.recipientHash && !!signedInAs && invite.data()!.recipientHash !== inviteTokenHash(signedInAs);
     // إسطبلي: دعوة مالك الخيل تعرض شروط الإيواء الحالية (إن وُجدت) ليوافق عليها قبل القبول. لا يُعاد معرّف الإسطبل.
     const boarding = invite.data()!.role === "owner" ? readTermsDoc((await db.doc(termsPath(invite.data()!.stableId)).get()).data()).boarding : null;
     return {
-      valid: true, stableName: String(stable.data()!.name || ""), role: String(invite.data()!.role),
+      valid: true, stableName: String(stable.data()!.name || ""), role: String(invite.data()!.role), ...(otherAccount ? { otherAccount: true } : {}),
       ...(boarding?.text ? { terms: { text: boarding.text, version: boarding.version } } : {}),
     };
   });
@@ -490,9 +493,15 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
     },
     async inbox() {
       const snapshot = await db.collection("platformInbox").orderBy("createdAt", "desc").limit(PAGE).get();
+      // إسطبلي (D-127): طلب مراجعة ما زال ينتظر قرارًا على نسخته نفسها؛ ما رُوجع أو سُحب لا يُعرض له «راجع الصفحة».
+      const waiting = new Set<string>();
+      await Promise.all(snapshot.docs.filter((doc) => doc.data().type === "page" && doc.data().stableId).map(async (doc) => {
+        const review = await db.doc(reviewPath(String(doc.data().stableId))).get();
+        if (review.exists && Number(review.data()!.version) === Number(doc.data().version)) waiting.add(doc.id);
+      }));
       return {
         items: snapshot.docs.map((doc) => ({
-          id: doc.id, type: String(doc.data().type), stableId: String(doc.data().stableId || ""), name: String(doc.data().name || ""),
+          pending: waiting.has(doc.id), id: doc.id, type: String(doc.data().type), stableId: String(doc.data().stableId || ""), name: String(doc.data().name || ""),
           city: String(doc.data().city || ""), tracking: String(doc.data().tracking || ""), version: Number(doc.data().version) || 0,
           read: doc.data().read === true, createdAtMs: ms(doc.data().createdAt),
         })),
@@ -572,6 +581,14 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           services = approve ? await tx.get(db.collection(`${stablePath(stableId)}/services`).limit(300)) : null;
         ensure(review.exists && review.data()!.version === version && page.request?.version === version && page.request.status === "pending", changed);
         ensure(!approve || (stable.exists && !isSuspended(stable.data())), "الإسطبل موقوف؛ لا تُنشر صفحته");
+        // إسطبلي (D-127): القرار يصل مالك الإسطبل ونائبه في «الإشعارات» وعلى الجوال (staffAlertPush)، مع سبب الرفض.
+        const managers = await tx.get(db.collection(`${stablePath(stableId)}/users`).where("role", "==", "admin"));
+        const decidedAt = new Date().toISOString();
+        for (const manager of managers.docs) {
+          const u = manager.data();
+          if (u.disabled || u.deleted || u.membershipApproved !== true) continue;
+          tx.set(manager.ref.collection("staffAlerts").doc(`page_review_${version}`), pageReviewAlert(manager.id, version, approve, reason, decidedAt, u.language));
+        }
         removeReview(tx, stableId);
         tx.set(db.doc(inboxPath(`page_${stableId}_${version}`)), { read: true }, { merge: true });
         if (!approve) return writePage(tx, stableId, { ...page, request: { version, status: "rejected", reason } });
@@ -719,7 +736,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       const inquiry = data.action === "inquiry";
       const photo=data.image ? decodeImage(data.image) : null;
       ensure(!photo || (destination==="stable" && !inquiry),"يمكن إرفاق الصورة في بلاغ الإسطبل");
-      if(inquiry) ensure(context && destination==="stable" && data.kind==="note", "اختر إسطبلًا منشورًا لإرسال الاستفسار");
+      if(inquiry) ensure(context && destination==="stable" && data.kind==="note", "اختر إسطبلًا منشورًا لإرسال السؤال");
       const kind = reportKind(data.kind);
       const requestId = cleanRequestId(data.requestId), uid = who.u.uid, now = Date.now(), day = dayKey(now);
       const usage = db.doc(`platformReportUsage/${uid}_${day}`);
@@ -738,11 +755,11 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           ensure(!member?.disabled, "عضويتك في هذا الإسطبل موقوفة");
           if(!guest) resolveAccess(who.identity,member);
           const [published,stable] = await Promise.all([tx.get(db.doc(publicPath(sid))), tx.get(db.doc(stablePath(sid)))]);
-          ensure(published.exists && stable.exists && !isSuspended(stable.data()), "هذا الإسطبل غير متاح للاستفسارات");
+          ensure(published.exists && stable.exists && !isSuspended(stable.data()), "هذا الإسطبل غير متاح للأسئلة");
         } else if (!guest) {
           ensure(!member.disabled, "عضويتك في هذا الإسطبل موقوفة. تواصل مع الإدارة لمراجعتها");
-          const expected = resolveAccess(who.identity, member) === "admin" ? "platform" : "stable";
-          ensure(destination === expected, "اختر جهة البلاغ الخاصة بعضويتك");
+          // إسطبلي (D-035، D-127): العضو يختار إدارة إسطبله أو إدارة التطبيق. مالك الإسطبل ونائبه هما إدارة الإسطبل، فبلاغهما للتطبيق وحده.
+          ensure(resolveAccess(who.identity, member) !== "admin" || destination === "platform", "اختر جهة البلاغ الخاصة بعضويتك");
         } else {
           // الفهرس يرشّح العضويات فقط. قد تبقى فيه إشارة لوثيقة عضو لم تعد موجودة.
           if (sid && !(member?.deleted && destination === "stable")) {
@@ -797,8 +814,11 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
             tx.create(manager.ref.collection("staffAlerts").doc("report_" + id), { kind: "app_feedback", key: "report_" + id,
               userId: manager.id, page: "feedback", feedbackId: id,
               // إسطبلي (الجولة ٢٩، D64): النصان معًا، فيُقرأ التنبيه بلغة القارئ الحالية.
-              ...storedAlertText(alertTexts({title: "بلاغ لإدارة الإسطبل", body: "افتح صندوق البلاغات للاطلاع عليه."},
-                {title: "Report for stable management", body: "Open the reports inbox to review it."}), u.language),
+              ...(inquiry ? { inquiry: true } : {}),
+              ...(inquiry
+                ? storedAlertText(alertTexts({title: "سؤال جديد من زائر", body: text.slice(0, 200)}, {title: "New question from a visitor", body: text.slice(0, 200)}), u.language)
+                : storedAlertText(alertTexts({title: "بلاغ لإدارة الإسطبل", body: "افتح صندوق البلاغات للاطلاع عليه."},
+                  {title: "Report for stable management", body: "Open the reports inbox to review it."}), u.language)),
               read: false, createdAt, deliveryState: "pending" });
           }
         } else {

@@ -132,8 +132,8 @@ test("مراجعة ١٠: إشعار تغيير الموعد بالعربي «ي�
   const kind = bookingTransition(bk(s, b.id), bk(moved, b.id))!;
   const event = bookingEvent(kind, "st", b.id, bk(moved, b.id));
   assert.deepEqual([kind, event.slot], ["booking_moved", "2026-12-11 الساعة 17:00"]);
-  assert.equal(pushMessage(event, "u_fahad", "t").notification.body, "موعدك الجديد يوم 11/12/2026 الساعة 17:00.");
-  assert.equal(pushMessage(event, "u_fahad", "t", 1000, "en").notification.body, "Your new appointment is Friday, Dec 11 at 5:00 PM.");
+  assert.equal(pushMessage(event, "u_fahad", "t").notification.body, "موعدك الجديد لحجز ركوب الخيل للخيل «نجمة» يوم 11/12/2026 الساعة 17:00.");
+  assert.equal(pushMessage(event, "u_fahad", "t", 1000, "en").notification.body, "Your new appointment for ركوب الخيل for نجمة is Friday, Dec 11 at 5:00 PM.");
   // slot غير متوقع يُعرض كما هو بلا كسر.
   assert.equal(pushMessage({ kind: "booking_moved", stableId: "st", slot: "غدًا" }, "u", "t").notification.body, "موعدك الجديد يوم غدًا.");
 });

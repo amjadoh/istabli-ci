@@ -30,6 +30,11 @@ async function main(){
     setDoc(doc(db,S+'users/owner/staffAlerts/update'),{read:false,title:'new app',kind:'app_update'}),
     setDoc(doc(db,S+'users/owner/staffAlerts/management'),{read:false,title:'management message',kind:'management_message'}),
     setDoc(doc(db,S+'users/owner/staffAlerts/former-staff-alert'),{read:false,title:'private finance',kind:'collection_due'}),
+    // إسطبلي (D-127): حدث طلب لصاحبه، وتنبيه طلب للإدارة بقي في صندوق من تغيّرت عضويته، وقرار الصفحة العامة.
+    setDoc(doc(db,S+'users/owner/staffAlerts/request'),{read:false,kind:'request_update',createdAt:'2026-10-18T12:00:00Z'}),
+    setDoc(doc(db,S+'users/owner/staffAlerts/former-staff-request'),{read:false,kind:'staff_request',createdAt:'2026-10-18T12:00:00Z'}),
+    setDoc(doc(db,S+'users/other/staffAlerts/request'),{read:false,kind:'staff_request',createdAt:'2026-10-17T12:00:00Z'}),
+    setDoc(doc(db,S+'users/other/staffAlerts/page'),{read:false,kind:'page_rejected',createdAt:'2026-10-18T12:00:00Z'}),
     setDoc(doc(db,S+'mealTypes/feed'),{name:'feed',unit:'kg',pricePerUnit:2,currentStock:10,minThreshold:3,autoFeedingFrom:'2026-10-19'}),
     setDoc(doc(db,S+'horses/horse'),{name:'horse',ownerId:'owner',status:'private',feedingHistory:[],feeding:[],createdAt:stamp,updatedAt:stamp}),
     setDoc(doc(db,S+'incomes/locked_legacy'),{horseId:'horse',horseName:'horse',ownerId:'owner',amount:100,status:'void',dueDate:stamp,collectedAt:stamp,receiptAuditLocked:true}),
@@ -87,8 +92,18 @@ async function main(){
   // إسطبلي: بعد انتقال المدير للتشغيل لا يقرأ تنبيه بلاغ إداري سابق.
   await assertFails(getDoc(doc(otherDB,S+'users/other/staffAlerts/former-manager')));
   const employeeInbox = collection(otherDB,S+'users/other/staffAlerts');
-  const employeeRows = await assertSucceeds(getDocs(query(employeeInbox,where('kind','in',['app_update','management_message','feedback_resolved','stock_low','stock_empty','collection_due']),orderBy('createdAt','desc'),limit(100))));
-  assert.deepEqual(employeeRows.docs.map(row=>row.id),['stock']);
+  const employeeRows = await assertSucceeds(getDocs(query(employeeInbox,where('kind','in',['app_update','management_message','feedback_resolved','request_update','stock_low','stock_empty','collection_due','staff_request']),orderBy('createdAt','desc'),limit(100))));
+  assert.deepEqual(employeeRows.docs.map(row=>row.id),['stock','request']);
+  // إسطبلي (D-127): قرار الصفحة العامة لمالك الإسطبل ونائبه وحدهما، وتنبيه طلبات الإدارة لا يقرؤه مالك الخيل ولو بقي في صندوقه.
+  await assertFails(getDoc(doc(otherDB,S+'users/other/staffAlerts/page')));
+  await assertFails(getDocs(query(employeeInbox,where('kind','==','page_rejected'))));
+  await assertFails(getDoc(doc(ownerDB,S+'users/owner/staffAlerts/former-staff-request')));
+  await assertFails(updateDoc(doc(ownerDB,S+'users/owner/staffAlerts/former-staff-request'),{read:true}));
+  await assertFails(getDocs(query(collection(ownerDB,S+'users/owner/staffAlerts'),where('kind','==','staff_request'))));
+  const ownerRows=await assertSucceeds(getDocs(query(collection(ownerDB,S+'users/owner/staffAlerts'),where('kind','in',['app_update','management_message','feedback_resolved','request_update']),orderBy('createdAt','desc'),limit(100))));
+  assert.deepEqual(ownerRows.docs.map(row=>row.id),['request']);
+  await assertSucceeds(updateDoc(doc(ownerDB,S+'users/owner/staffAlerts/request'),{read:true}));
+  await assertFails(getDoc(doc(otherDB,S+'users/owner/staffAlerts/request')));
   await assertFails(getDocs(query(employeeInbox,where('kind','==','app_feedback'))));
   await assertSucceeds(getDoc(doc(staffDB,S+'users/staff/staffAlerts/event')));
   await assertSucceeds(updateDoc(doc(staffDB,S+'users/staff/staffAlerts/event'),{read:true}));

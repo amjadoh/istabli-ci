@@ -848,7 +848,7 @@ if (ready) {
       await dialog.locator(".feedback-file", { hasText: "screen.png" }).waitFor();
       await shot(s, "report-compose");
       await dialog.getByRole("button", { name: "إرسال البلاغ", exact: true }).click();
-      await dialog.getByRole("status").filter({ hasText: "أُرسل البلاغ إلى إدارة المنصة" }).waitFor({ timeout: 60000 });
+      await dialog.getByRole("status").filter({ hasText: "أُرسل البلاغ إلى إدارة التطبيق" }).waitFor({ timeout: 60000 });
       const noteCard = dialog.locator(".feedback-note", { hasText: REPORT.title });
       await noteCard.waitFor();
       await eventually(async () => {
@@ -1137,7 +1137,7 @@ if (ready) {
       await row.getByText(sarRe(60, "ستُحتسب رسوم بقيمة ") /* إسطبلي (الجولة ٣٢، E-16): بمنزلتين، كان «ستُحتسب رسوم بقيمة 60 ر.س» */).waitFor();
       // الوقت الباقي بالدقائق إن قلّ عن ساعة (كان يظهر «0 ساعة»).
       const warning = (await row.locator(".svc-confirm b.svc-coral").innerText()).trim();
-      assert.match(warning, /على الموعد ([1-9]\d* دقيقة|[1-9]\d* ساعة)،/, `التنبيه: ${warning}`);
+      assert.match(warning, /على الموعد ((?:[1-9]\d* )?(?:دقيقة واحدة|دقيقتان|دقائق|دقيقة|ساعة واحدة|ساعتان|ساعات|ساعة))،/, `التنبيه: ${warning}`);
       await shot(s, "late-cancel-warning");
       await row.getByRole("button", { name: "إلغاء الحجز", exact: true }).click();
       await row.locator(".svc-pill", { hasText: "إلغاء متأخر" }).waitFor();

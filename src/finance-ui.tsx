@@ -1,5 +1,4 @@
 import { Unit } from "./display-unit";
-import { countForm } from "./i18n";
 import { ar as domainLabels } from "./i18n/ar";
 import { t,costReason } from "./i18n";
 import { horseMonthBalance, horseStatement } from "./owner-statement";
@@ -28,6 +27,7 @@ import {
   displayNumber,
   displayPrice,
   displayQuantity,
+  countPhrase,
 } from "./format";
 
 export const amount = displayAmount;
@@ -36,7 +36,7 @@ export const horseNetText = (net: number) => netWords(net, (value) => amount(val
 export function FeedCostDetails({item}:{item:any}) {
   if(item.frequency==='recorded') return <span><bdi dir="auto">{item.name}</bdi>: {displayQuantity(item.quantity)} <Unit value={item.unit} /> = {amount(item.amount)} {t("currency")}
     {item.batchPortions?.map((p:any,i:number)=><span key={i}> · {displayQuantity(p.quantity)} <Unit value={item.purchaseUnit||t("purchaseUnit2")} /> {t("fromItsBatch")} {p.unvalued?t("unpriced"):t("AppText11", {value1: amount(p.valueCents/100)})}</span>)}</span>;
-  return <span><bdi dir="auto">{item.name}</bdi>: {displayQuantity(item.quantity)} <Unit value={item.unit} />{(item.frequency==='monthly'||item.frequency==='weekly')?t("use"):t("day2")} × {displayPrice(item.rate)} × {displayNumber(item.count)} {countForm(item.frequency === "monthly" || item.frequency === "weekly" ? "timesPerMonth" : "days2", item.count)} = {amount(item.amount)} {t("currency")}</span>;
+  return <span><bdi dir="auto">{item.name}</bdi>: {displayQuantity(item.quantity)} <Unit value={item.unit} />{(item.frequency==='monthly'||item.frequency==='weekly')?t("use"):t("day2")} × {displayPrice(item.rate)} × {countPhrase(item.count, item.frequency === "monthly" || item.frequency === "weekly" ? "time" : "day")} = {amount(item.amount)} {t("currency")}</span>;
 }
 export function HorsePhoto({
   horse,
@@ -413,7 +413,7 @@ export function FinancialDashboard({
           <strong className={f.outstanding ? "value-negative" : ""}>
             {amount(f.outstanding)}
           </strong>
-          <small>{displayNumber(f.debtCount)} {countForm("horsesThroughMonthEndIncludingPreviousDues", f.debtCount)}</small>
+          <small>{countPhrase(f.debtCount, "horse")} {t("horsesThroughMonthEndIncludingPreviousDues")}</small>
         </button>
       </div>
       <div className="quick-actions">
@@ -504,16 +504,16 @@ export function FinancialDashboard({
         <h2>{t("needsFollowUp")}</h2>
         {f.incompleteCount > 0 && (
           <p className="warning">
-            {displayNumber(f.incompleteCount)} {countForm("horsesWithIncompleteFeedData", f.incompleteCount)}
+            {t("horsesWithIncompleteFeedData")} {countPhrase(f.incompleteCount, "horse")}
           </p>
         )}
         {f.lossCount > 0 && (
           <p className="value-negative">
-            {displayNumber(f.lossCount)} {countForm("horsesWhoseCostsExceedIncome", f.lossCount)}
+            {t("horsesWhoseCostsExceedIncome")} {countPhrase(f.lossCount, "horse")}
           </p>
         )}
         {f.unpaidExpenseCount > 0 && (
-          <p>{displayNumber(f.unpaidExpenseCount)} {countForm("expensesForThisPeriodRemainUnpaid", f.unpaidExpenseCount)}</p>
+          <p>{t("expensesForThisPeriodRemainUnpaid")} {countPhrase(f.unpaidExpenseCount, "expense")}</p>
         )}
         {f.horses
           .filter(

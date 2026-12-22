@@ -152,7 +152,7 @@ export async function createInvite(data: { recipientEmail?: string; role: string
 }
 export const listInvites = () => scoped<{ open: InviteRow[]; used: InviteRow[] }>("stableInvites", { action: "list" });
 export const revokeInvite = (inviteId: string) => scoped("stableInvites", { action: "revoke", inviteId });
-export const previewInvite = (token: string) => call<{ valid: boolean; stableName?: string; role?: string; terms?: { text: string; version: number } }>("invitePreview", { token });
+export const previewInvite = (token: string) => call<{ valid: boolean; otherAccount?: boolean; stableName?: string; role?: string; terms?: { text: string; version: number } }>("invitePreview", { token });
 /** قبول الدعوة ثم فتح الإسطبل الذي انضم إليه الحساب. */
 export async function acceptInvite(token: string, termsVersion = 0) {
   const result = await call<{ stableId: string; stableName: string; role: string; joined: boolean }>("inviteAccept", { token, ...(termsVersion ? { termsVersion } : {}) });

@@ -1,22 +1,16 @@
 import { Unit } from "./display-unit";
-import { language, t } from "./i18n";
+import { t } from "./i18n";
 import type {Row} from "../functions/src/domain";
 import type {InventoryNeeds} from "../functions/src/inventory-needs";
 import type {InventoryRunway} from "../functions/src/inventory-runway";
 import {stockCents} from "../functions/src/stock-values";
-import {displayAmount,displayNumber,displayQuantity,formatMonthName} from "./format";
+import {countPhrase,displayAmount,displayNumber,displayQuantity,formatMonthName} from "./format";
 import {stockItemToBuy} from "./stable-fields";
 
-/** إسطبلي (D-061، قرار أمجد ٢١ ديسمبر): «نخليها الاثنين»: «يكفي 12 يوم (لين 2 يناير)». الأيام من اليوم لين آخر يوم يغطيه المتوفر، شاملة الاثنين. */
-export function arabicDays(n: number) {
-  if (n === 1) return "يوم واحد";
-  if (n === 2) return "يومين";
-  const rest = n % 100;
-  return `${displayNumber(n)} ${rest >= 3 && rest <= 10 ? "أيام" : "يوم"}`;
-}
+/** إسطبلي (D-061، قرار أمجد ٢١ ديسمبر): «نخليها الاثنين»: «يكفي 12 يومًا (حتى 2 يناير)». الأيام من اليوم لين آخر يوم يغطيه المتوفر، شاملة الاثنين. */
 export function coverageText(today: string, lastCovered: string, atLeast = false) {
   const days = Math.max(0, Math.round((Date.parse(lastCovered + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86400000) + 1);
-  const count = language === "ar" ? arabicDays(days) : `${displayNumber(days)} ${days === 1 ? "day" : "days"}`;
+  const count = countPhrase(days, "day", true);
   // «2 يناير»: اليوم واسم الشهر بدون السنة، مثل نص القرار (المدى أقصاه أشهر قليلة).
   const date = displayNumber(Number(lastCovered.slice(8))) + " " + formatMonthName(lastCovered.slice(0, 7)).replace(/\s*\d{4}$/, "");
   return t("enoughForDays", { days: count, date }) + (atLeast ? t("atLeast2") : "");

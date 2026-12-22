@@ -48,3 +48,14 @@ export function TopLayerStatus({ className, role, children }: { className: strin
   }, []);
   return <div ref={ref} popover="manual" className={className} role={role}>{children}</div>;
 }
+/** إسطبلي (D-127): إشارة داخل التطبيق لما وصل وهو مفتوح (دعوة، أو حدث طلب أو حجز، أو رد). أعلى الشاشة، وتختفي بعد عشر ثوانٍ. */
+export function ArrivalNotice({ title, body, onOpen, onDismiss }: { title: string; body: string; onOpen: () => void; onDismiss: () => void }) {
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
+  useEffect(() => { const timer = setTimeout(() => dismiss.current(), 10000); return () => clearTimeout(timer); }, []);
+  return <TopLayerStatus className="toast arrival-notice" role="status">
+    <span><b>{title}</b><span><bdi dir="auto">{body}</bdi></span></span>
+    <button type="button" onClick={onOpen}>{t("openArrival")}</button>
+    <button type="button" aria-label={t("close")} onClick={onDismiss}>×</button>
+  </TopLayerStatus>;
+}

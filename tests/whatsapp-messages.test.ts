@@ -8,7 +8,7 @@ for (const [kind, expected] of [["confirmed","75.5 ر.س"],["cancelled","توق�
     const text=bookingMessage(kind,"الواحة",booking);
     // إسطبلي: يقرأ المستلم يوم الموعد ووقته بتنسيق الرسائل العربية.
     for(const part of ["السلام عليكم، سالم", "الركوب", "الواحة", "الاثنين 30/11/2026","5:30 م",expected]) assert.ok(text.includes(part));
-    if(kind==="confirmed") assert.match(text,/6 ساعة/);
+    if(kind==="confirmed") assert.match(text,/بـ 6 ساعات على الأقل/);
   });
 test("arrears and invitation address the named saved recipient",()=>{
   // إسطبلي: أرقام الرسائل بالأرقام اللاتينية مثل عرض الحساب.

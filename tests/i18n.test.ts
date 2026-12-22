@@ -63,10 +63,9 @@ test("assembled English separates amounts, dates and review actions", () => {
 
 test("English count forms handle zero, singular, dual and larger counts", () => {
   for (const n of [0,1,2,5]) {
-    assert.equal(n + " " + countForm("horses2", n, "en"), n + (n === 1 ? " horse" : " horses"));
-    assert.equal(countForm("datesRemaining", n, "en"), n === 1 ? "date remaining ·" : "dates remaining ·");
-    assert.equal(countForm("days2", n, "ar"), ar.days2);
-    assert.equal(translate("ar","AppText9",{value1:n}), ar.AppText9.replace("{value1}",String(n)));
+    assert.equal(translate("en","servicesuiText13",{value1:n}), n + (n === 1 ? " minute" : " minutes"));
+    // إسطبلي (D-127): النص العربي بصيغة المعدود الصحيحة (كان «÷ 2 خيل»).
+    assert.equal(translate("ar","AppText9",{value1:n}), "÷ " + ["0 خيل","خيل واحد","خيلين","","","5 خيول"][n] + " خلال الشهر");
     assert.equal(translate("en","freeCancellationHours",{hours:n}), "Free cancellation until " + n + (n === 1 ? " hour before" : " hours before"));
   }
   assert.equal(translate("en","stableadminuiText2",{value1:1}), " 1 record was retained because you edited it or other records depend on it.");

@@ -1,4 +1,4 @@
-import { countForm } from "./i18n";
+import { countPhrase } from "./format";
 import { direction as interfaceDirection } from "./i18n";
 import { t } from "./i18n";
 /**
@@ -56,7 +56,7 @@ export function PreviewSwitcher({ state, current, onPick, onBack }: {
       <h3>{t("owners2")}</h3>
       {owners.length ? owners.map((o) => (
         <button type="button" key={o.ownerId} data-owner={o.ownerId} className="list-link" onClick={() => onPick({ kind: "owner", ownerId: o.ownerId, name: o.name })}>
-          <span><bdi dir="auto">{o.name}</bdi></span><small>{o.horses} {countForm("horses2", o.horses)}</small>
+          <span><bdi dir="auto">{o.name}</bdi></span><small>{countPhrase(o.horses, "horse")}</small>
           {current?.kind === "owner" && current.ownerId === o.ownerId && <b className="pill">{t("current")}</b>}
         </button>
       )) : <p className="muted small">{t("noRegisteredOwners")}</p>}

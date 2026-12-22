@@ -40,8 +40,10 @@ export function tourAudience(actor: { role: string } | null): TourAudience {
   return actor.role === "owner" ? "owner" : "member";
 }
 
-export function tourSteps(actor: { role: string } | null): TourStep[] {
-  const audience = tourAudience(actor);
+/** إسطبلي (D-127): الجولة بلفظ العضوية: نائب المالك (`primary` = false) والموظف والوكيل لا يُقال لهم «جولة لمالك الإسطبل»، والموظف لا
+ *  تعرض له ما لا يراه (صافي الشهر والرواتب) ولا ما ليس له (إضافة الخدمات وتعديل المبالغ). الخطوات نفسها. */
+export function tourSteps(actor: { role: string; primary?: boolean } | null): TourStep[] {
+  const audience = tourAudience(actor), employee = actor?.role === "employee", agent = actor?.role === "viewer";
   if (audience === "guest")
     return [
       { id: "welcome", kind: "welcome", icon: "welcome", title: t("tourstepsText8", {value1: BRAND.name}),
@@ -59,13 +61,13 @@ export function tourSteps(actor: { role: string } | null): TourStep[] {
   if (audience === "manager")
     return [
       { id: "welcome", kind: "welcome", icon: "welcome", title: t("tourstepsText3", {value1: BRAND.name}),
-        body: t("findStableServicesAndLearnHowTo") },
+        body: t(employee ? "tourWelcomeStaff" : actor?.primary === false ? "tourWelcomeDeputy" : "findStableServicesAndLearnHowTo") },
       { id: "nav", icon: "nav", targets: [".bottom-nav"], title: t("findEachSection"),
         body: t("useTheBottomBarForHomeHorses") },
       { id: "today", tab: "dashboard", icon: "tasks", targets: [t("ariaLabelTodaySTasks"), nav("dashboard")], title: t("todaySTasks"),
         body: t("startWithOverdueAmountsDuesTodayAnd") },
-      { id: "finance", tab: "dashboard", icon: "chart", targets: [t("ariaLabelOwnerCollections"), ".hf-hero", nav("dashboard")], title: t("financialOverview"),
-        body: t("seeMonthlyRevenueAndCostsTheOwner") },
+      { id: "finance", tab: "dashboard", icon: "chart", targets: [t("ariaLabelOwnerCollections"), ".hf-hero", nav("dashboard")], title: t(employee ? "tourStaffDuesTitle" : "financialOverview"),
+        body: t(employee ? "tourStaffDues" : "seeMonthlyRevenueAndCostsTheOwner") },
       { id: "add-horse", tab: "horses", icon: "add", targets: [t("roundAddAriaLabelAddHorse"), nav("horses")], title: t("addHorse"),
         body: t("registerAHorseWithItsOwnerFeeding") },
       { id: "horse", tab: "horses", action: "horse-detail", icon: "edit", targets: [t("dialogOpenButtonEdit"), ".horse-card", nav("horses")], title: t("editHorseDetails"),
@@ -85,14 +87,14 @@ export function tourSteps(actor: { role: string } | null): TourStep[] {
         body: t("tourstepsText4", {value1: FINANCE.settled}),
         empty: { targets: [nav("income")], body: t("openAHorseSAccountStatementFrom") } },
       { id: "expenses", tab: "expenses", icon: "receipt", targets: [t("roundAddAriaLabelAddExpense"), nav("expenses")], title: t("expenses"),
-        body: t("addSalariesTreatmentOrOtherExpensesAnd") },
+        body: t(employee ? "tourStaffExpenses" : "addSalariesTreatmentOrOtherExpensesAnd") },
       { id: "owners", tab: "owners", icon: "owners", targets: [t("mainButtonEditDetails"), t("roundAddAriaLabelAddOwner")], title: t("owners"),
         body: t("addAnOwnerThenUseEditDetails"),
         empty: { targets: [t("roundAddAriaLabelAddOwner")], body: t("addOwnersHereChooseEditDetailsOn") } },
       { id: "services", tab: "services", icon: "services", targets: [t("svcTabsButtonServices"), ".svc-tabs"], title: t("stableServices"),
-        body: t("addBoardingHorseWalkerSwimmingShoeingAnd") },
+        body: t(employee ? "tourStaffServices" : "addBoardingHorseWalkerSwimmingShoeingAnd") },
       { id: "bookings", tab: "services", icon: "booking", targets: [t("svcTabsButtonBookings"), ".svc-tabs"], title: t("ownerAndVisitorBookings"),
-        body: t("setTimesCapacityAndPricesForVisits") },
+        body: t(employee ? "tourStaffBookings" : "setTimesCapacityAndPricesForVisits") },
       { id: "bell", icon: "bell", targets: [t("headerAriaLabelAlerts")], title: t("alerts"),
         body: t("seeDuesLowStockNewBookingsAnd") },
       { id: "switch", action: "account-menu", icon: "preview", targets: [t("accountPopoverButtonSwitchUserTemporarily"), ".account-popover"], title: t("previewAsAHorseOwnerOrVisitor2"),
@@ -118,7 +120,7 @@ export function tourSteps(actor: { role: string } | null): TourStep[] {
   const owner = audience === "owner";
   return [
     { id: "welcome", kind: "welcome", icon: "welcome", title: t("tourstepsText3", {value1: BRAND.name}),
-      body: owner ? t("findYourHorsesRegisterANewHorse") : t("trackRequestsYourAccountAndStableNotifications") },
+      body: owner ? t("findYourHorsesRegisterANewHorse") : t(agent ? "tourWelcomeAgent" : "trackRequestsYourAccountAndStableNotifications") },
     { id: "nav", icon: "nav", targets: [".bottom-nav"], title: t("findWhatYouNeed"),
       body: owner ? t("useTheBottomBarForHomeMy2") : t("useTheBottomBarForHomeMy") },
     ...(owner
@@ -133,7 +135,7 @@ export function tourSteps(actor: { role: string } | null): TourStep[] {
       ? [{ id: "services", tab: "services", icon: "booking", targets: [".svc-owner-whatsapp", ".svc-sec"], title: t("myBookings"),
           body: t("ownerBookingViaWhatsapp") } as TourStep]
       : []),
-    { id: "income", tab: "income", icon: "wallet", targets: ['[data-tour="collect-card"]', nav("income")], title: t("yourAccountAndPayments"),
+    { id: "income", tab: "income", icon: "wallet", targets: ['[data-tour="collect-card"]', nav("income")], title: t(agent ? "tourAgentAccountTitle" : "yourAccountAndPayments"),
       body: t("tourstepsText2", {value1: FINANCE.next}),
       empty: { targets: [nav("income")], body: t("tourstepsText1", {value1: FINANCE.next}) } },
     { id: "bell", icon: "bell", targets: [t("headerAriaLabelAlerts")], title: t("alerts"),
@@ -146,6 +148,8 @@ export function tourSteps(actor: { role: string } | null): TourStep[] {
 
 // إسطبلي: الجولة تُذكر لكل نوع مستخدم (إدارة، مالك، زائر...)، فمدير ينضم زائراً لإسطبل آخر، أو زائر صار مالكاً، يرى جولته الجديدة.
 const key = (uid: string, audience = "") => "stables.tour." + uid + (audience ? "." + audience : "");
+/** إسطبلي (D-127): من دخل من «احجز زيارتك» أو «اطلب إيواء» يصل ما جاء له أولًا؛ الجولة لا تُفتح فوقه، وتُعرض في دخوله التالي. */
+export const tourWaits = (intent: string | null | undefined, previewing: boolean) => !!intent && !previewing;
 type Store = Pick<Storage, "getItem" | "setItem">;
 /** Shown once to every member (existing ones included) until they finish or skip it. */
 export function needsTour(actor: Pick<Actor, "uid" | "tourVersion"> & { role?: string }, store?: Store) {

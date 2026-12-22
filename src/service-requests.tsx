@@ -8,6 +8,7 @@ import {DecimalInput} from "./decimal-input";
 import type {Act} from "./services-ui";
 import {ServiceStartField,serviceStartToday} from "./service-start-ui";
 import {displayDate} from "./format";
+import {serviceRequestStatus} from "./request-status";
 // إسطبلي (الجولة ٣٢، C-06، الصف 67): السعر ووحدته من مفتاح واحد (priceText): «{المبلغ} ر.س لكل مرة» / «… شهريًا».
 
 
@@ -52,7 +53,7 @@ export function ServiceRequestCard({request:r,actor,act,horse}:{request:Row;acto
       ...(decision==="offer"?{price:Number(price)}:decision==="approve"?{price:r.requestedPrice}:decision==="accept"?{expectedPrice:r.offeredPrice}:{})}))setEdit(false);
     }finally{setBusy(false);}
   };
-  const status=r.status==="pending"?t("pendingReview"):r.status==="approved"?t("serviceEnabled"):r.status==="rejected"?t("requestDeclined"):["owner","viewer"].includes(actor.role)?t("awaitingYourApproval"):t("awaitingOwnerApproval");
+  const ownerSide=["owner","viewer"].includes(actor.role),status=serviceRequestStatus(r,ownerSide);
   return <section className="card"><h2>{t("addService2")} {r.serviceName}</h2><p><bdi dir="auto">{r.horseName}</bdi> · {status}</p>
     <p>{priceText(r,r.agreedPrice??r.offeredPrice??r.requestedPrice)}</p>{r.schedule && <p>{scheduleLabel(r.schedule)}</p>}
     {monthly && startShown && <p>{t("serviceStartsOn",{date:displayDate(startShown)})}</p>}
@@ -64,7 +65,14 @@ export function ServiceRequestCard({request:r,actor,act,horse}:{request:Row;acto
       <button className="text-link" disabled={busy} onClick={()=>void run("reject")}>{t("declineRequest")}</button></div>:
       <form onSubmit={e=>{e.preventDefault();void run("offer")}}><label className="field">{t("offerPrice")}<DecimalInput min="0" max="1000000" step="0.01" required value={price} onChange={e=>setPrice(e.target.value)}/></label>
         <button className="button" disabled={busy || (monthly && !start)}>{t("sendOfferToOwner")}</button></form>}</>}
-    {r.status==="awaiting_owner_approval" && ["owner","viewer"].includes(actor.role) && <div className="actions"><button className="button" disabled={busy} onClick={()=>void run("accept")}>{t("acceptOffer")}</button>
+    {r.status==="pending" && ownerSide && <WithdrawRequest request={r} act={act}/>}
+    {r.status==="awaiting_owner_approval" && ownerSide && <div className="actions"><button className="button" disabled={busy} onClick={()=>void run("accept")}>{t("acceptOffer")}</button>
       <button className="button outline" disabled={busy} onClick={()=>void run("reject")}>{t("declineOffer2")}</button></div>}
   </section>;
+}
+/** إسطبلي (D-127): «سحب الطلب» لصاحبه وهو بانتظار المراجعة. الخادم يتحقق أنه طلبه وأنه لم يُراجَع. */
+export function WithdrawRequest({request,act}:{request:Row;act:Act}){
+  const [busy,setBusy]=useState(false);
+  return <div className="actions"><button className="button outline" disabled={busy} onClick={async()=>{if(busy)return;setBusy(true);
+    try{await act("request.withdraw",request.id,{});}finally{setBusy(false);}}}>{t("withdrawRequest")}</button></div>;
 }

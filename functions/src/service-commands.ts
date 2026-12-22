@@ -12,9 +12,10 @@ import { MAX_PAUSES, PAUSE_NOT_FOUND, PAUSE_NOT_MONTHLY, PAUSE_RESUME_CLOSED, en
 import { accountingStart } from "./accounting-boundary";
 import { horsePresentOn } from "./feeding";
 import { amountText } from "./amount-text";
+import { arabicCount } from "./arabic-count";
 import {
   BOARDING_SERVICE_ID, SERVICE_UNITS, SESSION_DURATIONS, BOOKING_WINDOW_DAYS, MAX_SERVICE_CHARGES,
-  OPEN_BOOKING, addDays, bookingFee, bookingPolicy, bookingPrice, cents, generateSlots,
+  OPEN_BOOKING, addDays, bookingFee, bookingPolicy, policyWording, bookingPrice, cents, generateSlots,
   ownsBooking, isLateCancellation, isPrivateHorse, lineTotal, perUsePrice, slotDocId, slotStart,
   subscriptionPrice, subscribedPrice, upcomingService, serviceStartProblem, servedUntil, startedHistory, upcomingServiceBookings, validTime, visitorBalance, weekday, normalizePhone, overlaps, EXIT_CANCELS_BOOKING,
 } from "./services";
@@ -284,7 +285,8 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(r.status===(review?"pending":"awaiting_owner_approval"),"تغيرت حالة الطلب. راجع آخر تحديث");
       ensure(["reject",review?"offer":"accept",...(review?["approve"]:[])].includes(d.decision),"اختر إجراءً للطلب");
       if(d.decision==="reject"){
-        Object.assign(r,{status:"rejected",updatedAt:now,decisionBy:a.uid});return r.ownerId;
+        // إسطبلي (D-127): رفض المالك للعرض غير رفض الإسطبل للطلب: صيغته مختلفة، ولا يصله إشعار «رُفض طلبك» بقراره هو.
+        Object.assign(r,{status:"rejected",updatedAt:now,decisionBy:a.uid,...(review?{}:{declinedByOwner:true})});return r.ownerId;
       }
       const h=find(s,"horses",r.horseId),svc=find(s,"services",r.serviceId);
       ensure(h.ownerId===r.ownerId && !isPrivateHorse(h) && h.status!=="archived","تعذر التفعيل بعد تغير بيانات الخيل");
@@ -353,7 +355,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         // ويُعيد أماكنها. لا رسوم على إلغاء من الإسطبل. يشترط تأكيداً صريحاً من المدير حتى لا يُلغى شيء دون علمه.
         if (old && old.active !== false && base.active === false) {
           const open = upcomingServiceBookings(s.bookings, id, Date.parse(now));
-          const n = open.length, count = n === 1 ? "حجزًا واحدًا قائمًا" : n === 2 ? "حجزين قائمين" : `${n} حجوزات قائمة`;
+          const n = open.length, count = n === 1 ? "حجزًا واحدًا قائمًا" : n === 2 ? "حجزين قائمين" : n % 100 > 10 ? `${arabicCount(n, "booking")} قائمًا` : `${arabicCount(n, "booking")} قائمة`;
           ensure(!n || d.confirmCancelBookings === true, `إيقاف الخدمة يلغي ${count}؛ أكّد الإيقاف لإلغائها`);
           if (n || d.expectedBookingIds !== undefined) {
             const reviewed = Array.isArray(d.expectedBookingIds) ? new Set(d.expectedBookingIds) : undefined;
@@ -374,7 +376,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
               && (!base.days.includes(weekday(b.date)) || !grid.has(b.time) || Number(b.duration) !== Number(base.duration)))
             .sort((x, y) => `${x.date}${x.time}`.localeCompare(`${y.date}${y.time}`));
           // إسطبلي: العدد بصيغة المفرد والمثنى والجمع.
-          const n = stranded.length, count = n === 1 ? "حجز قائم لا يناسب" : n === 2 ? "حجزان قائمان لا يناسبان" : `${n} حجوزات قائمة لا تناسب`;
+          const n = stranded.length, count = n === 1 ? "حجز قائم لا يناسب" : n === 2 ? "حجزان قائمان لا يناسبان" : n % 100 > 10 ? `${arabicCount(n, "booking")} قائمًا لا تناسب` : `${arabicCount(n, "booking")} قائمة لا تناسب`;
           ensure(!n,
             `يوجد ${count} الجدول الجديد (أقربها ${stranded[0]?.date} ${stranded[0]?.time}). غيّر موعدها أو ألغها أولاً، أو أبقِ الأيام والساعات والمدة كما هي.`);
         }
@@ -607,7 +609,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       }
       // إسطبلي: الموافقة كانت على سياسة معينة؛ إن تغيّرت قبل التأكيد تُطلب الموافقة من جديد.
       const policy = bookingPolicy(svc, price, who);
-      ensure(String(d.expectedPolicy ?? "") === policy.text, "تغيّرت سياسة الحجز؛ راجعها ووافق عليها من جديد");
+      ensure(policyWording(String(d.expectedPolicy ?? "")) === policy.text, "تغيّرت سياسة الحجز؛ راجعها ووافق عليها من جديد");
       const mine = (b: Row) => who === "owner" ? b.horseId === booker.horseId : b.visitorId === booker.visitorId;
       ensure(!s.bookings.some((b) => b.serviceId === svc.id && b.date === day && b.time === d.time &&
         OPEN_BOOKING.includes(b.status) && mine(b)), "لديك حجز في هذا الموعد");

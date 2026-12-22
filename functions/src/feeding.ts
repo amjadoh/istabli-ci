@@ -28,6 +28,33 @@ export function feedingMeasure(meal: Meal) {
   return { unit: String(meal.unit || "وحدة"), unitsPerPurchaseUnit: 1 };
 }
 
+/** إسطبلي (D-015، D-127): ما يراه مالك الخيل ووكيله من صنف برنامج التغذية: اسمه ووحدة كميته ونوعه، على وثيقة خيله. الأصناف نفسها (سعر الشراء
+ *  والرصيد وقيم الدفعات) لا يقرؤها. لا يُضاف هنا أي حقل تكلفة. */
+export type FeedItemLabel = { id: string; name: string; unit: string; itemKind: "feed" | "supply" };
+export function feedItemLabels(horse: Meal, meals: Meal[]): FeedItemLabel[] {
+  const known = new Map<string, FeedItemLabel>(((horse.feedItems || []) as FeedItemLabel[]).map((x) => [x.id, x]));
+  return ((horse.feeding || []) as Meal[]).flatMap((plan): FeedItemLabel[] => {
+    const meal = meals.find((m) => m.id === plan.mealTypeId), old = known.get(plan.mealTypeId);
+    return meal ? [{ id: meal.id, name: String(meal.name || ""), unit: feedingMeasure(meal).unit, itemKind: meal.itemKind === "supply" ? "supply" : "feed" }] : old ? [old] : [];
+  });
+}
+/** يحدّث الأسماء على كل خيل تغيّرت أصنافه (حفظ الخيل، وتعديل الصنف، والمزامنة لخيول محفوظة قبل القرار). يعيد true إن تغيّر شيء. `limit`: أقصى عدد خيول في المرة. */
+export function refreshFeedItemLabels(horses: Meal[], meals: Meal[], limit = Infinity) {
+  let changed = 0;
+  for (const horse of horses) {
+    const labels = feedItemLabels(horse, meals);
+    if (JSON.stringify(labels) === JSON.stringify(horse.feedItems || [])) continue;
+    if (labels.length) horse.feedItems = labels; else delete horse.feedItems;
+    if (++changed >= limit) break;
+  }
+  return changed > 0;
+}
+/** الصنف كما يعرضه برنامج التغذية: وثيقته لمن يقرؤها، وإلا الاسم والوحدة من وثيقة الخيل. */
+export function shownFeedItem(horse: Meal, meals: Meal[], mealTypeId: string): Meal | undefined {
+  const label = ((horse.feedItems || []) as FeedItemLabel[]).find((x) => x.id === mealTypeId);
+  return meals.find((m) => m.id === mealTypeId) || (label && { id: label.id, name: label.name, itemKind: label.itemKind, feedingUnit: label.unit, feedingUnitsPerPurchaseUnit: 1 });
+}
+
 /** An item gets a price only from a purchase (or an approved valuation).
  * Until then it can be defined in inventory but not added to a horse's feeding. */
 export function feedAvailable(meal: Meal) {

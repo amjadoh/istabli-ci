@@ -5,7 +5,7 @@ import { horseAccount } from "./accounts";
 import { isPrivateHorse } from "./services";
 import { reopenDeadline, REOPEN_ALERT_DAYS } from "./periods";
 export type AlertKind =
-  "collection_due" | "stock_low" | "stock_empty" | "app_update" | "app_feedback" | "management_message" | "feedback_resolved" | "month_reclose";
+  "collection_due" | "stock_low" | "stock_empty" | "app_update" | "app_feedback" | "management_message" | "feedback_resolved" | "month_reclose" | "page_approved" | "page_rejected";
 export type StaffAlert = {
   key: string;
   kind: AlertKind;
@@ -89,19 +89,18 @@ export const eligiblePrimaryAdmin = (u: Row) =>
   u.role === "admin" &&
   u.primary === true;
 export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
-  alert.kind === "app_feedback" || alert.kind === "month_reclose" ? eligibleStaff(u) && u.role === "admin" : alert.kind === "app_update"
+  ["app_feedback","month_reclose","page_approved","page_rejected"].includes(alert.kind) ? eligibleStaff(u) && u.role === "admin" : alert.kind === "app_update"
     ? alert.channel === "beta"
       ? eligiblePrimaryAdmin(u)
       : eligiblePushUser(u)
-    : alert.kind === "management_message" ? eligibleMessageMember(u) : alert.kind === "feedback_resolved"
-      ? eligiblePushUser(u)
+    : alert.kind === "management_message" || alert.kind === "feedback_resolved" ? eligibleMessageMember(u)
     : eligibleStaff(u);
 export const allowedAlertKinds = (u: Row): AlertKind[] =>
   eligibleStaff(u)
-    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const, "month_reclose" as const]:[])]
+    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const, "month_reclose" as const, "page_approved" as const, "page_rejected" as const]:[])]
     : eligiblePushUser(u)
       ? ["app_update", "management_message", "feedback_resolved"]
-      : eligibleMessageMember(u) ? ["management_message"] : [];
+      : eligibleMessageMember(u) ? ["management_message", "feedback_resolved"] : [];
 /** At most three attempts within 24 hours; no seven-day platform retry policy. */
 export function deliveryDecision(row: Row, now = Date.now()) {
   if (["sent", "cancelled", "failed", "not_needed"].includes(row.deliveryState))
@@ -123,7 +122,7 @@ export function deviceWantsAlert(
   return (
     device.enabled === true &&
     Number(device.sessionExpiresAt) > now &&
-    (["app_feedback", "management_message", "feedback_resolved", "month_reclose"].includes(alert.kind) || !device.kinds || device.kinds.includes(alert.kind)) &&
+    (["app_feedback", "management_message", "feedback_resolved", "month_reclose", "page_approved", "page_rejected"].includes(alert.kind) || !device.kinds || device.kinds.includes(alert.kind)) &&
     (alert.kind !== "app_update" ||
       Number(device.installedVersionCode || 0) < Number(alert.versionCode))
   );
@@ -212,22 +211,39 @@ export function currentAlerts<T extends { kind: string; mealTypeId?: string; cre
 }
 /** Push banners omit financial details; the authenticated inbox provides the complete alert. */
 /** يصل التنبيه لصاحب البلاغ مرة واحدة عند حلّه من مالك الإسطبل أو نائبه. */
-export function feedbackResolvedAlert(note: { id: string; title?: string; text?: string; createdBy: string }, now: string, language:"ar"|"en"="ar") {
-  const subject = String(note.title || note.text || "").trim().slice(0, 80);
+export function feedbackResolvedAlert(note: { id: string; title?: string; text?: string; createdBy: string; inquiry?: boolean; resolution?: string }, now: string, language:"ar"|"en"="ar") {
+  const subject = String(note.title || note.text || "").trim().slice(0, 80), answer = note.inquiry ? String(note.resolution || "").trim() : "";
   return {
     key: "feedback_resolved_" + note.id,
     kind: "feedback_resolved" as const,
     // إسطبلي (الجولة ٢٥): «تم الحل» حالة البلاغ الموحدة (كانت «عولج»)، والنص لا يكرر العنوان.
     // إسطبلي (الجولة ٢٩، D64): النصان معًا، فيقرؤه صاحب البلاغ بلغته الحالية.
-    ...storedAlertText(alertTexts(
-      { title: "تم حل بلاغك", body: `تم الحل: «${subject || "بلاغك"}».` },
-      { title: "Your report was resolved", body: `Resolved: ${subject || "your report"}.` }), language),
+    // إسطبلي (D-127، العطل 12): سؤال الزائر سؤال لا بلاغ، ونص رد الإسطبل نفسه في التنبيه. ملاحظة حل البلاغ تبقى للإدارة كما كانت.
+    ...(note.inquiry
+      ? { inquiry: true, ...storedAlertText(alertTexts({ title: "رد الإسطبل على سؤالك", body: answer }, { title: "The stable answered your question", body: answer }), language) }
+      : storedAlertText(alertTexts(
+        { title: "تم حل بلاغك", body: `تم الحل: «${subject || "بلاغك"}».` },
+        { title: "Your report was resolved", body: `Resolved: ${subject || "your report"}.` }), language)),
+    question: String(note.text || note.title || "").trim().slice(0, 1000),
+    ...(answer ? { answer } : {}),
     page: "feedback" as const,
     feedbackId: note.id,
     userId: note.createdBy,
     read: false,
     createdAt: now,
     deliveryState: "pending",
+  };
+}
+/** إسطبلي (D-127): قرار المنصة على الصفحة العامة، لمالك الإسطبل ونائبه، ومعه سبب الرفض. */
+export function pageReviewAlert(uid: string, version: number, approved: boolean, reason: string, now: string, language: unknown) {
+  return {
+    key: `page_review_${version}`, kind: approved ? "page_approved" as const : "page_rejected" as const,
+    ...storedAlertText(approved
+      ? alertTexts({ title: "نُشرت الصفحة العامة للإسطبل", body: "وافقت إدارة المنصة على صفحة الإسطبل، وهي ظاهرة الآن في دليل الإسطبلات." },
+        { title: "Your stable's public page is live", body: "Platform administration approved the page. It is now shown in the stable directory." })
+      : alertTexts({ title: "لم تُقبل الصفحة العامة للإسطبل", body: `السبب: ${reason.replace(/[.\s]+$/, "")}. عدّل الصفحة ثم أرسلها للمراجعة مرة أخرى.` },
+        { title: "Your stable's public page was not approved", body: `Reason: ${reason.replace(/[.\s]+$/, "")}. Edit the page, then submit it for review again.` }), language),
+    ...(approved ? {} : { reason }), page: "public_page" as const, userId: uid, read: false, createdAt: now, deliveryState: "pending",
   };
 }
 export function pushCopy(kind: "app_update", channel: "stable" | "beta", stableName: string): {title: string; body: string};

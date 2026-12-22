@@ -109,7 +109,7 @@
 | الاستهلاك / الاستهلاك اليومي | — | Use / Daily use | D-053 |
 | المتوفر | الكمية في المخزن | In stock | D-053 |
 | حد التنبيه | — | Alert level | — |
-| يكفي … يوم (لين {التاريخ}) / نفد | الاثنين مع بعض، مثال «يكفي 12 يوم (لين 2 يناير)». «متوفر حتى» لحالها ما تنستعمل | Lasts … days (until {date}) / Out of stock | D-061 |
+| يكفي … يوم (لين {التاريخ}) / نفد | الاثنين مع بعض، مثال «يكفي 12 يومًا (حتى 2 يناير)». «متوفر حتى» لحالها ما تنستعمل | Lasts … days (until {date}) / Out of stock | D-061 |
 | الصرف التلقائي / صرف يدوي / جرد المخزون / فرق الجرد | — | Automatic use / Manual use / Count stock / Count difference | — |
 | اشتريت / مشتريات المخزون | فواتير الشراء الفعلية بتاريخها | Bought / Stock purchases | D-014 |
 
@@ -144,6 +144,10 @@
 | الإشعارات | Notifications | D-046 |
 | صندوق البلاغات / تم الحل | Reports inbox / Resolved | D-035 |
 | إرسال بلاغ أو ملاحظة | — | D-035 |
+| إدارة التطبيق (جهة البلاغ) / إدارة {الإسطبل} | App administration / Management · {stable} | D-035، D-127 |
+| سؤالك / سؤال من زائر / الرد على السؤال / رد الإسطبل | Your question / Question from a visitor / Answer the question / The stable's answer | D-127 |
+| سحب الطلب / سُحب الطلب | Withdraw request / Request withdrawn | D-127 |
+| رفض الإسطبل الطلب / رفضتَ عرض الإسطبل / رفض مالك الخيل العرض | The stable declined the request / You declined the stable's offer / The horse owner declined the offer | D-127 |
 | الصفحة العامة / مسودة | Public page / Draft | D-050 |
 | إيقاف الإسطبل مؤقتًا / موقوف مؤقتًا | Suspend stable temporarily / Temporarily suspended | — |
 | تسجيل الدخول / الدخول بالبصمة | Sign in / Biometric sign-in | D-038 |
@@ -200,7 +204,9 @@
 | احتساب الإيواء في شهر الدخول والخروج، شهر كامل، بالأيام الفعلية | أساس احتساب رسوم الإيواء: الشهر كاملًا / بعدد أيام الإقامة | D-005 |
 | أول شهر يُحتسب | بداية احتساب رسوم الإيواء | D-004 |
 | بكرة | غداً | D-055 |
-| ريال (في عرض المبالغ) | ر.س | T-035 |
+| استفسار (سؤال الزائر) | سؤال | D-127 |
+| «6 ساعة»، «11 يوم»، «2 مرات» | العدد بصيغته من دالة واحدة: «6 ساعات»، «11 يومًا»، «مرتان» | D-127 |
+| ريال (في أي نص) | ر.س | T-035، D-127 |
 | Manager، Admin، Viewer، Worker، Employee، Client، Customer، Guest، Super admin | Stable owner، Owner's agent، Staff member، Horse owner، Visitor، Platform administrator | D-030 |
 | Profit، Loss، Break-even، Credit، Horse income، Suspend/Freeze (للخدمة)، Account types، Categories | Surplus، Shortfall، Balanced، Advance payment، Boarding fees / Services، Pause، Membership types | D-019، D-003، D-056، D-010، D-030 |
 

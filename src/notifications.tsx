@@ -15,7 +15,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { Bell, Wallet, Package, AlertCircle, Download, MessageSquare, ShieldCheck, Search, Send, Eye, X } from "lucide-react";
+import { Bell, ClipboardList, Wallet, Package, AlertCircle, Download, MessageSquare, ShieldCheck, Search, Send, Eye, X } from "lucide-react";
 import {
   getNotificationServices,
   layerHandles,
@@ -26,7 +26,12 @@ import {
 } from "./service";
 import { androidPush, nativeNotifications, pushDeviceId, optedIn, rememberPush, changePushDevice, detachPreviousPushAccount } from "./native-push";
 import { displayDate, displayNumber } from "./format";
+import { freshAlert } from "./push-navigation";
+import { FeedbackReply } from "./feedback-reply";
 import { messageRecipient } from "../functions/src/management-message";
+/** صفحة وجهة التنبيه. أحداث الطلبات والحجوزات بأسماء وجهات إشعار الجوال نفسها (push-navigation). */
+export type AlertPage = "income" | "inventory" | "update" | "feedback" | "notifications" | "bookings" | "schedule" | "requests" | "my_requests" | "public_page";
+const ALERT_PAGES: readonly string[] = ["income", "inventory", "update", "feedback", "notifications", "bookings", "schedule", "requests", "my_requests", "public_page"];
 export type StaffAlert = {
   id: string;
   title: string;
@@ -34,9 +39,13 @@ export type StaffAlert = {
   kind: string;
   read: boolean;
   createdAt: string;
-  page: "income" | "inventory" | "update" | "feedback" | "notifications";
+  page: AlertPage;
   horseId?: string;
   mealTypeId?: string;
+  /** إسطبلي (D-127): سؤال الزائر ورد الإسطبل عليه. */
+  inquiry?: boolean;
+  question?: string;
+  answer?: string;
   channel?: "stable" | "beta";
   /** إسطبلي (الجولة ٢٩، D64): النصان المحفوظان مع التنبيه؛ يُعرض منهما نص لغة القارئ الحالية. */
   texts?: Partial<AlertTexts>;
@@ -45,7 +54,7 @@ export type StaffAlert = {
 export function useStaffNotifications(
   actor: Actor | null,
   onOpen: (target: {
-    page: "income" | "inventory" | "update" | "feedback" | "notifications";
+    page: AlertPage;
     horseId?: string;
     mealTypeId?: string;
      channel?: "stable" | "beta";
@@ -53,6 +62,8 @@ export function useStaffNotifications(
   accountUid = "",
   /** أصناف المخزون الحالية: تنبيه النفاد أو الانخفاض يختفي بعد الشراء (D-125). */
   meals?: Row[],
+  /** إسطبلي (D-127): تنبيه جديد وصل والتطبيق مفتوح. */
+  onArrive?: (alert: StaffAlert) => void,
 ) {
   const [stored, setAlerts] = useState<StaffAlert[]>([]),
     [enabled, setEnabled] = useState(false),
@@ -61,6 +72,8 @@ export function useStaffNotifications(
   const alerts = useMemo(() => currentAlerts(stored, meals), [stored, meals]);
   const callback = useRef(onOpen);
   callback.current = onOpen;
+  const arrive = useRef(onArrive);
+  arrive.current = onArrive;
   const uid = actor?.uid || accountUid, isStaff = !!actor && staff(actor);
   const services = getNotificationServices();
   const deviceFunctions = androidPush && uid ? layerHandles().functions : null;
@@ -70,7 +83,7 @@ export function useStaffNotifications(
     await updateDoc(doc(services.db, ...services.path("users", uid, "staffAlerts", alert.id)), {
       read: true,
     }).catch(() => {});
-    if (["income", "inventory", "update", "feedback", "notifications"].includes(alert.page))
+    if (ALERT_PAGES.includes(alert.page))
       callback.current({
         page: alert.page,
         horseId: alert.horseId,
@@ -82,19 +95,22 @@ export function useStaffNotifications(
     setAlerts([]);
     setError("");
     if (!uid || !services) return;
-    let alive=true;
+    let alive=true, seen: Set<string> | null = null;
     const unsub = onSnapshot(
       query(
         collection(services.db, ...services.path("users", uid, "staffAlerts")),
-        ...(actor?.role === "admin" ? [] : [where("kind", "in", ["app_update", "management_message", "feedback_resolved", ...(isStaff ? ["stock_low", "stock_empty", "collection_due"] : [])])]),
+        ...(actor?.role === "admin" ? [] : [where("kind", "in", ["app_update", "management_message", "feedback_resolved", "request_update", ...(isStaff ? ["stock_low", "stock_empty", "collection_due", "staff_request"] : [])])]),
         orderBy("createdAt", "desc"),
         limit(100),
       ),
       (snap) => {
-        if (alive)
-          setAlerts(
-            snap.docs.map((d) => ({ id: d.id, ...d.data() }) as StaffAlert),
-          );
+        if (!alive) return;
+        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as StaffAlert);
+        setAlerts(rows);
+        const fresh = freshAlert(seen, rows, Date.now());
+        // نسخة محفوظة على الجهاز لا تُعد قراءة أولى: ما يليها من الخادم ليس «وصل الآن».
+        if (seen || !snap.metadata.fromCache) seen = new Set(rows.map((x) => x.id));
+        if (fresh) arrive.current?.(fresh);
       },
       (e) => {
         if (alive) setError(errorText(e));
@@ -319,6 +335,7 @@ function ManagementMessageComposer({ users, lateOwners }: { users: Row[]; lateOw
         <button className="button outline" type="button" disabled={!ready || busy} onClick={() => setPreviewOpen(true)}><Eye size={17}/> {t("preview")}</button>
         <button className="button gold" type="button" disabled={!ready || busy} onClick={() => setPreviewOpen(true)}><Send size={17}/> {t("sendNotification")}</button>
       </div>
+      {!ready && <p className="muted small">{t("messageNeedsRecipientsAndText")}</p>}
       <button type="button" className="text-link" disabled={loadingHistory} onClick={()=>void showHistory()}>{t("previouslySent")}</button>
       {history && <section aria-label={t("previouslySent")}>{history.length ? history.map(row=><p key={row.id}><bdi dir="auto">{row.body}</bdi><small> · {displayDate(row.createdAt)} {t("recipients")} {displayNumber(row.recipientCount)}</small></p>):<p>{t("noNotificationsSentYet")}</p>}</section>}
       {notice && <p className="notice success" role="status">{notice}</p>}
@@ -340,21 +357,25 @@ function ManagementMessageComposer({ users, lateOwners }: { users: Row[]; lateOw
 export function NotificationsPanel({
   notifications: n,
   canCompose = false,
-  users = [], lateOwners=[], readOnly = false,
+  users = [], lateOwners=[], readOnly = false, membership = "",
 }: {
   notifications: ReturnType<typeof useStaffNotifications>;
   canCompose?: boolean;
   users?: Row[]; lateOwners?:string[];
+  membership?: string;
   /** إسطبلي (أمر أمجد ٥ ديسمبر): «تبديل المستخدم» للقراءة فقط، فلا يُعرض زر إشعارات الجهاز (يكتب تسجيل الجهاز في الخادم) أثناء العرض. */
   readOnly?: boolean;
 }) {
+  const [answer, setAnswer] = useState<StaffAlert | null>(null);
+  // إسطبلي (D-127): شارة الصفحة بعضوية صاحبها (كانت «مالك الإسطبل والموظف» للنائب كذلك).
+  const ownRole = membership || t("yourAccount");
   return (
     <section className="notification-page" dir={interfaceDirection}>
       {canCompose && <ManagementMessageComposer users={users} lateOwners={lateOwners}/>}
       <div className="card">
         <div className="spread heading-with-pill">
           <h2>{t("yourAlerts")}</h2>
-          <span className="pill">{n.isStaff ? t("stableOwnerAndStaffMember") : t("yourAccount")}</span>
+          <span className="pill">{ownRole}</span>
         </div>
         {n.isStaff && (
           <p className="muted small">
@@ -386,10 +407,12 @@ export function NotificationsPanel({
           <button
             className={`notification-row ${a.read ? "" : "unread"}`}
             key={a.id}
-            onClick={() => void n.open(a)}
+            onClick={() => { void n.open(a); if (a.kind === "feedback_resolved") setAnswer(a); }}
           >
             {a.kind === "feedback_resolved" ? (
               <ShieldCheck size={20} />
+            ) : a.kind === "request_update" || a.kind === "staff_request" ? (
+              <ClipboardList size={20} />
             ) : a.kind === "management_message" ? (
               <MessageSquare size={20} />
             ) : a.kind === "app_update" ? (
@@ -409,6 +432,8 @@ export function NotificationsPanel({
           </button>
         ); })}
       </div>
+      {/* إسطبلي (D-127، العطل 12): الضغط على الرد يفتح السؤال ونص الرد كاملًا. */}
+      {answer && <FeedbackReply alert={answer} close={() => setAnswer(null)}/>}
     </section>
   );
 }

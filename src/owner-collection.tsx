@@ -19,7 +19,7 @@ function Components({ row }: { row: HorseStatement }) {
   if (!row.components.length) return null;
   return <ul className="amount-components" aria-label={t("amountBreakdown")}>
     {row.components.map((part, i) => <li key={i}>
-      <span><bdi dir="auto">{part.name}</bdi>{part.count > 1 && " (" + displayNumber(part.count) + " " + part.unit + ")"}</span>
+      <span><bdi dir="auto">{part.name}</bdi>{part.quantity && " (" + part.quantity + ")"}</span>
       <span>{rial(part.amount)}</span>
     </li>)}
   </ul>;

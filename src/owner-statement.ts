@@ -1,16 +1,16 @@
-import { countForm } from "./i18n";
+import { countPhrase } from "./format";
 import { t } from "./i18n";
 import type { AccountItem } from "../functions/src/accounts";
 import { endOfMonth, horseAccount, incurredExpense } from "../functions/src/accounts";
 import { money, type Row, type State } from "../functions/src/domain";
-import { isPrivateHorse } from "../functions/src/services";
+import { countUnit, isPrivateHorse } from "../functions/src/services";
 import { groupDues, upcomingDues } from "../functions/src/upcoming-dues";
 import { openingItemName } from "./item-names";
 
 /** `through`: آخر يوم تنحسب بنوده في المكوّنات و`monthDue` (D-025: بطاقة مالك الخيل لين نهاية الشهر). الافتراضي اليوم (الكشف ولوحة الإدارة). */
 export function splitStatement(items: AccountItem[], horse: Row, day: string, through = day, monthCard = through !== day) {
   let late = 0, dueToday = 0, monthDue = 0, incurred = 0;
-  type Part = {name: string; amount: number; count: number; unit: string};
+  type Part = {name: string; amount: number; count: number; quantity: string};
   const parts = {
     boarding: new Map<string, Part>(), service: new Map<string, Part>(),
     expense: new Map<string, Part>(), fee: new Map<string, Part>(),
@@ -39,13 +39,13 @@ export function splitStatement(items: AccountItem[], horse: Row, day: string, th
     const fee = charge && /^booking_(no_show|late_cancel)_/.test(charge.id);
     const components = parts[fee ? "fee" : item.kind];
     const count = charge && !fee ? Number(charge.quantity || 1) : 0;
-    const unitKey = charge?.unit === "day" ? "days" : "times2";
-    const unit = t(unitKey);
-    const key = JSON.stringify([item.kind, item.serviceId, !!charge, name, !!count, unit]);
-    const part = components.get(key) || {name, amount: 0, count: 0, unit};
+    const noun = countUnit(charge?.unit);
+    const key = JSON.stringify([item.kind, item.serviceId, !!charge, name, !!count, noun]);
+    const part = components.get(key) || {name, amount: 0, count: 0, quantity: ""};
     part.amount = money(part.amount + item.remaining);
     part.count += count;
-    part.unit = countForm(unitKey, part.count);
+    // إسطبلي (D-127): «3 جلسات»، «11 مرة»، «يومان».
+    part.quantity = part.count > 1 ? countPhrase(part.count, noun) : "";
     components.set(key, part);
   }
   return {

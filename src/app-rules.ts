@@ -115,6 +115,7 @@ export function actionDoneText(action: string, data?: Record<string, any>): stri
   // إسطبلي (الجولة ٣٢، C-01): «أُلغيت الرسوم» بعد «إلغاء رسوم عدم الحضور».
   if (action === "booking.fee.waive") return t("waiveFeeDone");
   if (action === "request.create") return t("doneRequestSent");
+  if (action === "request.withdraw") return t("requestWithdrawnDone");
   if (action === "request.review" && data?.status === "awaiting_owner_approval") return t("doneOfferSent");
   return t("done2");
 }

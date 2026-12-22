@@ -10,19 +10,19 @@ import { errorText } from "./service";
 import { platformCommand } from "./layer-service";
 import { whatsappChatUrl } from "./layer-links";
 import { navigate } from "./router";
-import { displayDateTime, displayDate, displayNumber } from "./format";
+import { displayAmount, displayDateTime, displayDate, displayNumber } from "./format";
 import { PLATFORM_ACCOUNT, Sheet } from "./layers-ui";
 import { LanguageChoice } from "./i18n/language-choice";
 
 type Counts = { stables: number; pages: number; reports: number };
-type InboxItem = { id: string; type: string; stableId: string; name: string; city: string; tracking: string; version: number; read: boolean; createdAtMs: number | null };
+type InboxItem = { pending?: boolean; id: string; type: string; stableId: string; name: string; city: string; tracking: string; version: number; read: boolean; createdAtMs: number | null };
 type StableRow = {
   id: string; name: string; city: string; district: string; createdAt: string; suspended: boolean; suspensionReason: string;
   page: string; pagePending: boolean; badges: string[]; horses: number; members: number;
 };
 type ReviewRow = { stableId: string; version: number; name: string; city: string; submittedAtMs: number | null };
 import {receptionLabel} from "../functions/src/layer-text";
-type Shown = { boardingPrice?:number|null; reception?:string; receptionDate?:string; name: string; city: string; district: string; description: string; whatsapp: string; website: string };
+type Shown = { boardingPrice?:number|null; reception?:string; receptionDate?:string; name: string; city: string; district: string; description: string; mapUrl?: string; whatsapp: string; website: string };
 type Review = { stableId: string; version: number; content: Shown; logo: string; cover: string; live: (Shown & { version: number }) | null };
 type Report = { kind?: ReportKind; id: string; tracking: string; text: string; path: string; email: string; status: string; resolution: string; createdAtMs: number | null };
 
@@ -50,9 +50,10 @@ const Facts = ({ rows }: { rows: [string, ReactNode][] }) => (
   <dl className="facts">{rows.filter(([, value]) => value !== "" && value != null).map(([label, value]) => <div key={label} style={{ display: "contents" }}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 );
 const shownRows = (c: Shown): [string, ReactNode][] => [
-  [t("name"), c.name], [t("city"), c.city], [t("district"), c.district], [t("description"), c.description], [t("monthlyBoardingPrice"),c.boardingPrice!=null?String(c.boardingPrice)+t("sar2"):""],[t("boardingAvailability"),receptionLabel(c.reception)],[t("statusDate"),c.receptionDate || ""],
+  [t("name"), c.name], [t("city"), c.city], [t("district"), c.district], [t("description"), c.description], [t("monthlyBoardingPrice"),c.boardingPrice!=null? displayAmount(c.boardingPrice)+t("sar2"):""],[t("boardingAvailability"),receptionLabel(c.reception)],[t("statusDate"),c.receptionDate ? displayDate(c.receptionDate) : ""],
   [t("whatsapp"), c.whatsapp ? <a href={whatsappChatUrl(c.whatsapp)} target="_blank" rel="noopener noreferrer" dir="ltr">{c.whatsapp}</a> : t("unpublished")],
-  [t("location"), c.website ? <span dir="ltr">{c.website}</span> : ""],
+  [t("viewOnMap"), c.mapUrl ? <a href={c.mapUrl} target="_blank" rel="noopener noreferrer" dir="ltr">{c.mapUrl}</a> : ""],
+  [t("stableWebsite"), c.website ? <span dir="ltr">{c.website}</span> : ""],
 ];
 
 export function usePlatformKnown(uid?: string, attempt = 0) {
@@ -173,7 +174,8 @@ export function PlatformAdmin({ email, uid, onStables, onLogout }: { email: stri
               </div>
               <p>{item.type === "report" ? <>{t("trackingNumber")} <bdi dir="ltr">{item.tracking}</bdi></> : <><bdi dir="auto">{item.name}</bdi>{item.city ? ` · ${item.city}` : ""}</>}</p>
               <div className="actions wrap">
-                {item.type === "page" && <button type="button" className="button outline" onClick={() => void openReview(item.stableId)}>{t("reviewPage2")}</button>}
+                {/* إسطبلي (D-127): الطلب الذي رُوجع بلا زر مراجعة (كان الضغط عليه يعطي خطأ). */}
+                {item.type === "page" && (item.pending === false ? <span className="muted small">{t("reviewDone")}</span> : <button type="button" className="button outline" onClick={() => void openReview(item.stableId)}>{t("reviewPage2")}</button>)}
                 {item.type === "stable" && <button type="button" className="button outline" onClick={() => setTab("stables")}>{t("stableList")}</button>}
                 {item.type === "report" && <button type="button" className="button outline" onClick={() => setTab("reports")}>{t("openReports")}</button>}
                 {!item.read && <button type="button" className="button outline" disabled={busy} onClick={() => void act("markRead", { eventId: item.id }, t("markedAsRead"), "inbox")}>{t("read")}</button>}

@@ -12,6 +12,7 @@
 import type { Actor, Row, State } from "./domain";
 import { businessDay } from "./dates";
 import { boardingTerms } from "./boarding";
+import { arabicCount, type CountNoun } from "./arabic-count";
 import { monthlyServiceCents, monthDaysOf, pauseInMonth, pauseNote, stayDates } from "./service-pause";
 
 export const BOARDING_SERVICE_ID = "boarding";
@@ -68,7 +69,6 @@ export const visitorAccountsOf = (s: Partial<State>) => ((s as any).visitorAccou
 export const bookingSlotsOf = (s: Partial<State>) => ((s as any).bookingSlots || []) as Row[];
 
 export const unitLabel = (unit: unknown) => SERVICE_UNITS[unit as ServiceUnit]?.label || "مرة";
-export const unitPlural = (unit: unknown) => SERVICE_UNITS[unit as ServiceUnit]?.plural || "مرات";
 
 /* ---------------- Stage 1: horse services ---------------- */
 
@@ -225,9 +225,11 @@ export function chargeReversals(h: Row, month: string) {
     if (reversedCharge(c) && businessDay(c.reversalDate).slice(0, 7) === month) total += cents(c.amount);
   return fromCents(total);
 }
+/** وحدة الخدمة كمعدود: جلسة أو مرة أو يوم. */
+export const countUnit = (unit: unknown): CountNoun => (unit === "session" || unit === "day" ? unit : "time");
 export function chargeLabel(c: Row) {
   const q = Number(c.quantity || 1);
-  return `${c.name}${q > 1 ? ` (${q} ${unitPlural(c.unit)})` : ""}`;
+  return `${c.name}${q > 1 ? ` (${arabicCount(q, countUnit(c.unit))})` : ""}`;
 }
 /** Recorded charges (per-use services and owner bookings) dated up to `horizon`. */
 export function recordedCharges(h: Row, horizon: string) {
@@ -276,6 +278,9 @@ export const ownsBooking = (a: Actor, b: Row) => ["owner", "viewer", "visitor"].
   ? a.role !== "visitor" && b.ownerId === (a.ownerRecordId || a.uid)
   : b.visitorId === a.uid);
 
+/** إسطبلي (D-127): مجموع حجوزات الزائر المؤكدة القادمة: لا تُستحق قبل الحضور، فتُعرض سطرًا منفصلًا عن رصيده. */
+export const upcomingVisitorAmount = (bookings: Row[] | undefined, visitorId: string, now: number) => fromCents((bookings || [])
+  .filter((b) => b.who === "visitor" && b.visitorId === visitorId && b.status === "confirmed" && slotStart(b.date, b.time) > now).reduce((n, b) => n + cents(b.price), 0));
 export function upcomingServiceBookings(bookings: Row[], serviceId: string, now: number) {
   return bookings.filter(b => b.serviceId === serviceId && OPEN_BOOKING.includes(b.status) && slotStart(b.date, b.time) > now);
 }
@@ -287,7 +292,7 @@ export const hoursUntil = (b: { date: string; time: string }, now: string) =>
  * وبالساعات الكاملة غير المقرّبة لأعلى (كان 11.6 يظهر «12 ساعة» وهي مهلة الإلغاء المجاني نفسها).
  */
 export const timeLeftText = (hours: number) =>
-  hours >= 1 ? `${Math.floor(hours)} ساعة` : `${Math.max(1, Math.round(hours * 60))} دقيقة`;
+  hours >= 1 ? arabicCount(Math.floor(hours), "hour") : arabicCount(Math.max(1, Math.round(hours * 60)), "minute");
 export const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 export const addDays = (date: string, n: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -301,15 +306,17 @@ const ruleText = (r: { noShow: NoShowRule; percent?: number }) =>
   r.noShow === "none" ? "لا رسوم" : r.noShow === "full" ? "رسوم الجلسة كاملة" : `${r.percent}% من رسوم الجلسة`;
 function moveDeadlineText(hours: number) {
   return hours === 0 ? "يمكنك تعديل الحجز المؤكد حتى بداية الموعد."
-    : "يمكنك تعديل الحجز المؤكد إذا بقي على الموعد " + hours + " ساعة أو أكثر.";
+    : "يمكنك تعديل الحجز المؤكد إذا بقي على الموعد " + arabicCount(hours, "hour") + " أو أكثر.";
 }
 export function policyText(p: { freeHours: number; noShow: NoShowRule; percent?: number; late?: LateRule }) {
-  const free = `الإلغاء مجاني قبل الموعد بـ ${p.freeHours} ساعة. ${moveDeadlineText(p.freeHours)}`;
+  const free = `الإلغاء مجاني قبل الموعد بـ ${arabicCount(p.freeHours, "hour", { genitive: true })}. ${moveDeadlineText(p.freeHours)}`;
   if (p.late) return `${free} الإلغاء المتأخر: ${ruleText(p.late)}. عدم الحضور: ${ruleText(p)}.`;
   if (p.noShow === "none") return `${free} لا توجد رسوم عند عدم الحضور أو الإلغاء المتأخر.`;
   if (p.noShow === "full") return `${free} في حال عدم الحضور أو الإلغاء المتأخر تُحتسب رسوم الجلسة كاملة.`;
   return `${free} في حال عدم الحضور أو الإلغاء المتأخر يُحتسب ${p.percent}% من رسوم الجلسة.`;
 }
+/** إسطبلي (D-127): سياسة محفوظة مع حجز (أو أرسلتها نسخة أقدم) بعدد غير مصرّف («6 ساعة»): تُعرض وتُقارن بالصيغة الصحيحة، فلا تُعد سياسة أخرى. */
+export const policyWording = (text: string) => text.replace(/(بـ )?(\d+) ساعة(?! واحدة)/g, (_, by: string | undefined, n: string) => (by || "") + arabicCount(Number(n), "hour", { genitive: !!by }));
 export const FREE_OWNER_TEXT =
   "حجز مجاني لملاك الخيول. لا تترتب على هذا الحجز أي رسوم، ونرجو إلغاء الحجز عند تعذّر الحضور لإتاحة الموعد لغيرك.";
 /** إسطبلي: نص الحجز المجاني للزائر (كان يظهر له نص ملاك الخيول). */

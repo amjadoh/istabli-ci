@@ -151,10 +151,10 @@ test("C-13: سبب رفض طلب الحجز يُحفظ ويصل في نص الإ
   const b = bk(s, id);
   assert.equal(b.rejectReason, "الموعد محجوز لفعالية");
   const event = bookingEvent(bookingTransition(before, b)!, "st", id, b);
-  assert.equal(pushMessage(event, "u_guest", "t").notification.body, "تعذّر قبول الطلب. السبب: الموعد محجوز لفعالية");
-  assert.equal(pushMessage(event, "u_guest", "t", 1000, "en").notification.body, "The request was declined. Reason: الموعد محجوز لفعالية");
+  assert.equal(pushMessage(event, "u_guest", "t").notification.body, "تعذّر قبول طلب حجز ركوب الخيل يوم 12/12/2026 الساعة 17:00. السبب: الموعد محجوز لفعالية");
+  assert.equal(pushMessage(event, "u_guest", "t", 1000, "en").notification.body, "Your request was declined: ركوب الخيل on 12/12/2026 at 17:00. Reason: الموعد محجوز لفعالية");
   const plain = bookingEvent("booking_rejected", "st", id, { ...b, rejectReason: "" });
-  assert.equal(pushMessage(plain, "u_guest", "t").notification.body, "تعذّر قبول الطلب. افتح حجوزاتك للتفاصيل.");
+  assert.equal(pushMessage(plain, "u_guest", "t").notification.body, "تعذّر قبول طلب حجز ركوب الخيل يوم 12/12/2026 الساعة 17:00.");
 });
 
 /* ---------------- C-39: مالك الخيل ووكيله لا ينشئان حجزًا ---------------- */

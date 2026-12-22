@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { arabicSource } from "./arabic-source";
-import { countForm } from "../src/i18n";
+import { countPhrase } from "../src/format";
 import { pushMessage } from "../functions/src/push-events";
 import { describeServerMessage, renderServerMessage } from "../functions/src/server-messages";
 import lessons from "../src/help-lessons.json";
@@ -11,12 +11,9 @@ test("Arabic field and action labels retain their own meanings at the call site"
   assert.match(arabicSource("src/App.tsx"), /MonthSelect label="شهر التقرير"|MonthSelect label=شهر التقرير/);
   assert.match(arabicSource("src/service-day.tsx"), /pending\?"تأكيد التنفيذ"/);
   assert.match(arabicSource("src/services-ui.tsx"), /\["none", "بدون رسوم"\]/);
-  for (const n of [0,1,2,5]) {
-    for (const [key, expected] of [
-      ["times","مرة"], ["days2","يومًا"], ["timesPerMonth","مرات بالشهر"],
-      ["days","أيام"], ["times2","مرات"],
-    ] as const) assert.equal(countForm(key,n,"ar"), expected);
-  }
+  // إسطبلي (D-127): العدد مع معدوده من دالة واحدة (كانت الكلمة ثابتة لكل عدد: «2 مرات» و«5 يومًا»).
+  for (const [noun, expected] of [["time", ["0 مرة","مرة واحدة","مرتان","5 مرات","11 مرة"]], ["day", ["0 يوم","يوم واحد","يومان","5 أيام","11 يومًا"]]] as const)
+    assert.deepEqual([0,1,2,5,11].map((n) => countPhrase(n, noun).replace(/[\u2066-\u2069]/g, "")), [...expected]);
 });
 
 test("a rescheduled booking keeps the Saudi appointment and the original Arabic", () => {

@@ -1,3 +1,4 @@
+import { errorText } from "./error-text";
 import { language, t } from "./i18n";
 import { DateInput } from "./date-input";
 import { DecimalInput } from "./decimal-input";
@@ -291,7 +292,7 @@ export function HorseAccount({
       receiptRequest.current ||= crypto.randomUUID();
       await onChange("income.void", voidId, { reason, expectedRevision: accountRevision(state, horse) }, receiptRequest.current);
       setVoidId(null); setReason(""); receiptRequest.current = null;
-    } catch(e) { setError(e instanceof Error ? e.message : t("unableToCancelPayment")); }
+    } catch(e) { setError(errorText(e) || t("unableToCancelPayment")); }
     finally { saving.current = false; setBusy(false); }
   }
   const selectMonths = (m: string, checked: boolean) => {
@@ -338,7 +339,7 @@ export function HorseAccount({
       setManualItems(null);
       setBaseline(payKey(blank("partial")));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("unableToRecordPayment"));
+      setError(errorText(e) || t("unableToRecordPayment"));
     } finally {
       saving.current = false;
       setBusy(false);

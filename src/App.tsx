@@ -13,7 +13,7 @@ import { DecimalInput } from "./decimal-input";
 import { MonthSelect } from "./month-select";
 import { displayUpcoming } from "./format";
 import { BRAND, brandAccentStyle } from "./brand";
-import { ReportDialog as Modal, TopLayerStatus } from "./report-dialog";
+import { ArrivalNotice, ReportDialog as Modal, TopLayerStatus } from "./report-dialog";
 // إسطبلي (الجولة ٣٢، المسار F2): قواعد خالصة للنماذج والطلبات والإخفاء (تُختبر مباشرة).
 import { formDirty, singleChoice, expenseKindPatch, expenseOwnerField, expensePreviousOwners as previousOwnersOf, horseExpenseFields, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, stableOwnedHorse, screenError, showsActivityLog, type RuleField } from "./app-rules";
 import { canDeleteMealType, canRemoveMember } from "../functions/src/visibility-guards";
@@ -29,11 +29,11 @@ import './brand.css';
 import { applyTheme, readThemePreference, resolveTheme, saveThemePreference, systemPrefersDark, watchSystemTheme, type ThemePreference } from './theme';
 import { TERMS } from "./terms";
 import { NotificationsPanel,useStaffNotifications } from "./notifications";
-import { displayAmount, displayNumber, displayQuantity, displayPrice, displayDate, displayMonth, displayDateTime, displayIdentifier, displayMonthName } from "./format";
+import { countPhrase, displayPhone, displayAmount, displayNumber, displayQuantity, displayPrice, displayDate, displayMonth, displayDateTime, displayIdentifier, displayMonthName } from "./format";
 import { prepaidExit } from "../functions/src/prepaid-exit";
 import { ownerOnDate } from "../functions/src/owner-transfer";
 import { FeedingEditor, FeedingPlanSummary, feedingFormError } from "./feeding-editor";
-import { horsePresentOn, feedingSkipped, feedingAtDate, feedingOnDate, feedingMeasure, feedingUnitPrice, expenseFeedMeal, feedAvailable } from "../functions/src/feeding";
+import { horsePresentOn, feedingSkipped, feedingAtDate, feedingOnDate, feedingMeasure, feedingUnitPrice, expenseFeedMeal, feedAvailable, shownFeedItem } from "../functions/src/feeding";
 import { useEffect, useMemo, useRef, useState, ReactNode } from "react";
 import { inventoryNeeds } from "../functions/src/inventory-needs";
 import { StockOverview } from "./stock-overview";
@@ -100,13 +100,14 @@ import {
 } from "./service";
 import { BiometricLoginOption, BiometricSettingCard, RenewSessionPanel, useBiometricStatus } from "./session-renew-ui";
 import { SignInPanel, VerifyEmailScreen } from "./sign-in-ui";
-import { dropStaleOptions, horseListEmpty, languageSwitching, ownerLinkOptions, saveLanguageResume, stockItemNeedsPurchase, stockItemToBuy, takeLanguageResume } from "./stable-fields";
+import { dropStaleOptions, horseListEmpty, languageSwitching, membershipRoleLabel, ownerLinkOptions, saveLanguageResume, stockItemNeedsPurchase, stockItemToBuy, takeLanguageResume } from "./stable-fields";
 import { offerBiometricLogin } from "./session-renewal";
 import { biometricPlatform } from "./session-renew-native";
 import { StableGate } from "./stable-gate";
 // إسطبلي (المرحلة ٣): طبقات ما قبل الدخول — الترحيب، دليل الإسطبلات، الدعوات، الصفحة العامة، لوحة المشرف.
-import { pushDestination } from "./push-navigation";
-import { androidPush, pendingPush, consumePush, watchPushOpen } from "./native-push";
+import { alertTextFor } from "../functions/src/alerts";
+import { pushDestination, showsForegroundPush } from "./push-navigation";
+import { androidPush, pendingPush, consumePush, openPush, watchPushOpen, watchPushReceived } from "./native-push";
 import { useRoute, navigate, startIntent, afterEnter } from "./router";
 import { LayerRoutes, ReportSheet } from "./layers-ui";
 import { Landing } from "./landing";
@@ -124,9 +125,9 @@ import { BillingStartQuestion, InfoTip, PrivateConversionNotice, OwnerTransferQu
 import { stableSetup, defaultHorseTiming } from "../functions/src/stable-setup";
 import { StableSetupForm } from "./stable-setup";
 import { countText, newestFirst } from "./list-order";
-import { actionLabel } from "./action-labels";
+import { actionLabel, activityDetailText } from "./action-labels";
 import { ProductTour } from "./tour";
-import { tourSteps, tourAudience, needsTour, markTourSeen, TOUR_VERSION, GUEST, type TourStep } from "./tour-steps";
+import { tourSteps, tourAudience, needsTour, markTourSeen, tourWaits, TOUR_VERSION, GUEST, type TourStep } from "./tour-steps";
 import { HorseAccount, HorseCardAccountActions, LeaveAsk, ReceiptDetails, canRecordPayment, statementExportOwner, statementHorses } from "./account-ui";
 import { FeedbackLauncher, FeedbackPanel } from "./feedback";
 import { HelpPanel } from "./help";
@@ -172,7 +173,8 @@ import { StoppedBookingNotices } from "./booking-stop";
 import { whatsappShareUrl, arrearsMessage } from "./whatsapp-messages";
 // إسطبلي (الجولة ٣٢، C-02): شريحة «خدمات تنتظر التأكيد» تعدّ كل موعد معلّق حتى اليوم، لا اليوم وحده.
 import {pendingServicesThrough} from "./service-day";
-import { AddServiceRequest,ServiceRequestCard } from "./service-requests";
+import { AddServiceRequest,ServiceRequestCard,WithdrawRequest } from "./service-requests";
+import { boardingRequestStatus } from "./request-status";
 import { TimingChangePanel, TimingRequestCard } from "./timing-change";
 import { PendingBookings, ServicesPage, BookingFlow, MyBookings, VisitorOwnAccount, HorseServicesPanel, RegistrationRequestForm, RequestReviewForm, RequestServicesSummary, requestServicesText, boardingDefaultPrice, type Act } from "./services-ui";
 import { stayDays } from "../functions/src/boarding";
@@ -193,6 +195,8 @@ type Field = {
   max?: number | string;
   step?: number | "any";
   when?: [string, string];
+  /** يُخفى الحقل عند هذه القيمة. */
+  unless?: [string, string];
   /** إسطبلي (الجولة ٢٦): سطر توضيح ثابت تحت الحقل. */
   hint?: string;
   /** إسطبلي (الجولة ٢٦): نص ⓘ بجانب اسم الحقل. */
@@ -334,6 +338,7 @@ function AppScreens() {
     // إسطبلي (الجولة ٣٢، A-01 وB-27): الكشف يُفتح على الكشف أو على نموذج الدفعة، وفي نموذج الدفعة مدخلات لم تُحفظ، وسؤال الترك
     // ("" للإغلاق، أو معرّف خيل اختاره المنتقي).
     [accountView, setAccountView] = useState<"statement" | "pay">("statement"),
+    [savedReceipt, setSavedReceipt] = useState<string | null>(null),
     [accountDirty, setAccountDirty] = useState(false),
     [accountLeave, setAccountLeave] = useState<string | null>(null),
     // إسطبلي (الجولة ٣٢، B-27، الصف 102): في النموذج المفتوح مدخلات لم تُحفظ، وسؤال «تجاهل ما كتبته؟» قبل إغلاقه.
@@ -420,6 +425,7 @@ function AppScreens() {
     // نسأل مباشرة هل تنتظر الملاحظات القراءة، وإلا فُتحت الجولة فوقها. بعد إغلاقها يتغير releaseOpen فتبدأ الجولة.
     if (a && (!a.dataReady || releaseOpen || needsReleaseNotes(localStorage))) return;
     tourOffered.current = who;
+    if (tourWaits(afterEnter.get(stables.current), !!previewing)) return;
     // إسطبلي: قبل الدخول لا تُفتح جولة تلقائياً (بطلب أمجد)؛ التعريف بالتطبيق اختياري بزر في الصفحة الرئيسية.
     setTourOpen(previewing ? needsTour({ uid: who }, localStorage) : a ? needsTour(a, localStorage) : false);
   }, [tourKey, a?.dataReady, releaseOpen, authPhase]);
@@ -732,6 +738,7 @@ function AppScreens() {
   const recloseMonth = () => confirm(message("closeMonthAgain"), message("monthOpenForEditing"),
     () => execute({ action: "finance.reclose", data: { month } }));
   // إسطبلي: «بيانات الإسطبل» (كانت «هوية الإسطبل» في القائمة)، ويفتحها أيضاً زر «تعديل بيانات الإسطبل» في الصفحة العامة.
+  const openPublicPage = () => setDetail({ title: message("publicPage"), content: <PagePanel stableId={stables.current!} logo={card?.logo || ""} onEditIdentity={() => { setDetail(null); openStableSettings(); }} /> });
   const openStableSettings = () =>
     setForm({
       title: message("stableDetails"),
@@ -1146,6 +1153,7 @@ function AppScreens() {
           name: "startMonth",
           label: message("expenseAccrualStartRecurring"),
           type: "month",
+          unless: ["frequency", "once"],
           ...recorded(e),
         },
         {
@@ -1330,7 +1338,7 @@ function AppScreens() {
           {a && <HorseServicesPanel state={s} horse={h} actor={a} act={act} />}
           <p>{h.notes || message("noNotes2")}</p>
           <h3>{message("feedingPlanAndHorseSupplies")}</h3>
-          {h.feeding?.length ? h.feeding.map((f:any,i:number)=>{const meal=s.mealTypes.find(m=>m.id===f.mealTypeId)||{id:f.mealTypeId,name:message("feedItem")};return <div key={i}><FeedingPlanSummary plan={f} meal={meal} month={month}/>{isStaff && <button className="button outline" onClick={()=>skipFeeding(h,meal)}>{message("skipDate")}</button>}</div>;}) : <p className="muted">{message("noFeedingPlanSet")}</p>}
+          {h.feeding?.length ? h.feeding.map((f:any,i:number)=>{const meal=(shownFeedItem(h,s.mealTypes,f.mealTypeId) as Row|undefined)||{id:f.mealTypeId,name:message("feedItem")};return <div key={i}><FeedingPlanSummary plan={f} meal={meal} month={month}/>{isStaff && <button className="button outline" onClick={()=>skipFeeding(h,meal)}>{message("skipDate")}</button>}</div>;}) : <p className="muted">{message("noFeedingPlanSet")}</p>}
           <div className="qr">
             <QRCodeSVG
               value={
@@ -1469,8 +1477,8 @@ function AppScreens() {
   useEffect(() => {
     const intent = afterEnter.get(stables.current);
     if (!a?.dataReady || !intent || route.name !== "home") return;
-    // ينتظر «ما الجديد» وجولة التعريف (لعضو جديد) كي لا تتراكم النوافذ فوق بعضها.
-    if (releaseOpen || tourOpen || needsReleaseNotes(localStorage) || (!previewing && needsTour(a, localStorage))) return;
+    // ينتظر «ما الجديد»، ولا ينتظر جولة التعريف: لا تُفتح لمن جاء لحجز أو طلب (tourWaits).
+    if (releaseOpen || tourOpen || needsReleaseNotes(localStorage)) return;
     afterEnter.set("");
     if (staff(a) || previewing) return;
     // إسطبلي (الجولة ٣٢، C-39، الصف 177): مالك الخيل ووكيله لا يحجزان (ينسّقان بواتساب)؛ «احجز» يفتح لهما الخدمات وحجوزاتهما السابقة.
@@ -1483,7 +1491,7 @@ function AppScreens() {
   const collect = (h: Row, open: { fromCard?: boolean; view?: "statement" | "pay" } = {}) => {
     accountReturn.current = open.fromCard ? h.id : null;
     setDetail(null);
-    setAccountView(open.view || "statement");
+    setAccountView(open.view || "statement"); setSavedReceipt(null);
     setAccountDirty(false); setAccountLeave(null);
     setAccountHorseId(h.id);
   };
@@ -1571,8 +1579,18 @@ function AppScreens() {
     handle();
     return watchPushOpen(handle);
   }, [stables.uid,stables.current,stables.list,rawActor?.dataReady,rawActor?.role]);
-  const notifications = useStaffNotifications(rawActor, target => {
+  // إسطبلي (D-127): ما وصل والتطبيق مفتوح يظهر أعلى الشاشة: من صندوق الإسطبل المفتوح، أو إشعار جهاز لا صندوق له فيه (الدعوة، وإسطبل آخر).
+  const [arrival, setArrival] = useState<{ key: string; title: string; body: string; open: () => void } | null>(null);
+  const openAlert = (target: { page: string; horseId?: string; mealTypeId?: string; channel?: string }) => {
     setDetail(null);setAccountMenuOpen(false);
+    // أحداث الطلبات والحجوزات بوجهة إشعار الجوال نفسها، وقرار الصفحة العامة يفتح محررها.
+    if(["bookings","schedule","requests","my_requests"].includes(target.page)){
+      const to=pushDestination({userId:stables.uid || "",stableId:stables.current || "",page:target.page},
+        {uid:stables.uid || "",current:stables.current,memberships:stables.list,ready:!!rawActor?.dataReady,role:rawActor?.role});
+      if(to.action==="open"){go(to.page);if(to.page==="services")setPushTab(to.tab);}
+      return;
+    }
+    if(target.page==="public_page"){if(rawActor?.role==="admin")openPublicPage();return;}
     if(target.page === "notifications"){go("notifications");return;}
     if(target.page === "feedback"){
       if (rawActor?.role === "admin") setFeedbackOpen(true);
@@ -1586,7 +1604,21 @@ function AppScreens() {
     }
     if(target.page === "income" && target.horseId){const horse=s.horses.find(h=>h.id===target.horseId);if(horse){go("income");collect(horse);}}
     else {go("inventory");if(target.mealTypeId)setSearch(s.mealTypes.find(m=>m.id===target.mealTypeId)?.name || "");}
-  }, stables.uid, rawActor?.dataReady ? rawState.mealTypes : undefined);
+  };
+  const notifications = useStaffNotifications(rawActor, openAlert, stables.uid, rawActor?.dataReady ? rawState.mealTypes : undefined, alert => {
+    const text = alertTextFor(alert, direction === "ltr" ? "en" : "ar");
+    setArrival({ key: alert.id, title: text.title, body: text.body, open: () => {
+      // الرد على سؤال يُقرأ كاملًا في صفحة الإشعارات.
+      if (alert.kind === "feedback_resolved") go("notifications"); else void notifications.open(alert);
+    } });
+  });
+  useEffect(() => watchPushReceived(({ title, body, data }) => {
+    if (title && showsForegroundPush(data, { uid: stables.uid || "", current: stables.current, ready: !!rawActor?.dataReady }))
+      setArrival({ key: data.page + ":" + (data.entityId || Date.now()), title, body: body || "", open: () => openPush(data) });
+  }), [stables.uid, stables.current, rawActor?.dataReady]);
+  useEffect(() => setArrival(null), [stables.uid]);
+  const arrivalNotice = arrival && <ArrivalNotice key={"arrival:" + arrival.key} title={arrival.title} body={arrival.body}
+    onOpen={() => { arrival.open(); setArrival(null); }} onDismiss={() => setArrival(null)} />;
   const openPage = (page: string) => {
     if (page === "stables" || page === "directory") { navigate("/stables"); return; }
     if (route.name !== "home") navigate("/");
@@ -1675,7 +1707,7 @@ function AppScreens() {
     onLogout={authIssue || authPhase === "waiting" || authPhase === "blocked" ? () => void logout() : undefined}
     onSwitch={!a && authPhase === "blocked" && stables.list.length > 1 ? () => selectStable(null) : undefined}
   />;
-  if (choosing) return <StableGate
+  if (choosing) return <>{arrivalNotice && <div className={`app clear-light theme-${theme}`} style={{ display: "contents" }} dir={direction}>{arrivalNotice}</div>}<StableGate
     deviceAlerts={androidPush ? <><button className="stable-gate-link" disabled={notifications.busy} onClick={() => void (notifications.enabled ? notifications.disable() : notifications.enable())}>{notifications.enabled ? message("turnOffNotificationsOnThisDevice") : message("enableInvitationNotificationsOnThisDevice")}</button>{notifications.error && <p className="notice error" role="alert">{notifications.error}</p>}</> : undefined}
     stables={stables}
     issue={authIssue || undefined}
@@ -1687,7 +1719,7 @@ function AppScreens() {
     onInvite={(token) => navigate(`/i/${token}`)}
     onBrowse={() => navigate("/stables")}
     onLogout={() => { startIntent.set(""); void logout(); }}
-  />;
+  /></>;
   return (
     <div className={`app clear-light theme-${theme}`} style={brandAccentStyle(theme)} dir={direction}>
       {!a && <ConstructionBanner />}
@@ -1791,7 +1823,7 @@ function AppScreens() {
             <button onClick={()=>{setAccountMenuOpen(false);setHelpOpen(true);}}><BookOpen size={18}/><span>{message("help")}</span><ChevronLeft size={16}/></button>
             <button onClick={startTour}><Compass size={18}/><span>{message("appTour")}</span><ChevronLeft size={16}/></button>
             <button onClick={()=>{setAccountMenuOpen(false);navigate("/stables");}}><MapPin size={18}/><span>{message("stableDirectory")}</span><ChevronLeft size={16}/></button>
-            <p className="session-note"><ShieldCheck size={16}/>{message("signInSessionSaved")} {displayNumber(7)} {message("days")}</p>
+            <p className="session-note"><ShieldCheck size={16}/>{message("signInSessionSaved")} {countPhrase(7, "day", true)}</p>
             <button onClick={()=>void logout()}><LogOut size={18}/><span>{message("signOut")}</span><ChevronLeft size={16}/></button>
           </nav>
         </>
@@ -2083,7 +2115,7 @@ function AppScreens() {
                         <span
                           className={`pill ${r.status === "rejected" ? "red" : ""}`}
                         >
-                          {r.status === "awaiting_owner_approval" && !isStaff ? message("awaitingYourApproval") : status[r.status]}
+                          {boardingRequestStatus(r, !isStaff)}
                         </span>
                       </div>
                       <p className="muted">
@@ -2124,6 +2156,7 @@ function AppScreens() {
                             {message("reviewAndSetFees")}
                           </Button>
                         )}
+                      {r.status === "pending" && ["owner", "viewer"].includes(a.role) && !previewing && <WithdrawRequest request={r} act={act}/>}
                       {!isStaff && r.status === "awaiting_owner_approval" && (<>
                         <Button
                           kind="gold"
@@ -2155,7 +2188,7 @@ function AppScreens() {
               // إسطبلي (الجولة ٣٣): عنوان الصفحة باسمها في القاموس «الخدمات والحجوزات» للفريق أيضًا.
               : <>{heading(message("servicesBookings2"))}{ownerId && <AddServiceRequest state={s} actor={a} act={act}/>}<ServicesPage key={pushTab} initialTab={pushTab} stableName={name} state={s} actor={a} act={act} /></>)}
             {tab === "bookings" && a?.role === "visitor" && <>{heading(message("yourStableVisits"))}<MyBookings state={s} act={act} /><Button kind="outline" onClick={() => go("requests")}>{message("myRequests")}</Button></>}
-            {tab === "notifications" && <>{!previewing && !isStaff && <button className="button" onClick={()=>setReportOpen(true)}>{message("sendAReportOrCommentToThe")}</button>}<NotificationsPanel key={(stables.current||"")+":"+a.uid} notifications={notifications} canCompose={isAdmin && !previewing} readOnly={!!previewing} users={s.users} lateOwners={(followUp?.collections.overdue || []).map(r=>r.ownerId || s.horses.find(h=>h.id===r.horseId)?.ownerId)}/></>}
+            {tab === "notifications" && <>{!previewing && !isStaff && <button className="button" onClick={()=>setReportOpen(true)}>{message("sendAReportOrCommentToThe")}</button>}<NotificationsPanel key={(stables.current||"")+":"+a.uid} notifications={notifications} canCompose={isAdmin && !previewing} readOnly={!!previewing} membership={membershipRoleLabel({role:a.role,primary:isPrimaryAdmin})} users={s.users} lateOwners={(followUp?.collections.overdue || []).map(r=>r.ownerId || s.horses.find(h=>h.id===r.horseId)?.ownerId)}/></>}
             {tab === "inventory" && isStaff && (
               <>
                 {heading(
@@ -2638,7 +2671,7 @@ function AppScreens() {
                             : message("recordOnly")}
                         </span>
                       </div>
-                      <p className="muted">{o.phoneNumber ? displayIdentifier(o.phoneNumber) : message("noPhoneNumber")}</p>
+                      <p className="muted">{o.phoneNumber ? displayPhone(o.phoneNumber) : message("noPhoneNumber")}</p>
                       {o.email && <p className="muted ltr">{o.email}</p>}
                       <p>
                         {displayNumber(horses.filter((h) => h.status !== "archived").length)}{" "}
@@ -2727,7 +2760,7 @@ function AppScreens() {
                       </span>
                     </div>
                     <p className="muted ltr">{u.email}</p>
-                    <p className="muted">{displayIdentifier(u.phoneNumber)}</p>
+                    <p className="muted">{displayPhone(u.phoneNumber)}</p>
                     {u.primary === true ? (
                       <p className="muted">{message("stableOwner")}</p>
                     ) : (
@@ -2803,6 +2836,7 @@ function AppScreens() {
                   .map((l) => (
                     <div className="record" key={l.id}>
                       <b>{actionLabel(l.action)}</b>
+                      {activityDetailText(l) && <p><bdi dir="auto">{activityDetailText(l)}</bdi></p>}
                       <p>{l.performedByName || message("management")}</p>
                       <small>
                         {displayDateTime(l.createdAt)}
@@ -2932,7 +2966,7 @@ function AppScreens() {
                     <MenuLink
                       icon={<Compass />}
                       label={message("showTheStableInTheDirectory")}
-                      onClick={() => setDetail({ title: message("publicPage"), content: <PagePanel stableId={stables.current!} logo={card?.logo || ""} onEditIdentity={() => { setDetail(null); openStableSettings(); }} /> })}
+                      onClick={openPublicPage}
                     />
                   )}
                   {/* لمن له إسطبل واحد أيضاً: قائمة إسطبلاته، ومنها إنشاء إسطبل جديد. */}
@@ -2970,7 +3004,7 @@ function AppScreens() {
         )}
       </main>
       <FeedbackLauncher visible={!!isAdmin && a?.dataReady === true && !feedbackOpen && !helpOpen && !form && !detail && !accountHorseId && !releaseOpen && !accountMenuOpen && !busy && !tourOpen} onOpen={()=>setFeedbackOpen(true)}/>
-      {tourOpen && (a || authPhase === "signed-out") && <ProductTour steps={tourSteps(a).filter(step => step.id !== "switch" || canPreview(rawActor, isPlatformAdmin))} name={a?.displayName || ""} prepare={prepareTourStep} onClose={closeTour} />}
+      {tourOpen && (a || authPhase === "signed-out") && <ProductTour steps={tourSteps(a && { role: a.role, primary: a.role === "admin" ? isPrimaryAdmin : undefined }).filter(step => step.id !== "switch" || canPreview(rawActor, isPlatformAdmin))} name={a?.displayName || ""} prepare={prepareTourStep} onClose={closeTour} />}
       {navigation}
       {/* إسطبلي (الجولة ٣٢، E-25 وA-04): الرسالة والخطأ ومؤشر التنفيذ فوق النافذة المفتوحة (الطبقة العليا). */}
       {toast && (
@@ -2979,6 +3013,7 @@ function AppScreens() {
           {toast}
         </TopLayerStatus>
       )}
+      {arrivalNotice}
       {error && (
         <TopLayerStatus key="error" className="error-banner" role="alert">
           <span>{error}</span>
@@ -3079,6 +3114,7 @@ function AppScreens() {
             exportScope={ownerId ? "mine" : "owner"}
             key={accountHorseId}
             initialView={accountView}
+            openReceiptId={savedReceipt}
             onDirtyChange={setAccountDirty}
             state={s}
             horse={accountHorse}
@@ -3100,6 +3136,8 @@ function AppScreens() {
                   requestId,
                   data,
                 });
+                // إسطبلي (D-127): الموظف تُحدَّث بياناته من الخادم بعد الحفظ فتُعاد رسم النافذة؛ السند المحفوظ والكشف يبقيان بعدها، لا نموذج دفعة فارغ.
+                setAccountView("statement"); setSavedReceipt(requestId || null);
                 setToast(message("paymentRecordedAndAllocatedToDues"));
               } finally {
                 setBusy(false);
@@ -3215,7 +3253,7 @@ function FormView({
                 try {
                   update("photoURL", await prepareHorsePhoto(file));
                 } catch (err) {
-                  setPhotoError((err as Error).message);
+                  setPhotoError(errorText(err));
                 } finally {
                   setPhotoBusy(false);
                 }
@@ -3288,7 +3326,7 @@ function FormView({
       {form.fields
         .map((f) => f.optionsFor ? { ...f, options: f.optionsFor(v) } : f)
         // إسطبلي (الجولة ٣٢، A-18 وV-61): حقل يخفيه جوابٌ آخر لا يُعرض، ولا سؤال بخيار واحد ممكن.
-        .filter((f) => (!f.when || v[f.when[0]] === f.when[1]) && !(v.expenseKind === "owner_charge" && ["frequency","allocationScope","startMonth"].includes(f.name))
+        .filter((f) => (!f.when || v[f.when[0]] === f.when[1]) && (!f.unless || v[f.unless[0]] !== f.unless[1]) && !(v.expenseKind === "owner_charge" && ["frequency","allocationScope","startMonth"].includes(f.name))
           && !f.hidden?.(v) && !(singleChoice(f) && !locks[f.name]))
         .map((f) => f.type === "feeFrom" ? <FeeFromQuestion key={f.name} state={state} values={v} today={today()}
             saved={form.values.id ? state.horses.find((x) => x.id === form.values.id) : undefined} update={(patch) => set((p) => ({ ...p, ...patch }))} />

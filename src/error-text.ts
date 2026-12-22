@@ -37,7 +37,8 @@ export function errorText(e: unknown) {
   if (code === "auth/popup-blocked") return POPUP_BLOCKED_TEXT;
   if (code in AUTH_ERRORS) return AUTH_ERRORS[code];
   if (!(e instanceof Error)) return t("unableToCompleteTheActionTryAgain");
-  const text = e.message.replace(/^Firebase:\s*/, "");
+  // إسطبلي (D-127): مكتبة Firebase تلحق رمز HTTP بنص الخادم («قيمة السعر غير صحيحة [400]»، «… [403]»)؛ لا يظهر للمستخدم، ولا يمنع ترجمة الرسالة.
+  const text = e.message.replace(/^Firebase:\s*/, "").replace(/\s*\[\d{3}\]\s*$/, "");
   if (language==="en" && knownEnglish.has(text)) return text;
   // رسالة تقنية إنجليزية خالصة بلا رمز معروف (مثل internal أو INTERNAL): نص عام بدلها.
   if (/^[\x00-\x7f]*$/.test(text) && !/[\u0600-\u06ff]/.test(text)) return /network|fetch|offline|internal|unavailable|deadline/i.test(text) ? OFFLINE_TEXT : t("unableToCompleteTheActionTryAgain");

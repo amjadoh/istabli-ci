@@ -1,5 +1,9 @@
 import { AMOUNT_PATTERN } from "./amount-text";
 export const serverMessages = {
+  requestNotYours: { ar: "الطلب غير موجود ضمن طلباتك", en: "This request isn't one of yours." },
+  requestTimingCancel: { ar: "افتح طلب تغيير موعد الدفع لإلغائه", en: "Open the due date change request to cancel it." },
+  requestAlreadyReviewed: { ar: "لا يمكن سحب الطلب بعد مراجعته. راجع آخر تحديث", en: "You can't withdraw a request after it has been reviewed. Check the latest update." },
+  questionAnswerRequired: { ar: "اكتب الرد على السؤال", en: "Enter your answer to the question." },
   visitorLeaveBooking: { ar: "لديك حجز قادم في هذا الإسطبل. ألغِه من «حجوزاتي» أولًا، ثم غادر الإسطبل.", en: "You have an upcoming booking at this stable. Cancel it in My bookings first, then leave the stable." },
   expenseAmountStaff: { ar: "تعديل مبلغ مصروف مسجّل أو شهره أو تكراره لمالك الإسطبل أو نائبه.", en: "Only the stable owner or deputy can change a recorded expense's amount, month or frequency." },
   returnDateRequired: { ar: "حدد تاريخ رجوع الخيل إلى الإسطبل", en: "Choose the date the horse returned to the stable." },
@@ -649,7 +653,7 @@ export const serverMessages = {
     "en": "The payment date precedes the horse’s arrival."
   },
   "enterBetweenOneHalalaAndOneMillionSar": {
-    "ar": "المبلغ يجب أن يكون بين هللة ومليون ريال",
+    "ar": "المبلغ يجب أن يكون بين 0.01 و1,000,000.00 ر.س",
     "en": "Enter between one halala and one million SAR."
   },
   "paymentIdAlreadyUsed": {
@@ -1066,7 +1070,7 @@ export const serverMessages = {
     "en": "Images can be attached to stable reports."
   },
   "chooseAPublishedStableForYourQuestion": {
-    "ar": "اختر إسطبلًا منشورًا لإرسال الاستفسار",
+    "ar": "اختر إسطبلًا منشورًا لإرسال السؤال",
     "en": "Choose a published stable for your question."
   },
   "chooseYourStableToSendTheReport": {
@@ -1082,7 +1086,7 @@ export const serverMessages = {
     "en": "Your membership at this stable is suspended."
   },
   "thisStableIsUnavailableForQuestions": {
-    "ar": "هذا الإسطبل غير متاح للاستفسارات",
+    "ar": "هذا الإسطبل غير متاح للأسئلة",
     "en": "This stable is unavailable for questions."
   },
   "yourMembershipIsSuspendedContactStableManagementToReview": {

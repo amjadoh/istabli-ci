@@ -232,7 +232,7 @@ export async function exportExcel(
         const unitPrice = header.toLowerCase().includes(t("price4"));
         // إسطبلي (الجولة ٢٥): «دخل الخيل» و«صافي الخيل» عمودان ماليان بعد توحيد الاسم.
         const monetary = language === "en" ? /SAR|fee|payment|outstanding|cost|expense|total|income|result|\bnet\b|amount|value|commitment|dues|paid|^services$/i.test(header) :
-          /ريال|رسوم|^الخدمات$|تحصيل|متبقي|تكلفة|مصروفات|إجمالي|الدخل|دخل|صافي|نتيجة|المبلغ|القيمة|قيمة|دفعة مقدّمة|التزام|سداد|المتبقي/.test(
+          /ر\.س|رسوم|^الخدمات$|تحصيل|متبقي|تكلفة|مصروفات|إجمالي|الدخل|دخل|صافي|نتيجة|المبلغ|القيمة|قيمة|دفعة مقدّمة|التزام|سداد|المتبقي/.test(
             header,
           );
         cell.numFmt = unitPrice

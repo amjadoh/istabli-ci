@@ -4,7 +4,7 @@ import { displayUpcoming } from "./format";
 import { FINANCE } from "./i18n/finance";
 import { CheckCircle2, ChevronLeft } from "lucide-react";
 import { requestsTaskKey, type FollowUpObservation, type OperationalFollowUp } from "../functions/src/follow-up";
-import { displayAmount, displayDate, displayMonth, displayNumber } from "./format";
+import { countPhrase, displayAmount, displayDate, displayMonth, displayNumber } from "./format";
 import { TERMS } from "./terms";
 import "./follow-up-ui.css";
 
@@ -13,7 +13,7 @@ export type TodayStockItem = {id:string;name:string;message:string};
 const dayMs = 86400000;
 const daysLate = (today: string, due: string) =>
   Math.max(0, Math.round((Date.parse(today + "T12:00:00Z") - Date.parse(due + "T12:00:00Z")) / dayMs));
-const daysText = (n: number) => n === 1 ? t("oneDay") : n === 2 ? t("twoDays") : n <= 10 ? t("followupuiText5", {value1: displayNumber(n)}) : t("followupuiText4", {value1: displayNumber(n)});
+const daysText = (n: number) => countPhrase(n, "day", true);
 
 type Task = { key: string; kind: "overdue" | "today" | "stock" | "requests"; title: string; detail: string; tag: string; tone: "urgent" | "high" | "today" | "stock"; amount?: number; open: () => void };
 

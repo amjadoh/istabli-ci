@@ -6,6 +6,7 @@ import { systemLabel } from "./i18n";
 import { direction as interfaceDirection } from "./i18n";
 import { t } from "./i18n";
 import {receptionLabel} from "../functions/src/layer-text";
+import { reportTargets, type ReportTarget } from "./report-targets";
 import { ReportKindSelect } from "./report-kind";
 import type { ReportKind } from "../functions/src/layer-text";
 // إسطبلي (المرحلة ٣): شاشات ما قبل الدخول للإسطبل.
@@ -306,16 +307,6 @@ function Directory({ onReport, onStart, memberships=[], current }: { onReport: (
 }
 
 /** «إرسال بلاغ أو ملاحظة»: يصل لإدارة المنصة برقم متابعة. معرّف البلاغ يولّده المتصفح مرة واحدة فلا يتكرر عند إعادة المحاولة. */
-type ReportTarget = { label: string; destination: "platform" | "stable"; stableId?: string };
-function reportTargets(memberships: StableMembership[], pageId?: string): ReportTarget[] {
-  const current = memberships.find(m => m.id === pageId);
-  if (memberships.length) return (current ? [current] : memberships).map(m => ({
-    label: m.role === "admin" ? (memberships.length > 1 && !current ? t("platformAdministration2") + m.name : t("platformAdministration")) : t("management2") + m.name,
-    destination: m.role === "admin" ? "platform" : "stable", stableId: m.id,
-  }));
-  return [{ label: t("platformAdministration"), destination: "platform" },
-    ...(pageId ? [{ label: t("thisStableSManagement"), destination: "stable" as const, stableId: pageId }] : [])];
-}
 const targetKey = (t: ReportTarget) => t.destination + ":" + (t.stableId || "");
 
 export function ReportSheet({ close, memberships }: { close: () => void; memberships: StableMembership[] }) {
@@ -385,7 +376,7 @@ function ReportForm({ targets, close, ready = true, memberPhoto=false }: { targe
             <select value={target ? selection : ""} onChange={e => selectTarget(e.target.value)}>
               <option value="" disabled>{t("chooseARecipient")}</option>
               {targets.map(t => <option key={targetKey(t)} value={targetKey(t)}>{t.label}</option>)}
-            </select></label> : <p className="muted">{t("recipient")} {target.label}</p>}
+            </select>{targets.some(x => x.destination === "platform") && targets.some(x => x.destination === "stable") && <small className="muted">{t("reportRecipientHint")}</small>}</label> : <p className="muted">{t("recipient")} {target.label}</p>}
           <label className="field">
             <span>{kind === "suggestion" ? t("whatDoYouSuggest") : kind==="note" ? t("whatDidYouNotice") : t("whatHappened")}</span>
             <textarea value={text} maxLength={1000} placeholder={kind === "suggestion" ? t("enterYourSuggestion") : t("brieflyDescribeTheIssue")} onChange={(event) => setText(event.target.value)} />
@@ -485,7 +476,7 @@ function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: (
         {canRequest && <button type="button" className="button outline" disabled={busy || (stable.reception==="full" && !currentOwner)} onClick={() => enter(!currentOwner && stable.reception==="wait"?"wait":"request")}>{currentOwner?t("registerANewHorseHere"):stable.reception==="wait"?t("joinWaitingList2"):stable.reception==="full"?t("currentlyFull"):t("requestBoarding2")}</button>}
         <button type="button" className="button outline" onClick={()=>{setError("");if(tracking){setTracking("");setQuestion("");questionId.current=crypto.randomUUID();}setAsk(true);}}>{t("askTheStable")}</button>
         {ask && <Sheet title={t("ask")+stable.name} close={()=>{if(!busy)setAsk(false);}}>
-          {tracking ? <p role="status">{t("theStableReceivedYourQuestionTrackingNumber")} {tracking}</p> : <>
+          {tracking ? <><p role="status">{t("theStableReceivedYourQuestionTrackingNumber")} {tracking}</p><p className="muted">{membership ? t("questionReplyArrives") : t("questionReplyNeedsJoin")}</p></> : <>
             <label className="field">{t("yourQuestion")}<textarea value={question} maxLength={1000} onChange={e=>setQuestion(e.target.value)}/></label>
             <button className="button" disabled={busy || question.trim().length<5} onClick={()=>{
               const send=async()=>{setBusy(true);setError("");try{
@@ -520,7 +511,7 @@ function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: (
 
 /** فتح رابط دعوة: قبل الدخول يظهر اسم الإسطبل فقط، وبعد الدخول شاشة تأكيد ثم الانضمام. المعاينة لا تستهلك الدعوة. */
 function InviteScreen({ token, session, onLogin }: { token: string; session: LayerSession; onLogin: (reason: string) => void }) {
-  const [preview, setPreview] = useState<{ valid: boolean; stableName?: string; role?: string; terms?: { text: string; version: number } } | null>(null);
+  const [preview, setPreview] = useState<{ valid: boolean; otherAccount?: boolean; stableName?: string; role?: string; terms?: { text: string; version: number } } | null>(null);
   const [consent, setConsent] = useState<Consent>(NO_TERMS);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0);
   const [reentry, setReentry] = useState<"" | "trying" | "no">("");
@@ -530,7 +521,8 @@ function InviteScreen({ token, session, onLogin }: { token: string; session: Lay
     // إسطبلي: تعذر الاتصال ليس «رابطاً غير صالح»: رسالة اتصال وزر إعادة المحاولة.
     previewInvite(token).then((result) => { if (alive) setPreview(result); }).catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [token, attempt]);
+    // الدخول بحساب (أو تبديله) يعيد الفحص: هل الدعوة لهذا البريد؟
+  }, [token, attempt, session.uid]);
   // إسطبلي: من قبل الدعوة نفسها سابقاً ثم فتح رابطها من جديد وهو مسجل الدخول: يدخل إسطبله (الخادم يقبلها له وحده بلا تكرار).
   useEffect(() => {
     if (!preview || preview.valid || !session.signedIn || reentry) return;
@@ -569,7 +561,13 @@ function InviteScreen({ token, session, onLogin }: { token: string; session: Lay
       <p className="eyebrow">{t("invitationVia")} <bdi dir="auto">{BRAND.name}</bdi></p>
       <h1><bdi dir="auto">{preview.stableName}</bdi></h1>
       <p>{t("thisStableInvitesYouToJoin")} <b>{role}</b>.</p>
-      {session.signedIn ? (
+      {session.signedIn && preview.otherAccount ? (
+        <>
+          <p className="notice error" role="alert">{t("inviteOtherAccount")}</p>
+          <p className="muted">{t("signedInUsing")} <bdi dir="ltr" className="ltr">{session.email}</bdi></p>
+          <button type="button" className="button gold" onClick={() => void logout()}>{t("signInWithAnotherAccount")}</button>
+        </>
+      ) : session.signedIn ? (
         <>
           <p className="muted">{t("youWillJoinUsing")} <bdi dir="ltr" className="ltr">{session.email}</bdi></p>
           {error && <p className="notice error" role="alert">{error}</p>}

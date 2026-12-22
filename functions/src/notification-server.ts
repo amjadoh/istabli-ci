@@ -19,7 +19,7 @@ import { storageCollection } from "./records";
 import { readSynchronizationState } from "./synchronization-state";
 import { consumeScheduledFeeding, hasPendingFeeding } from "./feeding-stock";
 import { refreshScheduledServices } from "./scheduled-period";
-import { previousFeedingDay } from "./feeding";
+import { previousFeedingDay, refreshFeedItemLabels } from "./feeding";
 import {
   collectionDueAlerts,
   reopenedCloseAlerts,
@@ -37,6 +37,7 @@ import { horseAccount } from "./accounts";
 import { resolveAccess } from "./access";
 import { stableIdOf, stablePath, memberPath } from "./stables";
 import { messageRecipient, validateManagementMessage } from "./management-message";
+import { safeName } from "./layer-text";
 
 const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex").slice(0, 40);
@@ -175,6 +176,8 @@ export function notificationFunctions(
       if (scheduled && refreshScheduledServices(before, after, now)) {
         updates.push("horses", "expenses", "financialPeriods");
       }
+      // إسطبلي (D-127): خيل حُفظ برنامجها قبل أن تُكتب أسماء الأصناف على وثيقتها. خمسون في المرة، فلا يتجاوز إسطبل كبير حد المعاملة.
+      if (refreshFeedItemLabels(after.horses, after.mealTypes, 50) && !updates.includes("horses")) updates.push("horses");
       saveChanges(tx,base,before,after,updates);
       return hasPendingFeeding(after, previousFeedingDay(today));
     });
@@ -249,6 +252,9 @@ export function notificationFunctions(
         body: input.body,
         createdAt: now,
       });
+      // إسطبلي (D-127): الإرسال في «سجل العمليات» بعدد المستلمين، بلا نص الرسالة ولا أسمائهم (السجل يقرؤه الموظف).
+      tx.create(db.doc(`${base}/activities/message_${eventId.slice(0, 24)}`), { action: "message.send", performedBy: senderId,
+        performedByName: safeName(sender.data()?.displayName, "عضو"), recipientCount: recipients.length, createdAt: Timestamp.fromDate(new Date(now)) });
       recipients.forEach((recipient) =>
         tx.create(db.doc(`${base}/users/${recipient.id}/staffAlerts/${eventId}`), {
           key: `management_${senderId}_${input.requestId}`,

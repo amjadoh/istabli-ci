@@ -135,7 +135,7 @@ test("per-use service: recorded by staff on the horse account, with price, date 
   assert.equal(charge.unitPrice, 250);
   let a = horseAccount(s, s.horses[0], TODAY);
   const item = a.items.find((x) => x.id === "service_charge_" + charge.id)!;
-  assert.equal(item.name, "التمشية الآلية (Walker) (2 جلسات)");
+  assert.equal(item.name, "التمشية الآلية (Walker) (جلستان)");
   assert.equal(item.dueDate, "2026-12-01"); // paid in advance: due with next cycle
   assert.equal(serviceRevenue(s.horses[0], "2026-11"), 500);
   assert.throws(() => run(s, employee, "service.record", { horseId: "h1", serviceId: "walker", quantity: 1, date: TODAY, expectedUnitPrice: 300 }), /تغيّر سعر/);

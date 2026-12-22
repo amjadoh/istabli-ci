@@ -48,8 +48,10 @@ module.exports = async function checkRoleScreens(browser, base) {
       await button(main,"إرسال بلاغ أو ملاحظة").click();
       const sheet = page.getByRole("dialog", {name:"إرسال بلاغ أو ملاحظة"});
       await sheet.getByLabel("نوع البلاغ").waitFor();
-      assert.match(await sheet.innerText(), admin ? /الجهة المستلمة · إدارة المنصة/ : /الجهة المستلمة · إدارة إسطبل الفحص/);
-      await visible(sheet.getByLabel("الجهة المستلمة"), false);
+      // إسطبلي (D-035، D-127): الإدارة ترسل لإدارة التطبيق وحدها، وبقية الأعضاء يختارون: إدارة الإسطبل أو إدارة التطبيق.
+      if (admin) assert.match(await sheet.innerText(), /الجهة المستلمة · إدارة التطبيق/);
+      else assert.deepEqual(await sheet.getByLabel("الجهة المستلمة").locator("option:not([disabled])").allInnerTexts(), ["إدارة إسطبل الفحص", "إدارة التطبيق"]);
+      await visible(sheet.getByLabel("الجهة المستلمة"), !admin);
       await button(sheet,/^(إغلاق|رجوع)$/).click();
       if (admin) {
         await openMenu(); await button(menu,"صندوق البلاغات").click();
@@ -80,7 +82,7 @@ module.exports = async function checkRoleScreens(browser, base) {
       }
       // إسطبلي (العطل 13): الزائر لا يرى «سجل العمليات».
       await openMenu();
-      if (role === "visitor") { assert.equal(await button(menu,"سجل العمليات").count(), 0); await page.locator(".account-menu-backdrop").click(); }
+      if (role === "visitor") { assert.equal(await button(menu,"سجل العمليات").count(), 0);  await menu.locator(".account-close").click(); await menu.waitFor({ state: "detached" }); }
       else { await button(menu,"سجل العمليات").click(); await fits(); }
       if (admin) {
         // إسطبلي: نبدّل الإسطبل من البوابة ونقرأ العناصر الفعلية في قائمة المستلمين مرتين.

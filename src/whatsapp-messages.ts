@@ -3,7 +3,7 @@ import type { Row, State } from "../functions/src/domain";
 import { bookingFee } from "../functions/src/services";
 import { cleanWhatsapp } from "../functions/src/layer-text";
 import { BRAND } from "./brand";
-import { formatDate } from "./format";
+import { countWords, formatDate } from "./format";
 
 const weekday = new Intl.DateTimeFormat(language==="ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-US-u-ca-gregory-nu-latn", { weekday: "long", timeZone: "Asia/Riyadh" });
 export function formatDay(ms: number) {
@@ -44,7 +44,7 @@ export function bookingMessage(kind: "confirmed" | "cancelled" | "rejected" | "r
   switch (kind) {
     case "confirmed": return hello + t("yourBookingIsConfirmedFor") + appointment + "." +
       (Number(b.price) > 0 ? t("amount3") + b.price + t("sar4") : "") +
-      (bookingFee(b, "late_cancel") === 0 ? "" : Number(b.policy?.freeHours) > 0 ? t("forFreeCancellationCancelAtLeast") + b.policy.freeHours + t("hoursBeforeYourAppointment") : t("youCanCancelFreeUntilTheAppointment"));
+      (bookingFee(b, "late_cancel") === 0 ? "" : Number(b.policy?.freeHours) > 0 ? t("forFreeCancellationCancelAtLeast") + countWords(Number(b.policy.freeHours), "hour", true) + t("hoursBeforeYourAppointment") : t("youCanCancelFreeUntilTheAppointment"));
     case "cancelled": return hello + t("canceledAppointment", {appointment}) + (b.cancelReason ? t("reason2") + b.cancelReason + "." : "");
     // إسطبلي (الجولة ٣٢، C-13): سبب الرفض إن كتبه الإسطبل («السبب: …»)، كسبب الإلغاء.
     case "rejected": return hello + t("weCouldNotAcceptYourRequestFor") + appointment +

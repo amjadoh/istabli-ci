@@ -1,10 +1,9 @@
 import { Unit, unitInText } from "./display-unit";
-import { countForm, language as countLanguage } from "./i18n";
 import { t } from "./i18n";
 import { useState } from "react";
 import { feedAvailable, feedingMeasure, feedingUnitPrice, scheduledFeedingDates } from "../functions/src/feeding";
 import type { Row } from "../functions/src/domain";
-import { displayAmount, displayDate, displayMonth, displayNumber, displayQuantity } from "./format";
+import { countPhrase, displayAmount, displayDate, displayMonth, displayNumber, displayQuantity } from "./format";
 import "./feeding-editor.css";
 
 const weekdays = [t("sunday"), t("monday"), t("tuesday"), t("wednesday"), t("thursday"), t("friday"), t("saturday")];
@@ -35,7 +34,7 @@ export function FeedingPlanSummary({ plan, meal, month }: { plan: any; meal: Row
   const dates = scheduled ? scheduledFeedingDates(plan, month) : [];
   return <div className="feeding-plan-summary">
     <p>{meal.itemKind === "supply" ? t("horseSupplies2") : t("feedForHorses")} · <b>{meal.name || (meal.itemKind === "supply" ? t("suppliesItem") : t("feedItem"))}</b> · {displayQuantity(plan.quantity)} <Unit value={feedingMeasure(meal).unit} /> {monthly ? t("perUse3") : plan.frequency === "weekly" ? t("every") + weekdays[plan.weekday] : t("daily")}</p>
-    {monthly && <p className="small muted">{displayNumber(plan.timesPerMonth)} {countLanguage === "ar" && Number(plan.timesPerMonth) === 1 ? t("onceAMonth") : countForm("timesPerMonth", Number(plan.timesPerMonth))}{scheduled && <> · {plan.schedule.map((slot: any) => `${weekdays[Number(slot.weekday)]} ${ordinals[Number(slot.ordinal) - 1]}`).join(t("label"))}</>}</p>}
+    {monthly && <p className="small muted">{countPhrase(Number(plan.timesPerMonth), "time")} {t("timesPerMonth")}{scheduled && <> · {plan.schedule.map((slot: any) => `${weekdays[Number(slot.weekday)]} ${ordinals[Number(slot.ordinal) - 1]}`).join(t("label"))}</>}</p>}
     {!scheduled && <p className="notice warning small">{t("thisOlderPlanRecordsFrequencyOnlySet")}</p>}
     {scheduled && (monthly || plan.frequency === "weekly") && <p className="small muted">{t("scheduledDates")} {displayMonth(month)}: {dates.map(displayDate).join(t("label"))}</p>}
   </div>;
@@ -90,7 +89,7 @@ export function FeedingEditor({ plans, meals, month, onChange, supply = false }:
             </div>;
           })}
         </div>}
-        {!!dates.length && <div className="notice small" aria-live="polite"><b>{t("fullMonthPreview")} {displayMonth(month)}</b><p>{displayNumber(dates.length)} {countForm(monthly ? "times" : "days2", dates.length)} {t("use2")} {displayQuantity(dates.length * Number(plan.quantity || 0))} <Unit value={feedingMeasure(meal).unit} /> {t("planCost")} {displayAmount(dates.length * Number(plan.quantity || 0) * feedingUnitPrice(meal))} {t("currency")}</p>{(monthly || plan.frequency === "weekly") && <p>{t("dates")} {dates.map(displayDate).join(t("label"))}</p>}<p className="muted">{t("actualDeductionsAccountForBoardingDaysThe")}</p></div>}
+        {!!dates.length && <div className="notice small" aria-live="polite"><b>{t("fullMonthPreview")} {displayMonth(month)}</b><p>{countPhrase(dates.length, monthly ? "time" : "day")} {t("use2")} {displayQuantity(dates.length * Number(plan.quantity || 0))} <Unit value={feedingMeasure(meal).unit} /> {t("planCost")} {displayAmount(dates.length * Number(plan.quantity || 0) * feedingUnitPrice(meal))} {t("currency")}</p>{(monthly || plan.frequency === "weekly") && <p>{t("dates")} {dates.map(displayDate).join(t("label"))}</p>}<p className="muted">{t("actualDeductionsAccountForBoardingDaysThe")}</p></div>}
         <button type="button" className="button outline" onClick={() => {setMultipleModes(current=>Object.fromEntries(Object.entries(current).filter(([key])=>Number(key)!==i).map(([key,value])=>[Number(key)>i?Number(key)-1:Number(key),value])));onChange(plans.filter((_, j) => i !== j));}}>{t("removeItem")}</button>
       </div>;
     })}

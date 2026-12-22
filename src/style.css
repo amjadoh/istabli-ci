@@ -1697,6 +1697,12 @@ html[dir="ltr"] :is(.lucide-chevron-left,.lucide-chevron-right,.lucide-arrow-lef
 .toast[popover], .error-banner[popover], .busy[popover] { margin: 0; border: 0; overflow: visible; }
 .toast[popover] { top: auto; right: auto; height: auto; }
 .error-banner[popover] { right: auto; height: auto; }
+/* إسطبلي (D-127): إشارة ما وصل والتطبيق مفتوح: أعلى الشاشة تحت الرأس، فلا تغطي رسالة الحفظ ولا شريط التنقل. */
+.arrival-notice, .arrival-notice[popover] { top: calc(env(safe-area-inset-top, 0px) + 72px); bottom: auto; }
+.arrival-notice > span { flex: 1; min-width: 0; line-height: 1.7; }
+.arrival-notice b, .arrival-notice span span { display: block; overflow-wrap: anywhere; }
+.arrival-notice span span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.arrival-notice button { flex: none; min-width: 44px; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; }
 .busy[popover] { width: auto; height: auto; padding: 0; }
 /* إسطبلي (الجولة ٣٢، B-01 وB-39): بطاقة المصروف: «غير مسدد {المبلغ} ر.س» وبجانبه زر السداد بحجم عادي. */
 .expense-unpaid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1710,3 +1716,5 @@ html[dir="ltr"] :is(.lucide-chevron-left,.lucide-chevron-right,.lucide-arrow-lef
    ومن 360px زران في كل صف؛ والتسمية لا تنكسر داخل الكلمة أبدًا (scripts/mobile-design-check.cjs، brokenWords). */
 .actions.wrap.platform-stable-actions > * { flex-basis: 120px; white-space: normal; overflow-wrap: normal; word-break: normal; hyphens: none; }
 @media (max-width: 359px) { .actions.wrap.platform-stable-actions > * { flex-basis: 100%; } }
+/* إسطبلي (D-127): لوحة المفاتيح مفتوحة: شريط التنقل السفلي لا يصعد فوق أزرار النموذج (src/keyboard.ts). */
+html.keyboard-open .app > .bottom-nav { display: none; }
