@@ -1,0 +1,142 @@
+// إسطبلي (الجولة ٣٢، المسار F2): قواعد خالصة تستعملها App.tsx (بلا React ولا CSS)، فتُختبر مباشرة.
+import { t } from "./i18n";
+import type { Row, State } from "../functions/src/domain";
+import { expenseHasTransferShare, ownerOnDate } from "../functions/src/owner-transfer";
+import { isPrivateHorse } from "../functions/src/services";
+import { requestsToReview } from "../functions/src/follow-up";
+
+/** شكل حقل النموذج كما تعرضه FormView في App.tsx (الأجزاء التي تحتاجها القواعد هنا). */
+export type RuleField = {
+  name: string;
+  label: string;
+  type?: string;
+  required?: boolean;
+  options?: [string, string][];
+  min?: number;
+  readOnly?: boolean;
+  /** سطر تحت الحقل يتبع القيم الحالية (مثلًا سطر لكل خيار). */
+  hintFor?: (v: Record<string, any>) => string;
+  /** يُخفى الحقل حين يعيد true للقيم الحالية. */
+  hidden?: (v: Record<string, any>) => boolean;
+};
+
+const same = (a: unknown, b: unknown) => {
+  const plain = (x: unknown) => (x === undefined || x === null ? "" : x);
+  return JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+};
+/** B-27 (الصف 102): هل في النموذج مدخلات لم تُحفظ؟ (مقارنة القيم الحالية بقيم الفتح.) */
+export function formDirty(values: Record<string, any>, initial: Record<string, any>): boolean {
+  const keys = new Set([...Object.keys(values), ...Object.keys(initial)]);
+  return [...keys].some((key) => !same(values[key], initial[key]));
+}
+
+/** V-61: سؤال له خيار واحد ممكن لا يُعرض (تبقى قيمته). الخيار الفارغ («اختر…») ليس جوابًا، فيبقى الحقل ظاهرًا ليُطلب. */
+export const singleChoice = (f: Pick<RuleField, "options" | "readOnly">) =>
+  !f.readOnly && !!f.options && f.options.length === 1 && f.options[0][0] !== "";
+
+/** B-05 (الصف 64): اختيار نوع المصروف يضبط على من هو؛ و«مصروفات على المالك» لمرة واحدة على خيل محددة، بلا خيل «ملك الإسطبل». */
+export function expenseKindPatch(kind: string, horseIds: string[] | undefined, horses: Row[]): Record<string, any> {
+  if (kind !== "owner_charge") return { chargedTo: "stable" };
+  const privateIds = new Set(horses.filter(isPrivateHorse).map((h) => h.id));
+  return { chargedTo: "owner", frequency: "once", allocationScope: "selected", horseIds: (horseIds || []).filter((id) => !privateIds.has(id)) };
+}
+
+export const EXPENSE_PAID_BY = ["stable", "unpaid", "owner_direct"] as const;
+/** A-18 (الصف 108): حقول «مصروف على الخيل»: التاريخ، «على من؟» بسطر كل خيار، «من دفع قيمة الفاتورة…؟»، والمبلغ (يختفي مع «المالك دفعها مباشرة»). */
+/** إسطبلي (G-10): سؤال «على أي مالك؟» لمصروف على المالك بتاريخ قبل نقل ملكية الخيل. `previous(v)`: اسم المالك وقت المصروف، أو "" فلا سؤال. */
+export function expenseOwnerField(previous: (v: Record<string, any>) => string, current: (v: Record<string, any>) => string): RuleField {
+  return {
+    name: "billedOwner",
+    label: t("expenseOwnerQuestion"),
+    options: [["previous", t("expenseOwnerPrevious")], ["current", t("expenseOwnerCurrent")]],
+    hidden: (v) => !previous(v),
+    hintFor: (v) => previous(v) ? t("expenseOwnerHint", { previous: previous(v), current: current(v) }) : "",
+  };
+}
+/** إسطبلي (G-10): الخيل المختارة لمصروف «على المالك» التي كانت يوم المصروف باسم مالك سابق (فيُسأل على أي مالك يُسجَّل).
+ *  مراجعة: تعديل مصروف له حصة نقل محفوظة (`v.id`) لا يسأل: حصة النقل تبقى كما هي، والخادم يرفض الاختيار عليه. */
+export function expensePreviousOwners(s: Pick<State, "horses" | "ownerPeriods">, v: Record<string, any>) {
+  if (v.expenseKind !== "owner_charge" || (v.id && expenseHasTransferShare(s, String(v.id)))) return [];
+  return ((v.horseIds || []) as string[]).flatMap((horseId) => {
+    const h = s.horses.find((x) => x.id === horseId), previous = h && ownerOnDate(s, h, String(v.incurredAt || ""));
+    return h && previous ? [{ previous: previous.name, current: String(h.ownerName || "") }] : [];
+  });
+}
+export function horseExpenseFields(horse: Row, previousOwner: (day: string) => string = () => ""): RuleField[] {
+  const stableOwned = isPrivateHorse(horse);
+  const previous = (v: Record<string, any>) => v.chargedTo === "owner" && v.paidBy !== "owner_direct" ? previousOwner(String(v.incurredAt || "")) : "";
+  return [
+    { name: "name", label: t("expenseName"), required: true },
+    { name: "incurredAt", label: t("expenseDate"), type: "date", required: true },
+    {
+      name: "chargedTo",
+      label: t("chargedToQuestion"),
+      // «ملك الإسطبل»: خيار واحد (الإسطبل)، فلا يُعرض السؤال (V-61).
+      options: stableOwned ? [["stable", t("stable")]] : [["stable", t("stable")], ["owner", t("ownerBilledExpenses")]],
+      hintFor: (v) => v.paidBy === "owner_direct" ? "" : v.chargedTo === "owner" ? t("ownerPaysWithAccount") : t("stableCoversIt"),
+    },
+    {
+      name: "paidBy",
+      label: t("whoPaidInvoice"),
+      // خيل «ملك الإسطبل» بلا مالك آخر يدفع عنه.
+      options: [["stable", t("stablePaidIt")], ["unpaid", t("notPaidYet")], ...(stableOwned ? [] : [["owner_direct", t("ownerPaidDirectly")] as [string, string]])],
+      hintFor: (v) => v.paidBy === "owner_direct" ? t("infoOnlyNoCharge") : "",
+    },
+    expenseOwnerField(previous, () => String(horse.ownerName || "")),
+    { name: "cost", label: t("costSar"), type: "number", min: 0.01, required: true, hidden: (v) => v.paidBy === "owner_direct" },
+  ];
+}
+export const horseExpenseValues = (day: string) => ({ name: "", incurredAt: day, chargedTo: "stable", paidBy: "unpaid", billedOwner: "previous", cost: "" });
+/** طلب `expense.save` لمصروف الخيل بعقد الخادم: «المالك دفعها مباشرة» تكلفته صفر وعلى الإسطبل (للمعلومية فقط). */
+export function horseExpensePayload(horseId: string, d: Record<string, any>, previousOwner: (day: string) => string = () => "") {
+  const paidBy = (EXPENSE_PAID_BY as readonly string[]).includes(d.paidBy) ? d.paidBy as string : "unpaid";
+  const direct = paidBy === "owner_direct";
+  return {
+    name: d.name,
+    cost: direct ? 0 : Number(d.cost),
+    frequency: "once",
+    allocationScope: "selected",
+    horseIds: [horseId],
+    expenseKind: "operating",
+    chargedTo: !direct && d.chargedTo === "owner" ? "owner" : "stable",
+    incurredAt: d.incurredAt,
+    paidBy,
+    // إسطبلي (G-10): الاختيار يُرسل فقط حين كان للخيل مالك آخر يوم المصروف والمصروف على المالك.
+    ...(!direct && d.chargedTo === "owner" && previousOwner(String(d.incurredAt || "")) ? { billedOwner: d.billedOwner === "current" ? "current" : "previous" } : {}),
+  };
+}
+/** مصروف «المالك دفعها مباشرة»: يُعرض في القوائم بلفظه لا «0.00 ر.س»، وفي شهر تاريخه وحده. */
+export const ownerPaidDirect = (e: Row) => e.paidBy === "owner_direct";
+
+/** E-24 (جدول النصوص، الصف 12): رسالة النجاح بعد أوامر شاشات الخدمات والطلبات؛ الافتراضي «تم». "" = لا رسالة (الشاشة تعرض نتيجتها). */
+export function actionDoneText(action: string, data?: Record<string, any>): string {
+  if (action === "booking.create") return "";
+  if (action === "booking.cancel") return t("doneBookingCanceled");
+  // إسطبلي (الجولة ٣٢، C-01): «أُلغيت الرسوم» بعد «إلغاء رسوم عدم الحضور».
+  if (action === "booking.fee.waive") return t("waiveFeeDone");
+  if (action === "request.create") return t("doneRequestSent");
+  if (action === "request.review" && data?.status === "awaiting_owner_approval") return t("doneOfferSent");
+  return t("done2");
+}
+
+/** C-14 وV-14: عدد «الطلبات» واحد في كل مكان (شريحة الرئيسية، «حسابي»، سجل العمليات): ما ينتظر الفريق من طلبات وحجوزات. */
+export const requestsCount = (state: Pick<State, "registrationRequests" | "bookings">, role: string | undefined) =>
+  requestsToReview(state.registrationRequests, role).length + (state.bookings || []).filter((b) => b.status === "pending").length;
+/** C-14: صفحة «الطلبات» عند الفريق فارغة حين لا حجز معلّق ولا طلب من أي نوع يُعرض فيها. */
+export const requestsPageEmpty = (state: Pick<State, "registrationRequests" | "bookings">) =>
+  !(state.bookings || []).some((b) => b.status === "pending") &&
+  !state.registrationRequests.some((r) => !(r.requestType === "timing_change" && r.status === "cancelled"));
+
+/** V-17 (الصف 178): اسم المالك الذي يعمل عنه وكيل المالك («وكيل عن {name}»)؛ "" لغير الوكيل. */
+export function agentOwnerName(state: Pick<State, "owners" | "horses">, actor: { role?: string; ownerRecordId?: string } | null | undefined): string {
+  if (actor?.role !== "viewer" || !actor.ownerRecordId) return "";
+  return state.owners.find((o) => o.id === actor.ownerRecordId)?.displayName
+    || state.horses.find((h) => h.ownerId === actor.ownerRecordId)?.ownerName || "";
+}
+/** إسطبلي (العطل 1): حقول المالك والإيواء في نموذج الخيل لا تُعرض لخيل «ملك الإسطبل». */
+export const stableOwnedHorse = (v: Record<string, any>) => v.status === "private";
+/** إسطبلي (العطل 10): خطأ الاتصال والمزامنة المعروض فوق الشاشة يزول وحده حين يزول سببه. كان يُنسخ إلى خطأ الشاشة ولا يُمسح بعد وصول
+ *  البيانات، فيغطي الجرس والقائمة حتى يُغلق باليد. خطأ عملية (غير خطأ الاتصال) يبقى كما هو. */
+export const screenError = (shown: string, previousIssue: string, issue: string) => issue || (previousIssue && shown === previousIssue ? "" : shown);
+/** إسطبلي (العطل 13): من يظهر له «سجل العمليات»: كل عضو تسمح له القواعد بقراءته (الزائر لا). */
+export const showsActivityLog = (role: string | undefined) => role !== "visitor";

@@ -1,0 +1,69 @@
+/* إسطبلي: الصفحة الرئيسية قبل الدخول: شاشة واحدة بلا تمرير (طلب أمجد). الصورة تأخذ ما يتبقى من الارتفاع،
+   ثم الجملة والفئات الثلاث وزر الدخول. مزايا كل فئة تُفتح في نافذة بملء الشاشة. */
+.landing { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.landing-hero { position: relative; flex: 1 1 0; min-height: 110px; background: #000; overflow: hidden; }
+.landing-hero img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 62% 30%; }
+.landing-hero::after { content: ""; position: absolute; inset: auto 0 0; height: 26%; background: linear-gradient(0deg, var(--paper), transparent); pointer-events: none; }
+
+.landing-head { flex: none; padding: 2px 22px 0; text-align: center; }
+.landing-brand { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 clamp(4px, 1.2vh, 10px); font-size: 16px; font-weight: 800; letter-spacing: -0.2px; }
+/* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): الشعار الكامل وحده (كانت علامة ٣٤ بكسل وبجانبها الاسم نصًا). يكبر مع ارتفاع الشاشة
+   حتى ٨٨ بكسل، ولا يقل عن ٦٤ فيبقى «إسطبلي» مقروءًا، والصفحة شاشة واحدة بلا تمرير. */
+.landing-brand img { display: block; width: auto; height: clamp(64px, 10.5vh, 88px); }
+.landing-head h1 { margin: 0 auto; max-width: 21em; font-size: clamp(16px, 2.55vh, 21px); line-height: 1.75; font-weight: 700; letter-spacing: -0.3px; text-wrap: balance; }
+
+.landing .welcome { flex: none; padding: clamp(10px, 2.2vh, 22px) 18px max(12px, env(safe-area-inset-bottom)); }
+/* إسطبلي (الجولة ٣٢، D-01): عنوان «اختر نوع العضوية» صغير بسطر واحد، فيبقى الترحيب شاشة واحدة بلا تمرير على 320 بكسل (الصورة تأخذ ما يتبقى). */
+.landing .welcome-title { margin: 0 0 clamp(6px, 1.2vh, 12px); font-size: clamp(14px, 2vh, 16px); line-height: 1.4; font-weight: 800; letter-spacing: 0; text-align: center; color: var(--ink); }
+.landing .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.landing .choice-card {
+  min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: clamp(6px, 1.2vh, 12px); padding: 4px 2px; text-align: center;
+  border: 0; border-radius: 22px; background: none; color: var(--ink); font: inherit; cursor: pointer;
+  transition: transform 0.2s ease;
+}
+/* شارة دائرية بصورة حقيقية: هادئة بلون السيبيا الدافئ (إسطبلي، الجولة ٢٨: كانت بالأبيض والأسود)، وتعود ألوانها وتكبر بحلقة عند الاختيار. */
+.landing .choice-art {
+  position: relative; box-sizing: border-box; width: clamp(64px, 12.5vh, 104px); max-width: 100%; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+  border: 2px solid var(--paper); outline: 1.5px solid var(--line); outline-offset: 3px;
+  box-shadow: 0 12px 28px #00000038;
+  transition: transform 0.25s ease, outline-color 0.25s ease, box-shadow 0.25s ease;
+}
+.landing .choice-art img { display: block; width: 100%; height: 100%; object-fit: cover; filter: sepia(0.55) saturate(0.75) contrast(1.02); transform: scale(1.02); transition: filter 0.35s ease, transform 0.35s ease; }
+.landing .choice-art::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 35%, transparent 45%, #0000004d); pointer-events: none; }
+.landing .choice-card b { font-size: 14px; font-weight: 800; line-height: 1.5; }
+.landing .choice-card:active { transform: scale(0.96); }
+.landing .choice-card:active .choice-art img, .landing .choice-card[aria-expanded="true"] .choice-art img { filter: none; transform: scale(1.1); }
+.landing .choice-card[aria-expanded="true"] .choice-art { outline-color: var(--ink); outline-width: 2px; transform: scale(1.06); }
+@media (hover: hover) { .landing .choice-card:hover .choice-art img { filter: none; } }
+.landing-enter { width: 100%; justify-content: center; margin-top: clamp(12px, 2.4vh, 24px); }
+.landing .welcome-links { margin: 0; display: flex; justify-content: center; }
+.landing .welcome-links .text-link { min-height: 34px; padding: 4px; }
+
+/* نافذة المزايا: بملء الشاشة على الجوال، والشريحة تأخذ ما يتبقى من الارتفاع. */
+dialog.landing-sheet { width: min(100%, 520px); max-width: 520px; height: 100dvh; max-height: 100dvh; margin: 0 auto; border-radius: 0; }
+@media (min-width: 560px) { dialog.landing-sheet { height: min(94dvh, 880px); margin: auto; border-radius: 28px; } }
+.landing-sheet-bar { flex: none; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 14px 6px; }
+.landing-tabs { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2, #f6efe6); }
+.landing-tabs button { min-height: 40px; padding: 0 2px; border: 0; border-radius: 11px; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.landing-tabs button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 2px 8px #0002; }
+.landing-panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 18px max(16px, env(safe-area-inset-bottom)); animation: landing-in 0.3s ease; }
+@keyframes landing-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.landing-pitch { flex: none; margin: 4px 4px 10px; text-align: center; font-size: 16px; font-weight: 800; line-height: 1.8; }
+.landing-slides { flex: 1; min-height: 0; display: flex; flex-direction: column; touch-action: pan-y; user-select: none; }
+.landing-stage { flex: 1; min-height: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 6px; }
+.landing-arrow { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--surface, #fdfbf8); color: var(--ink); cursor: pointer; }
+.landing-arrow:disabled { opacity: 0.25; cursor: default; }
+/* اللقطة تأخذ أكبر مقاس يسعها الإطار عرضًا وارتفاعًا مع حفظ نسبتها (لا تُقص). */
+.landing-frame { height: 100%; min-height: 0; container-type: size; display: grid; place-items: center; }
+.landing-shot { display: block; width: min(100cqw, calc(100cqh * 0.675)); aspect-ratio: 540 / 800; overflow: hidden; border-radius: 22px; border: 5px solid var(--task-box, #6a5646); background: #21160f; box-shadow: 0 16px 40px #0005; }
+.landing-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; animation: landing-in 0.28s ease; pointer-events: none; }
+.landing-caption { flex: none; display: grid; gap: 4px; margin: 12px auto 0; max-width: 30em; text-align: center; min-height: 5.4em; align-content: start; }
+.landing-caption b { font-size: 17px; font-weight: 800; }
+.landing-caption small { font-size: 13.5px; line-height: 1.9; color: var(--muted); }
+.landing-dots { flex: none; display: flex; justify-content: center; gap: 2px; margin: 0 0 6px; }
+.landing-dots button { width: 26px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.landing-dots button::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: var(--line); transition: width 0.2s ease, background 0.2s ease; }
+.landing-dots button[aria-current="true"]::before { width: 20px; background: var(--ink); }
+.landing-cta { flex: none; width: 100%; min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16.5px; font-weight: 800; border-radius: 16px; }
+@media (prefers-reduced-motion: reduce) { .landing-panel-body, .landing-shot img, .landing .choice-card, .landing .choice-art, .landing .choice-art img { transition: none; animation: none; } }
+@media (min-width: 720px) { .landing .welcome { padding-inline: 34px; } .landing .choices { gap: 16px; max-width: 560px; margin-inline: auto; } }
