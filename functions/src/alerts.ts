@@ -1,0 +1,245 @@
+import { displayUnit } from "./display-unit";
+import { FINANCE } from "./finance-terms";
+import type { Row, State } from "./domain";
+import { horseAccount } from "./accounts";
+import { isPrivateHorse } from "./services";
+import { reopenDeadline, REOPEN_ALERT_DAYS } from "./periods";
+export type AlertKind =
+  "collection_due" | "stock_low" | "stock_empty" | "app_update" | "app_feedback" | "management_message" | "feedback_resolved" | "month_reclose";
+export type StaffAlert = {
+  key: string;
+  kind: AlertKind;
+  title: string;
+  body: string;
+  english?: {title:string;body:string};
+  page: "income" | "inventory" | "update" | "feedback" | "notifications";
+  horseId?: string;
+  mealTypeId?: string;
+  amount?: number;
+  versionCode?: number;
+  channel?: "stable" | "beta";
+};
+/** إسطبلي (الجولة ٢٩، D64): نص التنبيه باللغتين، يُحفظ مع التنبيه فيُعرض بلغة القارئ وقت القراءة لا بلغته وقت الإرسال. */
+export type AlertTexts = { ar: { title: string; body: string }; en: { title: string; body: string } };
+export const alertTexts = (ar: { title: string; body: string }, en: { title: string; body: string }): AlertTexts =>
+  ({ ar: { title: ar.title, body: ar.body }, en: { title: en.title, body: en.body } });
+/** النص الذي يحفظه الخادم في حقلي title وbody (لغة المستلم وقت الإرسال، للإشعارات القديمة والجهاز)، ومعه النصان. */
+export function storedAlertText(texts: AlertTexts, language: unknown) {
+  const own = language === "en" ? texts.en : texts.ar;
+  return { title: own.title, body: own.body, texts };
+}
+// التنبيهات المحفوظة قبل الجولة ٢٩ بلا texts: نصوصها الثابتة معروفة، فتُعرض بلغة القارئ؛ وما سواها يُعرض كما حُفظ.
+const LEGACY_TITLES: [string, string][] = [
+  ["بلاغ جديد على التطبيق", "New app report"], ["تم حل بلاغك", "Your report was resolved"],
+  ["بلاغ لإدارة الإسطبل", "Report for stable management"], ["رسالة من إدارة الإسطبل", "Message from stable management"],
+  ["تحصيل مستحقات الملاك اليوم", "Owner collections today"],
+];
+const LEGACY_BODIES: [string, string][] = [["افتح صندوق البلاغات للاطلاع عليه.", "Open the reports inbox to review it."]];
+function legacyText(text: string, language: "ar" | "en", pairs: [string, string][]) {
+  const pair = pairs.find(([ar, en]) => text === ar || text === en);
+  return pair ? pair[language === "en" ? 1 : 0] : text;
+}
+/** نص التنبيه بلغة القارئ: النصان المحفوظان إن وُجدا، وإلا ترجمة النص الثابت القديم، وإلا النص كما حُفظ. */
+export function alertTextFor(row: { title?: unknown; body?: unknown; kind?: unknown; texts?: Partial<AlertTexts> }, language: "ar" | "en") {
+  const own = row.texts?.[language];
+  if (own && typeof own.title === "string" && typeof own.body === "string") return { title: own.title, body: own.body };
+  const title = String(row.title ?? ""), body = String(row.body ?? "");
+  let localBody = legacyText(body, language, LEGACY_BODIES);
+  if (row.kind === "feedback_resolved") {
+    const subject = body.match(/^تم الحل: «(.*)»\.$/s)?.[1] ?? body.match(/^Resolved: (.*)\.$/s)?.[1];
+    if (subject !== undefined) localBody = language === "en" ? `Resolved: ${subject}.` : `تم الحل: «${subject}».`;
+  }
+  return { title: legacyText(title, language, LEGACY_TITLES), body: localBody };
+}
+export type StockAlertState = {
+  phase: "healthy" | "low" | "empty";
+  sequence: number;
+};
+const amount = (n: number) =>
+  "\u2066" +
+  n.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }) +
+  "\u2069";
+export function riyadhClock(now: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Riyadh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(now));
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
+}
+export const eligibleStaff = (u: Row) =>
+  ["admin", "employee"].includes(u.role) &&
+  u.disabled === false &&
+  u.membershipApproved === true;
+export const eligiblePushUser = (u: Row) =>
+  ["admin", "employee", "owner", "viewer"].includes(u.role) &&
+  u.disabled === false &&
+  u.membershipApproved === true;
+export const eligibleMessageMember = (u:Row) => !u.deleted && (eligiblePushUser(u) ||
+  (u.role === "visitor" && u.disabled === false && u.membershipApproved === true));
+export const eligiblePrimaryAdmin = (u: Row) =>
+  eligiblePushUser(u) &&
+  u.role === "admin" &&
+  u.primary === true;
+export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
+  alert.kind === "app_feedback" || alert.kind === "month_reclose" ? eligibleStaff(u) && u.role === "admin" : alert.kind === "app_update"
+    ? alert.channel === "beta"
+      ? eligiblePrimaryAdmin(u)
+      : eligiblePushUser(u)
+    : alert.kind === "management_message" ? eligibleMessageMember(u) : alert.kind === "feedback_resolved"
+      ? eligiblePushUser(u)
+    : eligibleStaff(u);
+export const allowedAlertKinds = (u: Row): AlertKind[] =>
+  eligibleStaff(u)
+    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const, "month_reclose" as const]:[])]
+    : eligiblePushUser(u)
+      ? ["app_update", "management_message", "feedback_resolved"]
+      : eligibleMessageMember(u) ? ["management_message"] : [];
+/** At most three attempts within 24 hours; no seven-day platform retry policy. */
+export function deliveryDecision(row: Row, now = Date.now()) {
+  if (["sent", "cancelled", "failed", "not_needed"].includes(row.deliveryState))
+    return "done";
+  if (row.deliveryState === "sending" && Number(row.leaseUntil) > now)
+    return "leased";
+  if (
+    !Number.isFinite(Date.parse(row.createdAt)) ||
+    now - Date.parse(row.createdAt) >= 86400000
+  )
+    return "expired";
+  return Number(row.deliveryAttempts || 0) >= 3 ? "limit" : "ready";
+}
+export function deviceWantsAlert(
+  device: Row,
+  alert: StaffAlert,
+  now = Date.now(),
+) {
+  return (
+    device.enabled === true &&
+    Number(device.sessionExpiresAt) > now &&
+    (["app_feedback", "management_message", "feedback_resolved", "month_reclose"].includes(alert.kind) || !device.kinds || device.kinds.includes(alert.kind)) &&
+    (alert.kind !== "app_update" ||
+      Number(device.installedVersionCode || 0) < Number(alert.versionCode))
+  );
+}
+export function collectionDueAlerts(s: State, today: string): StaffAlert[] {
+  return s.horses.flatMap((h) => {
+    if (isPrivateHorse(h)) return [];
+    const remaining = horseAccount(s, h, today)
+      .items.filter((x) => x.dueDate === today)
+      .reduce((n, x) => n + x.remaining, 0);
+    if (remaining < 0.005) return [];
+    return [
+      {
+        key: `due_${h.id}_${today}`,
+        kind: "collection_due" as const,
+        title: FINANCE.taskCollection,
+        body: `${h.name} · ${FINANCE.today} ${amount(remaining)} ر.س`,
+        english: {title:"Owner collections today",body:`${h.name} · Due today ${amount(remaining)} SAR`},
+        page: "income" as const,
+        horseId: h.id,
+        amount: Math.round(remaining * 100) / 100,
+      },
+    ];
+  });
+}
+const MONTH_NAMES: [string, string][] = [["يناير", "January"], ["فبراير", "February"], ["مارس", "March"], ["أبريل", "April"], ["مايو", "May"], ["يونيو", "June"],
+  ["يوليو", "July"], ["أغسطس", "August"], ["سبتمبر", "September"], ["أكتوبر", "October"], ["نوفمبر", "November"], ["ديسمبر", "December"]];
+/** إسطبلي (G-02، قرار أمجد ٢١ ديسمبر): تنبيه مالك الإسطبل ونائبه قبل الإقفال التلقائي لشهر مفتوح للتعديل بيومين. مرة واحدة لكل مهلة. */
+export function reopenedCloseAlerts(periods: Row[], today: string): StaffAlert[] {
+  return periods.flatMap((p) => {
+    const last = reopenDeadline(p);
+    if (!last || today > last) return [];
+    const from = new Date(Date.parse(last + "T00:00:00Z") - REOPEN_ALERT_DAYS * 86400000).toISOString().slice(0, 10);
+    if (today < from) return [];
+    const [year, month] = String(p.id).split("-"), names = MONTH_NAMES[Number(month) - 1];
+    if (!names) return [];
+    const day = (d: string) => "\u2066" + d + "\u2069";
+    return [{
+      key: `reopen_close_${p.id}_${last}`,
+      kind: "month_reclose" as const,
+      title: "إقفال تلقائي قريب لشهر مفتوح للتعديل",
+      body: `شهر ${names[0]} ${day(year)} مفتوح للتعديل، وسيُقفل تلقائيًا في نهاية يوم ${day(last)}. أكمل التصحيح ثم أقفله قبل ذلك.`,
+      english: { title: "A month open for editing will close automatically soon",
+        body: `${names[1]} ${year} is open for editing and will close automatically at the end of ${last}. Finish the corrections and close it before then.` },
+      page: "notifications" as const,
+    }];
+  });
+}
+export function stockAlert(
+  meal: Row,
+  old?: StockAlertState,
+): { state: StockAlertState; alert?: StaffAlert } {
+  const stock = Number(meal.currentStock || 0),
+    threshold = Number(meal.minThreshold || 0);
+  const phase = stock <= 0 ? "empty" : stock <= threshold ? "low" : "healthy";
+  const sequence = (old?.sequence || 0) + (old?.phase === phase ? 0 : 1);
+  const state = { phase, sequence } as StockAlertState;
+  const rank = { healthy: 0, low: 1, empty: 2 };
+  if (phase === "healthy" || rank[phase] <= rank[old?.phase || "healthy"])
+    return { state };
+  const empty = phase === "empty";
+  return {
+    state,
+    alert: {
+      key: `stock_${meal.id}_${phase}_${sequence}`,
+      kind: empty ? "stock_empty" : "stock_low",
+      title: `${empty ? "نفاد" : "انخفاض"} مخزون ${meal.name}`,
+      body: `${meal.name} · المتوفر المحسوب \u2066${stock.toLocaleString("en-US", { maximumFractionDigits: 8 })}\u2069 ${meal.unit}`,
+      english:{title:`${empty?"Out of stock":"Low stock"}: ${meal.name}`,body:`${meal.name} · In stock: ${stock.toLocaleString("en-US",{maximumFractionDigits:8})} ${displayUnit(meal.unit, "en")}`},
+      page: "inventory",
+      mealTypeId: meal.id,
+    },
+  };
+}
+/** Push banners omit financial details; the authenticated inbox provides the complete alert. */
+/** يصل التنبيه لصاحب البلاغ مرة واحدة عند حلّه من مالك الإسطبل أو نائبه. */
+export function feedbackResolvedAlert(note: { id: string; title?: string; text?: string; createdBy: string }, now: string, language:"ar"|"en"="ar") {
+  const subject = String(note.title || note.text || "").trim().slice(0, 80);
+  return {
+    key: "feedback_resolved_" + note.id,
+    kind: "feedback_resolved" as const,
+    // إسطبلي (الجولة ٢٥): «تم الحل» حالة البلاغ الموحدة (كانت «عولج»)، والنص لا يكرر العنوان.
+    // إسطبلي (الجولة ٢٩، D64): النصان معًا، فيقرؤه صاحب البلاغ بلغته الحالية.
+    ...storedAlertText(alertTexts(
+      { title: "تم حل بلاغك", body: `تم الحل: «${subject || "بلاغك"}».` },
+      { title: "Your report was resolved", body: `Resolved: ${subject || "your report"}.` }), language),
+    page: "feedback" as const,
+    feedbackId: note.id,
+    userId: note.createdBy,
+    read: false,
+    createdAt: now,
+    deliveryState: "pending",
+  };
+}
+export function pushCopy(kind: "app_update", channel: "stable" | "beta", stableName: string): {title: string; body: string};
+export function pushCopy(kind: Exclude<AlertKind, "app_update">): {title: string; body: string};
+export function pushCopy(kind: AlertKind, channel?: "stable" | "beta", stableName?: string) {
+  if(kind==="app_feedback")return {title:"بلاغ جديد على تطبيق إسطبلي",body:"وصل بلاغ جديد. افتح التطبيق لمراجعته."};
+  if(kind==="month_reclose")return {title:"إقفال تلقائي قريب لشهر مفتوح للتعديل",body:"افتح إسطبلي لإكمال التصحيح وإقفال الشهر."};
+  if (kind === "app_update")
+    return {
+      title: (channel === "beta" ? "تحديث تجريبي جديد" : "تحديث جديد") + " · " + stableName,
+      body: "تم معالجة وتحسين بعض الإجراءات",
+    };
+  return kind === "collection_due"
+    ? {
+        title: FINANCE.taskCollection,
+        body: "يوجد مبلغ مستحق. افتح إسطبلي لمراجعة كشف الحساب.",
+      }
+    : kind === "stock_low"
+      ? {
+          title: "انخفاض المخزون",
+          body: "وصل أحد الأصناف إلى حد التنبيه. افتح إسطبلي للمراجعة.",
+        }
+      : {
+          title: "نفاد المخزون",
+          body: "نفد أحد الأصناف. افتح إسطبلي للمراجعة.",
+        };
+}
