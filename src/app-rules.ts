@@ -162,3 +162,5 @@ export const shownAge = (age: unknown) => {
 };
 /** إسطبلي (العطل 38، D-043): أول خيل في إسطبل لم يُجهَّز يمر على «جهّز إسطبلك». التجهيز لمالك الإسطبل ونائبه (P-065)، فالموظف يضيف كما كان. */
 export const setupBeforeHorse = (state: Pick<State, "horses" | "settings">, admin: boolean) => admin && !state.horses.length && !stableSetup(state).dueTiming;
+/** إسطبلي (مراجعة الجولة السادسة): محرر الشروط بعد حفظ نوع: نصه كما حُفظ، ومسودة النوع الآخر كما كُتبت (كانت تُستبدل بالمحفوظ فتضيع). */
+export const termsDraftAfterSave = <K extends string>(draft: Record<K, string>, saved: Record<NoInfer<K>, { text: string }>, kind: NoInfer<K>) => ({ ...draft, [kind]: saved[kind].text });

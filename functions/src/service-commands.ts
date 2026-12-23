@@ -4,7 +4,7 @@
  * charge it creates are saved together or not at all.
  */
 import { ensure, date, money, staff, serviceCorrectionChangesAmount, type Actor, type Collection, type Command, type Row, type State } from "./domain";
-import {readSchedule,agreedSchedule,missingSchedule,subscribeSchedule} from "./service-schedule";
+import {readSchedule,agreedSchedule,coveredQuantity,missingSchedule,subscribeSchedule} from "./service-schedule";
 import { assertOpenPeriod } from "./periods";
 import { LAYER_LIMITS, riyadhDay, safeName } from "./layer-text";
 import { endOfMonth, horseAccount, refreshAccountBalance } from "./accounts";
@@ -505,7 +505,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       const reason=skipped || !record.pending ? required(d.reason,"سبب التصحيح",200) : text(d.reason,200);
       record.history=[...(record.history||[]),{version:record.version,pending:record.pending,cancelled:!!record.cancelled,quantity:record.quantity,amount:record.amount,at:now,by:a.uid,reason}];
       ensure(record.history.length<=50,"اكتمل سجل تصحيحات هذا الموعد");
-      Object.assign(record,{pending:false,cancelled:skipped,quantity,amount:record.billing==="per_use"?lineTotal(record.unitPrice,quantity):0,reason,version:record.version+1,updatedAt:now});
+      Object.assign(record,{pending:false,cancelled:skipped,quantity,amount:record.billing==="per_use"?lineTotal(record.unitPrice,Math.max(0,quantity-coveredQuantity(h,record))):0,reason,version:record.version+1,updatedAt:now});
       h.updatedAt=now;if(h.accountVersion)refreshAccountBalance(s,h,today,now);
       if(recordedBefore!==null){const change=Math.abs(Math.round((Number(record.amount||0)-recordedBefore)*100))/100;ensure(change<=0,serviceCorrectionChangesAmount(change));}
       return h.ownerId;
@@ -547,6 +547,8 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         cancelled: true, cancelledAt: now, cancelledBy: a.uid, cancelledByName: a.displayName,
         cancelReason: required(d.reason, "سبب الإلغاء", 200),
       });
+      // إسطبلي (مراجعة الجولة السادسة): موعد كان هذا التسجيل يغطيه يعود بانتظار تأكيد الفريق: لا يُحتسب وحده ولا يضيع. وما أكّده الفريق كما هو.
+      for (const c of charges) if (c.coveredBy === target.id) { delete c.coveredBy; if (!c.cancelled && !c.version) Object.assign(c, { pending: true, updatedAt: now }); }
       h.serviceCharges = charges;
       h.updatedAt = now;
       if (h.accountVersion) refreshAccountBalance(s, h, today, now);

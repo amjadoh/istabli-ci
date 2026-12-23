@@ -5,7 +5,7 @@ import { horseAccount } from "./accounts";
 import { isPrivateHorse } from "./services";
 import { reopenDeadline, REOPEN_ALERT_DAYS } from "./periods";
 export type AlertKind =
-  "collection_due" | "stock_low" | "stock_empty" | "app_update" | "app_feedback" | "management_message" | "feedback_resolved" | "month_reclose" | "page_approved" | "page_rejected" | "page_hidden" | "employee_invite" | "employee_waiver";
+  "collection_due" | "stock_low" | "stock_empty" | "app_update" | "app_feedback" | "management_message" | "feedback_resolved" | "month_reclose" | "page_approved" | "page_rejected" | "page_hidden" | "stable_suspended" | "employee_invite" | "employee_waiver";
 export type StaffAlert = {
   key: string;
   kind: AlertKind;
@@ -89,7 +89,7 @@ export const eligiblePrimaryAdmin = (u: Row) =>
   u.role === "admin" &&
   u.primary === true;
 export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
-  ["app_feedback","month_reclose","page_approved","page_rejected","page_hidden","employee_invite","employee_waiver"].includes(alert.kind) ? eligibleStaff(u) && u.role === "admin" : alert.kind === "app_update"
+  ["app_feedback","month_reclose","page_approved","page_rejected","page_hidden","stable_suspended","employee_invite","employee_waiver"].includes(alert.kind) ? eligibleStaff(u) && u.role === "admin" : alert.kind === "app_update"
     ? alert.channel === "beta"
       ? eligiblePrimaryAdmin(u)
       : eligiblePushUser(u)
@@ -97,7 +97,7 @@ export const eligibleAlertRecipient = (alert: StaffAlert, u: Row) =>
     : eligibleStaff(u);
 export const allowedAlertKinds = (u: Row): AlertKind[] =>
   eligibleStaff(u)
-    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const, "month_reclose" as const, "page_approved" as const, "page_rejected" as const, "page_hidden" as const, "employee_invite" as const, "employee_waiver" as const]:[])]
+    ? ["collection_due", "stock_low", "stock_empty", "app_update", "management_message", "feedback_resolved", ...(u.role==="admin"?["app_feedback" as const, "month_reclose" as const, "page_approved" as const, "page_rejected" as const, "page_hidden" as const, "stable_suspended" as const, "employee_invite" as const, "employee_waiver" as const]:[])]
     : eligiblePushUser(u)
       ? ["app_update", "management_message", "feedback_resolved"]
       : eligibleMessageMember(u) ? ["management_message", "feedback_resolved"] : [];
@@ -122,7 +122,7 @@ export function deviceWantsAlert(
   return (
     device.enabled === true &&
     Number(device.sessionExpiresAt) > now &&
-    (["app_feedback", "management_message", "feedback_resolved", "month_reclose", "page_approved", "page_rejected", "page_hidden", "employee_invite", "employee_waiver"].includes(alert.kind) || !device.kinds || device.kinds.includes(alert.kind)) &&
+    (["app_feedback", "management_message", "feedback_resolved", "month_reclose", "page_approved", "page_rejected", "page_hidden", "stable_suspended", "employee_invite", "employee_waiver"].includes(alert.kind) || !device.kinds || device.kinds.includes(alert.kind)) &&
     (alert.kind !== "app_update" ||
       Number(device.installedVersionCode || 0) < Number(alert.versionCode))
   );
@@ -254,6 +254,17 @@ export function pageHiddenAlert(uid: string, reason: string, at: string, languag
     ...storedAlertText(alertTexts(
       { title: "أُخفيت الصفحة العامة للإسطبل", body: `السبب: ${why}. عدّل الصفحة ثم أرسلها للمراجعة لتعود إلى دليل الإسطبلات.` },
       { title: "Your stable's public page was hidden", body: `Reason: ${why}. Edit the page, then submit it for review to return it to the stable directory.` }), language),
+    reason, page: "public_page" as const, userId: uid, read: false, createdAt: at, deliveryState: "pending",
+  };
+}
+/** إسطبلي (P-079، حكم محمد في مراجعة الجولة السادسة): إدارة المنصة أوقفت الإسطبل: لمالكه ونائبه بالسبب المكتوب، مثل إخفاء الصفحة. */
+export function stableSuspendedAlert(uid: string, reason: string, at: string, language: unknown) {
+  const why = reason.replace(/[.\s]+$/, "");
+  return {
+    key: "stable_suspended_" + at, kind: "stable_suspended" as const,
+    ...storedAlertText(alertTexts(
+      { title: "أُوقف الإسطبل مؤقتًا", body: `السبب: ${why}. تتوقف الصفحة العامة والدعوات الجديدة وانضمام الزوار، ويستمر عمل الإسطبل اليومي ولا يُحذف شيء.` },
+      { title: "Your stable was temporarily suspended", body: `Reason: ${why}. The public page, new invitations and new visitors are paused. The stable's daily work continues and nothing is deleted.` }), language),
     reason, page: "public_page" as const, userId: uid, read: false, createdAt: at, deliveryState: "pending",
   };
 }

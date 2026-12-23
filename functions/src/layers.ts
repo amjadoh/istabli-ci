@@ -26,7 +26,7 @@ import {
 } from "./layer-rules";
 
 import { retentionExpiry } from "./push-server";
-import { alertTexts, employeeInviteAlert, pageHiddenAlert, pageReviewAlert, platformReportResolvedAlert, storedAlertText } from "./alerts";
+import { alertTexts, employeeInviteAlert, pageHiddenAlert, pageReviewAlert, platformReportResolvedAlert, stableSuspendedAlert, storedAlertText } from "./alerts";
 
 type Verified = { u: { uid: string; email?: string; displayName?: string; phoneNumber?: string }; identity: AccountIdentity };
 type Verify = (request: { auth?: { uid: string; token: any } }) => Promise<Verified>;
@@ -692,11 +692,14 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       await db.runTransaction(async (tx) => {
         const stable = await tx.get(db.doc(stablePath(stableId))), page = readPage((await tx.get(db.doc(pagePath(stableId)))).data());
         ensure(stable.exists, "الإسطبل غير موجود");
+        // إسطبلي (P-079، D-131): يصل مالك الإسطبل ونائبه بسببه، مثل إخفاء الصفحة.
+        const at = new Date().toISOString();
+        for (const manager of await activeManagers(tx, stableId))
+          tx.set(manager.ref.collection("staffAlerts").doc("stable_suspended_" + Date.parse(at)), stableSuspendedAlert(manager.id, reason, at, manager.data().language));
         removePublic(tx, stableId);
         removeReview(tx, stableId);
         if (page.request?.status === "pending") tx.set(db.doc(inboxPath(`page_${stableId}_${page.request.version}`)), { read: true }, { merge: true });
         // إسطبلي: السبب في وثيقة للخادم وحده؛ وثيقة الإسطبل (يقرؤها الزوار) تحمل الحالة والوقت فقط.
-        const at = new Date().toISOString();
         tx.set(db.doc(stablePath(stableId)), { status: "suspended", suspension: { at } }, { merge: true });
         tx.set(db.doc(suspensionPath(stableId)), { reason, at });
         writePage(tx, stableId, { ...page, live: null, hidden: page.live || page.hidden ? { by: "platform", reason } : null, request: withdrawn(page) });

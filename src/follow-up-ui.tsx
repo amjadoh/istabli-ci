@@ -23,7 +23,7 @@ export function TodayActions({followUp,showTotal=true,stockItems=[],onHorse,onIn
   followUp:OperationalFollowUp;
   stockItems?:TodayStockItem[];
   showTotal?:boolean;
-  onHorse:(id:string)=>void;
+  onHorse:(id:string,ownerId?:string)=>void;
   onInventory:(id:string)=>void;
   onRequests:()=>void;
 }) {
@@ -32,11 +32,11 @@ export function TodayActions({followUp,showTotal=true,stockItems=[],onHorse,onIn
     ...[...collections.overdue].sort((a,b)=>a.oldestDueDate.localeCompare(b.oldestDueDate)).map((row): Task => {
       const late = daysLate(today, row.oldestDueDate);
       return { key: "o" + row.horseId + ":" + (row.ownerId || ""), kind: "overdue", title: `${FINANCE.late} · ${row.horseName}`, detail: t("followupuiText3", {value1: row.ownerName || t("owner"), value2: daysText(late)}),
-        tag: late > 30 ? t("urgent") : t("high"), tone: late > 30 ? "urgent" : "high", amount: row.amount, open: () => onHorse(row.horseId) };
+        tag: late > 30 ? t("urgent") : t("high"), tone: late > 30 ? "urgent" : "high", amount: row.amount, open: () => onHorse(row.horseId, row.ownerId) };
     }),
     ...collections.dueToday.map((row): Task => ({ key: "t" + row.horseId + ":" + (row.ownerId || ""), kind: "today",
       title: `${FINANCE.today} · ${row.horseName}`,
-      detail: row.ownerName || t("openAccountStatement"), tag: t("day"), tone: "today", amount: row.amount, open: () => onHorse(row.horseId) })),
+      detail: row.ownerName || t("openAccountStatement"), tag: t("day"), tone: "today", amount: row.amount, open: () => onHorse(row.horseId, row.ownerId) })),
     ...stockItems.map((item): Task => ({ key: "s" + item.id, kind: "stock", title: t("followupuiText2", {value1: item.name}), detail: item.message, tag: t("stock"), tone: "stock", open: () => onInventory(item.id) })),
     ...(pendingRequests.length ? [{ key: "requests", kind: "requests", title: t(requestsTaskKey(pendingRequests)), detail: t("followupuiText1", {value1: displayNumber(pendingRequests.length)}), tag: t("requests"), tone: "stock", open: onRequests } as Task] : []),
   ];

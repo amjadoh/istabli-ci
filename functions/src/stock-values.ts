@@ -10,6 +10,8 @@ export function stockCents(m:Row) {
   }
   return m.currentStock && !(m.pricePerUnit>0) ? null : Math.round((m.currentStock || 0)*(m.pricePerUnit || 0)*100);
 }
+/** شهر الحركة في حساب المخزون: التغذية بيومها، وتصحيح الشراء مع الشراء نفسه (أو شهر التسوية إن كان مقفلًا)، وغيرهما بيوم تسجيله. */
+export const movementPeriod=(t:Row)=>String(t.feedingDate || (t.movementKind==="purchase_correction" && t.settlementPeriod) || businessDay(t.createdAt)).slice(0,7);
 export function stockWindow(state:State,month:string) {
   let end=0,change=0,knownEnd=true,knownChange=true;
   const adjustments:Record<string,number>={};
@@ -19,7 +21,15 @@ export function stockWindow(state:State,month:string) {
     else end+=value;
   }
   for(const t of state.inventoryTransactions) {
-    const period=(t.feedingDate || businessDay(t.createdAt)).slice(0,7);
+    const period=movementPeriod(t);
+    // تصحيح شراء شهر فُتح للتعديل غيّر تكلفة صرف شهر بعده: القيمة خرجت من المخزون في شهر الصرف (أو شهر التسوية إن كان
+    // مقفلًا)، لا في شهر الشراء.
+    for(const x of (t.batchCorrection?.changes || []) as Row[]) {
+      const used=String(x.closedPeriod ? t.batchCorrection.settlementDate : x.date).slice(0,7),cents=x.valueCents-x.previousCents;
+      if(used===period) continue;
+      if(used===month) change-=cents; else if(used>month) end+=cents;
+      if(period===month) change+=cents; else if(period>month) end-=cents;
+    }
     if(period<month) continue;
     if(period===month) {
       // إسطبلي (العطل 27، D-131): «تأكيد المتوفر» على رصيد موجود فرق جرد وله سطره، فلا يُكتب مرة ثانية؛ ويبقى سطره لإدخال أول رصيد.

@@ -324,6 +324,8 @@ export function connect(callback: typeof emit) {
           return;
         }
         entered = true; pickManually = false;
+        // سُحبت عضوية الإسطبل المعروض أثناء الانقطاع وفُتح غيره: بيانات الأول تُمسح الآن، لا حين تكتمل بيانات الثاني.
+        if (recovering && recovering !== current.uid + "|" + choice.id) readyOnce = recovering = "";
         currentStable = choice.id;
         rememberStable(current.uid, choice.id);
         authPhase = "restoring";

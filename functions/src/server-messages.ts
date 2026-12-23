@@ -2074,6 +2074,9 @@ const parameterized = {
   employeeChangesDue: ["هذا التعديل يغيّر مبلغًا مسجّلًا في كشف الحساب (", " ر.س). اطلب من مالك الإسطبل أو نائبه إجراءه.", "This change alters an amount recorded in the statement (SAR ", "). Ask the stable owner or deputy stable owner to make it."],
   // إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٢): domain.ts serviceCorrectionChangesAmount.
   serviceCorrectionChangesAmount: ["تصحيح هذه الخدمة يغيّر مبلغًا مسجّلًا (", " ر.س). اطلب من مالك الإسطبل أو نائبه إجراءه.", "Correcting this service changes a recorded amount (SAR ", "). Ask the stable owner or deputy stable owner to make it."],
+  // إسطبلي (D-131): service-commands.ts blockedText، لصاحب الحساب وللفريق.
+  visitorFeesBlockMine: ["على حسابك رسوم عدم حضور أو إلغاء متأخر غير مسددة بقيمة ", " ر.س، ويمكن الحجز بعد سدادها في الإسطبل", "Your account has unpaid no-show or late-cancellation fees of SAR ", ". You can book after paying them at the stable."],
+  visitorFeesBlockVisitor: ["على حساب الزائر رسوم عدم حضور أو إلغاء متأخر غير مسددة بقيمة ", " ر.س، ويمكن الحجز بعد سدادها في الإسطبل", "The visitor's account has unpaid no-show or late-cancellation fees of SAR ", ". Bookings can be made after they are paid at the stable."],
   // إسطبلي (D-131): owner-transfer.ts previousOwnerOverpaid.
   previousOwnerOverpaid: ["المبلغ يتجاوز متبقي المالك السابق من هذا الخيل (", " ر.س)", "The amount is more than the previous owner's outstanding balance on this horse (SAR ", ")"],
   itemLinkedToPlans: ["هذا الصنف مرتبط ببرامج هذه الخيول: ", ". أزله منها أولًا، ثم غيّر التصنيف.", "This item is in the feeding plans for: ", ". Remove it from those plans before changing its category."],

@@ -12,7 +12,7 @@ import type { State, Row } from "../functions/src/domain";
 import {
   horseAccount, incurredExpense, ownerViews,
   planPayment,
-  accountRevision, correctionAdvanceLimit,
+  accountRevision, correctionAdvanceLimit, receiptAdvanceNow,
   isReceipt, preserveAccountCharges,
 } from "../functions/src/accounts";
 import { previousOwnerPaymentLimit } from "../functions/src/owner-transfer";
@@ -89,13 +89,15 @@ type Member = { role?: string; dataReady?: boolean } | null | undefined;
 export const canRecordPayment = (member: Member) =>
   !!member && (member.role === "admin" || member.role === "employee") && member.dataReady !== false;
 /** إسطبلي (الجولة ٣٢، A-17): الخيل التي يتنقل بينها منتقي الكشف: خيل مالك الخيل المفتوح وحده (لا خيل «ملك الإسطبل»)، لكل من يفتح الكشف. */
-export const statementHorses = (state: Pick<State, "horses">, horse: Row) =>
-  horse.ownerId ? state.horses.filter((h) => h.ownerId === horse.ownerId && !isPrivateHorse(h)) : [];
+export const statementHorses = (state: Pick<State, "horses" | "ownerPeriods">, horse: Row, owner?: string) =>
+  // كشف مالك سابق: خيله الحالية وما انتقل منه.
+  owner ? state.horses.filter((h) => !isPrivateHorse(h) && ownerViews(state, h).some((x) => x.id === owner)) : horse.ownerId ? state.horses.filter((h) => h.ownerId === horse.ownerId && !isPrivateHorse(h)) : [];
 /** إسطبلي (الجولة ٣٢، B-21): مالك الكشف الذي يُصدَّر: مالك الخيل لنفسه، ومالك الإسطبل ونائبه لمالك الخيل المفتوح. إسطبلي (D-128، P-038): والموظف كذلك، من بياناته هو (employeeLedger، بلا رواتب). */
-export function statementExportOwner(member: { role?: string; ownerRecordId?: string; uid?: string } | null | undefined, horse: Row): string | undefined {
+export function statementExportOwner(member: { role?: string; ownerRecordId?: string; uid?: string } | null | undefined, horse: Row, viewed?: string): string | undefined {
   if (!member) return undefined;
   if (member.role === "owner" || member.role === "viewer") return member.ownerRecordId || member.uid;
-  if (member.role === "admin" || member.role === "employee") return horse.ownerId || undefined;
+  // `viewed`: مالك سابق فُتح كشفه من صفه. كان يُصدَّر كشف مالك الخيل الحالي باسمه ومبالغه.
+  if (member.role === "admin" || member.role === "employee") return viewed || horse.ownerId || undefined;
   return undefined;
 }
 /** إسطبلي (الجولة ٣٢، A-01): السند المفتوح أعلى السجل، وبقية السندات بترتيبها. */
@@ -124,6 +126,7 @@ export function HorseAccount({
   onChange, onExport,
   initialView = "statement",
   openReceiptId = null,
+  owner,
   exportScope = "mine",
   stableExport = false,
   onDirtyChange,
@@ -141,6 +144,8 @@ export function HorseAccount({
   initialView?: "statement" | "pay";
   /** إسطبلي (الجولة ٣٢، A-01): السند المفتوح أعلى السجل. */
   openReceiptId?: string | null;
+  /** إسطبلي (مراجعة الجولة السادسة): مالك سابق للخيل فُتح كشفه من صفه في المستحقات: الكشف والسندات والتصدير له وحده. */
+  owner?: string;
   /** إسطبلي (الجولة ٣٢، B-21): «تصدير جميع خيلي» لمالك الخيل، و«تصدير كل خيل المالك» للإدارة. */
   exportScope?: "mine" | "owner";
   /** إسطبلي (الجولة ٣٢، B-27): في نموذج الدفعة مدخلات لم تُحفظ. */
@@ -181,7 +186,8 @@ export function HorseAccount({
   const editing = state.income.find(r => r.id === editingId);
   // صاحب الكشف في النموذج: من اختير دافعًا، وفي التصحيح صاحب الدفعة الأصلية (كالخادم). undefined = المالك الحالي.
   const payerId = editing ? String(editing.ownerId ?? currentOwner) : payer;
-  const payerKey = view === "pay" && payerId && payerId !== currentOwner ? payerId : undefined;
+  const viewed = owner && owner !== currentOwner ? ownerViews(state, horse).find((x) => x.key === owner) : undefined;
+  const payerKey = view === "statement" ? viewed?.key : payerId && payerId !== currentOwner ? payerId : undefined;
   const payerName = payerKey ? ownerViews(state, horse).find((x) => x.key === payerKey)?.name || String(editing?.ownerName || "") : String(horse.ownerName || "");
   const payerMissing = asksPayer && !editing && !payer;
   const paymentState = structuredClone(state);
@@ -193,7 +199,7 @@ export function HorseAccount({
   const account = horseAccount(paymentState, paymentHorse, today, undefined, payerKey),
     month = paidAt.slice(0, 7),
     validDate = /^\d{4}-\d{2}-\d{2}$/.test(paidAt);
-  const schedule = view === "statement" ? horseStatement(state,horse,today,account) : undefined;
+  const schedule = view === "statement" ? horseStatement(state,horse,today,account,viewed?.key) : undefined;
   // Older unpaid months must be settled first: monthly is locked and arrears takes over.
   const ownerCharges=account.items.filter(i=>i.kind==="expense" && (i.dueDate<=today || incurredExpense(i,today)));
   const overdue = (before: string) => account.items.filter((x) => x.remaining > 0 && x.dueDate.slice(0, 7) < before);
@@ -241,7 +247,7 @@ export function HorseAccount({
         .filter((x) => x.dueDate.slice(0, 7) === m)
         .reduce((n, x) => n + x.remaining, 0) * 100,
     ) / 100;
-  const advanceLimit = editing ? correctionAdvanceLimit(editing) : Infinity;
+  const advanceLimit = editing ? correctionAdvanceLimit(editing, receiptAdvanceNow(horseAccount(state, horse, today, undefined, payerKey), account)) : Infinity;
   // إسطبلي (D-131): المالك السابق لا يدفع أكثر مما بقي عليه من الخيل المنتقل (حدّ الخادم نفسه).
   const payerLimit = payerKey ? previousOwnerPaymentLimit(account.outstanding, editing) : Infinity;
   const blocked =
@@ -275,8 +281,10 @@ export function HorseAccount({
     setPayer(id); setType(type); setBaseline(payKey(blank(type))); setAmount(""); setPeriods([]); setManualItems(null); setError("");
   };
   const openPay = () => {
-    setPayer("");
-    const type = overdue(today.slice(0, 7)).length ? "arrears" : "partial";
+    // من كشف مالك سابق بقي عليه مبلغ: هو الدافع. ومن سدّد كل ما عليه: السؤال كما هو.
+    const from = viewed && previousDebts.some((x) => x.id === viewed.id) ? viewed.id : "";
+    setPayer(from);
+    const type = startType(from || undefined);
     setView("pay"); setEditingId(null); setVoidId(null); setReason(""); setAmount(""); setDate(today); setType(type); setMethod("bank"); setPeriods([]); setNotes(""); setManualItems(null); setError(""); receiptRequest.current = null;
     setBaseline(payKey(blank(type)));
   };
@@ -368,7 +376,7 @@ export function HorseAccount({
   return (
     <div className="horse-account" data-view={view}>
       <p className="eyebrow">
-        <bdi dir="auto">{horse.name}</bdi> · <bdi dir="auto">{horse.ownerName}</bdi>
+        <bdi dir="auto">{horse.name}</bdi> · <bdi dir="auto">{viewed ? viewed.name : horse.ownerName}</bdi>{viewed && <> · {t("previousOwner")}</>}
       </p>
       <div className="tabs">
         <button
@@ -424,11 +432,11 @@ export function HorseAccount({
             <label>{t("exportFormat")} <select value={format} onChange={e => setFormat(e.target.value === "PDF" ? "PDF" : "Excel")}><option>Excel</option><option>PDF</option></select></label>
             <button type="button" className="button outline" onClick={() => onExport(format,false)}>{t("exportThisHorse")}</button>
             <button type="button" className="button outline" onClick={() => onExport(format,true)}>{exportScope === "owner" ? t("exportAllOwnerHorses") : t("exportAllMyHorses")}</button>
-            {stableExport && <button type="button" className="text-link export-stable-only" onClick={() => onExport(format,true,true)}>{t("exportFeedCostStableOnly")}</button>}
+            {stableExport && !viewed && <button type="button" className="text-link export-stable-only" onClick={() => onExport(format,true,true)}>{t("exportFeedCostStableOnly")}</button>}
           </div>}
           {ownerCharges.length>0 && <section><h3>{t("ownerBilledExpenses")}</h3>
             {(["amount","paid","remaining"] as const).map((key,i)=><p key={key}>{[t("due2"),t("paid3"),t("outstanding")][i]} {money(ownerCharges.reduce((n,x)=>n+Math.round(x[key]*100),0)/100)}</p>)}</section>}
-          {previousDebts.map((x) => <div className="notice previous-owner-debt" key={x.id}>
+          {previousDebts.filter((x) => !viewed || x.id === viewed.id).map((x) => <div className="notice previous-owner-debt" key={x.id}>
             <b>{t("previousOwnersBalance")}</b>
             <p>{t("previousOwnerPaymentLine", { owner: x.name, amount: money(x.outstanding) })}</p>
             {canPay && <button type="button" className="button outline" disabled={busy} onClick={() => { openPay(); choosePayer(x.id); }}>{t("recordPayment3")}</button>}
@@ -474,7 +482,8 @@ export function HorseAccount({
           )}
           <h3>{t("ownerPaymentHistory")}</h3>
           {(() => {
-            const receipts = receiptsWithOpenFirst(canModify ? state.income.filter(r => r.horseId === horse.id && r.status !== "pending").slice().sort((a,b) => String(b.createdAt || b.collectedAt).localeCompare(String(a.createdAt || a.collectedAt)))
+            const receipts = receiptsWithOpenFirst(viewed ? state.income.filter((r) => r.horseId === horse.id && String(r.ownerId ?? "") === viewed.id && (canModify ? r.status !== "pending" : isReceipt(r)))
+              .sort((a, b) => String(b.createdAt || b.collectedAt).localeCompare(String(a.createdAt || a.collectedAt))) : canModify ? state.income.filter(r => r.horseId === horse.id && r.status !== "pending").slice().sort((a,b) => String(b.createdAt || b.collectedAt).localeCompare(String(a.createdAt || a.collectedAt)))
               // إسطبلي (العطل 24): والموظف يرى سند المالك السابق الذي سجّله، باسم دافعه.
               : canPay ? state.income.filter((r) => r.horseId === horse.id && isReceipt(r) && businessDay(r.collectedAt) <= today).sort((a, b) => String(b.collectedAt).localeCompare(String(a.collectedAt))) : account.receipts, openReceipt);
             return receipts.length ? receipts.map((r) => (

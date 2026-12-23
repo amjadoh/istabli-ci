@@ -17,7 +17,7 @@ import {
   monthEnd,
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
-import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
+import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { stockWindow } from "./stock-values";
@@ -828,7 +828,7 @@ export function applyCommand(
         } else ensure(asked === undefined || asked === null || asked === "" || OWNER_TRANSFER_CHOICES.includes(asked), OWNER_TRANSFER_INVALID);
         // بدون مبلغ ولا حجز برسوم ولا دفع مقدّم: الاختياران نفس النتيجة (اللي دفعه القديم يبقى له)، فيمشي «move».
         transferChoice = OWNER_TRANSFER_CHOICES.includes(asked) ? asked : "move";
-        transferPeriod = ownerTransferPeriod(s, old!, transferChoice!, today, now, a, c.requestId);
+        transferPeriod = ownerTransferPeriod(s, old!, transferChoice!, today, now, a, c.requestId, !need.needed && !OWNER_TRANSFER_CHOICES.includes(asked));
       }
       // إسطبلي (الجولة ٢٩، ح-15): تاريخ الدخول يُحفظ في سجل الخيل ولا يغيّر حساب شهر مقفل (r26-items.md:10)، فخيل جديد
       // دخل في شهر مقفل يُقبل. يبقى المنع على «بداية احتساب رسوم الإيواء» (أدناه)، والتغذية الآلية لا تعود لأيام سُجّلت
@@ -898,16 +898,7 @@ export function applyCommand(
         ensure(!problem, problem);
       }
       if (old?.accountVersion) {
-        old.accountCycles = horseAccount(s, old, today, undefined, ALL_OWNERS)
-          .items.filter((x) => x.kind === "boarding")
-          .map((x) => ({
-            dueDate: x.cycleKey || x.dueDate,
-            amount: x.amount,
-            baseFee: x.baseFee ?? boardingTerms(old, x.dueDate.slice(0, 7)).fee,
-            billingPolicy:
-              x.billingPolicy ||
-              boardingTerms(old, x.dueDate.slice(0, 7)).policy,
-          }));
+        old.accountCycles = cyclesOf(old, horseAccount(s, old, today, undefined, ALL_OWNERS).items, (x) => boardingTerms(old, x.dueDate.slice(0, 7)));
       }
       const paymentTiming = d.paymentTiming || old?.paymentTiming || "end";
       ensure(
@@ -1405,6 +1396,10 @@ export function applyCommand(
         "أكد تفعيل الصرف التلقائي من المتوفر فعليًا");
       const before = Number(meal.currentStock || 0), delta = stockPrecision(actual - before);
       startPricedStock(s, meal, d, a, now);
+      // إسطبلي (مراجعة الجولة السادسة): جرد يرفع رصيدًا سالبًا: صرف ذلك العجز سُجّل بآخر سعر شراء، فما تبيّن أنه لم يُصرف يُعاد بالسعر نفسه ولا يُسأل عنه.
+      // كان «بلا سعر»، وسعر آخر يُدخل له يترك فرقًا في الصافي (3.8 كيس بـ41.67: يُعاد 158.33 لا 37.96).
+      const shortage = before < 0 && actual > before ? stockPrecision(Math.min(0, actual) - before) : 0, shortagePrice = Number(meal.pricePerUnit) || 0;
+      const shortageCents = Math.round(before * shortagePrice * 100) - Math.round(Math.min(0, actual) * shortagePrice * 100);
       const beforeValue = batchStockValue(meal);
       if(meal.feedBatches) {
         if(delta>0)addCountedStock(meal,c.requestId,stockPrecision(Math.max(0,actual)-Math.max(0,before)),now,d);
@@ -1420,9 +1415,9 @@ export function applyCommand(
           horse.feedingHistory = [{ from: "0000-00-00", feeding: structuredClone(horse.feeding || []), createdAt: now }];
       s.inventoryTransactions.push({ id: c.requestId, mealTypeId: id, mealName: meal.name, unit: meal.unit,
         itemKind: meal.itemKind || "feed", type: delta < 0 ? "remove" : "add", movementKind: activating ? "feeding_activation" : "reconciliation",
-        ...(meal.feedBatches ? { countCostCents: Math.round((beforeValue.value-batchStockValue(meal).value)*100),
-          countUnpriced: beforeValue.unvalued !== batchStockValue(meal).unvalued || before < 0 && actual > before,
-          countUnpricedQuantity: stockPrecision(batchStockValue(meal).unvalued - beforeValue.unvalued + (before < 0 ? Math.min(0, actual) - before : 0)) } :
+        ...(meal.feedBatches ? { countCostCents: Math.round((beforeValue.value-batchStockValue(meal).value)*100) + (shortage ? shortageCents : 0),
+          countUnpriced: beforeValue.unvalued !== batchStockValue(meal).unvalued || shortage > 0 && !shortagePrice,
+          countUnpricedQuantity: stockPrecision(batchStockValue(meal).unvalued - beforeValue.unvalued + (shortagePrice ? 0 : shortage)) } :
           meal.pricePerUnit > 0 || !delta ? { countCostCents: Math.round(-delta * (meal.pricePerUnit || 0)*100) } : {}),
         amount: Math.abs(delta), delta, previousBalance: before, balance: meal.currentStock,
         reason, actualQuantity: actual, performedBy: a.uid, createdAt: now });
@@ -1924,6 +1919,8 @@ export function applyCommand(
         Array.isArray(d.periods || []) && (d.periods || []).length <= 120,
         "الأشهر المحددة غير صحيحة",
       );
+      const payer = String(original ? original.ownerId ?? h.ownerId : d.payerId || h.ownerId);
+      const accountBefore = original ? horseAccount(s, h, today, undefined, payer) : null;
       if (original) {
         const reason = required(d.reason, "سبب التصحيح");
         preserveAccountCharges(s, h, today);
@@ -1938,7 +1935,6 @@ export function applyCommand(
           original.reversalAt = today + "T09:00:00.000Z";
       }
       // إسطبلي (D-021): دفعة المالك السابق لخيل منتقل تروح لبنود فترته بس، ودفعة الحالي لبنوده (D-108 الأقدم أول داخل كل كشف).
-      const payer = String(original ? original.ownerId ?? h.ownerId : d.payerId || h.ownerId);
       const payerPeriod = payer === String(h.ownerId) ? undefined : ownerPeriodsOf(s, h).find((p) => String(p.ownerId) === payer);
       ensure(payer === String(h.ownerId) || !!payerPeriod, PREVIOUS_OWNER_UNKNOWN);
       const plan = planPayment(s, h, { ...d, amount }, today, payer, original);
@@ -1961,12 +1957,12 @@ export function applyCommand(
       const firstMonth = plan.account.items.find((x) => x.kind === "boarding")?.dueDate.slice(0, 7);
       // A payment dated before the statement's first month used to turn silently into advance credit.
       ensure(
-        !firstMonth || paidAt.slice(0, 7) >= firstMonth || (d.periods?.length && plan.advance === 0),
+        !firstMonth || paidAt.slice(0, 7) >= firstMonth || original?.paidAt === paidAt || (d.periods?.length && plan.advance === 0),
         `تاريخ استلام الدفعة قبل أول شهر في كشف الحساب (${firstMonth})؛ اختر الشهر الذي تخصه الدفعة`,
       );
       if (original) {
         // A correction must not silently turn paid months into advance credit.
-        const before = correctionAdvanceLimit(original);
+        const before = correctionAdvanceLimit(original, receiptAdvanceNow(accountBefore!, plan.account));
         ensure(
           plan.advance <= before + 0.001,
           "سيحوّل التصحيح المبلغ إلى دفعة مقدّمة لأن مستحق الشهر تم سداده أو خارج كشف الحساب؛ اختر «سداد المتأخر» وحدد الشهر الذي تخصه الدفعة",
@@ -1998,15 +1994,7 @@ export function applyCommand(
       ensure(h.accountAnchor || h.dueDate, "حدد موعد الاستحقاق الأول للخيل");
       h.accountAnchor = h.accountAnchor || h.dueDate;
       h.accountVersion = 1;
-      h.accountCycles = horseAccount(s, h, today, undefined, ALL_OWNERS).items
-        .filter((x) => x.kind === "boarding")
-        .map((x) => ({
-          dueDate: x.cycleKey || x.dueDate,
-          amount: x.amount,
-          baseFee: x.baseFee ?? boardingTerms(h, x.dueDate.slice(0, 7)).fee,
-          billingPolicy:
-            x.billingPolicy || boardingTerms(h, x.dueDate.slice(0, 7)).policy,
-        }));
+      h.accountCycles = cyclesOf(h, horseAccount(s, h, today, undefined, ALL_OWNERS).items, (x) => boardingTerms(h, x.dueDate.slice(0, 7)));
       s.income.push({
         id: c.requestId,
         horseId: h.id,

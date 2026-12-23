@@ -42,6 +42,11 @@ export function firstServiceDay(schedule:Schedule,instant:string,start=""){
 /** خدمة لها جدول واشتراك الخيل فيها بلا جدول سارٍ: أُضيفت قبل إصلاح العطل 41، أو أُوقفت الخدمة ثم أُعيدت، أو وُضع لها الجدول بعد الاشتراك. */
 export const missingSchedule=(entry:Row,service?:Row)=>!!service?.schedule && service.active!==false && (!entry.schedule || !!entry.scheduleEndsAt);
 
+/** تسجيل يدوي قائم للخدمة نفسها على الخيل في اليوم نفسه. */
+const manualRecord=(horse:Row,serviceId:string,day:string)=>((horse.serviceCharges||[]) as Row[]).find(c=>c.source==="record" && !c.cancelled && c.serviceId===serviceId && businessDay(c.date)===day);
+/** مرات الموعد التي حُسبت بالتسجيل اليدوي الذي يغطيه (صفر لو أُلغي ذلك التسجيل)؛ «تمت» على الموعد يحسب ما زاد عنها وحده. */
+export const coveredQuantity=(horse:Row,record:Row)=>record.coveredBy ? Number(((horse.serviceCharges||[]) as Row[]).find(c=>c.id===record.coveredBy && !c.cancelled)?.quantity||0) : 0;
+
 /** تُستدعى داخل معاملة الإسطبل. لكل خيل وخدمة ويوم سجل واحد، ويبقى تاريخ التنفيذ مستقلًا عن تاريخ القيد. */
 export function recordDueServices(s:State,instant:string){
   const today=businessDay(instant),start=accountingStart(s),now=Date.parse(instant);
@@ -69,9 +74,11 @@ export function recordDueServices(s:State,instant:string){
         ensure(records.length<MAX_SERVICE_CHARGES,"اكتمل سجل خدمات الخيل؛ راجع الإدارة قبل تسجيل خدمة أخرى");
         const pending=plan.mode==="confirm",perUse=sub.billing==="per_use";
         const closed=s.financialPeriods.some(p=>p.closed && p.id===day.slice(0,7));
+        // إسطبلي (مراجعة الجولة السادسة، حكم محمد): جلسة سُجّلت يدويًا للخيل والخدمة واليوم قبل ربط الجدول تغطي موعده: منفّذ بالتسجيل الموجود ولا يُحتسب مرتين.
+        const manual=perUse ? manualRecord(horse,sub.serviceId,day) : undefined;
         const row={id,source:"scheduled",serviceId:sub.serviceId,name:sub.name,unit:sub.unit||"",billing:sub.billing,
-          date:closed?today:day,scheduledFor:day,time:plan.time,mode:plan.mode,pending,quantity:1,unitPrice:price,
-          amount:!pending && perUse?price:0,version:0,createdAt:instant};
+          date:closed?today:day,scheduledFor:day,time:plan.time,mode:plan.mode,pending:pending && !manual,quantity:1,unitPrice:price,
+          amount:!pending && perUse && !manual?price:0,version:0,createdAt:instant,...(manual?{coveredBy:manual.id}:{})};
         records.push(row);charged=true;
         // عند بدء شهر جديد قد تنتظر الفترة السابقة الإغلاق قبل أول مزامنة. أضف الموعد إلى أساسها وحده.
         if(day.slice(0,7)<today.slice(0,7) && !closed){

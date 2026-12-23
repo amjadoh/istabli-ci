@@ -254,7 +254,8 @@ export function chargeLabel(c: Row) {
 export function recordedCharges(h: Row, horizon: string) {
   if (isPrivateHorse(h)) return [];
   return ((h.serviceCharges || []) as Row[]).filter(
-    (c) => activeCharge(c) && businessDay(c.date) && businessDay(c.date) <= horizon,
+    // موعد غطّاه تسجيل يدوي (coveredBy) بلا مبلغ: بنده هو ذلك التسجيل.
+    (c) => activeCharge(c) && !(c.coveredBy && !cents(c.amount)) && businessDay(c.date) && businessDay(c.date) <= horizon,
   );
 }
 /** Service revenue of a horse in a month, recognised like boarding: monthly on its month, per-use on its date. */
@@ -421,4 +422,9 @@ export function visitorBalance(account: Row | undefined) {
     unpaidFees: fromCents(unpaidFees),
     blocked: unpaidFees > 0,
   };
+}
+/** إسطبلي (مراجعة الجولة السادسة): رصيد الزائر كما كان يوم `day`، بقاعدة النقد نفسها (visitorCash): دفعة بعده لا تُنقصه، وإلغاء بعده لم يقع. */
+export function visitorBalanceAt(account: Row | undefined, day: string) {
+  const live = (rows: Row[] | undefined, at: (x: Row) => unknown) => (rows || []).filter((x) => businessDay(at(x)) <= day && (!x.void || businessDay(x.reversalDate) > day)).map((x) => ({ ...x, void: false }) as Row);
+  return visitorBalance(account && ({ ...account, charges: live(account.charges, (c) => c.date), payments: live(account.payments, (p) => p.paidAt) } as Row));
 }

@@ -1,8 +1,19 @@
-import type { State } from "./domain";
+import type { Row, State } from "./domain";
+import { movementPeriod } from "./stock-values";
 import { businessDay } from "./dates";
 import { accountingStart } from "./accounting-boundary";
 import { countedDifference, reversedPortions, unpricedUse } from "./unpriced-use";
 
+/** قيمة في الشراء بلا أثر في المتوفر ولا في الصرف: كيسان ناقصان عند جرد 20 من شراء صُحّح إلى 22 بـ220 = 20.00، أو فرق السعر لما سدّ عجزًا سُجّل صرفه بآخر سعر
+ *  (5 أكياس صُرفت بـ10 وسدّها شراء بـ12 = 10.00). به تتوازن: افتتاحي + مشتريات − مصروف ± فرق = متوفر. */
+function unattributedCents(t: Row) {
+  const c = t.batchCorrection, known = Number.isSafeInteger(t.stockDeltaCents);
+  if (t.movementKind === "purchase") return t.shortageValuation && known ? Math.round(Number(t.total) * 100) - t.stockDeltaCents : 0;
+  if (!c) return 0;
+  if (!known) return Number(c.absorbedCents || 0);
+  return Math.round(Number(t.correctedTotal) * 100) - Math.round(Number(t.previousTotal) * 100) - t.stockDeltaCents -
+    ((c.changes || []) as Row[]).reduce((n, x) => n + x.valueCents - x.previousCents, 0);
+}
 /** حركات الصرف وحدها، بالهللة. تبقى المشتريات والخطة خارج الاستهلاك. */
 export function recordedConsumption(s: State, month: string) {
   const start = accountingStart(s);
@@ -34,6 +45,8 @@ export function recordedConsumption(s: State, month: string) {
       if (Number.isSafeInteger(t.countCostCents)) countCents+=t.countCostCents;
     }
     const correction = t.batchCorrection;
+    // إسطبلي (مراجعة الجولة السادسة، حكم محمد): ما دُفع في الشراء أو تصحيحه ولم يدخل المتوفر ولا صرفًا منسوبًا هو فرق جرد، في شهر الشراء نفسه.
+    if (movementPeriod(t) === month && String(t.createdAt).slice(0, 10) >= start) countCents += unattributedCents(t);
     if (correction && inPeriod(correction.settlementDate))
       for (const change of correction.changes || []) {
         if (!change.closedPeriod) continue;

@@ -109,6 +109,21 @@ test("إخفاء المنصة للصفحة: إشعار لمالك الإسطبل
   assert.deepEqual(log.map((x) => [x.action, x.performedBy, x.performedByName]), [["page.hidden", "platform", "إدارة المنصة"]]);
   assert.doesNotMatch(JSON.stringify(log), /chief|@/);
 });
+test("P-079: إيقاف المنصة للإسطبل: إشعار لمالك الإسطبل ونائبه بالسبب مثل الإخفاء، ولا يصل الموظف ولا مالك الخيل ولا موقوفًا", async () => {
+  const s = stable();
+  s.member("off", "admin", { disabled: true }); s.member("noura", "owner");
+  await s.run("platformAdmin", "chief", { action: "suspend", stableId: sid, reason: "بيانات تواصل غير صحيحة." });
+  const alerts = [...s.rows].filter(([p]) => p.includes("/staffAlerts/"));
+  assert.deepEqual(alerts.map(([p]) => p.split("/")[3]).sort(), ["boss", "deputy"]);
+  for (const [, x] of alerts) { assert.equal(x.kind, "stable_suspended"); assert.match(x.texts.ar.body, /السبب: بيانات تواصل غير صحيحة\. تتوقف/); assert.match(x.texts.en.title, /suspended/); assert.doesNotMatch(JSON.stringify(x), /chief|@/); }
+  assert.ok(STORED_ALERTS.has("stable_suspended"));
+  assert.deepEqual([eventText({ kind: "stable_suspended", stableId: sid, reason: "كذا" }).body, eventText({ kind: "stable_suspended", stableId: sid, reason: "x" }, "en").body], ["السبب: كذا", "Reason: x"]);
+  const to = (role: string) => pushRecipients({ kind: "stable_suspended", stableId: sid, recipientId: "u" }, [{ id: "u", role, membershipApproved: true, disabled: false }] as any).length;
+  assert.deepEqual(["admin", "employee", "owner", "visitor"].map(to), [1, 0, 0, 0]);
+  assert.match(readFileSync("functions/src/push-server.ts", "utf8"), /"page_hidden","stable_suspended"\]\.includes\(row\.kind\)/);
+  assert.equal(s.rows.get("stables/" + sid)!.status, "suspended");
+  assert.equal(JSON.stringify(s.rows.get("stables/" + sid)).includes("بيانات تواصل"), false, "وثيقة الإسطبل يقرؤها الزوار: بلا سبب");
+});
 test("بلاغ «إدارة التطبيق» لما ينحل يصل صاحبه مرة واحدة في إسطبله، بلا ملاحظة الحل، ومن غادر لا يصله", async () => {
   const s = stable();
   s.member("noura", "owner"); s.rows.set(`users/noura/memberships/${sid}`, { disabled: false });
@@ -144,7 +159,7 @@ test("«قبل العضو دعوتك» تُحفظ لمالك الإسطبل ون
   assert.doesNotMatch(JSON.stringify([...s.rows].filter(([p]) => p.includes("/staffAlerts/"))), /@/);
   assert.deepEqual(pushRecipients({ kind: "invite_used", stableId: sid }, [{ id: "a", role: "admin", disabled: false, membershipApproved: true }, { id: "e", role: "employee", disabled: false, membershipApproved: true }]), ["a"]);
   const rules = readFileSync("firestore.rules", "utf8");
-  for (const kind of ["page_hidden", "invite_used"]) assert.match(rules, new RegExp(`function managerOnlyAlert\\(kind\\) \\{ return kind in \\[[^\\]]*'${kind}'`));
+  for (const kind of ["page_hidden", "stable_suspended", "invite_used"]) assert.match(rules, new RegExp(`function managerOnlyAlert\\(kind\\) \\{ return kind in \\[[^\\]]*'${kind}'`));
 });
 
 test("63: كل إشعارات الإسطبل الواحد لا تتجاوز 12 في الدرج مهما كثرت، والتذكير لا يغطيه غيره", () => {

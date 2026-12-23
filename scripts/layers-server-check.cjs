@@ -741,7 +741,13 @@ async function main() {
         await refusedUntouched(`${uid} ${action}`, () => platform(uid, { action, stableId: B, reason: "مخالفة" }, uid === "fake-boss" ? { email_verified: false } : {}), notAdmin(uid), "permission-denied");
     await platform("boss", { action: "suspend", stableId: A, reason: "مخالفة شروط النشر" });
     const suspended = await changes();
-    same(suspended.filter((p) => !p.startsWith("platformInbox/")), [`platformReviews/${A}`, `platformReviews/${A}/images/cover`, `platformReviews/${A}/images/logo`, `publicStables/${A}`, `publicStables/${A}/images/cover`, `publicStables/${A}/images/logo`, `stables/${A}`, `stables/${A}/page/state`, `stables/${A}/page/suspension`].sort(),
+    { // إسطبلي (P-079، D-131): إشعار بالسبب لمالك الإسطبل ونائبه الفعّالين وحدهم.
+      const sent = suspended.filter((p) => p.includes("/staffAlerts/")), team = await db.collection(`stables/${A}/users`).where("role", "==", "admin").get();
+      same(sent.map((p) => p.split("/").slice(0, 4).join("/")).sort(), team.docs.filter((d) => !d.data().disabled && !d.data().deleted && d.data().membershipApproved === true).map((d) => d.ref.path).sort());
+      ok(sent.some((p) => p.startsWith(`stables/${A}/users/adminA/`)));
+      for (const p of sent) { const alert = await read(p); same([alert.kind, alert.reason, alert.read], ["stable_suspended", "مخالفة شروط النشر", false]); }
+    }
+    same(suspended.filter((p) => !p.startsWith("platformInbox/") && !p.includes("/staffAlerts/")), [`platformReviews/${A}`, `platformReviews/${A}/images/cover`, `platformReviews/${A}/images/logo`, `publicStables/${A}`, `publicStables/${A}/images/cover`, `publicStables/${A}/images/logo`, `stables/${A}`, `stables/${A}/page/state`, `stables/${A}/page/suspension`].sort(),
       "التعليق لا يمس بيانات الإسطبل الداخلية ولا إسطبلاً آخر");
     const offA = await read(`stables/${A}`);
     // إسطبلي: سبب التعليق في وثيقة للخادم وحده؛ وثيقة الإسطبل (يقرؤها كل أعضائه ومنهم الزوار) بلا سبب.

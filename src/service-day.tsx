@@ -9,7 +9,7 @@ import {displayDate,displayNumber} from "./format";
 
 /** إسطبلي (الجولة ٣٢، C-09، الصف 65): الموعد المجدول المعلّق «تنتظر التأكيد» («خدمات تنتظر التأكيد»)؛ «بانتظار التأكيد» لطلب المالك وحده. */
 export function executionLabel(r:Row){
-  return r.cancelled?t("notDone"):r.pending?t("pendingConfirmationScheduled"):r.version>0?t("doneConfirmedByStaff"):t("doneAutomatically");
+  return r.cancelled?t("notDone"):r.pending?t("pendingConfirmationScheduled"):r.version>0||r.coveredBy?t("doneConfirmedByStaff"):t("doneAutomatically");
 }
 /** إسطبلي (الجولة ٣٢، C-09): «خدمات اليوم» لليوم، و«خدمات {التاريخ}» لغيره. */
 export const serviceDayTitle=(day:string,today:string)=>day===today?t("todaySServices"):t("servicesOnDate",{date:displayDate(day)});

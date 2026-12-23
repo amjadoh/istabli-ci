@@ -71,7 +71,10 @@ export const hasReceipts = (s: Pick<State, "income">, h: Row) =>
   !!h.accountVersion || s.income.some((r) => r.horseId === h.id && isReceipt(r));
 /** إسطبلي (الجولة ٢٩، مراجعة ن-1): أكبر «دفعة مقدّمة» يقبلها تصحيح الدفعة: مقدّمة الدفعة الأصلية (ولا شيء لسند قديم).
  *  حدّ واحد للخادم (income.correct) ولمعاينة نموذج الدفعة. */
-export const correctionAdvanceLimit = (original: Row) => original.accountVersion ? Number(original.advanceAmount || 0) : 0;
+export const correctionAdvanceLimit = (original: Row, alreadyAdvance = 0) => Math.max(original.accountVersion ? Number(original.advanceAmount || 0) : 0, alreadyAdvance);
+/** إسطبلي (مراجعة الجولة السادسة، D-120): ما صار مقدّمةً من الدفعة بعد تسجيلها (نقل ملكية أخذ أيامه المالك الجديد، أو خدمة أُلغيت): مقدّمة الدافع الآن ناقص
+ *  مقدّمته بدونها. تصحيح طريقة الدفع بالمبلغ نفسه لا يحوّل شيئًا، وكان يُرفض. `before`: الكشف والدفعة قائمة، و`without`: بعد إخراجها. */
+export const receiptAdvanceNow = (before: { credit: number }, without: { credit: number }) => Math.max(0, cents(before.credit) - cents(without.credit)) / 100;
 /** إسطبلي (D-021، قرار أمجد ٢١ ديسمبر): كشف الخيل كله بكل ملاكه (الإيراد، وتجميد الدورات، والأقفال). */
 export const ALL_OWNERS = "*";
 /** فترات الملاك السابقين للخيل، تُحفظ عند نقل ملكيته (horse.save مع ownerTransfer).
@@ -176,8 +179,8 @@ function dueParts(item: AccountItem, schedule: DuePart[], pieces: Piece[]): Acco
   const { served: _served, startDate: _start, pause: _pause, ...rest } = item;
   return parts.map((x, i) => ({ ...(schedule.length > 1 ? rest : item), ...x.fields, id: partId(item.id, i + 1), amount: x.cents / 100, dueDate: x.dueDate }));
 }
-/** معرّف الحجز اللي انسجلت منه رسوم خدمة على الخيل (حضور، عدم حضور، إلغاء متأخر). */
-export const chargeBookingId = (c: Row) => String(c?.bookingId || "");
+/** معرّف الحجز اللي انسجلت منه رسوم خدمة على الخيل (حضور، عدم حضور، إلغاء متأخر)، والموعد المجدول بمعرّفه هو (`bookingIds` في فترة المالك). */
+export const chargeBookingId = (c: Row) => String(c?.bookingId || (c?.source === "scheduled" ? c.id : "") || "");
 /** An unpaid legacy dueDate is the opening boundary, never a guessed entry-date debt.
  *  إسطبلي (D-021): `owner` يحدد صاحب الكشف لخيل انتقلت ملكيته: بدونه المالك الحالي، ومعرّف مالك سابق يرجّع بنود فترته
  *  ودفعاته هو بس، و`ALL_OWNERS` الخيل كله. خيل بدون فترات ملاك سابقين: الثلاثة نفس الكشف بالضبط. */
@@ -529,15 +532,21 @@ export function accountRevision(s: State, h: Row) {
     hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
   return (hash >>> 0).toString(16);
 }
+/** إسطبلي (مراجعة الجولة السادسة، D-107): دورات الإيواء المحفوظة من بنود الكشف، مكان واحد لكل من يعيد بناءها (دفعة، وتصحيح، وإلغاء، وحفظ الخيل).
+ *  اختيار «لا يُسترد شيء» على شهر الخروج يبقى على دورته: كان يضيع مع إلغاء السند، فيسقط الشهر من الكشف (3,000 بدل 6,000). */
+export const cyclesOf = (h: Row, items: AccountItem[], fallback = (x: AccountItem) => ({ fee: Number(x.amount), policy: "full_month" })) => {
+  const saved = new Map(((h.accountCycles || []) as Row[]).map((c) => [String(c.dueDate), c]));
+  return items.filter((x) => x.kind === "boarding").map((x) => {
+    const dueDate = x.cycleKey || x.dueDate, exit = saved.get(dueDate)?.prepaidExit;
+    return { dueDate, amount: x.amount, baseFee: x.baseFee ?? fallback(x).fee, billingPolicy: x.billingPolicy || fallback(x).policy, ...(exit ? { prepaidExit: exit } : {}) };
+  });
+};
 /** Preserve legacy charges before removing a receipt; never infer debt from entry date. */
 export function preserveAccountCharges(s: State, h: Row, today: string) {
   const account = horseAccount(s, h, today, undefined, ALL_OWNERS);
   h.accountAnchor ||= h.dueDate;
   h.accountVersion = 1;
-  h.accountCycles = account.items.filter(x => x.kind === "boarding").map(x => ({
-    dueDate: x.cycleKey || x.dueDate, amount: x.amount, baseFee: x.baseFee ?? x.amount,
-    billingPolicy: x.billingPolicy || "full_month",
-  }));
+  h.accountCycles = cyclesOf(h, account.items);
   h.accountExtras = account.items.filter(x => x.kind === "expense").map(x => ({
     id: x.id, ...(x.expenseId ? { expenseId: x.expenseId } : {}),
     ...(x.incurredAt ? {incurredAt:x.incurredAt} : {}),
@@ -631,7 +640,14 @@ export function planPayment(
   // والكشف. كان السند يقول 2,900.00 والكشف 2,584.50، وفاتورة سُدّدت تأخذ دفعتَها خدمةٌ سُجّلت بعدها.
   if (!chosen && mode === "partial") for (const x of account.items.filter((x) => x.remaining > 0 && !targets.includes(x))) allocate(x);
   const kept = original && keptAllocations(account.items, original, data, amount);
-  if (kept) { allocations.splice(0, allocations.length, ...kept); left = cents(amount) - kept.reduce((n, x) => n + cents(x.amount), 0); }
+  if (kept) {
+    allocations.splice(0, allocations.length, ...kept); left = cents(amount) - kept.reduce((n, x) => n + cents(x.amount), 0);
+    // وتصحيح سند حُفظ قبل خدمات سُجّلت بعده: ما زاد عن توزيعه يغطيها كذلك، فتبقى المقدّمة رقمًا واحدًا (2,584.50 لا 2,900.00).
+    if (!chosen && mode === "partial") for (const x of account.items) {
+      const used = kept.reduce((n, k) => n + (k.id === x.id ? cents(k.amount) : 0), 0);
+      allocate({ ...x, remaining: (cents(x.remaining) - used) / 100 });
+    }
+  }
   return {
     account,
     amount,

@@ -194,7 +194,9 @@ function keepSharesOf(s: State, h: Row, items: AccountItem[], day: string, horiz
 }
 
 /** فترة المالك القديم اللي تنحفظ على الخيل وقت النقل. `null`: ما له شي على الخيل (لا بند ولا حجز)، فما تنحفظ فترة. */
-export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferChoice, day: string, now: string, by: { uid: string; displayName?: string }, requestId: string) {
+export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferChoice, day: string, now: string, by: { uid: string; displayName?: string }, requestId: string,
+  /** لم يُسأل أحد عن الاختيار (لا مبلغ ولا حجز): الموعد المعلّق قبل النقل يبقى على صاحب يومه. */
+  unasked = false) {
   if (isPrivateHorse(old)) return null;
   const horizon = statementHorizon(s, old, day);
   const account = horseAccount(s, old, day, horizon), mine = wholeItems(account.items);
@@ -212,7 +214,11 @@ export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferCho
       ...(x.expenseId ? { expenseId: x.expenseId } : {}), ...(x.cycleKey ? { cycleKey: x.cycleKey } : {}) };
   }).filter((x) => cents(x.amount) > 0);
   const kept = bookingsKeptByPrevious(s, old);
-  const bookingIds = choice === "keep" ? transferBookings(s, old.id).map((b) => String(b.id)).filter((x) => !kept.has(x)) : [];
+  // إسطبلي (مراجعة الجولة السادسة، حكم محمد): موعد خدمة مجدولة قبل يوم النقل لم يُحسم بعد (ينتظر التأكيد، أو «لم تتم» وقد يُصحَّح، أو يغطيه تسجيل يدوي قد يُلغى) بلا مبلغ اليوم، فلا بند له
+  // يُحفظ: يُحفظ معرّفه مع الحجوزات الباقية، فرسومه على المالك القديم لما يتأكد. كانت تقع على الجديد.
+  const appointments = choice === "keep" || unasked ? ((old.serviceCharges || []) as Row[]).filter((c) => c.source === "scheduled" && c.billing === "per_use" &&
+    (c.pending || c.cancelled || (c.coveredBy && !cents(c.amount))) && String(c.scheduledFor || c.date) < day).map((c) => String(c.id)) : [];
+  const bookingIds = [...(choice === "keep" ? transferBookings(s, old.id).map((b) => String(b.id)) : []), ...appointments].filter((x) => !kept.has(x));
   const paidBefore = account.receipts.length > 0;
   if (!items.length && !bookingIds.length && !paidBefore) return null;
   return { ownerId: String(old.ownerId ?? ""), ownerName: String(old.ownerName || ""), until: dayBefore(day), from: day, choice,

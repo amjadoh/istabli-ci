@@ -287,8 +287,10 @@ async function save(blob: Blob, name: string): Promise<string> {
     return deliverFile(name, BRAND.latinName, {
       exists: (path) => Filesystem.stat({ path, directory: Directory.Documents }).then(() => true, () => false),
       keep: (path) => Filesystem.writeFile({ path, data: base64, directory: Directory.Documents, recursive: true }),
-      share: async () => {
-        const file = await Filesystem.writeFile({ ...sharedFile(name), data: base64, directory: Directory.Cache });
+      share: async (kept) => {
+        // مجلد لكل عملية مشاركة: كشفان باسم واحد (مالكان متطابقا الاسم) لا يقع أحدهما على الآخر، فالرابط الأول لا يقرأ كشف الثاني؛ والاسم عند المستلم كما هو.
+        const name = crypto.randomUUID() + "/" + kept;
+        const file = await Filesystem.writeFile({ recursive: true, ...sharedFile(name), data: base64, directory: Directory.Cache });
         await Share.share({ title: t("reportMonth",{month:BRAND.name}), files: [file.uri] });
       },
     });

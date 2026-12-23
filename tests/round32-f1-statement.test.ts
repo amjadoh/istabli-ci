@@ -37,7 +37,7 @@ test("A-17: منتقي الكشف للإدارة والموظف ومالك ال�
   s.horses = [horse("a", "o1"), horse("b", "o1"), horse("c", "o2"), horse("p", "o1", { status: "private" })];
   assert.deepEqual(statementHorses(s, s.horses[0]).map((h) => h.id), ["a", "b"]);
   assert.deepEqual(statementHorses(s, s.horses[2]).map((h) => h.id), ["c"]);
-  assert.match(app, /const siblings = statementHorses\(s, accountHorse\);/);
+  assert.match(app, /const siblings = statementHorses\(s, accountHorse, accountViewed\);/);
   assert.match(app, /\{siblings\.length > 1 &&/);
   assert.doesNotMatch(app, /\{ownerId && s\.horses\.filter\(h => h\.ownerId === ownerId && !isPrivateHorse\(h\)\)\.length > 1/);
 });

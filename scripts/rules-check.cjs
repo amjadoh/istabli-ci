@@ -98,7 +98,7 @@ async function main(){
   await assertFails(getDoc(doc(otherDB,S+'users/other/staffAlerts/page')));
   await assertFails(getDocs(query(employeeInbox,where('kind','==','page_rejected'))));
   // D-128 (P-058 وP-031): إشعار دعوة الموظف وإلغائه الرسوم لمالك الإسطبل ونائبه؛ لا يقرؤهما موظف كان نائبًا.
-  for(const kind of ['employee_invite','employee_waiver','page_hidden','invite_used' /* D-131 */]){
+  for(const kind of ['employee_invite','employee_waiver','page_hidden','stable_suspended','invite_used' /* D-131 */]){
     await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),S+'users/other/staffAlerts/'+kind),{read:false,kind,createdAt:'2026-10-18T12:00:00Z'}));
     await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),S+'users/staff/staffAlerts/'+kind),{read:false,kind,createdAt:'2026-10-18T12:00:00Z'}));
     await assertFails(getDoc(doc(otherDB,S+'users/other/staffAlerts/'+kind)));

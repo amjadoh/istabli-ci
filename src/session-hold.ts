@@ -12,3 +12,5 @@ export function holdsScreen(
   if (!next.actor) return !!next.recovering && next.recovering === shown.who;
   return next.actor.dataReady === false && next.who === shown.who && next.actor.role === shown.actor.role && next.actor.ownerRecordId === shown.actor.ownerRecordId;
 }
+/** حفظ انتظر عودة البيانات يُرسل لما كُتب له وحده: «حساب|إسطبل» نفسه قبل الانتظار وبعده. */
+export const savesTo = (before: string | undefined, after: string | undefined) => !!before && before === after;

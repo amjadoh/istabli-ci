@@ -153,6 +153,17 @@ export function returnFeedPortions(
       p.valueCents < 0
     )
       throw new Error("تعذر ربط تصحيح التغذية بالدفعة الأصلية");
+    // إسطبلي (مراجعة الجولة السادسة): كمية سُعّرت بعد صرفها من دفعة بلا سعر تعود دفعةً مسعّرة مستقلة. كانت تعود للدفعة نفسها وهي «بلا سعر»، فيُطلب سعرها
+    // مرة ثانية بعد صرفها (32 بدل 16).
+    if (b.unvalued && !p.unvalued) {
+      b.quantity = precision(b.quantity - p.quantity);
+      b.valueCents = Math.max(0, b.valueCents - p.valueCents);
+      if (!(b.quantity > 0)) batches.splice(batches.indexOf(b), 1);
+      const id = b.id + "_priced", own = batches.find((x) => x.id === id);
+      if (own) { own.quantity = precision(own.quantity + p.quantity); own.remaining = precision(own.remaining + p.quantity); own.valueCents += p.valueCents; own.remainingCents += p.valueCents; }
+      else batches.push({ id, receivedAt: b.receivedAt, quantity: p.quantity, remaining: p.quantity, valueCents: p.valueCents, remainingCents: p.valueCents });
+      continue;
+    }
     b.remaining = precision(b.remaining + p.quantity);
     b.remainingCents += p.valueCents;
   }

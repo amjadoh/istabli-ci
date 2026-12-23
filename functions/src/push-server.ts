@@ -214,7 +214,7 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     // إسطبلي (D-127): سؤال الزائر والرد عليه محفوظان بنوعي البلاغ وحلّه مع inquiry، وإشعارهما بعنوان السؤال والرد لا البلاغ.
     const kind = (row?.inquiry && row.kind === "feedback_resolved" ? "feedback_answered" : row?.inquiry && row.kind === "app_feedback" ? "inquiry_new" : row?.kind) as PushKind;
     if (!row || row.userId !== event.params.uid || !STORED_ALERTS.has(kind)) return;
-    await notify({kind,...(["page_rejected","page_hidden"].includes(row.kind) && row.reason ? {reason:String(row.reason)} : {}),stableId:event.params.sid,recipientId:event.params.uid,entityId:event.params.id},
+    await notify({kind,...(["page_rejected","page_hidden","stable_suspended"].includes(row.kind) && row.reason ? {reason:String(row.reason)} : {}),stableId:event.params.sid,recipientId:event.params.uid,entityId:event.params.id},
       event.id,Infinity,event.time);
   });
   const inviteAcceptedPush=onDocumentUpdated({...opt,document:"invites/{id}"},async event=>{

@@ -118,7 +118,7 @@ import { afterWindows, closeTopWindow, countsAsTyped, keepWindow, pageTyped, win
 import { backStep } from "./back-step";
 import { appLinkPath, openInvite } from "./app-link";
 import { shareOrigin } from "./layer-links";
-import { holdsScreen } from "./session-hold";
+import { holdsScreen, savesTo } from "./session-hold";
 import { OFFLINE_TEXT } from "./error-text";
 import { errorOrigin, leftOrigin, originGone } from "./error-origin";
 import { LayerRoutes, ReportSheet } from "./layers-ui";
@@ -144,7 +144,7 @@ import { tourSteps, tourAudience, needsTour, markTourSeen, tourWaits, TOUR_VERSI
 import { HorseAccount, HorseCardAccountActions, LeaveAsk, ReceiptDetails, canRecordPayment, statementExportOwner, statementHorses } from "./account-ui";
 import { FeedbackLauncher, FeedbackPanel } from "./feedback";
 import { HelpPanel } from "./help";
-import { cycleDueDate, paymentTiming, hasReceipts } from "../functions/src/accounts";
+import { cycleDueDate, paymentTiming, hasReceipts, ownerViews } from "../functions/src/accounts";
 import { ownerReceiptSummary, receiptCash, visitorCash } from "../functions/src/receipt-cash";
 import { FINANCE } from "./i18n/finance";
 import { isPrivateHorse } from "../functions/src/services";
@@ -360,6 +360,8 @@ function AppScreens() {
     [accountHorseId, setAccountHorseId] = useState<string | null>(null),
     // إسطبلي (الجولة ٣٢، A-01 وB-27): الكشف يُفتح على الكشف أو على نموذج الدفعة، وفي نموذج الدفعة مدخلات لم تُحفظ، وسؤال الترك
     // ("" للإغلاق، أو معرّف خيل اختاره المنتقي).
+    /** مالك سابق فُتح كشفه من صفه (وإلا مالك الخيل الحالي). */
+    [accountOwner, setAccountOwner] = useState<string | undefined>(undefined),
     [accountView, setAccountView] = useState<"statement" | "pay">("statement"),
     [savedReceipt, setSavedReceipt] = useState<string | null>(null),
     [accountDirty, setAccountDirty] = useState(false),
@@ -421,7 +423,11 @@ function AppScreens() {
   const holding = useRef(false), whenSettled = useRef<(() => void)[]>([]);
   const settled = async () => {
     if (!navigator.onLine) throw new Error(OFFLINE_TEXT);
-    if (holding.current) await new Promise<void>((resolve) => { whenSettled.current.push(resolve); setTimeout(resolve, 8000); });
+    if (!holding.current) return;
+    const who = shownReady.current?.who;
+    await new Promise<void>((resolve) => { whenSettled.current.push(resolve); setTimeout(resolve, 8000); });
+    // انتهى الانتظار بخروج الحساب أو بفتح إسطبل آخر: الأمر كُتب للأول، فلا يُرسل للثاني.
+    if (!savesTo(who, shownReady.current?.who)) throw new Error(message("waitUntilYourAccountDetailsFinishUpdating"));
   };
   const execute: typeof realExecute = previewing ? async () => { throw new Error(PREVIEW_BLOCKED); } : async (command) => { await settled(); return realExecute(command); };
   const member: typeof realMember = previewing ? async () => { throw new Error(PREVIEW_BLOCKED); } : async (...args) => { await settled(); return realMember(...args); };
@@ -1626,11 +1632,12 @@ function AppScreens() {
   }, [a?.uid, a?.dataReady, stables.current, releaseOpen, tourOpen, route.name]);
   // إسطبلي (الجولة ٣٢، A-01، الصف 101): الكشف المفتوح من بطاقة الخيل يحفظ البطاقة، وإغلاقه يعيد فتحها.
   const accountReturn = useRef<string | null>(null);
-  const collect = (h: Row, open: { fromCard?: boolean; view?: "statement" | "pay" } = {}) => {
+  const collect = (h: Row, open: { fromCard?: boolean; view?: "statement" | "pay"; owner?: string } = {}) => {
     accountReturn.current = open.fromCard ? h.id : null;
     setDetail(null);
     setAccountView(open.view || "statement"); setSavedReceipt(null);
     setAccountDirty(false); setAccountLeave(null);
+    setAccountOwner(open.owner && open.owner !== String(h.ownerId ?? "") ? open.owner : undefined);
     setAccountHorseId(h.id);
   };
   /** إغلاق الكشف: يسأل «تجاهل ما كتبته؟» إن كان في نموذج الدفعة مدخلات، ويعيد البطاقة التي فُتح منها. */
@@ -1668,7 +1675,7 @@ function AppScreens() {
     const shown = s.horses.filter((h) => h.status !== "archived");
     const horse = shown.find((h) => h.status !== "private") || shown[0];
     if (step.action === "horse-detail" && horse) horseDetail(horse);
-    if (step.action === "account" && horse && horse.status !== "private") { accountReturn.current = null; setAccountView("statement"); setAccountHorseId(horse.id); }
+    if (step.action === "account" && horse && horse.status !== "private") { accountReturn.current = null; setAccountView("statement"); setAccountOwner(undefined); setAccountHorseId(horse.id); }
     if (step.action === "account-menu") setAccountMenuOpen(true);
   };
   const appUpdates=useAppUpdate();
@@ -2094,7 +2101,7 @@ function AppScreens() {
                     <TodayActions followUp={followUp}
                       stockItems={urgentStock.map(item => ({ id:item.id, name:item.name,
                         message:item.currentStock <= 0 ? message("outOfStock") : item.currentStock <= item.minThreshold ? message("alertLevelReached") : message("insufficientForToday") }))}
-                      onHorse={id => { const horse = s.horses.find(row => row.id === id); if (horse) collect(horse); }}
+                      onHorse={(id, owner) => { const horse = s.horses.find(row => row.id === id); if (horse) collect(horse, { owner }); }}
                       onInventory={id => { go("inventory"); setStockItem(id); }}
                       onRequests={() => go("requests")} />
                   </details>
@@ -2573,7 +2580,7 @@ function AppScreens() {
                   </section>}
                 {incomeTab === "pending"
                   ? [...statements, ...transferredDues].filter(row => [row.horse.name,row.ownerName].some(text => String(text || "").includes(search)) && (!lateOnly || !isStaff || row.late > 0))
-                    .map(row => <CollectionCard key={row.horse.id + ":" + (row.previous ? row.ownerName : "")} row={row} owner={!!ownerId} open={ownerId && row.previous ? undefined : () => collect(row.horse)} />)
+                    .map(row => <CollectionCard key={row.horse.id + ":" + (row.previous ? row.ownerName : "")} row={row} owner={!!ownerId} open={ownerId && row.previous ? undefined : () => collect(row.horse, { owner: row.ownerKey })} />)
                   : (() => {
                     const received = receiptCash(s).filter((i) => businessDay(i.collectedAt).slice(0, 7) === month && i.status !== "pending" && i.status !== "void");
                     const rows = filtered(received, ["horseName", "ownerName"]).slice().reverse().map((i) => (
@@ -2581,7 +2588,7 @@ function AppScreens() {
                       <ReceiptDetails receipt={i} key={i.id} showHorse>
                         {a?.role === "admin" && !i.cashAdjustment && <Button kind="outline" onClick={() => {
                           const horse = s.horses.find(h => h.id === i.horseId);
-                          if (horse) collect(horse);
+                          if (horse) collect(horse, { owner: String(i.ownerId || "") });
                         }}>{FINANCE.ownerStatement}</Button>}
                       </ReceiptDetails>
                     ));
@@ -3289,8 +3296,9 @@ function AppScreens() {
       )}
       {accountHorseId && s.horses.some((h) => h.id === accountHorseId) && (() => {
         const accountHorse = s.horses.find((h) => h.id === accountHorseId)!;
-        const siblings = statementHorses(s, accountHorse);
-        const exportOwner = statementExportOwner(a, accountHorse);
+        const accountViewed = isStaff && accountOwner && ownerViews(s, accountHorse).some((x) => x.id === accountOwner) ? accountOwner : undefined;
+        const siblings = statementHorses(s, accountHorse, accountViewed);
+        const exportOwner = statementExportOwner(a, accountHorse, accountViewed);
         return (
         <Modal
           // إسطبلي (الجولة ٣٢، A-08، الصف 157): عنوان النافذة «كشف الحساب والدفعات» كاسم أزرارها.
@@ -3312,6 +3320,7 @@ function AppScreens() {
             // إسطبلي (الجولة ٣٢، B-21): التصدير لمالك الخيل، ولمالك الإسطبل ونائبه بمالك الخيل المفتوح والموظف (D-128، P-038).
             onExport={exportOwner ? (format, all, internal) => runExport(() => exportStatement(s,exportOwner,today(),format,all ? undefined : accountHorseId,internal)) : undefined}
             stableExport={isStaff}
+            owner={accountViewed}
             exportScope={ownerId ? "mine" : "owner"}
             // السند في المفتاح: إن أُعيد رسم النافذة قبل وصول رد الحفظ تُفتح بعده على السند، لا على نموذج دفعة فارغ (دفعة ثانية بالخطأ).
             key={accountHorseId + ":" + (savedReceipt || "")}

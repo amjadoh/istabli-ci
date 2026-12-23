@@ -1,11 +1,12 @@
 import { direction as interfaceDirection } from "./i18n";
 import { windowsSaved } from "./open-windows";
+import { termsDraftAfterSave } from "./app-rules";
 import { t } from "./i18n";
 // إسطبلي: شروط وأحكام الإسطبل في الواجهة.
 // - TermsConsent: قبل طلب الإيواء أو الحجز أو قبول دعوة المالك. مربع غير مؤشَّر، والنص كاملاً قدّام العين قبل الموافقة.
 // - TermsEditor: مدير الإسطبل يكتب النوعين (بنموذج جاهز يعدّله) ويرى سجل الموافقات.
 // - TermsPublic: في صفحة الإسطبل العامة.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BRAND } from "./brand";
 import { errorText } from "./service";
 import { stableTerms, saveStableTerms, termsAcceptances, type StableTerms, type TermsAcceptance } from "./layer-service";
@@ -84,7 +85,13 @@ export function TermsEditor({ dueTiming = "" }: { dueTiming?: Parameters<typeof 
   const [terms, setTerms] = useState<StableTerms | null>(null), [draft, setDraft] = useState<Record<TermsKind, string>>({ boarding: "", visit: "" });
   const [busy, setBusy] = useState(""), [error, setError] = useState(""), [done, setDone] = useState("");
   const [log, setLog] = useState<TermsAcceptance[] | null>(null);
-  const load = async () => { const next = await stableTerms(); setTerms(next); setDraft({ boarding: next.boarding.text, visit: next.visit.text }); };
+  const written = useRef(draft);
+  written.current = draft;
+  const load = async (saved?: TermsKind) => {
+    const next = await stableTerms();
+    setTerms(next); setDraft((shown) => saved ? termsDraftAfterSave(shown, next, saved) : { boarding: next.boarding.text, visit: next.visit.text });
+    return next;
+  };
   useEffect(() => { load().catch((e) => setError(errorText(e))); }, []);
   if (!terms) return error ? <p className="notice" role="alert">{error}</p> : <p className="muted" role="status">{t("loading")}</p>;
   const save = async (kind: TermsKind) => {
@@ -92,8 +99,9 @@ export function TermsEditor({ dueTiming = "" }: { dueTiming?: Parameters<typeof 
     setBusy(kind); setError(""); setDone("");
     try {
       const result = await saveStableTerms(kind, draft[kind]);
-      await load();
-      windowsSaved();
+      const next = await load(kind), other = kind === "boarding" ? "visit" : "boarding";
+      // مسودة النوع الآخر لم تُحفظ: إغلاق النافذة ما زال يسأل عنها.
+      if (written.current[other].trim() === next[other].text) windowsSaved();
       setDone(!result.changed ? t("textUnchanged") : draft[kind].trim() ? t("termsuiText3", {value1: TERMS_LABEL[kind], value2: displayNumber(result.version)}) : t("termsuiText2", {value1: TERMS_LABEL[kind]}));
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   };

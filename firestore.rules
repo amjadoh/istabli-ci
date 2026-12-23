@@ -214,7 +214,7 @@ service cloud.firestore {
         // النوعان منفصلان: من كان موظفًا وصار مالك خيل أو زائرًا لا يقرأ تنبيهات الإدارة القديمة في صندوقه.
         function memberAlert(kind) { return kind in ['app_update', 'management_message', 'feedback_resolved', 'request_update']; }
         function staffAlert(kind) { return memberAlert(kind) || kind in ['stock_low', 'stock_empty', 'collection_due', 'staff_request']; }
-        function managerOnlyAlert(kind) { return kind in ['app_feedback', 'month_reclose', 'page_approved', 'page_rejected', 'page_hidden', 'invite_used', 'employee_invite', 'employee_waiver']; }
+        function managerOnlyAlert(kind) { return kind in ['app_feedback', 'month_reclose', 'page_approved', 'page_rejected', 'page_hidden', 'stable_suspended', 'invite_used', 'employee_invite', 'employee_waiver']; }
         allow get: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && !managerOnlyAlert(resource.data.get('kind', ''))) || memberAlert(resource.data.kind));
         // استعلام الموظف يحدد الأنواع المسموحة، فلا يقرأ تنبيه إدارة قديم بعد تغيّر عضويته.
         allow list: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && staffAlert(resource.data.kind)) || memberAlert(resource.data.kind));

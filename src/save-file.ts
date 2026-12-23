@@ -7,8 +7,8 @@ export type FileOutput = {
   keep: (path: string) => Promise<unknown>;
   /** هل في المجلد ملف بهذا الاسم؟ */
   exists?: (path: string) => Promise<boolean>;
-  /** يفتح ورقة المشاركة. يرمي إن أُغلقت بلا اختيار. */
-  share: () => Promise<unknown>;
+  /** يفتح ورقة المشاركة بالاسم الذي حُفظ به الملف. يرمي إن أُغلقت بلا اختيار. */
+  share: (name: string) => Promise<unknown>;
 };
 /** يحفظ ويشارك، ويعيد نص النتيجة للمستخدم. لا يقول «حُفظ» إلا بعد كتابة الملف، ويرمي إن لم يُحفظ ولم يُشارك. */
 export async function deliverFile(name: string, folder: string, io: FileOutput, stamp = () => new Date().toISOString().slice(11, 19).replaceAll(":", "")) {
@@ -21,7 +21,7 @@ export async function deliverFile(name: string, folder: string, io: FileOutput, 
     if (await io.exists?.(`${folder}/${file}`).catch(() => false)) continue;
     try { await io.keep(`${folder}/${file}`); kept = file; break; } catch { /* المحاولة التالية، ثم المشاركة. */ }
   }
-  const shared = await io.share().then(() => true, () => false);
+  const shared = await io.share(kept || name).then(() => true, () => false);
   if (kept) return t("fileSavedIn", { folder, name: kept });
   if (shared) return t("fileShared");
   throw new Error(t("fileNotSaved"));

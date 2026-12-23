@@ -34,6 +34,8 @@ export const pushCopy = {
   page_rejected: ["لم تُقبل الصفحة العامة للإسطبل", "افتح الإشعارات لقراءة السبب.", "notifications"],
   // إسطبلي (D-131): إدارة المنصة أخفت الصفحة العامة: لمالك الإسطبل ونائبه بالسبب، مثل الرفض.
   page_hidden: ["أُخفيت الصفحة العامة للإسطبل", "افتح الإشعارات لقراءة السبب.", "notifications"],
+  // إسطبلي (P-079، D-131): إيقاف المنصة للإسطبل، بالسبب كذلك.
+  stable_suspended: ["أُوقف الإسطبل مؤقتًا", "افتح الإشعارات لقراءة السبب.", "notifications"],
   // إسطبلي (D-128): دعوة أنشأها موظف، ورسوم عدم حضور ألغاها موظف، لمالك الإسطبل ونائبه.
   employee_invite: ["دعوة جديدة أنشأها موظف", "افتح الإشعارات للاطلاع على التفاصيل.", "notifications"],
   employee_waiver: ["ألغى موظف رسوم عدم الحضور", "افتح الإشعارات للاطلاع على التفاصيل.", "notifications"],
@@ -102,7 +104,7 @@ export function pushRecipients(event: PushEvent, members: Row[]) {
     if (event.ownerId && ["booking_moved","booking_confirmed","booking_rejected","booking_cancelled","fee_waived","appointment","arrears","boarding_offer","boarding_approved","boarding_rejected"].includes(event.kind) && ["owner","viewer"].includes(u.role)) return (u.ownerRecordId || u.id) === event.ownerId;
     if (event.recipientId && u.id !== event.recipientId) return false;
     if (["stock_empty","stock_low","collection_due"].includes(event.kind)) return !!event.recipientId && ["admin","employee"].includes(u.role);
-    if (["app_feedback","inquiry_new","month_reclose","page_approved","page_rejected","page_hidden","employee_invite","employee_waiver"].includes(event.kind)) return !!event.recipientId && u.role === "admin";
+    if (["app_feedback","inquiry_new","month_reclose","page_approved","page_rejected","page_hidden","stable_suspended","employee_invite","employee_waiver"].includes(event.kind)) return !!event.recipientId && u.role === "admin";
     if (["management_message","feedback_answered","feedback_resolved"].includes(event.kind)) return !!event.recipientId && ["admin","employee","owner","viewer","visitor"].includes(u.role);
     if (["boarding_offer","boarding_rejected","boarding_approved"].includes(event.kind))
       return ["owner","viewer","visitor"].includes(u.role) && (u.ownerRecordId || u.id) === event.ownerId &&
@@ -208,6 +210,10 @@ const englishPushCopy = {
     "Your stable's public page was hidden",
     "Open Notifications to read the reason."
   ],
+  "stable_suspended": [
+    "Your stable was temporarily suspended",
+    "Open Notifications to read the reason."
+  ],
   "page_rejected": [
     "Your stable's public page was not approved",
     "Open Notifications to read the reason."
@@ -260,7 +266,7 @@ function eventDetailBody(event: PushEvent, language: "ar"|"en") {
     const [ar, english] = MEMBER_TYPE[event.memberRole || ""] || ["", ""];
     return event.bookerName && ar ? (en ? event.bookerName + " joined as " + english + "." : "انضم " + event.bookerName + ". نوع العضوية: " + ar + ".") : "";
   }
-  if (kind === "page_rejected" || kind === "page_hidden") return reason && (en ? "Reason: " : "السبب: ") + reason;
+  if (["page_rejected", "page_hidden", "stable_suspended"].includes(kind)) return reason && (en ? "Reason: " : "السبب: ") + reason;
   if (event.timingChange) return horse && (en ? "Horse: " + horse + "." : "الخيل: «" + horse + "».");
   if (event.serviceAddition) return service && horse && (en ? service + " for " + horse + "." : "خدمة " + service + " للخيل «" + horse + "».");
   if (kind.startsWith("boarding_")) return horse && (en ? "Boarding request for " + horse + "." : "طلب إيواء الخيل «" + horse + "».");
@@ -312,7 +318,7 @@ export function pushMessage(event: PushEvent, userId: string, tag: string, ttl =
     android:{priority:"high" as const, ttl, notification:{tag}}};
 }
 /** إشعارات مصدرها تنبيه محفوظ أصلًا (staffAlerts): تُرسل بعد حفظه. */
-export const STORED_ALERTS: ReadonlySet<PushKind> = new Set<PushKind>(["app_feedback","inquiry_new","management_message","stock_low","stock_empty","collection_due","month_reclose","page_approved","page_rejected","page_hidden","employee_invite","employee_waiver","feedback_answered","feedback_resolved"]);
+export const STORED_ALERTS: ReadonlySet<PushKind> = new Set<PushKind>(["app_feedback","inquiry_new","management_message","stock_low","stock_empty","collection_due","month_reclose","page_approved","page_rejected","page_hidden","stable_suspended","employee_invite","employee_waiver","feedback_answered","feedback_resolved"]);
 export type PushTransport = (token: string, message: ReturnType<typeof pushMessage>) => Promise<void>;
 export async function deliverDevice(token: string, message: ReturnType<typeof pushMessage>, send: PushTransport) {
   try { await send(token,message); return "sent"; }

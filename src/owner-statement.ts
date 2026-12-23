@@ -90,10 +90,12 @@ export function horseStatement(state: State, horse: Row, day: string, account?: 
  */
 function duesNextMonth(state: State, horse: Row, day: string, owner?: string) {
   const monthEnd = endOfMonth(day), nextEnd = endOfMonth(nextMonth(day.slice(0, 7) + "-01"));
-  return upcomingDues(horseAccount(state, horse, day, nextEnd, owner).items, monthEnd).filter((due) => due.date <= nextEnd);
+  // الوقوع بتاريخ اليوم: فاتورة 28/12 مسجلة يوم 23/12 لم تقع بعد، فليست في «مستحق ديسمبر» ومكانها هنا بموعدها 1/1. كانت تختفي من الاثنين.
+  return upcomingDues(horseAccount(state, horse, day, nextEnd, owner).items, day).filter((due) => due.date > monthEnd && due.date <= nextEnd);
 }
 
-export type HorseStatement = ReturnType<typeof horseStatement>;
+/** `ownerKey`: صاحب الصف حين يكون مالكًا سابقًا، فيُفتح كشفه هو ويُصدَّر. */
+export type HorseStatement = ReturnType<typeof horseStatement> & { ownerKey?: string };
 /** إسطبلي (الجولة ٢٧، إصلاح البند ٣): «المتبقي على الخيل» في قائمة الملاك = المتأخر + المستحق اليوم على خيل المالك، كالكشف و«المتبقي على الملاك». القادم لا يدخل.
  *  إسطبلي (الجولة الخامسة، البند 14، D-021): ومعه ما بقي عليه من خيل انتقلت إلى غيره («يبقى على المالك القديم»). */
 export function ownerOutstanding(state: State, ownerId: string, day: string) {
@@ -108,7 +110,7 @@ export function ownerOutstanding(state: State, ownerId: string, day: string) {
 export function collectionStatements(state: State, day: string) {
   // إسطبلي (الجولة الخامسة، البند 14): وكشف كل مالك سابق بقي له أو عليه مبلغ من الخيل، سطر باسمه («ملاك متأخرون» في الدفعات المستلمة).
   return state.horses.filter(h => !isPrivateHorse(h)).flatMap(h => ownerViews(state, h).map((view): HorseStatement => view.key
-    ? { ...horseStatement(state, h, day, undefined, view.key), ownerName: view.name, previous: true } : horseStatement(state, h, day)))
+    ? { ...horseStatement(state, h, day, undefined, view.key), ownerName: view.name, previous: true, ownerKey: view.key } : horseStatement(state, h, day)))
     .filter(row => (!row.previous && row.horse.status !== "archived") || row.balance > 0 || row.credit > 0);
 }
 /** إسطبلي (الجولة الخامسة، البند 14): ما بقي على المالك السابق من خيله المنتقلة، من كشفه المحفوظ في سجل نشاطه (لا يقرأ وثيقة الخيل)، لبطاقة رئيسيته

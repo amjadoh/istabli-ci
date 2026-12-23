@@ -1,7 +1,7 @@
 import { groupDues, upcomingDues, type DatedDue } from "./upcoming-dues";
 import { date, money, type Row, type State } from "./domain";
 import { horseAccount, incurredExpense, ownerViews, type AccountItem } from "./accounts";
-import { visitorBalance } from "./services";
+import { visitorBalanceAt } from "./services";
 import { receiptCash, activeReceipt } from "./receipt-cash";
 import { visitorCash } from "./receipt-cash";
 import { businessDay } from "./dates";
@@ -169,7 +169,7 @@ export function operationalFollowUp(state: State, today: string, role = "admin")
   for (const key of Object.keys(receivables) as (keyof typeof receivables)[]) receivables[key] = money(receivables[key]);
   receivables.total = money(receivables.boarding + receivables.extras);
   // المستحق على الزوار الآن (رسوم مسجلة لم تُسدَّد)؛ حجز مؤكد لم يحن موعده ليس مستحقًا (D-127).
-  const visitorsDue = sum((state.visitorAccounts || []).map(account => visitorBalance(account).balance));
+  const visitorsDue = sum((state.visitorAccounts || []).map(account => visitorBalanceAt(account, today).balance));
   for (const rows of Object.values(collections)) rows.sort((a, b) => a.oldestDueDate.localeCompare(b.oldestDueDate) || a.horseId.localeCompare(b.horseId));
 
   for (const horse of state.horses.filter(h => horsePresentOn(h, today))) {

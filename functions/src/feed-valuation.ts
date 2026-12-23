@@ -264,6 +264,8 @@ export function correctFeedBatch(
   }
   let allocatedQuantity = 0,
     allocatedCents = 0;
+  // قيمة ما خرج من الدفعة بلا صرف منسوب (جرد، أو عجز سدّته) قبل التصحيح.
+  const otherBefore = oldCents - batch.remainingCents - active.reduce((n, x) => n + x.part.valueCents, 0);
   const activeQuantity = stockPrecision(
     active.reduce((n, x) => n + x.part.quantity, 0),
   );
@@ -311,5 +313,7 @@ export function correctFeedBatch(
     correctionId,
     settlementDate: today,
     otherConsumedCents: cents - newRemainingCents - allocatedCents,
+    // إسطبلي (مراجعة الجولة السادسة، حكم محمد): ما تغيّر من تلك القيمة يدخل «فرق الجرد» في شهر التصحيح، فتبقى المعادلة: افتتاحي + مشتريات − مصروف ± فرق = متوفر.
+    absorbedCents: cents - newRemainingCents - allocatedCents - otherBefore,
   };
 }

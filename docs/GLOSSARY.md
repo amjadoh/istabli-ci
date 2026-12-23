@@ -114,7 +114,7 @@
 | المتوفر | الكمية في المخزن | In stock | D-053 |
 | حد التنبيه | — | Alert level | — |
 | يكفي … يوم (لين {التاريخ}) / نفد | الاثنين مع بعض، مثال «يكفي 12 يومًا (حتى 2 يناير)». «متوفر حتى» لحالها ما تنستعمل | Lasts … days (until {date}) / Out of stock | D-061 |
-| الصرف التلقائي / صرف يدوي / جرد المخزون / فرق الجرد | — | Automatic use / Manual use / Count stock / Count difference | — |
+| الصرف التلقائي / صرف يدوي / جرد المخزون / فرق الجرد | «فرق الجرد» يضم فرق تصحيح شراء بعد الجرد، وفرق سعر شراء سدّ رصيد سالب (D-131) | Automatic use / Manual use / Count stock / Count difference | — |
 | صُرف من المخزون بلا سعر / تحديد السعر | كمية انصرفت وما لها سعر، فما ينحسب الصافي قبل تحديده | Stock used without a price / Set price | D-131 |
 | نقص في الجرد / زيادة في الجرد / جرد مطابق / تأكيد المتوفر | اسم الحركة في سجل الصنف | Count shortage / Count surplus / Count matched / Stock confirmed | D-131 |
 | مواعيد تغذية متخطاة | في بطاقة الخيل للإدارة والموظف | Skipped feeding dates | D-131 |
