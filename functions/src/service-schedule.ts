@@ -1,0 +1,101 @@
+import {ensure,type Row,type State} from "./domain";
+import {accountingStart} from "./accounting-boundary";
+import {refreshAccountBalance} from "./accounts";
+import {businessDay} from "./dates";
+import {horsePresentOn} from "./feeding";
+import {addDays,DAY_NAMES,MAX_SERVICE_CHARGES,slotStart,subscriptionPrice,validTime,weekday} from "./services";
+import {pausedOn} from "./service-pause";
+
+export type Schedule={mode:"auto"|"confirm";days:number[];time:string};
+export function readSchedule(input:any):Schedule|null {
+  if(!input)return null;
+  ensure(["auto","confirm"].includes(input.mode) && validTime(input.time) && Array.isArray(input.days)
+    && input.days.length>0 && input.days.length<=7 && input.days.every((d:unknown)=>Number.isInteger(d) && Number(d)>=0 && Number(d)<=6),"اختر أيام الخدمة وموعدها وطريقة متابعتها");
+  return {mode:input.mode,days:[...new Set<number>(input.days)].sort((a,b)=>a-b),time:input.time};
+}
+/** إسطبلي (D-012، قرار أمجد ٢١ ديسمبر): كل خدمة بالمرة عند مالك الخيل مكتوب عندها: «تنحسب حسب الجدول» (موعد آلي) أو «بعد التأكيد»
+ * (موعد بتأكيد الفريق، أو بلا موعد فتنحسب لما يسجّلها الفريق). الخدمة الشهرية الثابتة ما لها طريقة تأكيد. */
+export const chargeMode=(sub:Record<string,any>):"schedule"|"confirm"|null=>
+  sub.billing!=="per_use"?null:sub.schedule?.mode==="auto"?"schedule":"confirm";
+export const scheduleLabel=(s?:Schedule|null)=>s ? s.days.map(d=>DAY_NAMES[d]).join("، ")+" · "+s.time+" · "+
+  (s.mode==="auto"?"تُحسب بمرور الموعد ما لم يُسجّل أنها لم تتم":"تُحسب بعد تأكيد الفريق") : "";
+export function agreedSchedule(schedule:Schedule|null|undefined,instant:string){
+  if(!schedule)return {};
+  const today=businessDay(instant);
+  return {schedule:{...schedule},nextServiceDay:slotStart(today,schedule.time)<Date.parse(instant)?addDays(today,1):today};
+}
+
+/** إسطبلي (العطل 41، D-012 وD-131): جدول اشتراك الخيل، مسار واحد للموافقة على الطلب وللإضافة من بطاقة الخيل: يُحتسب من أول موعد بعد `instant`
+ *  (لا موعد مضى)، ولا يسبق تاريخ بدء الخدمة. كانت الإضافة من البطاقة تُحفظ بلا جدول فلا تُحتسب أبدًا. */
+export function subscribeSchedule(entry:Row,schedule:Schedule|null|undefined,instant:string,start=""){
+  delete entry.schedule;delete entry.nextServiceDay;delete entry.scheduleEndsAt;
+  Object.assign(entry,agreedSchedule(readSchedule(schedule),instant));
+  if(entry.nextServiceDay && start>entry.nextServiceDay)entry.nextServiceDay=start;
+}
+/** أول يوم يُسجَّل فيه موعد الخدمة لو اشترك الخيل فيها `instant`، لعرضه قبل الحفظ. */
+export function firstServiceDay(schedule:Schedule,instant:string,start=""){
+  let day=String(agreedSchedule(schedule,instant).nextServiceDay);
+  if(start>day)day=start;
+  while(!schedule.days.includes(weekday(day)))day=addDays(day,1);
+  return day;
+}
+/** خدمة لها جدول واشتراك الخيل فيها بلا جدول سارٍ: أُضيفت قبل إصلاح العطل 41، أو أُوقفت الخدمة ثم أُعيدت، أو وُضع لها الجدول بعد الاشتراك. */
+export const missingSchedule=(entry:Row,service?:Row)=>!!service?.schedule && service.active!==false && (!entry.schedule || !!entry.scheduleEndsAt);
+
+/** تسجيل يدوي قائم للخدمة نفسها على الخيل في اليوم نفسه. */
+const manualRecord=(horse:Row,serviceId:string,day:string)=>((horse.serviceCharges||[]) as Row[]).find(c=>c.source==="record" && !c.cancelled && c.serviceId===serviceId && businessDay(c.date)===day);
+/** مرات الموعد التي حُسبت بالتسجيل اليدوي الذي يغطيه (صفر لو أُلغي ذلك التسجيل)؛ «تمت» على الموعد يحسب ما زاد عنها وحده. */
+export const coveredQuantity=(horse:Row,record:Row)=>record.coveredBy ? Number(((horse.serviceCharges||[]) as Row[]).find(c=>c.id===record.coveredBy && !c.cancelled)?.quantity||0) : 0;
+
+/** تُستدعى داخل معاملة الإسطبل. لكل خيل وخدمة ويوم سجل واحد، ويبقى تاريخ التنفيذ مستقلًا عن تاريخ القيد. */
+export function recordDueServices(s:State,instant:string){
+  const today=businessDay(instant),start=accountingStart(s),now=Date.parse(instant);
+  for(const horse of s.horses){
+    let charged=false;
+    for(const sub of horse.services||[]){
+      const plan:Schedule|undefined=sub.schedule;
+      if(!plan || !sub.nextServiceDay)continue;
+      let day=String(sub.nextServiceDay);
+      if(start && day<start)day=start;
+      // لا تتقدم نقطة المتابعة قبل أن يُسجَّل الموعد أو يتبين أنه خارج أيام الاتفاق.
+      for(;day<=today;day=addDays(day,1)){
+        const at=slotStart(day,plan.time);
+        if(sub.scheduleEndsAt && at>=Date.parse(sub.scheduleEndsAt)){
+          delete sub.schedule;delete sub.nextServiceDay;delete sub.scheduleEndsAt;break;
+        }
+        if(at>now)break;
+        const price=subscriptionPrice(sub,day.slice(0,7));
+        if(price===null || !plan.days.includes(weekday(day)) || !horsePresentOn(horse,day))continue;
+        // إسطبلي (الجولة ٣٠، م٧-١): لا موعد للخدمة في أيام «إيقاف مؤقت».
+        if(pausedOn(sub,day))continue;
+        const records:Row[]=horse.serviceCharges ||= [];
+        const id="schedule_"+sub.serviceId+"_"+day;
+        if(records.some(c=>c.id===id))continue;
+        ensure(records.length<MAX_SERVICE_CHARGES,"اكتمل سجل خدمات الخيل؛ راجع الإدارة قبل تسجيل خدمة أخرى");
+        const pending=plan.mode==="confirm",perUse=sub.billing==="per_use";
+        const closed=s.financialPeriods.some(p=>p.closed && p.id===day.slice(0,7));
+        // إسطبلي (مراجعة الجولة السادسة، حكم محمد): جلسة سُجّلت يدويًا للخيل والخدمة واليوم قبل ربط الجدول تغطي موعده: منفّذ بالتسجيل الموجود ولا يُحتسب مرتين.
+        const manual=perUse ? manualRecord(horse,sub.serviceId,day) : undefined;
+        const row={id,source:"scheduled",serviceId:sub.serviceId,name:sub.name,unit:sub.unit||"",billing:sub.billing,
+          date:closed?today:day,scheduledFor:day,time:plan.time,mode:plan.mode,pending:pending && !manual,quantity:1,unitPrice:price,
+          amount:!pending && perUse && !manual?price:0,version:0,createdAt:instant,...(manual?{coveredBy:manual.id}:{})};
+        records.push(row);charged=true;
+        // عند بدء شهر جديد قد تنتظر الفترة السابقة الإغلاق قبل أول مزامنة. أضف الموعد إلى أساسها وحده.
+        if(day.slice(0,7)<today.slice(0,7) && !closed){
+          const period=s.financialPeriods.find(p=>!p.closed && p.id<=day.slice(0,7));
+          const prior=period?.basis?.horses?.find((h:Row)=>h.id===horse.id);
+          if(prior && !(prior.serviceCharges||[]).some((c:Row)=>c.id===id))(prior.serviceCharges ||= []).push({...row});
+        }
+      }
+      if(sub.schedule)sub.nextServiceDay=day;
+    }
+    if(charged){
+      horse.updatedAt=instant;
+      if(horse.accountVersion)refreshAccountBalance(s,horse,today,instant);
+    }
+  }
+}
+export function dayServices(s:State,day:string){
+  return s.horses.flatMap(horse=>(horse.serviceCharges||[]).filter((r:Row)=>r.source==="scheduled" && r.scheduledFor===day)
+    .map((record:Row)=>({horse,record}))) as {horse:Row;record:Row}[];
+}

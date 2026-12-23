@@ -1,0 +1,105 @@
+apply plugin: 'com.android.application'
+
+// رقم الإصدار من مصدر واحد: package.json في جذر المستودع (version و nativeVersionCode).
+def appPackage = new groovy.json.JsonSlurper().parseText(rootProject.file('../package.json').getText('UTF-8'))
+if (!(appPackage.nativeVersionCode instanceof Integer) || appPackage.nativeVersionCode < 1)
+    throw new GradleException('package.json: nativeVersionCode يجب أن يكون عدداً صحيحاً موجباً')
+// توقيع الإصدار من متغيرات البيئة فقط (لا مفتاح ولا كلمة سر في المستودع). بدونها يُوقَّع بمفتاح التجربة المحلي.
+def releaseKeystore = System.getenv('ISTABLI_KEYSTORE')
+def releaseSigned = releaseKeystore && System.getenv('ISTABLI_KEYSTORE_PASSWORD') && System.getenv('ISTABLI_KEY_ALIAS')
+// الموقع الوحيد المقبول لملفات التحديث (يطابق عنوان وصف التحديث في الواجهة).
+def updateHost = System.getenv('ISTABLI_UPDATE_HOST') ?: 'istabli.web.app'
+
+def distribution = System.getenv('VITE_ANDROID_DISTRIBUTION') ?: 'direct'
+if (!(distribution in ['direct', 'play'])) throw new GradleException('Unknown Android distribution')
+// البيئة (scripts/app-env.mjs): live = التطبيق الحي كما هو. qa = نسخة التجربة على istabli-qa بمعرّف ‎.qa واسم «إسطبلي تجربة»،
+// فتنثبت جنب الحي ولا تكتب فوقه. وتحديثها من موقع istabli-qa بس، ولا تُنشر في المتجر.
+def appEnv = System.getenv('ISTABLI_ENV') ?: 'live'
+if (!(appEnv in ['live', 'qa'])) throw new GradleException('Unknown ISTABLI_ENV (live or qa)')
+if (appEnv == 'qa' && distribution == 'play') throw new GradleException('نسخة التجربة لا تُبنى للمتجر')
+if (appEnv == 'qa' && !(updateHost in ['istabli-qa.web.app', 'istabli-qa.firebaseapp.com'])) throw new GradleException('نسخة التجربة: التحديث من istabli-qa بس')
+
+android {
+    sourceSets {
+        main.java.srcDir "src/${distribution}/java"
+        main.res.srcDir "src/${distribution}/res"
+        debug.manifest.srcFile "src/${distribution}/AndroidManifest.xml"
+        release.manifest.srcFile "src/${distribution}/AndroidManifest.xml"
+        // اسم «إسطبلي تجربة» يغطي اسم التطبيق في main (موارد نوع البناء تغلب main).
+        if (appEnv == 'qa') {
+            debug.res.srcDir "src/qa/res"
+            release.res.srcDir "src/qa/res"
+        }
+    }
+    namespace = "com.stablesplatform.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId appEnv == 'qa' ? "com.stablesplatform.app.qa" : "com.stablesplatform.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode appPackage.nativeVersionCode
+        versionName appPackage.version
+        buildConfigField 'String', 'UPDATE_HOST', "\"${updateHost}\""
+        // روابط الدعوة وصفحات الإسطبلات التي يفتحها التطبيق (App Links): موقع البيئة نفسها، فنسخة التجربة لا تستقبل روابط الحي (scripts/app-env.mjs).
+        manifestPlaceholders = [linkHost: appEnv == 'qa' ? 'istabli-qa.web.app' : 'istabli.web.app']
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    signingConfigs {
+        if (releaseSigned) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('ISTABLI_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ISTABLI_KEY_ALIAS')
+                keyPassword System.getenv('ISTABLI_KEY_PASSWORD') ?: System.getenv('ISTABLI_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig releaseSigned ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    // الدخول بالبصمة (SessionRenewPlugin): نافذة البصمة، وطلب رمز Google بالاختيار التلقائي (نفس إصدارات إضافة الدخول).
+    implementation "androidx.biometric:biometric:$androidxBiometricVersion"
+    implementation "androidx.credentials:credentials:$androidxCredentialsVersion"
+    implementation "com.google.android.libraries.identity.googleid:googleid:$librariesIdentityGoogleidVersion"
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.warn("⚠ لا يوجد android-native/app/google-services.json: يُبنى التطبيق بدونه، لكن دخول Google داخله لن يعمل حتى يُضاف الملف.")
+}
