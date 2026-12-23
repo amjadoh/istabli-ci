@@ -1,0 +1,52 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.stablesplatform.app"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.stablesplatform.app"
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName "0.1.0"
+    }
+
+    // demo: نسخة العرض التجريبي (WebView برابط يتغير). live: النسخة الحقيقية على الرابط الثابت عبر Chrome.
+    flavorDimensions "target"
+    productFlavors {
+        demo {
+            dimension "target"
+            applicationIdSuffix ".demo"
+            resValue "string", "app_name", "إسطبلي (عرض)"
+        }
+        live {
+            dimension "target"
+            resValue "string", "app_name", "إسطبلي"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    // رابط العرض وقت البناء (يكتبه scripts/android-apk.mjs) يُضاف لملفات التطبيق.
+    sourceSets {
+        main {
+            assets.srcDirs += ["${layout.buildDirectory.get().asFile}/generated/istabli-assets"]
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    liveImplementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+}

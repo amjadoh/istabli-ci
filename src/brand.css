@@ -1,0 +1,159 @@
+/* ألوان النص والأسطح من brand.json. إسطبلي (الجولة ٢٨): هوية Stably، كريمي في الفاتح وقهوة في الداكن؛
+   الإطار البني الخفيف (--feature-edge) للحدود المحددة، والبني الواضح (--brand-edge) لحلقة التركيز. */
+.app.clear-light { --text-color: var(--ink); }
+.app.clear-light, .app.clear-light :where(*) { color: var(--text-color) !important; }
+/* إسطبلي (الجولة ٢٨، الفحص الكامل ٢ ديسمبر): رسالة «تم الحفظ بنجاح» وشريط الخطأ خلفيتهما بلون الحبر في الفاتح،
+   فالقاعدة السابقة كانت تجعل نصهما بلون خلفيتهما (لا يُقرأ). صار الفاتح افتراضيًا لمن جواله فاتح، فظهر العيب. */
+.app.clear-light.theme-light :is(.toast, .error-banner),
+.app.clear-light.theme-light :is(.toast, .error-banner) :where(*) { color: var(--paper) !important; }
+/* إسطبلي (قرار أمجد 2026-11-27): النص أبيض، لكن ألوان الحالة تبقى لأنها معنى لا زينة: المتأخر والسالب والخطأ أحمر، والمسدد والموجب أخضر. */
+/* إسطبلي (الجولة ٣٢، D-27): وزر الخطر (.button.danger) نصه بلون الخطر، لا بلون الحبر، فيتميّز بنصه لا بخلفيته وحدها. */
+.app.clear-light :is(.pill.red,.notice.error,.negative,.value-negative,.neg,.hc-warn,.danger-text,.hf-cov.low,.hf-hero-note.late,.inventory-runway.short,.inventory-shortage.short,.task-tag.urgent,.button.danger),
+.app.clear-light :is(.pill.red,.notice.error,.negative,.value-negative,.neg,.hc-warn,.danger-text,.hf-cov.low,.hf-hero-note.late,.inventory-runway.short,.inventory-shortage.short,.task-tag.urgent,.button.danger) * { color: var(--status-bad) !important; }
+.app.clear-light :is(.pill.green,.positive,.value-positive,.pos,.hf-cov.ok),
+.app.clear-light :is(.pill.green,.positive,.value-positive,.pos,.hf-cov.ok) * { color: var(--status-good) !important; }
+.app.clear-light :is(input,textarea)::placeholder { color: var(--ink); opacity: .78; }
+.app.clear-light :is(button, a.button, .action-link) { min-height: 48px !important; }
+.app.clear-light .account-avatar {
+  background: var(--surface-2); border: 1px solid var(--feature-edge);
+}
+/* إسطبلي: الزر الأساسي بلا صنف وبطاقة رصيد الخيل كانت خلفيتهما داكنة ونصهما داكن فلا يُقرآن (مراجعة Claude، ٢٩ نوفمبر). */
+/* إسطبلي: وزر البلاغات العائم كانت أيقونته داكنة على خلفية داكنة (مراجعة Claude، ٢٩ نوفمبر). */
+.app.clear-light :is(.account-balance, .feedback-launcher) {
+  background: var(--surface-2); border: 1px solid var(--feature-edge);
+}
+/* إسطبلي (الجولة ٢٨): الزر الأساسي معبّأ بلون الهوية: بني القهوة ونص كريمي في الفاتح، وتدرّج كريمي ونص بني في الداكن.
+   النص كله يأخذ --text-color، فيُغيَّر هنا للزر وما بداخله (الأيقونات بلون النص). */
+.app.clear-light :is(.button:not(.outline):not(.danger):not(.owner-statement), .button.gold, .button.dark, .round-add) {
+  --text-color: var(--primary-ink);
+  background: var(--primary-bottom) linear-gradient(180deg, var(--primary-top), var(--primary-bottom));
+  border: 1px solid transparent; box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+/* إسطبلي (الجولة ٢٨، المراجعة): حد التبويب المختار بالبني الواضح (--brand-edge، ٦٫٩:١ في الفاتح و٦٫٤:١ في الداكن)،
+   لأن مؤشر الحالة يحتاج ٣:١ والإطار الخفيف كان ١٫٧ فقط. */
+.app.clear-light :is(.bottom-nav button.active, .bottom-nav button[aria-current="page"]) {
+  background: var(--surface-2); border: 1.5px solid var(--brand-edge);
+}
+/* إسطبلي (الجولة ٢٨): العنصر المختار في كل مجموعة اختيار معبّأ بلون الزر الأساسي ونصه (كريمي على بني في الفاتح، بني على كريمي في الداكن). */
+.app.clear-light :is(.svc-tabs button[aria-pressed="true"], .landing-tabs button[aria-selected="true"], .city-chips button[aria-pressed="true"],
+  /* إسطبلي: اليوم والموعد والتصنيف المختار في الحجز كانت خلفيته فاتحة ونصه أبيض فلا يُقرأ (مراجعة Claude، ٢٨ نوفمبر). */
+  .svc-days button[aria-pressed="true"], .svc-slots button[aria-pressed="true"], .svc-chips button[aria-pressed="true"],
+  .platform-tabs button[aria-selected="true"], .expense-tabs button[aria-selected="true"], .svc-seg button[aria-pressed="true"],
+  .theme-choice button[aria-pressed="true"], .update-channel-option.selected, .tabs .selected, button.selected) {
+  --text-color: var(--primary-ink);
+  background: var(--primary-bottom) linear-gradient(180deg, var(--primary-top), var(--primary-bottom));
+  border: 1.5px solid transparent;
+}
+/* إسطبلي (الجولة ٢٨، الفحص الكامل ٢ ديسمبر): عدّاد التبويب في لوحة المنصة له خلفيته الخاصة، فكان يرث لون نص التبويب المختار
+   (كريمي على وردي في الفاتح، وبني على بني في الداكن) فلا يُقرأ. يأخذ لون الحبر كعدّادات التبويبات غير المختارة. */
+.app.clear-light .platform-tabs button i { --text-color: var(--ink); }
+/* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): صورة الدخول وصورة صفحة البداية وصفحة اختيار الإسطبل صارت الشعار الكامل الشفاف بلا إطار،
+   فخرجت من هذا الإطار. يبقى لشعار الإسطبل المرفوع في الرأس (صورة بخلفية بيضاء). */
+.app.clear-light .brand img:not([data-brand]) {
+  border: 1px solid var(--feature-edge); object-fit: contain; box-sizing: border-box;
+}
+.app.clear-light .choice-card[data-choice="visitor"] .choice-art { outline-color: var(--feature-edge); }
+/* إسطبلي (الجولة ٣٢، A-43): ومربع «صافي الخيل» و«تكلفة الخيل» (.hc-result) كانت خلفيته بنية داكنة ونصه بلون الحبر (تباين ١٫٢:١)؛
+   صار السطح الثاني بإطار خفيف، والسالب يبقى أحمر من قائمة ألوان الحالة أعلاه. */
+.app.clear-light.theme-light :is(header,.bottom-nav,.stable-avatar,.directory-search button,.header-login,
+  .income-summary,.profile-icon,.hf-hero,.svc-hero,.hero,.account-profile-avatar,.task-tag,.account-menu-badge,.stat,.task-banner,.hc-result) {
+  background: var(--surface-2); border-color: var(--line);
+}
+.app.clear-light.theme-light .hc-result { border: 1px solid var(--line); }
+.app.clear-light .city-chips {
+  display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px; max-width: 100%; scrollbar-width: thin;
+}
+.city-chips button { flex: none; padding: 4px 16px; font: inherit; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.public-actions { display: grid; gap: 8px; }
+.public-actions .button { margin: 0; }
+.action-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: .85rem; }
+
+/* إسطبلي (الجولة ٢٨): صورة الشعار المربع (src/brand-logo.tsx) لها لون خلفيتها؛ يُملأ به الإطار حولها فلا يظهر حدها.
+   إسطبلي (الجولة ٣٠، طلب أمجد «الشعار مقصوص»): حُذفت قاعدتا خلفية العلامة المربعة (mark)، فلا موضع يعرضها بعد الآن. */
+img[data-brand] { box-sizing: border-box; padding: 3px; object-fit: contain; }
+html:not([data-theme="dark"]) img[data-brand="logo"] { background: #FAF6F1 !important; }
+html[data-theme="dark"] img[data-brand="logo"] { background: #1E140D !important; }
+.app .tour-logo img { object-fit: contain; }
+/* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «وضح الشعار في الويب ارفع جودته وخليه كامل»): الشعار الكامل (BrandSiteLogo) صورة
+   شفافة مقصوصة حول الرسم؛ لا حشوة ولا خلفية ولا إطار ولا زوايا مستديرة ولا قص دائري، فيظهر كاملًا وبحجمه.
+   ثم بطلبه «في الويب الشعار مقصوص وفي التطبيق ماعدلت الشعار» صار هو الشعار في كل موضع، وحُذفت علامة الموقع المقصوصة (site-mark). */
+img[data-brand="site-logo"] { padding: 0 !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; object-fit: contain; }
+/* الشعار الكامل طولي (٥٦٨×٧٢٠)، فيُحجَّم بالارتفاع وعرضه تلقائي. الرأس: ٥٤ بكسل بجانب اسم الإسطبل للداخل، و٥٦ وحده للزائر
+   (الاسمان داخل الشعار). الموقع على الحاسب والجوال له مقاساته في wide.css وsite-mobile.css.
+   إسطبلي (الجولة ٣٠، طلب أمجد ٣ ديسمبر): الشعار صار رابطًا (a.brand-home) أول عنصر في الرأس، ولا ينكمش ولا يُقص؛
+   وبعده للداخل اسم الإسطبل (ينكمش ويُختصر بنقاط) وقبله شعار الإسطبل المرفوع صغيرًا ٣٢ بكسل. حلقة التركيز من قاعدة a:focus-visible العامة. */
+.app > header > .brand { min-width: 0; }
+.app > header > .brand > .brand-home { flex: none; display: flex; align-items: center; border-radius: 8px; color: inherit; text-decoration: none; }
+/* ‎:where()‎ يُبقي هاتين القاعدتين أضعف من مقاس الموقع (٦٦ على الحاسب في wide.css، و٥٦ على الجوال في site-mobile.css). */
+:where(.app > header > .brand) > .brand-home img[data-brand="site-logo"] { width: auto; height: 54px; }
+:where(.app > header > .brand) > .brand-home:only-child img[data-brand="site-logo"] { height: 56px; }
+.app > header > .brand > .brand-stable { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app > header > .brand > .brand-stable > img { flex: none; width: 32px; height: 32px; border-radius: 9px; }
+.app > header > .brand > .brand-stable > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.app.clear-light :is(.directory-search button,.stable-avatar,.profile-icon,.income-summary,.svc-hero,.svc-n,.round-add) { background: var(--surface-2); }
+
+html[data-theme] .startup-screen { color: var(--opening-ink); background: var(--opening-paper); }
+html[data-theme] .startup-content :is(h1,p) { color: var(--opening-ink); }
+/* إسطبلي (الجولة ٢٥): صندوق الخطأ في شاشة الفتح كان خلفية فاتحة تحت نص فاتح في الداكن. لون الخطأ على السطح الثاني من brand.json في الوضعين. */
+html[data-theme] .startup-recovery .notice.error { color: var(--opening-danger); background: var(--opening-surface); border: 1px solid var(--opening-danger); }
+
+.app.clear-light .button.owner-statement {
+  /* إسطبلي (الجولة ٢٨): حد الزر بالبني الواضح (--brand-edge)، لأن حد العنصر التفاعلي يحتاج تباين ٣:١، والإطار الخفيف لا يبلغه. */
+  width: 100%; background: var(--surface-2); border: 1.5px solid var(--brand-edge);
+  color: var(--ink) !important; font-weight: 700;
+}
+.app.clear-light dialog:has(.release-notes) .modal-heading [aria-label="رجوع"] {
+  border: 1.5px solid var(--brand-edge); outline-color: var(--brand-edge);
+}
+
+/* إسطبلي (الجولة ٢٨): البطاقة سطح واحد بظل دافئ خفيف بلا حدود صلبة (كان تدرجًا فضيًا معدنيًا بحد رمادي).
+   البطاقة داخل بطاقة صف داخلي بلا ظل، والبطاقة المميزة (silver-feature) بإطار بني خفيف. */
+.app.clear-light :is(.card,.hf-card,.horse-card,.inventory-dashboard){
+  border:1px solid transparent;
+  border-radius:20px;
+  background:var(--surface);
+  box-shadow:var(--card-shadow);
+}
+.app.clear-light :is(.card,.hf-card,.horse-card,.inventory-dashboard) :is(.card,.hf-card,.horse-card){background:var(--surface-2);box-shadow:none}
+.app.clear-light .silver-feature{box-shadow:0 0 0 1px var(--feature-edge),var(--card-shadow)}
+.app.clear-light .page-back,.app.clear-light .layer-back{position:static;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px 14px}
+/* إسطبلي: بطاقة «يحتاج إجراء اليوم» فيها أربعة عدادات دائمًا. على الجوال كانت تُرصّ ثلاثة وواحدًا وحده، وكلمة «confirmation»
+   (Services awaiting confirmation) أعرض من خانتها فتخرج عنها، و«خدمات تنتظر التأكيد» على ثلاثة أسطر. شبكة ٢×٢ تتسع للعدادات الأربعة
+   باللغتين من ٣٢٠ بكسل، ونسخة المتصفح العريضة تبقى أربعة أعمدة (wide.css). */
+.app.clear-light .action-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.app.clear-light .action-chips button{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:6px;font:inherit}
+.app.clear-light .action-chips b,.app.clear-light .hf-tiles span{display:block}
+/* إسطبلي (مراجعة أمجد للفاتح، ١ ديسمبر): العداد رقم واسم فقط، بلا خط ملوّن فوق الرقم. والاسم يلتف داخل الخانة في سطرين متقاربين
+   («خدمات تنتظر التأكيد» و«Services awaiting confirmation») ولا يخرج عنها من ٣٢٠ بكسل، باللغتين. */
+.app.clear-light .action-chips button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;text-align:center;box-shadow:none;background-image:none}
+.app.clear-light .action-chips button::before,.app.clear-light .action-chips button::after{content:none}
+.app.clear-light .action-chips b{border:0;background:none;box-shadow:none}
+.app.clear-light .action-chips .chip-label{display:block;max-width:100%;white-space:normal;overflow-wrap:break-word;text-align:center;line-height:1.25;font-size:.9em}
+.app.clear-light .account-popover h3{margin:8px 10px 0;font-size:.85rem}
+.app.clear-light .movement-line progress{accent-color:var(--chart)}
+.app.clear-light .bottom-nav{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}
+.app.clear-light .modal-heading{position:sticky;top:0;z-index:2;background:var(--surface)}
+
+/* إسطبلي (الجولة ٣٢، DC-15، الصف 116 «الذهبي مرفوض»): لون واحد لكل مربعات الاختيار وأزراره وأشرطة التقدم، من brand.json.
+   كانت خمسة ألوان في style.css وservices.css وterms.css وtheme-dark.generated.css، منها الذهبي #946719. */
+input[type=checkbox],input[type=radio],progress{accent-color:var(--ink)}
+/* إسطبلي (الجولة ٣٢، V-12): زر الاختيار غير المختار في الداكن كان قرصًا ممتلئًا يشبه المختار. صار حلقة فارغة بالبني الواضح،
+   والمختار حلقة بلون الحبر في وسطها نقطة، في المظهرين. !important لأن قاعدة الحقول في الداكن تلوّن خلفية كل input. */
+input[type=radio]{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:20px;height:20px;flex:none;vertical-align:middle;cursor:pointer;
+  border:2px solid var(--brand-edge,currentColor) !important;border-radius:50%;background:transparent !important}
+input[type=radio]:checked{border-color:var(--ink,currentColor) !important;background:radial-gradient(circle,var(--ink,currentColor) 0 36%,transparent 42%) !important}
+input[type=radio]:disabled{opacity:.5;cursor:not-allowed}
+input[type=radio]:focus-visible{outline:3px solid var(--brand-edge,currentColor);outline-offset:2px}
+
+.month-stepper{display:inline-flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}.month-stepper button{min-width:2.5rem;min-height:2.5rem;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:.6rem}
+/* إسطبلي (الجولة ٣٣، A-26): سهما الشهر أيقونتان في وسط الزر. */
+.month-stepper button{display:inline-grid;place-items:center}
+/* إسطبلي (الجولة ٣٣، V-15): زر «فتح الصنف في المخزون» داخل تحذير التكلفة كان نصه بلون الخطر (قاعدة .hc-warn *) على خلفية الزر
+   البنية الداكنة. الزر يبقى الزر الأساسي بنصه المعتاد من brand.json (--primary-ink)، والتحذير نفسه بلون الخطر. */
+.app.clear-light .hc-warn .button, .app.clear-light .hc-warn .button * { color: var(--primary-ink) !important; }
+/* إسطبلي (الجولة ٣٣، D-07): حد الحقول (إدخال، اختيار، نص) بالبني الواضح من brand.json (--brand-edge) في الفاتح والداكن؛ كان --line
+   (١٫٣٦:١) فلا يُرى الحقل خارج المنزل. الفواصل والبطاقات تبقى بـ--line. */
+.app.clear-light :is(.field, .feeding-row, .period, .password-box) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) {
+  border-color: var(--brand-edge);
+}
