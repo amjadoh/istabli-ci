@@ -47,6 +47,8 @@ a.text-link { display: inline-flex; align-items: center; }
 }
 .stable-avatar.small { width: 38px; height: 38px; border-radius: 11px; font-size: 16px; }
 .stable-avatar.large { width: 76px; height: 76px; border-radius: 20px; font-size: 32px; }
+.stable-avatar .late { animation: stable-letter 0s 0.8s both; }
+@keyframes stable-letter { from { opacity: 0; } to { opacity: 1; } }
 .stable-avatar img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
 .image-pick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 15px; text-align:start; }
 .image-pick > label, .image-pick > button {

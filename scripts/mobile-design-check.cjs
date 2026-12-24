@@ -849,7 +849,7 @@ module.exports = async function checkMobileDesign(browser, base) {
         await open("services&role=admin");
         await page.locator(".bottom-nav [data-tour-tab]").first().waitFor();
         assert.equal(await page.locator(".app > header .stable-avatar img").count(), 0);
-        assert.equal((await page.locator(".app > header .stable-avatar").innerText()).length, 1);
+        await page.waitForFunction(() => { const el = document.querySelector(".app > header .stable-avatar .late, .app > header .stable-avatar"); return el.textContent.length === 1 && getComputedStyle(el).opacity === "1"; });
         await checkHeaderLayout(page, `${theme} ${language} مدير بلا شعار`, true, false);
       }
       await page.evaluate(()=>localStorage.setItem("stables.language","ar"));

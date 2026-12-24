@@ -20,10 +20,12 @@ test("زر الإسطبل: الشعار في المربع، واسم الإسط�
   assert.match(html, /aria-label="إسطبل الواحة، حساب محمد العتيبي، افتح المزيد"/);
   assert.match(html, /aria-expanded="false"/);
 });
-test("إسطبل بلا شعار: أول حرف من اسمه. وقبل أن تصل بطاقته: مربع فارغ فلا يتبدل الحرف بالشعار", () => {
+test("إسطبل بلا شعار: أول حرف من اسمه. وقبل أن تصل بطاقته يتأخر الحرف لحظة، فلا يظهر ثم يتبدل بالشعار، ولا يبقى المربع فارغًا بشبكة مقطوعة", () => {
   assert.match(button({ logo: "" }), /<span class="stable-avatar small" aria-hidden="true">و<\/span>/);
   const waiting = button({ ready: false, logo: "" });
-  assert.match(waiting, /<span class="stable-avatar small" aria-hidden="true"><\/span>/);
+  assert.match(waiting, /<span class="stable-avatar small" aria-hidden="true"><span class="late">و<\/span><\/span>/);
+  assert.match(readFileSync("src/layers.css", "utf8"), /\.late \{ animation: stable-letter 0s 0\.8s both; \}/);
+  assert.doesNotMatch(button({ ready: false }), /late/, "وصل الشعار فلا حرف");
 });
 test("قبل أن يصل اسم الإسطبل لا يُكتب «إسطبلي» مكانه، وقبل اكتمال البيانات لا تُكتب العضوية", () => {
   const html = button({ name: "", membership: "" });

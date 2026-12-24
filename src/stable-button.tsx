@@ -10,7 +10,7 @@ export function StableButton({ name, logo, ready, member, membership, open, onTo
   /** اسم الإسطبل المفتوح، أو فارغ قبل أن يصل. */
   name: string;
   logo: string;
-  /** وصلت بطاقة الإسطبل: قبلها مربع فارغ، فلا يظهر الحرف ثم يتبدل بالشعار. */
+  /** وصلت بطاقة الإسطبل، فيُعرف هل له شعار. */
   ready: boolean;
   member: string;
   membership: string;
@@ -24,7 +24,7 @@ export function StableButton({ name, logo, ready, member, membership, open, onTo
         <span className="stable-line">{name && <b className="stable-name"><bdi dir="auto">{name}</bdi></b>}<ChevronDown size={15} strokeWidth={2.6} aria-hidden="true" /></span>
         <small><bdi dir="auto">{member.trim().split(/\s+/)[0]}</bdi>{membership && " · " + membership}</small>
       </span>
-      {ready ? <StableAvatar name={name} logo={logo} size="small" /> : <span className="stable-avatar small" aria-hidden="true" />}
+      <StableAvatar name={name} logo={logo} size="small" waiting={!ready} />
     </button>
   );
 }
