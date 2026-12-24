@@ -5,7 +5,7 @@ import { feedingMeasure, feedAvailable, expenseFeedMeal, validateFeedingSchedule
   feedingSkipped, horsePresentOn, refreshFeedItemLabels } from "./feeding";
 import { consumeScheduledFeeding, hasPendingFeeding, reverseFeedingPortions } from "./feeding-stock";
 import { dropSessionsAfterExit, recordDueServices, returnSessions } from "./service-schedule";
-import { countedDifference, priceUnpricedUse, unpricedUse } from "./unpriced-use";
+import { priceUnpricedUse, unpricedUse } from "./unpriced-use";
 import { correctedPurchaseStock, foldSettlements } from "./purchase-correction";
 import { monthlyExpense } from "./estimates";
 import {
@@ -16,7 +16,7 @@ import {
   monthEnd,
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
-import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
+import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ownerCopies, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { keepMonthEdits, monthState, reopenedState } from "./month-state";
@@ -41,7 +41,7 @@ import { prepaidExit, applyPrepaidExit, PREPAID_EXIT_CHOICES, PREPAID_EXIT_CHOOS
 import { DUE_TIMINGS, BASES, stableSetup, openingBalanceAllowed, openingBalanceDate, type BoardingDueTiming } from "./stable-setup";
 import {stockCents} from "./stock-values";
 import { purchaseFeedBatch, initializeFeedBatches, batchStockValue, addCountedStock, validateBatchBalance, correctFeedBatch } from './feed-valuation';
-import { takeFeedBatches, type FeedBatch } from './feed-batches';
+import { takeFeedBatches, type FeedBatch, type FeedPortion } from './feed-batches';
 import { applyTimingCommand, closeStaleTimingRequests, closeTimingRequests, ownerTimingActions, scheduleTimingChange, timingActions, TIMING_REQUEST } from "./timing-change";
 import { applyServiceCommand, serviceActions, bookerActions, requestedServices, reviewedServices, subscriptionsFromRequest, OWNER_BOOKING_VIA_WHATSAPP, cancelBookingsAfterExit, cancelPendingOnTransfer, FEE_WAIVE_STAFF } from "./service-commands";
 import { LAYER_LIMITS, recordPhone, cleanWhatsapp, cleanText, safeName, safePhone } from "./layer-text";
@@ -351,6 +351,14 @@ function foldReceipts(s: State, r: Row, now: string) {
   }
   return kept;
 }
+/** رجوع خيل مؤرشف يوم `day`: إقامة جديدة، ومواعيد خدماته المجدولة منذه. للأمر نفسه، ولقياس أثره على نسخة قبل الحفظ (حارس الموظف، ونموذج الاستعادة). */
+export function restoreHorse(s: State, h: Row, day: string, now: string) {
+  const stays = h.stayPeriods || [{ entryDate: h.entryDate || businessDay(h.exitDate), exitDate: businessDay(h.exitDate) }];
+  Object.assign(h, { stayPeriods: [...stays, { entryDate: day }], status: h.previousStatus || "boarding", exitDate: null, exitReason: null, updatedAt: now });
+  // إسطبلي (الجولة ٢٦، ح-4): الحالة السابقة تخص الأرشيف فقط؛ بقاؤها بعد الاستعادة كان يستبعد الخيل من الرئيسية والسداد.
+  delete h.previousStatus;
+  returnSessions(s, h, day, now);
+}
 /** خروج خيل أو رجوعه يغيّر مطالبة شهر اعتُرف به في شهر بعده («أشهر سابقة»): تتبعه خطته كحفظ الخيل (مراجعة المحاسب، 2). */
 function keepPriorBoarding(s: State, was: Row, h: Row, today: string) {
   if (!h.priorBoarding?.length) return;
@@ -398,19 +406,8 @@ const cycleFee = (h: Row) => Number(boardingTerms(h, businessDay(h.dueDate).slic
 function syncOwnerCharge(s: State, expenseId: string) {
   const expense = s.expenses.find(e => e.id === expenseId);
   for (const h of s.horses) {
-    const amount = expense?.allocations?.[h.id];
-    const extras: Row[] = h.accountExtras || [];
-    if (!amount && !extras.some(x => x.expenseId === expenseId)) continue;
-    const rest = extras.filter(x => x.expenseId !== expenseId);
-    const legacySettled = !h.accountVersion && expense?.collectedHorseIds?.includes(h.id) &&
-      !s.income.some(r => r.horseId === h.id && isReceipt(r) && !r.accountVersion &&
-        r.expenseShares?.some((x: Row) => x.expenseId === expenseId));
-    if (amount && expense?.frequency === "once" && !legacySettled) rest.push({
-      id: "expense_" + expenseId, expenseId, amount, incurredAt: businessDay(expense.incurredAt || expense.createdAt), dueDate: businessDay(expense.incurredAt || expense.createdAt),
-      ...(expense.createdAt ? { createdAt: String(expense.createdAt) } : {}),
-      name: cashCategory(expense) === "salary" ? "مبلغ محمّل على حساب الخيل" : expense.name,
-    });
-    h.accountExtras = rest;
+    const extras: Row[] = h.accountExtras || [], others = extras.filter(x => x.expenseId !== expenseId);
+    if (expense?.allocations?.[h.id] || others.length < extras.length) h.accountExtras = ownerCopies(s, { ...h, accountExtras: others });
   }
 }
 export function employeeLedger(s: State) {
@@ -1168,12 +1165,6 @@ export function applyCommand(
     case "horse.restore": {
       const h = find(s, "horses", id);
       ensure(h.status === "archived", "الخيل غير مؤرشف");
-      const stays = h.stayPeriods || [
-        {
-          entryDate: h.entryDate || businessDay(h.exitDate),
-          exitDate: businessDay(h.exitDate),
-        },
-      ];
       ensure(
         today >= businessDay(h.exitDate),
         "تاريخ الخروج المسجل بعد اليوم؛ صحح التاريخ قبل الاستعادة",
@@ -1183,24 +1174,14 @@ export function applyCommand(
       const back = date(d.entryDate);
       ensure(back >= businessDay(h.exitDate) && back <= today, RETURN_DATE_RANGE);
       assertOpenFrom(s, back);
-      const restoreOn = (x: Row, day: string) => {
-        x.stayPeriods = [...stays, { entryDate: day }];
-        Object.assign(x, { status: x.previousStatus || "boarding", exitDate: null, exitReason: null, updatedAt: now });
-        // إسطبلي (الجولة ٢٦، ح-4): الحالة السابقة تخص الأرشيف فقط؛ بقاؤها بعد الاستعادة كان يستبعد الخيل من الرئيسية والسداد.
-        delete x.previousStatus;
-        return x;
-      };
       // كالإخراج: رجوع بتاريخ اليوم تسجيل؛ وبتاريخ سابق من الموظف لا يغيّر مبلغًا في الكشف عمّا لو رجع اليوم.
       if (a.role === "employee" && back < today) {
-        const now = restoreOn(structuredClone(h), today), then = restoreOn(structuredClone(h), back);
-        returnSessions(now, today, ""); returnSessions(then, back, "");
-        const view = (x: Row) => statementSnapshot({ ...s, horses: s.horses.map((y) => (y.id === x.id ? x : y)) }, [x], today);
-        const change = statementChange(view(now), view(then));
+        const view = (day: string) => { const copy = structuredClone(s), x = find(copy, "horses", id); restoreHorse(copy, x, day, now); return statementSnapshot(copy, [x], today); };
+        const change = statementChange(view(today), view(back));
         ensure(change <= 0, employeeChangesDue(change));
       }
       const was = structuredClone(h);
-      restoreOn(h, back);
-      returnSessions(h, back, now);
+      restoreHorse(s, h, back, now);
       keepPriorBoarding(s, was, h, today);
       ownerId = h.ownerId;
       break;
@@ -1398,10 +1379,7 @@ export function applyCommand(
         stockCountPreserved:reconciled, cashDelta:delta, closedPeriodSettlement:closed,
         previousExpense:structuredClone(expense), previousPayment:structuredClone(payment) };
       const batchCorrection=correctFeedBatch(s,meal,id,amount,total,stockDelta,c.requestId,today);
-      // تصحيح سعر بلا كمية: ما نقص من الدفعة في جرد بعد الشراء، فرق سعره في شهر ذلك الجرد (مراجعة المحاسب، 11، stock-values.ts).
-      const count=quantityDelta===0 && s.inventoryTransactions.filter(t=>t.mealTypeId===meal.id && countedDifference(t) && Number(t.delta)<0 && String(t.createdAt)>String(original.createdAt))
-        .sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)))[0];
-      if(batchCorrection)record.batchCorrection={...batchCorrection,...(count ? {counted:{date:businessDay(count.createdAt),closedPeriod:s.financialPeriods.some(p=>p.closed && p.id===businessDay(count.createdAt).slice(0,7))}} : {})};
+      if(batchCorrection)record.batchCorrection=batchCorrection;
       if (closed && delta !== 0) {
         const expenseId=c.requestId+"_adjustment", paymentId=c.requestId+"_payment";
         ensure(!s.expenses.some(e=>e.id===expenseId)&&!s.expensePayments.some(p=>p.id===paymentId),"التسوية مسجلة بالفعل");
@@ -1440,9 +1418,10 @@ export function applyCommand(
       const shortage = before < 0 && actual > before ? stockPrecision(Math.min(0, actual) - before) : 0, shortagePrice = Number(meal.pricePerUnit) || 0;
       const shortageCents = Math.round(before * shortagePrice * 100) - Math.round(Math.min(0, actual) * shortagePrice * 100);
       const beforeValue = batchStockValue(meal);
+      let lost: FeedPortion[] = [];
       if(meal.feedBatches) {
         if(delta>0)addCountedStock(meal,c.requestId,stockPrecision(Math.max(0,actual)-Math.max(0,before)),now,d);
-        else if(delta<0)meal.feedBatches=takeFeedBatches(meal.feedBatches,Math.min(-delta,Math.max(0,before)),now).batches;
+        else if(delta<0){const taken=takeFeedBatches(meal.feedBatches,Math.min(-delta,Math.max(0,before)),now);meal.feedBatches=taken.batches;lost=taken.portions;}
       }
       meal.currentStock = stockPrecision(actual);
       meal.autoFeedingFrom = meal.autoFeedingFrom || addFeedingDays(today, 1);
@@ -1458,6 +1437,8 @@ export function applyCommand(
           countUnpriced: beforeValue.unvalued !== batchStockValue(meal).unvalued || shortage > 0 && !shortagePrice,
           countUnpricedQuantity: stockPrecision(batchStockValue(meal).unvalued - beforeValue.unvalued + (shortagePrice ? 0 : shortage)) } :
           meal.pricePerUnit > 0 || !delta ? { countCostCents: Math.round(-delta * (meal.pricePerUnit || 0)*100) } : {}),
+        // إسطبلي (مراجعة المحاسب، 11): ما نقص من كل دفعة شراء، ليتبعه تصحيح سعرها في شهر الجرد كالصرف اليدوي (correctFeedBatch).
+        ...(lost.length ? { batchPortions: lost } : {}),
         amount: Math.abs(delta), delta, previousBalance: before, balance: meal.currentStock,
         reason, actualQuantity: actual, performedBy: a.uid, createdAt: now });
       break;
@@ -2090,17 +2071,7 @@ export function applyCommand(
             ...new Set([...(e.collectedHorseIds || []), h.id]),
           ];
       }
-      h.accountExtras = after.items
-        .filter((x) => x.kind === "expense")
-        .map((x) => ({
-          id: x.id,
-          expenseId: x.expenseId,
-          ...(x.incurredAt ? {incurredAt:x.incurredAt} : {}),
-          ...(x.createdAt ? {createdAt:x.createdAt} : {}),
-          dueDate: x.dueDate,
-          name: x.name,
-          amount: x.amount,
-        }));
+      h.accountExtras = ownerCopies(s, h);
       const unpaid = after.items.find(
         (x) => x.kind === "boarding" && x.remaining > 0,
       );

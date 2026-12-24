@@ -1,0 +1,26 @@
+// إسطبلي (D-138، ٢٤ ديسمبر ٢٠٢٦): الدفتر المستقل. أوامر عشوائية على إسطبل كامل، ودفتر يكتب القيود بنفسه من الأوامر، ومقارنة كل رقم بعد كل أمر.
+// في كل تشغيل عدد قليل من التسلسلات. وقبل الدمج في شيء يمس الحسابات: LEDGER_SEEDS=200 LEDGER_FROM=1000 لهذا الملف وحده.
+// اختلاف؟ الرسالة فيها رقم البذرة وآخر الأوامر: شغّلها وحدها بـ LEDGER_FROM=<البذرة> LEDGER_SEEDS=1.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { night, type Outcome } from "./independent-ledger/kit";
+import { playRandom } from "./independent-ledger/random";
+import { playFeeding } from "./independent-ledger/feeding";
+import { playSessions } from "./independent-ledger/sessions";
+import { playDue } from "./independent-ledger/due";
+
+const FROM = Number(process.env.LEDGER_FROM || 1);
+async function run(few: number, play: (seed: number) => Outcome | Promise<Outcome>, least: number) {
+  const count = Number(process.env.LEDGER_SEEDS || few); let steps = 0, compared = 0;
+  for (let seed = FROM; seed < FROM + count; seed++) { const x = await play(seed); steps += x.steps; compared += x.compared; }
+  assert.ok(compared >= count * least, `مقارنات قليلة (${compared}): التسلسل لا يختبر شيئًا`);
+  return `${count} تسلسل، ${steps} أمر، ${compared} مقارنة`;
+}
+test("كل رقم في التقرير والبطاقات والكشوف والملفات = الدفتر المستقل، بأوامر عادية", async (t) => { t.diagnostic(await run(6, (seed) => playRandom(seed), 2000)); });
+test("ومع فتح أشهر وخروج ورجوع ونقل ملكية وتصحيح دفعات بكثرة", async (t) => { t.diagnostic(await run(8, (seed) => playRandom(seed, { heavy: true }), 2000)); });
+test("ومع إرجاع بداية الحسابات، وأوامر بعد منتصف الليل، وملف Excel المنزّل", async (t) => {
+  t.diagnostic(await run(4, async (seed) => { night.on = seed % 2 === 0; try { return await playRandom(seed, { moveStart: true, heavy: true, files: 0.02 }); } finally { night.on = false; } }, 1500));
+});
+test("المخزون: تغذية كل يوم وجرد زائد وناقص وتصحيح شراء بكميته وسعره وخروج بأثر سابق", async (t) => { t.diagnostic(await run(12, (seed) => playFeeding(seed), 500)); });
+test("الخدمات المجدولة: خروج ورجوع وتأكيد الفريق وإيقاف، وما يقوله النموذجان قبل الحفظ", async (t) => { t.diagnostic(await run(20, (seed) => playSessions(seed), 60)); });
+test("المتأخر والمستحق والقادم والمقدّمة بمواعيدها", async (t) => { t.diagnostic(await run(12, (seed) => playDue(seed), 300)); });

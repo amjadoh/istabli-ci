@@ -139,7 +139,7 @@ function calculateHorseFinance(s: State, h: Row, month: string, consumption = re
     overdueCycles: mine.balance.overdueCycles,
     missing: [...new Set(missing)],
     complete: missing.length === 0,
-    foodItems: active ? c.foodItems : [],
+    foodItems: c.foodItems,
     expenseItems: c.expenseItems,
     days: c.days,
   };

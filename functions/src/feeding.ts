@@ -67,6 +67,10 @@ export function feedingUnitPrice(meal: Meal) {
   );
 }
 
+/** إسطبلي (العطل 4، ٢٢ ديسمبر): أول «تأكيد المتوفر» يفعّل الصرف التلقائي (feeding_activation)، ونقصه أو زيادته على رصيد موجود فرق جرد
+ *  كغيره: نزلت قيمة المخزون 15 ولم تظهر في التقرير. ويُستثنى إدخال رصيد افتتاحي لصنف لم يكن له متوفر: ليس فرقًا ولا ربحًا. */
+export const countedDifference = (t: Meal) => t.movementKind === "reconciliation" ||
+  (t.movementKind === "feeding_activation" && (Number(t.delta) < 0 || Number(t.previousBalance) > 0));
 export type FeedingSlot = { weekday: number; ordinal: number };
 export const stockPrecision = (n: number) => Math.round((n + Number.EPSILON) * 1e8) / 1e8;
 export const addFeedingDays = (day: string, days: number) =>

@@ -507,6 +507,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       record.history=[...(record.history||[]),{version:record.version,pending:record.pending,cancelled:!!record.cancelled,quantity:record.quantity,amount:record.amount,at:now,by:a.uid,reason}];
       ensure(record.history.length<=50,"اكتمل سجل تصحيحات هذا الموعد");
       Object.assign(record,{pending:false,cancelled:skipped,quantity,amount:record.billing==="per_use"?lineTotal(record.unitPrice,Math.max(0,quantity-coveredQuantity(h,record))):0,reason,version:record.version+1,updatedAt:now});
+      delete record.horseLeft; // قرار الفريق يغلب إلغاء الخروج، فلا يغيّره رجوع الخيل.
       h.updatedAt=now;if(h.accountVersion)refreshAccountBalance(s,h,today,now);
       if(recordedBefore!==null){const change=Math.abs(Math.round((Number(record.amount||0)-recordedBefore)*100))/100;ensure(change<=0,serviceCorrectionChangesAmount(change));}
       return h.ownerId;

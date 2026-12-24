@@ -5,7 +5,7 @@ import {
   type FeedBatch,
   type FeedPortion,
 } from "./feed-batches";
-import { stockPrecision, feedingSkipped, horsePresentOn } from "./feeding";
+import { countedDifference, stockPrecision } from "./feeding";
 import { businessDay } from "./dates";
 
 /** A transition never invents old invoices or changes previously calculated days. */
@@ -244,13 +244,7 @@ export function correctFeedBatch(
     (t) => t.movementKind === "feeding" && t.mealTypeId === meal.id,
   )) {
     for (const portion of movement.breakdown || []) {
-      const horse = s.horses.find((h) => h.id === portion.horseId);
-      if (
-        horse &&
-        (feedingSkipped(horse, meal.id, movement.feedingDate) ||
-          !horsePresentOn(horse, movement.feedingDate))
-      )
-        continue;
+      // إسطبلي (مراجعة المحاسب، 11): ما لم يُعَد إلى المخزون يبقى صرفًا على خيله ولو خرج بتاريخ أسبق (الجرد بعده يغلب)، فيتبعه فرق السعر. كان يُستثنى فيدخل «فرق الجرد».
       if (
         s.inventoryTransactions.some((t) =>
           t.reversalSources?.includes(`${movement.id}:${portion.horseId}`),
@@ -263,36 +257,37 @@ export function correctFeedBatch(
       }
     }
   }
-  for (const movement of s.inventoryTransactions.filter(t => t.movementKind === "manual_issue" && t.mealTypeId === meal.id)) {
-    for (const part of (movement.batchPortions || []) as FeedPortion[])
-      if (part.batchId === id) active.push({ movement, portion: movement, part });
-  }
+  const direct = (of: (t: Row) => boolean) => {
+    for (const movement of s.inventoryTransactions.filter((t) => t.mealTypeId === meal.id && of(t)))
+      for (const part of (movement.batchPortions || []) as FeedPortion[])
+        if (part.batchId === id) active.push({ movement, portion: movement, part });
+  };
+  direct((t) => t.movementKind === "manual_issue");
+  const spent = stockPrecision(active.reduce((n, x) => n + x.part.quantity, 0));
+  // وما نقص منها في جرد بعدها: فرق سعره في شهر الجرد (أو شهر التسوية إن كان مقفلًا) كالصرف اليدوي.
+  direct(countedDifference);
   let allocatedQuantity = 0,
     allocatedCents = 0;
   // قيمة ما خرج من الدفعة بلا صرف منسوب (جرد، أو عجز سدّته) قبل التصحيح.
   const otherBefore = oldCents - batch.remainingCents - active.reduce((n, x) => n + x.part.valueCents, 0);
-  const activeQuantity = stockPrecision(
-    active.reduce((n, x) => n + x.part.quantity, 0),
-  );
-  if (activeQuantity > stockPrecision(quantity - remaining))
+  // الجرد يغلب الكمية: 10 جُردت 7 ثم صُحّحت 8، فالناقص في الجرد يبقى بسعره، وفرق الكيسين في شهر الشراء (unattributedCents).
+  const gone = stockPrecision(quantity - remaining);
+  if (spent > gone)
     throw new Error(
       "تصحيح الكمية يتعارض مع حصص تغذية مسجلة؛ راجع الجرد والكمية الأصلية",
     );
   for (const { movement, portion, part } of active) {
     allocatedQuantity = stockPrecision(allocatedQuantity + part.quantity);
-    const cumulative = Math.round(
-      ((cents - newRemainingCents) * allocatedQuantity) /
-        (quantity - remaining),
-    );
+    const cumulative = Math.round(gone > 0 ? ((cents - newRemainingCents) * allocatedQuantity) / gone : (cents * allocatedQuantity) / quantity);
     const next = cumulative - allocatedCents,
       delta = next - part.valueCents;
     allocatedCents = cumulative;
     if (!delta) continue;
-    const manual = movement.movementKind === "manual_issue";
-    const issueDay = manual ? businessDay(movement.createdAt) : movement.feedingDate;
+    const fed = movement.movementKind === "feeding", manual = movement.movementKind === "manual_issue";
+    const issueDay = fed ? movement.feedingDate : businessDay(movement.createdAt);
     changes.push({
-      id: manual ? movement.id : `${movement.id}:${portion.horseId}`,
-      ...(manual ? { manualIssueId: movement.id } : { horseId: portion.horseId }),
+      id: fed ? `${movement.id}:${portion.horseId}` : movement.id,
+      ...(fed ? { horseId: portion.horseId } : manual ? { manualIssueId: movement.id } : { countId: movement.id }),
       date: issueDay,
       itemKind: movement.itemKind || meal.itemKind || "feed",
       previousCents: part.valueCents,
@@ -302,10 +297,11 @@ export function correctFeedBatch(
       ),
     });
     part.valueCents = next;
-    portion.batchCostCents = (portion.batchPortions as FeedPortion[]).reduce(
+    if (fed || manual) portion.batchCostCents = (portion.batchPortions as FeedPortion[]).reduce(
       (n, p) => n + p.valueCents,
       0,
     );
+    else movement.countCostCents = Number(movement.countCostCents || 0) + delta;
   }
   batch.quantity = quantity;
   batch.remaining = remaining;

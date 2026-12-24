@@ -19,6 +19,13 @@ export function monthPurchases(s: State, month: string) {
   };
 }
 
+/** تسوية تكلفة صرف (بعد إقفال شهره) ما زالت في شهر مفتوح: تعود إلى يوم الصرف إن كان شهره مفتوحًا الآن، ويبقى أثرها. */
+export function foldUse(correction: Row, closed: Set<string>, by: string, of: (x: Row) => boolean = () => true) {
+  if (closed.has(String(correction.batchCorrection?.settlementDate || "").slice(0, 7))) return;
+  for (const x of (correction.batchCorrection?.changes || []) as Row[])
+    if (x.closedPeriod && of(x) && !closed.has(String(x.date).slice(0, 7))) Object.assign(x, { closedPeriod: false, settlementCancelledBy: by });
+}
+
 /**
  * إسطبلي (D-134، الحكم 3): تصحيح شراء وشهره مفتوح وله تسوية من تصحيح سابق (كان شهره مقفلًا): التسوية التي في شهر مفتوح تُلغى وتدخل في الفاتورة، ويبقى أثرها
  * (`settlementCancelled`، ومصروفها بمبلغ صفر، وسدادها ملغى)، والتي في شهر مقفل تبقى. يعيد مجموع الباقية: ما يُطرح من الفاتورة ليبقى المجموع هو المبلغ الصحيح.
@@ -28,12 +35,7 @@ export function foldSettlements(s: State, purchase: Row, period: string, by: { u
   const closed = new Set(s.financialPeriods.filter((p) => p.closed).map((p) => String(p.id)));
   let kept = 0;
   for (const t of s.inventoryTransactions.filter((x) => x.movementKind === "purchase_correction" && x.originalPurchaseId === purchase.id)) {
-    const settledIn = String(t.batchCorrection?.settlementDate || "").slice(0, 7);
-    // وأثره على تكلفة الصرف كذلك: صرف في شهر مفتوح الآن تعود إليه تسويته المفتوحة.
-    if (!closed.has(settledIn)) for (const x of (t.batchCorrection?.changes || []) as Row[])
-      if (x.closedPeriod && !closed.has(String(x.date).slice(0, 7))) Object.assign(x, { closedPeriod: false, settlementCancelledBy: by.correctionId });
-    const counted = t.batchCorrection?.counted;
-    if (!closed.has(settledIn) && counted?.closedPeriod && !closed.has(String(counted.date).slice(0, 7))) Object.assign(counted, { closedPeriod: false, settlementCancelledBy: by.correctionId });
+    foldUse(t, closed, by.correctionId);
     if (!t.closedPeriodSettlement) continue;
     if (closed.has(t.settlementPeriod)) { kept += Math.round(Number(t.cashDelta) * 100); continue; }
     const expense = s.expenses.find((x) => x.id === t.adjustmentExpenseId), payment = s.expensePayments.find((x) => x.id === t.adjustmentPaymentId);

@@ -117,7 +117,7 @@ function feedingItems(s: State, h: Row, month: string) {
   const result=[...groups.values()].map(f => ({ ...f, count: Math.round(f.count * 1e8) / 1e8, amount: money(f.quantity * f.rate * f.count) }));
   const entries=costEntries(s);
   for(const movement of s.inventoryTransactions.filter(t=>t.movementKind==='feeding' && String(t.feedingDate).startsWith(month))) {
-    if(feedingSkipped(h,movement.mealTypeId,movement.feedingDate) || !horsePresentOn(h,movement.feedingDate))continue;
+    // إسطبلي (مراجعة المحاسب): ما لم يُعَد إلى المخزون يبقى في تكلفته، ولو خرج بتاريخ أسبق وجاء جرد بعده؛ كانت تفاصيله تسقط فلا يطابق مجموعها الإجمالي.
     if(s.inventoryTransactions.some(t=>t.reversalSources?.includes(`${movement.id}:${h.id}`)))continue;
     const meal=s.mealTypes.find(m=>m.id===movement.mealTypeId);
     for(const part of (movement.breakdown||[]).filter((b:Row)=>b.horseId===h.id && b.batchPortions)) {

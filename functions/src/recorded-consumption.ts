@@ -1,9 +1,10 @@
 import type { Row, State } from "./domain";
-import { portionCents, unattributedCents, unattributedDay } from "./stock-values";
+import { movementDay, portionCents, unattributedCents } from "./stock-values";
 import { businessDay } from "./dates";
 import { accountingStart } from "./accounting-boundary";
 import { settledEntries, type Entry } from "./settlement";
-import { countedDifference, reversedPortions, unpricedUse } from "./unpriced-use";
+import { countedDifference } from "./feeding";
+import { reversedPortions, unpricedUse } from "./unpriced-use";
 
 /** إسطبلي (D-134، الحكم 1): قيود تكلفة صرف واحد (الحركة، أو «الحركة:الخيل»): في يومه بقيمته وقت الإقفال، وما صُحّح من شرائه بعده في يوم تسويته. الصرف نفسه يحمل قيمته بعد
  *  التصحيح. التسوية تُقرأ مرة واحدة لكل معرّف، ولو كان للصرف أكثر من جزء. */
@@ -47,13 +48,14 @@ export function recordedConsumption(s: State, month: string) {
       manualCents += inMonth(t.id, day, Number(t.batchCostCents || 0));
       if (inPeriod(day) && (t.batchCostCents == null || t.uncostedQuantity > 0)) incomplete = true;
     }
-    if (countedDifference(t) && t.delta && inPeriod(businessDay(t.createdAt))) {
-      if (!Number.isSafeInteger(t.countCostCents) || t.countUnpriced) incomplete=true;
-      if (Number.isSafeInteger(t.countCostCents)) countCents+=t.countCostCents;
+    if (countedDifference(t) && t.delta) {
+      const day = businessDay(t.createdAt), known = Number.isSafeInteger(t.countCostCents);
+      if (inPeriod(day) && (!known || t.countUnpriced)) incomplete = true;
+      if (known) countCents += inMonth(t.id, day, t.countCostCents);
     }
-    // إسطبلي (مراجعة الجولة السادسة، حكم محمد): ما دُفع في الشراء أو تصحيحه ولم يدخل المتوفر ولا صرفًا منسوبًا هو فرق جرد، في شهر الشراء نفسه أو شهر الجرد الذي نقص فيه.
+    // إسطبلي (مراجعة الجولة السادسة، حكم محمد): ما دُفع في الشراء أو تصحيحه ولم يدخل المتوفر ولا صرفًا ولا جردًا هو فرق جرد في شهر الشراء نفسه.
     // إسطبلي (D-134، البند 12): بيوم الرياض ككل حركة؛ كان يوم التسجيل بتوقيت UTC، فما سُجّل أول 3 ساعات من يوم بداية الحسابات يسقط.
-    if (inPeriod(unattributedDay(t))) countCents += unattributedCents(t);
+    if (inPeriod(movementDay(t))) countCents += unattributedCents(t);
   }
   const horseFeed = Object.values(byHorse).reduce((n,h)=>n+h.feed,0)/100;
   const horseSupply = Object.values(byHorse).reduce((n,h)=>n+h.supply,0)/100;

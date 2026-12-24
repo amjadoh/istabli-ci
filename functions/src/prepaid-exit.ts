@@ -37,6 +37,6 @@ export function prepaidExit(s: State, h: Row, exit: string, today: string) {
 /** يثبّت اختيار مالك الإسطبل على دورة شهر الخروج المحفوظة. */
 export function applyPrepaidExit(h: Row, plan: NonNullable<ReturnType<typeof prepaidExit>>, choice: PrepaidExitChoice, by: string, now: string) {
   h.accountCycles = ((h.accountCycles || []) as Row[]).map((c) => String(c.dueDate) !== plan.cycleKey ? c
-    : choice === "keep" ? { ...c, amount: plan.keep, billingPolicy: "full_month", prepaidExit: "keep" } : { ...c, billingPolicy: "per_day" });
+    : choice === "keep" ? { ...c, amount: plan.keep, billingPolicy: "full_month", prepaidExit: "keep" } : { ...c, billingPolicy: "per_day", prepaidExit: "credit" });
   h.prepaidExit = { month: plan.month, choice, keep: plan.keep, credit: plan.credit, by, at: now };
 }

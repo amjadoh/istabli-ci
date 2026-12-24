@@ -51,6 +51,8 @@ export const coveredQuantity=(horse:Row,record:Row)=>record.coveredBy ? Number((
 export function recordDueServices(s:State,instant:string){
   const today=businessDay(instant),start=accountingStart(s),now=Date.parse(instant);
   for(const horse of s.horses){
+    // خيل خارج الإسطبل: المتابعة تقف عند يوم خروجه (مراجعة المحاسب، 9). فلو تبيّن أن خروجه خطأ ورجع بتاريخه سُجّلت مواعيد ما بينهما؛ كانت تضيع بصمت.
+    const left=horse.status==="archived" && horse.exitDate ? businessDay(horse.exitDate) : today,through=left<today ? left : today;
     let charged=false;
     for(const sub of horse.services||[]){
       const plan:Schedule|undefined=sub.schedule;
@@ -58,7 +60,7 @@ export function recordDueServices(s:State,instant:string){
       let day=String(sub.nextServiceDay);
       if(start && day<start)day=start;
       // لا تتقدم نقطة المتابعة قبل أن يُسجَّل الموعد أو يتبين أنه خارج أيام الاتفاق.
-      for(;day<=today;day=addDays(day,1)){
+      for(;day<=through;day=addDays(day,1)){
         const at=slotStart(day,plan.time);
         if(sub.scheduleEndsAt && at>=Date.parse(sub.scheduleEndsAt)){
           delete sub.schedule;delete sub.nextServiceDay;delete sub.scheduleEndsAt;break;
@@ -97,19 +99,22 @@ export function recordDueServices(s:State,instant:string){
   }
 }
 const sessionDay=(c:Row)=>businessDay(c.scheduledFor||c.date);
-/** خدمات الخيل المسجلة بعد يوم خروجه: المجدولة (تُلغى مع الخروج)، وما سجّله الفريق بيده (يبقى، والنموذج ينبّه إليه). العدد والمبلغ. */
+/** ما سجّله الفريق بيده: خدمة مسجلة، أو موعد أكّد أنه تم. لا يُلغى وحده. */
+const byStaff=(c:Row)=>c.source==="record" || Number(c.version||0)>0;
+/** خدمات الخيل المسجلة بعد يوم خروجه: المجدولة التي لم يؤكدها أحد (تُلغى مع الخروج)، وما سجّله الفريق بيده (يبقى، والنموذج ينبّه إليه). العدد والمبلغ. */
 export function sessionsAfter(h:Row,exit:string){
-  const after=((h.serviceCharges||[]) as Row[]).filter(c=>!c.cancelled && !(c.coveredBy && !Number(c.amount)) && sessionDay(c)>exit);
+  const after=((h.serviceCharges||[]) as Row[]).filter(c=>["scheduled","record"].includes(c.source) && !c.cancelled && !(c.coveredBy && !Number(c.amount)) && sessionDay(c)>exit);
   const of=(list:Row[])=>({count:list.length,amount:list.reduce((n,c)=>n+Math.round(Number(c.amount||0)*100),0)/100});
-  return {scheduled:of(after.filter(c=>c.source==="scheduled")),recorded:of(after.filter(c=>c.source==="record"))};
+  return {scheduled:of(after.filter(c=>!byStaff(c))),recorded:of(after.filter(byStaff))};
 }
 /** إسطبلي (مراجعة المحاسب، 9): خيل سُجّل خروجه بتاريخ سابق: مواعيده المجدولة بعد ذلك اليوم لم تتم، فلا تُحتسب على مالكه، كالتغذية والحجوزات. كانت تبقى عليه. */
 export function dropSessionsAfterExit(h:Row,exit:string,now:string){
-  for(const c of (h.serviceCharges||[]) as Row[])if(c.source==="scheduled" && !c.cancelled && sessionDay(c)>exit)Object.assign(c,{cancelled:true,horseLeft:true,updatedAt:now});
+  for(const c of (h.serviceCharges||[]) as Row[])if(c.source==="scheduled" && !byStaff(c) && !c.cancelled && sessionDay(c)>exit)Object.assign(c,{cancelled:true,horseLeft:true,updatedAt:now});
 }
-/** ورجوعه بتاريخ يسبق الموعد (خروج سُجّل بالخطأ) يعيد الموعد كما كان. */
-export function returnSessions(h:Row,back:string,now:string){
+/** ورجوعه بتاريخ يسبق الموعد (خروج سُجّل بالخطأ) يعيد الموعد كما كان، ويسجّل ما مضى موعده منذ خروجه. */
+export function returnSessions(s:State,h:Row,back:string,now:string){
   for(const c of (h.serviceCharges||[]) as Row[])if(c.horseLeft && sessionDay(c)>=back){delete c.horseLeft;delete c.cancelled;c.updatedAt=now;}
+  recordDueServices(s,now);
 }
 export function dayServices(s:State,day:string){
   return s.horses.flatMap(horse=>(horse.serviceCharges||[]).filter((r:Row)=>r.source==="scheduled" && r.scheduledFor===day)

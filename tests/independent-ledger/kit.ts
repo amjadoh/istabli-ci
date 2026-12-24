@@ -24,6 +24,8 @@ export const RD: any = await load("/src/report-data.ts");
 export const CH: any = await load("/functions/src/collection-history.ts");
 export const MB: any = await load("/functions/src/month-balance.ts");
 export const MS: any = await load("/functions/src/month-state.ts");
+export const SC: any = await load("/functions/src/service-schedule.ts");
+export const SD: any = await load("/src/service-day.tsx");
 export const admin = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" };
 export const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
 export const addDays = (day: string, n: number) => new Date(Date.parse(day + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
@@ -31,8 +33,9 @@ export const nextM = (m: string) => { const [y, k] = m.split("-").map(Number); r
 export const prevM = (m: string) => { const [y, k] = m.split("-").map(Number); return new Date(Date.UTC(y, k - 2, 1)).toISOString().slice(0, 7); };
 export const lastDay = (m: string) => { const [y, k] = m.split("-").map(Number); return new Date(Date.UTC(y, k, 0)).toISOString().slice(0, 10); };
 export const months = (from: string, to: string) => { const out: string[] = []; for (let m = from; m <= to; m = nextM(m)) out.push(m); return out; };
-/** NIGHT=1: الأوامر بعد منتصف الليل بالرياض (21:00–23:59 بتوقيت UTC من اليوم السابق). */
-export const at = (day: string, time: string) => process.env.NIGHT && Number(time.slice(0, 2)) < 15 ? `${addDays(day, -1)}T${String(21 + Number(time.slice(0, 2)) % 3).padStart(2, "0")}${time.slice(2)}Z` : `${day}T${time}Z`;
+/** `night.on`: الأوامر بعد منتصف الليل بالرياض (21:00–23:59 بتوقيت UTC من اليوم السابق). */
+export const night = { on: false };
+export const at = (day: string, time: string) => night.on && Number(time.slice(0, 2)) < 15 ? `${addDays(day, -1)}T${String(21 + Number(time.slice(0, 2)) % 3).padStart(2, "0")}${time.slice(2)}Z` : `${day}T${time}Z`;
 export function setNow(day: string, time = "12:00:00") { mock.timers.setTime(Date.parse(at(day, time))); }
 
 export class Sim {
@@ -73,11 +76,13 @@ export class Sim {
   row(month: string, id: string, day = this.day): any { return this.sum(month, day).horses.find((x: any) => x.id === id); }
   card(month: string, id: string, day = this.day, owner?: string): any { return OS.horseMonthBalance(this.s, this.h(id), month, day, owner); }
 }
-let bad = 0;
-export function eq(name: string, actual: unknown, expected: unknown) {
-  const a = JSON.stringify(actual), b = JSON.stringify(expected);
-  if (a === b) console.log("  ok  ", name, a);
-  else { bad++; console.log("  XX  ", name, "\n        المتوقع:", b, "\n        الفعلي :", a); }
+export function rng(seed: number) {
+  let t = seed >>> 0;
+  const next = () => { t += 0x6d2b79f5; let n = Math.imul(t ^ (t >>> 15), 1 | t); n ^= n + Math.imul(n ^ (n >>> 7), 61 | n); return ((n ^ (n >>> 14)) >>> 0) / 4294967296; };
+  return { next, pick: <T,>(l: readonly T[]) => l[Math.floor(next() * l.length)], chance: (p: number) => next() < p };
 }
-export const title = (t: string) => console.log("\n== " + t);
-export const done = () => console.log(bad ? `\n### اختلافات: ${bad}` : "\n### كل المقارنات مطابقة");
+/** رسالة رفض من التطبيق عربية؛ وغيرها عطل في الكود يوقف التشغيل. */
+export const isRefusal = (e: unknown) => /[\u0600-\u06ff]/.test((e as Error).message) && !(e instanceof TypeError);
+export type Outcome = { steps: number; compared: number; differences: string };
+/** اختلاف بين التطبيق والدفتر: يوقف التسلسل، ونصه فيه الأرقام وآخر الأوامر ليُعاد بيده. */
+export class Mismatch extends Error {}

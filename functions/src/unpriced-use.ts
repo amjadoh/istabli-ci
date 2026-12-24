@@ -3,7 +3,7 @@
 import type { Row, State } from "./domain";
 import { businessDay } from "./dates";
 import { accountingStart } from "./accounting-boundary";
-import { stockPrecision } from "./feeding";
+import { countedDifference, stockPrecision } from "./feeding";
 import { batchStockValue, initializeFeedBatches, LAST_PRICE_LOT } from "./feed-valuation";
 import { takeFeedBatches, type FeedBatch, type FeedPortion } from "./feed-batches";
 
@@ -60,10 +60,6 @@ export function unpricedParts(t: Row, reversed: Set<string>, history: Row[]): Pa
   }
   return [];
 }
-/** إسطبلي (العطل 4، ٢٢ ديسمبر): أول «تأكيد المتوفر» يفعّل الصرف التلقائي (feeding_activation)، ونقصه أو زيادته على رصيد موجود فرق جرد
- *  كغيره: نزلت قيمة المخزون 15 ولم تظهر في التقرير. ويُستثنى إدخال رصيد افتتاحي لصنف لم يكن له متوفر: ليس فرقًا ولا ربحًا. */
-export const countedDifference = (t: Row) => t.movementKind === "reconciliation" ||
-  (t.movementKind === "feeding_activation" && (Number(t.delta) < 0 || Number(t.previousBalance) > 0));
 export const movementMonth = (t: Row) => String(t.movementKind === "feeding" ? t.feedingDate : businessDay(t.createdAt)).slice(0, 7);
 export const reversedPortions = (s: Pick<State, "inventoryTransactions">) => new Set<string>(s.inventoryTransactions.flatMap((t) => t.reversalSources || []));
 

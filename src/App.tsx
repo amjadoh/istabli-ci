@@ -187,7 +187,7 @@ import "./site-mobile.css"; // إسطبلي: موقع الجوال قبل الد
 import { StoppedBookingNotices } from "./booking-stop";
 import { whatsappShareUrl, arrearsMessage } from "./whatsapp-messages";
 // إسطبلي (الجولة ٣٢، C-02): شريحة «خدمات تنتظر التأكيد» تعدّ كل موعد معلّق حتى اليوم، لا اليوم وحده.
-import {exitSessionsHint, pendingServicesThrough} from "./service-day";
+import {exitSessionsHint, pendingServicesThrough, returnSessionsHint} from "./service-day";
 import { AddServiceRequest,ServiceRequestCard,WithdrawRequest } from "./service-requests";
 import { boardingRequestStatus } from "./request-status";
 import { boardingOfferMonth } from "./offer-month";
@@ -1556,7 +1556,7 @@ function AppScreens() {
                   setDetail(null);
                   setForm({
                     title: message("restoreHorse"),
-                    fields: [{ name: "entryDate", label: message("horseReturnDate"), type: "date", required: true, min: String(h.exitDate || "").slice(0, 10), max: today() }],
+                    fields: [{ name: "entryDate", label: message("horseReturnDate"), type: "date", required: true, min: String(h.exitDate || "").slice(0, 10), max: today(), hintFor: (v) => returnSessionsHint(s, h, String(v.entryDate || "")) }],
                     note: [message("horseReturnNote"), ...(returned.length ? [message("horseReturnStock", { items: returned.map((x) => `${x.name} ${displayQuantity(x.amount)} ${unitInText(x.unit)}`).join(message("label")) })] : [])].join(" "),
                     values: { entryDate: today() },
                     submit: (d) => execute({ action: "horse.restore", id: h.id, data: { entryDate: d.entryDate } }),

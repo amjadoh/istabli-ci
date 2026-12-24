@@ -1,6 +1,7 @@
 import type { Row, State } from "./domain";
 import { addFeedingDays, feedingAtDate, feedingMeasure, feedingOnDate, feedingSkipped, horsePresentOn, stockPrecision } from "./feeding";
 import {stockCents} from "./stock-values";
+import { foldUse } from "./purchase-correction";
 import { businessDay } from "./dates";
 import { takeFeedBatches, returnFeedPortions, type FeedPortion } from './feed-batches';
 import { addUnvaluedStock, validateBatchBalance, priceShortage, LAST_PRICE_LOT } from './feed-valuation';
@@ -68,6 +69,7 @@ export function consumeScheduledFeeding(input: State, throughDate: string, now =
 /** Compensate recorded portions only, preserving the original movement and its audit trail. */
 export function reverseFeedingPortions(s: State, horse: Row, dates: (day: string) => boolean,
   requestId: string, now: string, reason: string, mealTypeId?: string) {
+  const closed = new Set(s.financialPeriods.filter(p => p.closed).map(p => String(p.id))), corrections = s.inventoryTransactions.filter(t => t.movementKind === "purchase_correction");
   const totals = new Map<string, { mealId:string; itemKind:string; amount: number; sourceIds: string[]; portions: FeedPortion[]; uncosted: number }>();
   for (const movement of s.inventoryTransactions.filter(t => t.movementKind === "feeding" && dates(t.feedingDate) && (!mealTypeId || t.mealTypeId === mealTypeId))) {
     const meal = s.mealTypes.find(m => m.id === movement.mealTypeId);
@@ -85,6 +87,8 @@ export function reverseFeedingPortions(s: State, horse: Row, dates: (day: string
       total.uncosted+=Number(part.uncostedQuantity||0)-(part.batchPortions||[]).filter((p:FeedPortion)=>p.unvalued).reduce((n:number,p:FeedPortion)=>n+p.quantity,0);
     }
     total.amount += amount; total.sourceIds.push(sourceKey); totals.set(group, total);
+    // وتسوية سعرها في شهر مفتوح تزول معها؛ كانت تترك فرقًا بالموجب في شهرها وبالسالب في شهر التسوية (الدفتر المستقل).
+    for (const t of corrections) foldUse(t, closed, requestId, x => x.id === sourceKey);
   }
   for (const total of totals.values()) {
     const id = total.mealId;

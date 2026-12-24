@@ -4,7 +4,7 @@ import {useState} from "react";
 import {businessDay} from "../functions/src/dates";
 import {dayServices,sessionsAfter} from "../functions/src/service-schedule";
 import {earliestExit} from "../functions/src/boarding";
-import type {Row,State} from "../functions/src/domain";
+import {restoreHorse,type Row,type State} from "../functions/src/domain";
 import type {Act} from "./services-ui";
 import {displayAmount,displayDate,displayNumber} from "./format";
 
@@ -17,6 +17,19 @@ export function exitSessionsHint(h:Row,exit:string){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(exit) || exit<earliestExit(h))return "";
   const {scheduled,recorded}=sessionsAfter(h,exit),line=(key:"exitDropsSessions"|"exitKeepsRecorded",x:typeof scheduled)=>x.count ? t(key,{count:displayNumber(x.count),amount:displayAmount(x.amount)}) : "";
   return [line("exitDropsSessions",scheduled),line("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");
+}
+/** المواعيد المجدولة التي تُحتسب لو رجع الخيل يوم `back`: الرجوع نفسه على نسخة منه. العدد والمبلغ. */
+export function sessionsOnReturn(s:State,h:Row,back:string,now=new Date().toISOString()){
+  const active=(x:Row)=>((x.serviceCharges||[]) as Row[]).filter(c=>c.source==="scheduled" && !c.cancelled),had=new Set(active(h).map(c=>c.id)),x:Row={...structuredClone(h),accountVersion:undefined};
+  restoreHorse({...s,horses:[x],financialPeriods:s.financialPeriods.map(({id,closed,reopened})=>({id,closed,reopened}))} as State,x,back,now);
+  const added=active(x).filter(c=>!had.has(c.id));
+  return {count:added.length,amount:added.reduce((n,c)=>n+Math.round(Number(c.amount||0)*100),0)/100};
+}
+/** نموذج الاستعادة: ما يعود من المواعيد المجدولة، قبل الحفظ. */
+export function returnSessionsHint(s:State,h:Row,back:string){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(back) || !h.exitDate || back<businessDay(h.exitDate) || back>businessDay(new Date().toISOString()))return "";
+  const {count,amount}=sessionsOnReturn(s,h,back);
+  return count ? t("returnAddsSessions",{count:displayNumber(count),amount:displayAmount(amount)}) : "";
 }
 /** إسطبلي (الجولة ٣٢، C-09): «خدمات اليوم» لليوم، و«خدمات {التاريخ}» لغيره. */
 export const serviceDayTitle=(day:string,today:string)=>day===today?t("todaySServices"):t("servicesOnDate",{date:displayDate(day)});

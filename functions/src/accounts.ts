@@ -6,6 +6,7 @@ import { boardingAmount, boardingTerms, billingStartDay, stayDays } from "./boar
 import { activeReceipt, receiptDay, receiptStands } from "./receipt-cash";
 import { monthlyServiceLines, recordedCharges, chargeLabel, isPrivateHorse } from "./services";
 import { OPENING_ITEM_ID } from "./stable-setup";
+import { cashCategory } from "./finance";
 
 export type AccountItem = {
   id: string;
@@ -232,12 +233,24 @@ export const chargeBookingId = (c: Row) => String(c?.bookingId || (c?.source ===
  *  حصة الخيل في ملفه (`accountExtras`) لمالكه الذي لا يقرأ وثائق المصروفات. `settled`: حُصّلت في السجل القديم قبل الكشف، فليست بندًا فيه. */
 export function billedExpenses(s: State, h: Row, receipts = s.income.filter((r) => r.horseId === h.id && activeReceipt(r))): Row[] {
   if (isPrivateHorse(h)) return [];
-  const start = accountingStart(s), known = new Set(s.expenses.map((e) => String(e.id)));
+  const start = accountingStart(s);
+  return chargedExpenses(s, h, receipts).filter((x) => x.incurredAt && x.incurredAt >= start);
+}
+/** كل مصروف على مالك الخيل: من وثائق المصروفات، وما لا تصل وثيقته من النسخة المحفوظة في ملف الخيل. */
+function chargedExpenses(s: State, h: Row, receipts: Row[]): Row[] {
+  const known = new Set(s.expenses.map((e) => String(e.id)));
   const rows = s.expenses.filter((e) => e.frequency === "once" && Number(e.allocations?.[h.id] || 0)).map((e): Row => ({
     id: "expense_" + e.id, expenseId: e.id, name: e.name, amount: money(Number(e.allocations[h.id])), incurredAt: businessDay(e.incurredAt || e.createdAt), ...(e.createdAt ? { createdAt: String(e.createdAt) } : {}),
     settled: !h.accountVersion && !!e.collectedHorseIds?.includes(h.id) && !receipts.some((r) => !r.accountVersion && r.expenseShares?.some((x: Row) => x.expenseId === e.id)) }));
   const kept = ((h.accountExtras || []) as Row[]).filter((x) => !known.has(String(x.expenseId))).map((x): Row => ({ ...x, incurredAt: businessDay(x.incurredAt || x.dueDate) }));
-  return [...rows, ...kept].filter((x) => x.incurredAt && x.incurredAt >= start);
+  return [...rows, ...kept];
+}
+/** نسخة المالك من مصروفاته (`accountExtras` في ملف الخيل)، فهو لا يقرأ وثائق المصروفات. كلها أيًّا كان تاريخها. إسطبلي (الدفتر المستقل، ٢٤ ديسمبر): كانت كل دفعة تعيد بناءها من بنود
+ *  الكشف حتى نهاية الشهر، فعلاج بتاريخ 1 فبراير سُجّل في يناير يسقط من شاشة المالك وحده بعد أول دفعة، والإدارة تراه عليه. */
+export function ownerCopies(s: State, h: Row): Row[] {
+  const salaries = new Set(s.expenses.filter((e) => cashCategory(e) === "salary").map((e) => String(e.id)));
+  return chargedExpenses(s, h, s.income.filter((r) => r.horseId === h.id && activeReceipt(r))).filter((x) => !x.settled)
+    .map(({ settled: _settled, ...x }): Row => ({ ...x, dueDate: x.incurredAt, name: salaries.has(String(x.expenseId)) ? "مبلغ محمّل على حساب الخيل" : x.name }) as Row);
 }
 /** An unpaid legacy dueDate is the opening boundary, never a guessed entry-date debt.
  *  إسطبلي (D-021): `owner` يحدد صاحب الكشف لخيل انتقلت ملكيته: بدونه المالك الحالي، ومعرّف مالك سابق يرجّع بنود فترته
@@ -591,13 +604,16 @@ export function accountRevision(s: State, h: Row) {
   return (hash >>> 0).toString(16);
 }
 /** إسطبلي (مراجعة الجولة السادسة، D-107): دورات الإيواء المحفوظة من بنود الكشف، مكان واحد لكل من يعيد بناءها (دفعة، وتصحيح، وإلغاء، وحفظ الخيل).
- *  اختيار «لا يُسترد شيء» على شهر الخروج يبقى على دورته: كان يضيع مع إلغاء السند، فيسقط الشهر من الكشف (3,000 بدل 6,000). */
+ *  اختيار مالك الإسطبل على شهر الخروج يبقى على دورته: «لا يُسترد شيء» كان يضيع مع إلغاء السند فيسقط الشهر من الكشف (3,000 بدل 6,000)، و«دفعة مقدّمة» لخيل
+ *  طلع يوم 1 (لا بند له) كانت تضيع مع أي دفعة، فلو رجع في الشهر نفسه حُسب كاملًا لا بأيامه. */
 export const cyclesOf = (h: Row, items: AccountItem[], fallback = (x: AccountItem) => ({ fee: Number(x.amount), policy: "full_month" })) => {
   const saved = new Map(((h.accountCycles || []) as Row[]).map((c) => [String(c.dueDate), c]));
-  return items.filter((x) => x.kind === "boarding").map((x) => {
+  const cycles: Record<string, any>[] = items.filter((x) => x.kind === "boarding").map((x) => {
     const dueDate = x.cycleKey || x.dueDate, exit = saved.get(dueDate)?.prepaidExit;
     return { dueDate, amount: x.amount, baseFee: x.baseFee ?? fallback(x).fee, billingPolicy: x.billingPolicy || fallback(x).policy, ...(exit ? { prepaidExit: exit } : {}) };
   });
+  const chosen = [...saved.values()].filter((c) => c.prepaidExit && !cycles.some((x) => x.dueDate === c.dueDate));
+  return chosen.length ? [...cycles, ...chosen].sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate))) : cycles;
 };
 /** Preserve legacy charges before removing a receipt; never infer debt from entry date. */
 export function preserveAccountCharges(s: State, h: Row, today: string) {
@@ -605,12 +621,7 @@ export function preserveAccountCharges(s: State, h: Row, today: string) {
   h.accountAnchor ||= h.dueDate;
   h.accountVersion = 1;
   h.accountCycles = cyclesOf(h, account.items);
-  h.accountExtras = account.items.filter(x => x.kind === "expense").map(x => ({
-    id: x.id, ...(x.expenseId ? { expenseId: x.expenseId } : {}),
-    ...(x.incurredAt ? {incurredAt:x.incurredAt} : {}),
-    ...(x.createdAt ? {createdAt:x.createdAt} : {}),
-    dueDate: x.dueDate, name: x.name, amount: x.amount,
-  }));
+  h.accountExtras = ownerCopies(s, h);
 }
 export function refreshAccountBalance(s: State, h: Row, today: string, now: string) {
   const after = horseAccount(s, h, today, undefined, ALL_OWNERS);
