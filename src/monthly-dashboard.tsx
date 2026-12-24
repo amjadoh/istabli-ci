@@ -6,7 +6,7 @@ import type {Row} from "../functions/src/domain";
 import type {State} from "./service";
 import {displayAmount,displayDate,displayMonth} from "./format";
 
-const FIGURES = [["revenue", "revenue"], ["total", "costs2"], ["outstanding", "outstanding2"], ["stockValue", "inventoryValue"]] as const;
+const FIGURES = [["revenue", "revenue"], ["total", "costs2"], ["collected", "paymentsReceived"], ["outstanding", "outstanding2"], ["stockValue", "inventoryValue"]] as const;
 /** إسطبلي (D-134): ما تغيّر من أرقام الشهر بين فتحه وإقفاله، ومنها المتراكم الذي انتقل إليه من تصحيح شهر قبله. كان السجل يكتب الإيرادات وحدها ولو لم تتغير. */
 export function figureChanges(before: Row | null | undefined, after: Row | null | undefined) {
   if (!before || !after) return "";

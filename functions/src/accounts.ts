@@ -170,7 +170,9 @@ export function monthOwnership(s: State, month: string): State {
   if (!then) return s;
   const end = endOfMonth(month + "-01"), was = new Map(then.map((h) => [h.id, h])), later = new Map<string, Set<string>>();
   const horses = s.horses.map((h) => {
-    const old = was.get(h.id), periods = ownerPeriodsOf(s, h), kept = periods.filter((p) => String(p.from) <= end);
+    const periods = ownerPeriodsOf(s, h), kept = periods.filter((p) => String(p.from) <= end);
+    // إسطبلي (مراجعة المحاسب، 12): خيل سُجّل بعد إقفال الشهر ليس في لقطته: صاحبه وقتها صاحب أول فترة انتهت بعد نهايته. كان يُقرأ باسم مالكه اليوم، فتختفي مقدّمة من كان له.
+    const old = was.get(h.id) || periods.find((p) => String(p.from) > end);
     if (!old || (String(old.ownerId ?? "") === String(h.ownerId ?? "") && kept.length === periods.length)) return h;
     later.set(h.id, new Set([String(old.ownerId ?? ""), ...kept.map((p) => String(p.ownerId))]));
     const { priorOwnerShares: _shares, ownerPeriods: _periods, ...rest } = h, shares = priorOwnerShares(kept, String(old.ownerId ?? ""));
@@ -283,9 +285,10 @@ export function horseAccount(
   const withinStay = (key: string) => key <= stop || (key <= horizon &&
     key.slice(0, 7) === stop.slice(0, 7) &&
     businessDay(h.accountAnchor || h.dueDate).slice(0, 7) <= stop.slice(0, 7));
-  // شهر الخروج الحالي، وكل خروج سابق رجع بعده: خيل طلع 1/11 ورجع 8/12 لا يُطالب بنوفمبر بعد رجوعه.
-  const exitMonths = new Set([h.status === "archived" ? stop : "", ...((h.stayPeriods || []) as Row[]).map((x) => businessDay(x.exitDate))].filter(Boolean).map((day) => day.slice(0, 7)));
-  const noExitMonthStay = (key: string, value: Row) => exitMonths.has(key.slice(0, 7)) &&
+  // شهر أول خروج وما بعده إن لم يُقم فيه ولا يومًا: خيل طلع 1/11 ورجع 8/12 لا يُطالب بنوفمبر، ومن طلع 20/12 ورجع 21/2 لا يُطالب بيناير
+  // ولو حفظت دفعة دورته (مراجعة المحاسب، 5: كان شهر الخروج وحده).
+  const firstExit = [h.status === "archived" ? stop : "", ...((h.stayPeriods || []) as Row[]).map((x) => businessDay(x.exitDate))].filter(Boolean).sort()[0]?.slice(0, 7) || "9999-12";
+  const noExitMonthStay = (key: string, value: Row) => key.slice(0, 7) >= firstExit &&
     !stayDays(h, key.slice(0, 7)) && value.prepaidExit !== "keep";
   while (
     !privateHorse &&
@@ -551,7 +554,11 @@ function ownedPieces(h: Row, periods: Row[], items: Map<string, AccountItem>, vi
       if (who === viewer && part > 0) out.set(id, [...(out.get(id) || []), { start: Math.min(before, total - part), cents: part, dueFrom: starts[i] }]);
     }
   });
-  for (const [id, item] of items) if (chargeOwner.get(id) === viewer) out.set(id, [{ start: 0, cents: cents(item.amount), dueFrom: "" }]);
+  // رسوم حجز بقي باسمه له كاملة، إلا ما حُفظ منها لمالك غيره: حجز سدده سعد قبل نقلين لا يُطالب به ناصر (مراجعة المحاسب، 6).
+  for (const [id, item] of items) if (chargeOwner.get(id) === viewer) {
+    const others = (taken.get(id) || 0) - (out.get(id) || []).reduce((n, x) => n + x.cents, 0), left = cents(item.amount) - others;
+    if (left > 0) out.set(id, [{ start: others, cents: left, dueFrom: "" }]); else out.delete(id);
+  }
   return { pieces: out, itemId };
 }
 export function accountRevision(s: State, h: Row) {

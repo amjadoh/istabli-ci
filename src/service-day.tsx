@@ -2,14 +2,21 @@ import { t } from "./i18n";
 import { DateInput } from "./date-input";
 import {useState} from "react";
 import {businessDay} from "../functions/src/dates";
-import {dayServices} from "../functions/src/service-schedule";
+import {dayServices,sessionsAfter} from "../functions/src/service-schedule";
+import {earliestExit} from "../functions/src/boarding";
 import type {Row,State} from "../functions/src/domain";
 import type {Act} from "./services-ui";
-import {displayDate,displayNumber} from "./format";
+import {displayAmount,displayDate,displayNumber} from "./format";
 
 /** إسطبلي (الجولة ٣٢، C-09، الصف 65): الموعد المجدول المعلّق «تنتظر التأكيد» («خدمات تنتظر التأكيد»)؛ «بانتظار التأكيد» لطلب المالك وحده. */
 export function executionLabel(r:Row){
   return r.cancelled?t("notDone"):r.pending?t("pendingConfirmationScheduled"):r.version>0||r.coveredBy?t("doneConfirmedByStaff"):t("doneAutomatically");
+}
+/** إسطبلي (مراجعة المحاسب، 9): نموذج الإخراج بتاريخ سابق: ما يُلغى من المواعيد المجدولة بعده، وما سجّله الفريق بيده فيبقى على المالك. */
+export function exitSessionsHint(h:Row,exit:string){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(exit) || exit<earliestExit(h))return "";
+  const {scheduled,recorded}=sessionsAfter(h,exit),line=(key:"exitDropsSessions"|"exitKeepsRecorded",x:typeof scheduled)=>x.count ? t(key,{count:displayNumber(x.count),amount:displayAmount(x.amount)}) : "";
+  return [line("exitDropsSessions",scheduled),line("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");
 }
 /** إسطبلي (الجولة ٣٢، C-09): «خدمات اليوم» لليوم، و«خدمات {التاريخ}» لغيره. */
 export const serviceDayTitle=(day:string,today:string)=>day===today?t("todaySServices"):t("servicesOnDate",{date:displayDate(day)});

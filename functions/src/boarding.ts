@@ -9,6 +9,24 @@ export function lastStayDay(exitDate: unknown) {
   return exit ? new Date(Date.parse(exit + "T00:00:00Z") - 86400000).toISOString().slice(0, 10) : "";
 }
 
+const staysOf = (h: Row) => structuredClone(h.stayPeriods?.length ? h.stayPeriods : [{ entryDate: h.entryDate || "" }]) as Row[];
+/** إقامات الخيل المتصلة إلى اليوم: رجوع في يوم الخروج نفسه يكمّل الإقامة (خروج سُجّل بالخطأ، D-125)، ورجوع بعد غياب إقامة جديدة. */
+const lastStart = (stays: Row[]) => {
+  let i = stays.length - 1;
+  while (i > 0 && businessDay(stays[i].entryDate) <= businessDay(stays[i - 1].exitDate)) i--;
+  return i;
+};
+/** أقدم يوم يُقبل خروجًا للخيل: بداية إقامته المتصلة. */
+export const earliestExit = (h: Row) => { const stays = staysOf(h); return businessDay(stays[lastStart(stays)].entryDate); };
+/** إقاماته لو خرج يوم `exit`: ما بعده يسقط، والإقامة التي يقع فيها تُقص. إسطبلي (مراجعة المحاسب، 8): خروج 11/12 بعد رجوع 20/12 كان يُحفظ إقامة مقلوبة
+ *  فوق الأولى، فيُطالب المالك بـ19 يومًا بدل 10. */
+export function staysUntil(h: Row, exit: string): Row[] {
+  let stays = staysOf(h);
+  while (stays.length > 1 && exit < businessDay(stays[stays.length - 1].entryDate)) stays = stays.slice(0, -1);
+  stays[stays.length - 1] = { ...stays[stays.length - 1], entryDate: stays[stays.length - 1].entryDate || exit, exitDate: exit };
+  return stays;
+}
+
 export function stayDays(h: Row, month: string) {
   const [y, m] = month.split("-").map(Number),
     last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);

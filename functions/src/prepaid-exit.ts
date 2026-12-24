@@ -3,8 +3,8 @@
 // مثال القرار: دفع إيواء ديسمبر 3,000 مقدّم، والخيل طلع 10 ديسمبر: الباقي تقريباً 2,000.
 // دوال خالصة: الخادم (horse.checkout) ونموذج الإخراج.
 import type { Row, State } from "./domain";
-import { horseAccount, endOfMonth } from "./accounts";
-import { boardingAmount } from "./boarding";
+import { ALL_OWNERS, horseAccount, endOfMonth } from "./accounts";
+import { boardingAmount, earliestExit, staysUntil } from "./boarding";
 
 export type PrepaidExitChoice = "credit" | "keep";
 export const PREPAID_EXIT_CHOICES: readonly PrepaidExitChoice[] = ["credit", "keep"];
@@ -13,9 +13,7 @@ export const PREPAID_EXIT_ADMIN = "خروج خيل دافع رسوم شهر خر
 
 /** الخيل بعد الإخراج بتاريخ `exit` (للحساب فقط). */
 export function afterExit(h: Row, exit: string): Row {
-  const stays = structuredClone(h.stayPeriods || [{ entryDate: h.entryDate || exit }]) as Row[];
-  if (!stays[stays.length - 1].exitDate) stays[stays.length - 1].exitDate = exit;
-  return { ...h, status: "archived", previousStatus: h.status, exitDate: exit, stayPeriods: stays };
+  return { ...h, status: "archived", previousStatus: h.status, exitDate: exit, stayPeriods: staysUntil(h, exit) };
 }
 
 /**
@@ -23,15 +21,17 @@ export function afterExit(h: Row, exit: string): Row {
  * null لو ما فيه شي يتقرر (البند غير مدفوع، أو المبلغين متساويين، أو ما له دورة محفوظة).
  */
 export function prepaidExit(s: State, h: Row, exit: string, today: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(exit || "") || !h.accountVersion) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(exit || "") || !h.accountVersion || exit < earliestExit(h)) return null;
   const month = exit.slice(0, 7);
-  const item = horseAccount(s, h, today, endOfMonth(exit)).items
-    .find((x) => x.kind === "boarding" && String(x.cycleKey || x.dueDate).slice(0, 7) === month);
+  // إسطبلي (مراجعة المحاسب، 7): الشهر إيواء الخيل كله، والمدفوع من كشف المالك الحالي. كان الاثنان من كشفه وحده، فبعد نقل ملكية في الشهر نفسه
+  // نقص إيواء الشهر (3,000 ← 2,000)، وأحيانًا لا يُسأل مالك الإسطبل.
+  const of = (owner?: string) => horseAccount(s, h, today, endOfMonth(exit), owner).items.find((x) => x.kind === "boarding" && String(x.cycleKey || x.dueDate).slice(0, 7) === month);
+  const item = of(), whole = of(ALL_OWNERS);
   const cycle = ((h.accountCycles || []) as Row[]).find((c) => String(c.dueDate).slice(0, 7) === month);
-  if (!item || !cycle || !(item.paid > 0)) return null;
-  const keep = item.amount, credit = boardingAmount(afterExit(h, exit), month, Number(cycle.baseFee ?? item.baseFee ?? keep), "per_day");
+  if (!item || !whole || !cycle || !(item.paid > 0)) return null;
+  const keep = whole.amount, before = keep - item.amount, credit = boardingAmount(afterExit(h, exit), month, Number(cycle.baseFee ?? item.baseFee ?? keep), "per_day");
   if (!(credit < keep)) return null;
-  return { month, cycleKey: String(cycle.dueDate), paid: item.paid, keep, credit, back: Math.round((Math.min(item.paid, keep) - Math.min(item.paid, credit)) * 100) / 100 };
+  return { month, cycleKey: String(cycle.dueDate), paid: item.paid, keep, credit, back: Math.round((Math.min(item.paid, item.amount) - Math.min(item.paid, Math.max(0, credit - before))) * 100) / 100 };
 }
 
 /** يثبّت اختيار مالك الإسطبل على دورة شهر الخروج المحفوظة. */

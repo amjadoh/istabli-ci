@@ -2979,6 +2979,8 @@ export const ar = {
   "changePaymentAllocation": "تغيير التوزيع",
   "chooseWhatThisPaymentCovers": "اختر ما تسدده هذه الدفعة",
   "applyToOldestFirst": "التوزيع على الأقدم أولًا",
+  "exitDropsSessions": "تُلغى مواعيد الخدمات المجدولة بعد هذا التاريخ: {count}، ومبلغها {amount} ر.س.",
+  "exitKeepsRecorded": "سجّل الفريق بعد هذا التاريخ خدمات عددها {count} ومبلغها {amount} ر.س، وتبقى في كشف المالك. ألغِها من بطاقة الخيل إن لم تتم.",
   "prepaidExitQuestion": "رسوم شهر الخروج مدفوعة، فما العمل بالمتبقي؟",
   "prepaidExitCredit": "المتبقي دفعة مقدّمة للمالك",
   "prepaidExitKeep": "لا يُسترد شيء، ويُحتسب الشهر كاملًا",

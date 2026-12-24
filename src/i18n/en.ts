@@ -2980,6 +2980,8 @@ export const en = {
   "changePaymentAllocation": "Change allocation",
   "chooseWhatThisPaymentCovers": "Choose what this payment covers",
   "applyToOldestFirst": "Apply to oldest first",
+  "exitDropsSessions": "Scheduled services after this date will be canceled: {count}, worth SAR {amount}.",
+  "exitKeepsRecorded": "Staff recorded {count} services after this date, worth SAR {amount}. They stay on the owner's statement; cancel them from the horse's card if they didn't take place.",
   "prepaidExitQuestion": "The checkout month is paid. What happens to the rest?",
   "prepaidExitCredit": "Keep the rest as an advance payment for the owner",
   "prepaidExitKeep": "Refund nothing and charge the full month",

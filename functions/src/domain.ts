@@ -4,8 +4,8 @@ import { feedingMeasure, feedAvailable, expenseFeedMeal, validateFeedingSchedule
   previousFeedingDay, stockPrecision, feedingAtDate, feedingOnDate,
   feedingSkipped, horsePresentOn, refreshFeedItemLabels } from "./feeding";
 import { consumeScheduledFeeding, hasPendingFeeding, reverseFeedingPortions } from "./feeding-stock";
-import { recordDueServices } from "./service-schedule";
-import { priceUnpricedUse, unpricedUse } from "./unpriced-use";
+import { dropSessionsAfterExit, recordDueServices, returnSessions } from "./service-schedule";
+import { countedDifference, priceUnpricedUse, unpricedUse } from "./unpriced-use";
 import { correctedPurchaseStock, foldSettlements } from "./purchase-correction";
 import { monthlyExpense } from "./estimates";
 import {
@@ -29,7 +29,7 @@ import {
   assertOpenPeriod,
   basis as periodBasis,
 } from "./periods";
-import { boardingTerms, billingStartDay } from "./boarding";
+import { boardingTerms, billingStartDay, earliestExit, staysUntil } from "./boarding";
 import { horseStatementChange, priorBoardingPlan, privateConversionProblem, statementChange, statementSnapshot } from "./prior-boarding";
 import { horseFormRevision } from "./horse-revision";
 import { addMonths, feeChangeBasis, feeFromProblem, nextBoardingHistory } from "./fee-change";
@@ -157,11 +157,14 @@ export const reportIsInterim = (r: Record<string, any>, month: string) => {
   const day = businessDay(Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString() : at);
   return !!day && day.slice(0, 7) <= month;
 };
-/** أرقام الشهر في سجل التعديل. */
-export const monthFigures = (f: Record<string, any> | undefined) => f ? { revenue: Number(f.revenue || 0), total: Number(f.total || 0), outstanding: Number(f.outstanding || 0), stockValue: f.stockValue ?? null } : null;
+/** أرقام الشهر في سجل التعديل كما يكتبها التقرير (`movement`): الإيرادات ومنها الزوار وما على المالك، والتكاليف، والدفعات المستلمة. إسطبلي (مراجعة المحاسب، 4): كانت من
+ *  الملخص وحده، فحضور زائرة بـ200 يُسجَّل «لم يتغير أي مبلغ». */
+export const monthFigures = (f: Record<string, any> | undefined, movement: Record<string, any> = f?.movement || {}) => f ? { revenue: Number(movement.revenue ?? f.revenue ?? 0), total: Number(movement.cost ?? f.total ?? 0),
+  collected: money(Number(f.collected || 0) + Number(movement.visitorCash || 0)), outstanding: Number(f.outstanding || 0), stockValue: f.stockValue ?? null } : null;
 /** إسطبلي (D-125): رسائل تاريخ رجوع الخيل. */
 export const RETURN_DATE_REQUIRED = "حدد تاريخ رجوع الخيل إلى الإسطبل";
 export const RETURN_DATE_RANGE = "تاريخ الرجوع يجب أن يكون بين تاريخ الخروج واليوم";
+export const EXIT_BEFORE_RETURN = "رجع الخيل إلى الإسطبل بعد هذا التاريخ. اختر تاريخ خروج في يوم رجوعه أو بعده";
 export const HORSE_ID_EXISTS = "يوجد خيل بهذا المعرّف؛ افتح الخيل وعدّله بدل إضافته من جديد";
 /** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٦): معرّف عملية يساوي معرّف وثيقة قائمة (الرسالة القائمة actionIdAlreadyUsed). */
 export const REQUEST_ID_IN_USE = "معرف عملية مستخدم";
@@ -334,6 +337,26 @@ const SAVE_ACTIONS = new Set(["horse.save", "expense.save", "owner.save", "meal.
 export function createdCollection(c: Pick<Command, "action" | "id">): Collection | undefined {
   if (SAVE_ACTIONS.has(c.action) && c.id) return undefined;
   return CREATE_COLLECTION[c.action];
+}
+/** إسطبلي (مراجعة المحاسب، 1): تصحيح دفعة أو إلغاؤها وشهرها مفتوح، ولها تسوية من تصحيح سابق كان شهرها مقفلًا وقته: ما كان منها في شهر مفتوح يُلغى ويعود إلى شهره
+ *  (كتصحيح الشراء، الحكم 3). ويعيد هل بقي منها شيء في شهر مقفل: فيبقى الشهر كما أُقفل، والفرق في الشهر الحالي. كانت 1,000 ثم 700 ثم 900 تصير 1,900 في شهرها. */
+function foldReceipts(s: State, r: Row, now: string) {
+  const shut = (at: unknown) => s.financialPeriods.some((p) => p.closed && p.id === businessDay(at).slice(0, 7)), root = r.correctionRootId || r.id;
+  let kept = false;
+  for (const x of s.income) {
+    if (x.id === r.id || !x.reversalAt || (x.correctionRootId || x.id) !== root) continue;
+    if (shut(x.reversalAt) || shut(x.cashRecognitionAt || x.collectedAt)) { kept = true; continue; }
+    x.settlementCancelled = { reversalAt: x.reversalAt, at: now };
+    delete x.reversalAt;
+  }
+  return kept;
+}
+/** خروج خيل أو رجوعه يغيّر مطالبة شهر اعتُرف به في شهر بعده («أشهر سابقة»): تتبعه خطته كحفظ الخيل (مراجعة المحاسب، 2). */
+function keepPriorBoarding(s: State, was: Row, h: Row, today: string) {
+  if (!h.priorBoarding?.length) return;
+  const plan = priorBoardingPlan(s, was, h, today);
+  ensure(!plan.problem, plan.problem);
+  if (plan.entries.length) h.priorBoarding = plan.entries; else delete h.priorBoarding;
 }
 function find(s: State, c: Collection, id?: string) {
   const r = s[c].find((x) => x.id === id);
@@ -1107,6 +1130,7 @@ export function applyCommand(
         exit <= today && (!h.entryDate || exit >= h.entryDate),
         "الخروج يجب أن يكون بين الدخول واليوم",
       );
+      ensure(exit >= earliestExit(h), EXIT_BEFORE_RETURN);
       assertOpenFrom(s, exit);
       // إسطبلي (الجولة ٣١، الإصلاح الخامس، الحكم ٢): إخراج بتاريخ اليوم تسجيل؛ وبتاريخ سابق من الموظف يمر بحارس الحكم A: إن غيّر لأي مالك
       // مجموع ما حلّ موعده يُرفض بالرسالة نفسها (كان: 600 ← 38.71).
@@ -1118,12 +1142,12 @@ export function applyCommand(
         ensure(a.role === "admin", PREPAID_EXIT_ADMIN);
         ensure(PREPAID_EXIT_CHOICES.includes(d.prepaidExit), PREPAID_EXIT_CHOOSE);
       }
+      const was = structuredClone(h);
       reverseFeedingPortions(s, h, day => day > exit, c.requestId, now,
         "تصحيح استهلاك بعد تاريخ خروج الخيل");
-      const stays = h.stayPeriods || [{ entryDate: h.entryDate || exit }];
-      ensure(!stays[stays.length - 1].exitDate, "فترة الإقامة مغلقة بالفعل");
-      stays[stays.length - 1].exitDate = exit;
-      h.stayPeriods = stays;
+      ensure(!h.stayPeriods?.at(-1)?.exitDate, "فترة الإقامة مغلقة بالفعل");
+      h.stayPeriods = staysUntil(h, exit);
+      dropSessionsAfterExit(h, exit, now);
       if (prepaid) applyPrepaidExit(h, prepaid, d.prepaidExit, a.uid, now);
       h.previousStatus = h.status;
       Object.assign(h, {
@@ -1132,6 +1156,7 @@ export function applyCommand(
         exitReason: d.exitReason,
         updatedAt: now,
       });
+      keepPriorBoarding(s, was, h, today);
       closeStaleTimingRequests(s, h.id, now);
       // إسطبلي (الجولة ٣٢، N-08، الصف 4): حجوزاته المؤكدة بعد تاريخ الخروج تُلغى بلا رسوم ويُبلَّغ أصحابها.
       // إسطبلي (الجولة ٣٣): المؤكدة والمعلّقة في يوم الخروج أو بعده، بلا حضور مسجّل (حكم المدير ومراجعة ٥ و٦).
@@ -1168,11 +1193,15 @@ export function applyCommand(
       // كالإخراج: رجوع بتاريخ اليوم تسجيل؛ وبتاريخ سابق من الموظف لا يغيّر مبلغًا في الكشف عمّا لو رجع اليوم.
       if (a.role === "employee" && back < today) {
         const now = restoreOn(structuredClone(h), today), then = restoreOn(structuredClone(h), back);
+        returnSessions(now, today, ""); returnSessions(then, back, "");
         const view = (x: Row) => statementSnapshot({ ...s, horses: s.horses.map((y) => (y.id === x.id ? x : y)) }, [x], today);
         const change = statementChange(view(now), view(then));
         ensure(change <= 0, employeeChangesDue(change));
       }
+      const was = structuredClone(h);
       restoreOn(h, back);
+      returnSessions(h, back, now);
+      keepPriorBoarding(s, was, h, today);
       ownerId = h.ownerId;
       break;
     }
@@ -1369,7 +1398,10 @@ export function applyCommand(
         stockCountPreserved:reconciled, cashDelta:delta, closedPeriodSettlement:closed,
         previousExpense:structuredClone(expense), previousPayment:structuredClone(payment) };
       const batchCorrection=correctFeedBatch(s,meal,id,amount,total,stockDelta,c.requestId,today);
-      if(batchCorrection)record.batchCorrection=batchCorrection;
+      // تصحيح سعر بلا كمية: ما نقص من الدفعة في جرد بعد الشراء، فرق سعره في شهر ذلك الجرد (مراجعة المحاسب، 11، stock-values.ts).
+      const count=quantityDelta===0 && s.inventoryTransactions.filter(t=>t.mealTypeId===meal.id && countedDifference(t) && Number(t.delta)<0 && String(t.createdAt)>String(original.createdAt))
+        .sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)))[0];
+      if(batchCorrection)record.batchCorrection={...batchCorrection,...(count ? {counted:{date:businessDay(count.createdAt),closedPeriod:s.financialPeriods.some(p=>p.closed && p.id===businessDay(count.createdAt).slice(0,7))}} : {})};
       if (closed && delta !== 0) {
         const expenseId=c.requestId+"_adjustment", paymentId=c.requestId+"_payment";
         ensure(!s.expenses.some(e=>e.id===expenseId)&&!s.expensePayments.some(p=>p.id===paymentId),"التسوية مسجلة بالفعل");
@@ -1808,9 +1840,9 @@ export function applyCommand(
       monthlyExpense({ id: "validation", cost: 0 }, month);
       const p = s.financialPeriods.find((x) => x.id === month);
       ensure(p?.closed, MONTH_NOT_CLOSED);
-      const reason = required(d.reason, "سبب التعديل");
+      const reason = required(d.reason, "سبب التعديل"), before = monthFigures(p!.summary, monthMovement(s, month, p!.summary as ReturnType<typeof financialSummary>));
       Object.assign(p!, { closed: false, reopened: true, reopenedAt: now, reopenedBy: a.uid,
-        edits: [...(p!.edits || []), { kind: "reopen", at: now, by: a.uid, byName: a.displayName, reason, before: monthFigures(p!.summary) }] });
+        edits: [...(p!.edits || []), { kind: "reopen", at: now, by: a.uid, byName: a.displayName, reason, before }] });
       break;
     }
     case "finance.reclose": {
@@ -1826,7 +1858,7 @@ export function applyCommand(
       const before = p!.edits?.filter((x: Row) => x.kind === "reopen").at(-1)?.before || null;
       // إسطبلي (D-129): باسم صاحب الخيل في ذلك الشهر، في التقرير ولقطته، ولو انتقلت ملكيته بعده. وبتعريفات الشهر نفسها التي حُسب منها (D-134).
       Object.assign(p!, { closed: true, reopened: false, summary, basis: periodBasis(monthOwnership(reopenedState(s, month), month)), reclosedAt: now,
-        edits: [...(p!.edits || []), { kind: "reclose", at: now, by: a.uid, byName: a.displayName, ...(auto ? { auto: true } : {}), before, after: monthFigures(summary) }] });
+        edits: [...(p!.edits || []), { kind: "reclose", at: now, by: a.uid, byName: a.displayName, ...(auto ? { auto: true } : {}), before, after: monthFigures(summary, movement) }] });
       const report = s.financialReports.find((r) => r.id === month);
       if (report) {
         report.previousVersions = [...(report.previousVersions || []), { summary: report.summary, createdAt: report.createdAt, replacedAt: now, replacedBy: a.uid }].slice(-5);
@@ -1881,6 +1913,7 @@ export function applyCommand(
       receipt.changedByName = a.displayName;
       if (s.financialPeriods.some(p => p.closed && p.id === businessDay(receipt.cashRecognitionAt || receipt.collectedAt).slice(0, 7)))
         receipt.reversalAt = today + "T09:00:00.000Z";
+      foldReceipts(s, receipt, now);
       refreshAccountBalance(s, h, today, now);
       ownerId = receipt.ownerId || h.ownerId;
       break;
@@ -1929,6 +1962,7 @@ export function applyCommand(
       );
       const payer = String(original ? original.ownerId ?? h.ownerId : d.payerId || h.ownerId);
       const accountBefore = original ? horseAccount(s, h, today, undefined, payer) : null;
+      let settledBefore = false;
       if (original) {
         const reason = required(d.reason, "سبب التصحيح");
         preserveAccountCharges(s, h, today);
@@ -1941,6 +1975,7 @@ export function applyCommand(
         original.replacedBy = c.requestId;
         if (s.financialPeriods.some(p => p.closed && p.id === businessDay(original.cashRecognitionAt || original.collectedAt).slice(0, 7)))
           original.reversalAt = today + "T09:00:00.000Z";
+        settledBefore = foldReceipts(s, original, now);
       }
       // إسطبلي (D-021): دفعة المالك السابق لخيل منتقل تروح لبنود فترته بس، ودفعة الحالي لبنوده (D-108 الأقدم أول داخل كل كشف).
       const payerPeriod = payer === String(h.ownerId) ? undefined : ownerPeriodsOf(s, h).find((p) => String(p.ownerId) === payer);
@@ -2042,7 +2077,7 @@ export function applyCommand(
           correctionRootId: original.correctionRootId || original.id,
           changeReason: original.changeReason,
           receiptAuditLocked: true,
-          ...(targetClosed ? { cashRecognitionAt: today + "T09:00:00.000Z" } : {}),
+          ...(targetClosed || settledBefore ? { cashRecognitionAt: today + "T09:00:00.000Z" } : {}),
         } : {}),
       });
       const after = horseAccount(s, h, today, undefined, ALL_OWNERS);

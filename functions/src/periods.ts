@@ -92,6 +92,9 @@ export function closePeriods(s: State, today: string) {
     const previous = { ...s, ...p.basis, financialPeriods: [], inventoryTransactions:s.inventoryTransactions } as State;
     previous.mealTypes=previous.mealTypes.map(m=>m.batchCostFrom ? {...m,
       autoFeedingThrough:s.mealTypes.find(x=>x.id===m.id)?.autoFeedingThrough || m.autoFeedingThrough} : m);
+    // سعر صنف أُضيف بسعره بعد آخر لقطة في الشهر (إضافة للمتوفر، لا تجدّد اللقطة): كان ملف الشهر المقفل يكتبه صفرًا وقيمته 30 (مراجعة المحاسب، 3).
+    const priceNow = (m: Row) => Number(s.mealTypes.find((x) => x.id === m.id)?.pricePerUnit) || 0;
+    const items = (p.basis?.mealTypes as Row[] | undefined)?.map((m) => Number(m.pricePerUnit) > 0 || !priceNow(m) ? m : { ...m, pricePerUnit: priceNow(m) });
     let cursor = p.id,
       count = 0;
     while (cursor < month && count++ < 120) {
@@ -102,7 +105,8 @@ export function closePeriods(s: State, today: string) {
           id: cursor,
           closed: true,
           summary,
-          basis: p.basis,
+          // إسطبلي (مراجعة المحاسب، 3): وبداية الحسابات التي حُسب بها. إرجاعها آخر الشهر بلا أمر مالي بعده كان يترك اللقطة بالقديمة: التقرير 2,000 والبطاقة 1,000.
+          basis: { ...p.basis, ...(items ? { mealTypes: items } : {}), accountingStart: accountingStart(s) },
           createdAt: today + "T09:00:00.000Z",
           source: "automatic",
           basisStartedAt: p.basisStartedAt || p.createdAt,

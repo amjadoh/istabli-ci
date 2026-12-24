@@ -26,6 +26,7 @@ export const serverMessages = {
   visitorLeaveBooking: { ar: "لديك حجز قادم في هذا الإسطبل. ألغِه من «حجوزاتي» أولًا، ثم غادر الإسطبل.", en: "You have an upcoming booking at this stable. Cancel it in My bookings first, then leave the stable." },
   expenseAmountStaff: { ar: "تعديل مبلغ مصروف مسجّل أو شهره أو تكراره لمالك الإسطبل أو نائبه.", en: "Only the stable owner or deputy can change a recorded expense's amount, month or frequency." },
   returnDateRequired: { ar: "حدد تاريخ رجوع الخيل إلى الإسطبل", en: "Choose the date the horse returned to the stable." },
+  exitBeforeReturn: { ar: "رجع الخيل إلى الإسطبل بعد هذا التاريخ. اختر تاريخ خروج في يوم رجوعه أو بعده", en: "The horse returned to the stable after this date. Choose a departure date on or after the day it returned." },
   returnDateRange: { ar: "تاريخ الرجوع يجب أن يكون بين تاريخ الخروج واليوم", en: "The return date must be between the departure date and today." },
   serviceStartInvalid: { ar: "حدد تاريخ بدء الخدمة", en: "Choose the service start date." },
   serviceStartBeforeEntry: { ar: "تاريخ بدء الخدمة يسبق دخول الخيل إلى الإسطبل", en: "The service start date is before the horse arrived at the stable." },

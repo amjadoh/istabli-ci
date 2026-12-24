@@ -76,7 +76,8 @@ function calculateHorseFinance(s: State, h: Row, month: string, consumption = re
   const active = presentDays(h, month) > 0 && (!archived || !!h.exitDate);
   const c = horseCost(s, h, month, asOf);
   const food = (consumption.horseCents[h.id] || 0)/100,
-    other = active ? c.other : 0;
+    // إسطبلي (مراجعة المحاسب، 10): مصروف على خيل بعينه يبقى في صافيه ولو خرج: كان يختفي، فمجموع «صافي كل خيل» لا يساوي صافي الشهر. والمشترك مقسوم بأيام الوجود أصلًا.
+    other = c.other;
   const total = money(food + other);
   const cash = receiptsTotal(ownerReceipts(s, month).filter((i) => i.horseId === h.id));
   // إسطبلي (الجولة ٢٦، ح-1): إيراد الإيواء = بنود الإيواء في كشف الخيل لشهر دورتها. يبدأ من بداية الاحتساب
@@ -139,7 +140,7 @@ function calculateHorseFinance(s: State, h: Row, month: string, consumption = re
     missing: [...new Set(missing)],
     complete: missing.length === 0,
     foodItems: active ? c.foodItems : [],
-    expenseItems: active ? c.expenseItems : [],
+    expenseItems: c.expenseItems,
     days: c.days,
   };
 }

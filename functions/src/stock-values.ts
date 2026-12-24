@@ -13,6 +13,19 @@ export function stockCents(m:Row) {
 }
 /** يوم الحركة في حساب المخزون: التغذية بيومها، والشراء بتاريخه ومعه تصحيحه (وتسوية شراء شهر مقفل بيومها)، وغيرهما بيوم تسجيله. */
 export const movementDay=(t:Row)=>businessDay(t.feedingDate || ((t.movementKind==="purchase" || t.movementKind==="purchase_correction" && t.settlementPeriod && !t.closedPeriodSettlement) && t.paidAt) || t.createdAt);
+/** قيمة في الشراء بلا أثر في المتوفر ولا في الصرف: كيسان ناقصان عند جرد 20 من شراء صُحّح إلى 22 بـ220 = 20.00، أو فرق السعر لما سدّ عجزًا سُجّل صرفه
+ *  (5 أكياس صُرفت بـ10 وسدّها شراء بـ12 = 10.00). به تتوازن: افتتاحي + مشتريات − مصروف ± فرق = متوفر. */
+export function unattributedCents(t:Row) {
+  const c=t.batchCorrection,known=Number.isSafeInteger(t.stockDeltaCents);
+  if(t.movementKind==="purchase") return t.shortageValuation && known ? Math.round(Number(t.total)*100)-t.stockDeltaCents : 0;
+  if(!c) return 0;
+  if(!known) return Number(c.absorbedCents || 0);
+  return Math.round(Number(t.correctedTotal)*100)-Math.round(Number(t.previousTotal)*100)-t.stockDeltaCents-
+    ((c.changes || []) as Row[]).reduce((n,x)=>n+x.valueCents-x.previousCents,0);
+}
+/** يوم هذه القيمة: يوم الجرد الذي نقصت فيه الكمية إن جاء بعد الشراء (أو يوم التسوية إن كان شهره مقفلًا)، وإلا يوم الشراء. إسطبلي (مراجعة المحاسب، 11): شراء نوفمبر 20 كيسًا
+ *  وجرد ديسمبر 18، ثم صُحّح سعره: فرق سعر الكيسين كان يدخل نوفمبر، فقيمة مخزونه أقل من كميته × سعره. */
+export const unattributedDay=(t:Row)=>{const c=t.batchCorrection?.counted;return c ? String(c.closedPeriod ? t.batchCorrection.settlementDate : c.date) : movementDay(t);};
 /** تكلفة نصيب خيل من حركة تغذية، بالهللة. */
 export const portionCents=(part:Row)=>part.batchCostCents ?? Math.round(Number(part.amount)*Number(part.unitPrice)*100);
 /** إسطبلي (D-134): تغذية أُعيدت (خروج بتاريخ أسبق، أو وجبة لم تُصرف) تعود إلى المخزون بيومها كما تخرج من التكلفة بيومها، لا بيوم تسجيل الإعادة:
@@ -52,6 +65,7 @@ export function stockWindow(state:State,month:string) {
     // تصحيح شراء شهر فُتح للتعديل غيّر تكلفة صرف شهر بعده: القيمة خرجت من المخزون في شهر الصرف (أو شهر التسوية إن كان
     // مقفلًا)، لا في شهر الشراء. وتغذية أُعيدت دخلت المخزون في شهرها هي.
     const moved=[...((t.batchCorrection?.changes || []) as Row[]).map(x=>({day:String(x.closedPeriod ? t.batchCorrection.settlementDate : x.date),cents:x.valueCents-x.previousCents})),
+      ...(t.batchCorrection?.counted ? [{day:unattributedDay(t),cents:unattributedCents(t)}] : []),
       ...(t.stockDeltaCents==null ? [] : returnedFeed(state,t).map(part=>({day:part.day,cents:-part.cents})))];
     for(const x of moved) {
       const used=x.day.slice(0,7),cents=x.cents;

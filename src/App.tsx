@@ -132,7 +132,7 @@ import { TermsEditor } from "./terms-ui";
 import { leaveStable, stableCard, type StableCard } from "./layer-service";
 import { FeeFromQuestion, feeFromValue, termsChanged } from "./fee-from";
 import { scheduledFee } from "../functions/src/fee-change";
-import { boardingTerms, billingStartDay } from "../functions/src/boarding";
+import { boardingTerms, billingStartDay, earliestExit } from "../functions/src/boarding";
 import { BillingStartQuestion, InfoTip, PrivateConversionNotice, OwnerTransferQuestion, ownerTransferPendingNotice, horseOwnerLock, horseOwnerOptions, ownerChangeWarning, billingStartDate, defaultBillingMonth, followArrival, savedHorseBilling, horseFormPayload } from "./billing-start";
 import { stableSetup, defaultHorseTiming } from "../functions/src/stable-setup";
 import { StableSetupForm } from "./stable-setup";
@@ -187,7 +187,7 @@ import "./site-mobile.css"; // إسطبلي: موقع الجوال قبل الد
 import { StoppedBookingNotices } from "./booking-stop";
 import { whatsappShareUrl, arrearsMessage } from "./whatsapp-messages";
 // إسطبلي (الجولة ٣٢، C-02): شريحة «خدمات تنتظر التأكيد» تعدّ كل موعد معلّق حتى اليوم، لا اليوم وحده.
-import {pendingServicesThrough} from "./service-day";
+import {exitSessionsHint, pendingServicesThrough} from "./service-day";
 import { AddServiceRequest,ServiceRequestCard,WithdrawRequest } from "./service-requests";
 import { boardingRequestStatus } from "./request-status";
 import { boardingOfferMonth } from "./offer-month";
@@ -1577,6 +1577,10 @@ function AppScreens() {
                           label: message("departureDate"),
                           type: "date",
                           required: true,
+                          min: earliestExit(h),
+                          max: today(),
+                          // إسطبلي (مراجعة المحاسب، 9): ما يصير لخدمات مسجلة بعد التاريخ المختار، قبل الحفظ.
+                          hintFor: (v) => exitSessionsHint(h, String(v.exitDate || "")),
                         },
                         {
                           name: "exitReason",

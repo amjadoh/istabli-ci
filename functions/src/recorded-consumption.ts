@@ -1,20 +1,10 @@
 import type { Row, State } from "./domain";
-import { movementDay, portionCents } from "./stock-values";
+import { portionCents, unattributedCents, unattributedDay } from "./stock-values";
 import { businessDay } from "./dates";
 import { accountingStart } from "./accounting-boundary";
 import { settledEntries, type Entry } from "./settlement";
 import { countedDifference, reversedPortions, unpricedUse } from "./unpriced-use";
 
-/** قيمة في الشراء بلا أثر في المتوفر ولا في الصرف: كيسان ناقصان عند جرد 20 من شراء صُحّح إلى 22 بـ220 = 20.00، أو فرق السعر لما سدّ عجزًا سُجّل صرفه بآخر سعر
- *  (5 أكياس صُرفت بـ10 وسدّها شراء بـ12 = 10.00). به تتوازن: افتتاحي + مشتريات − مصروف ± فرق = متوفر. */
-function unattributedCents(t: Row) {
-  const c = t.batchCorrection, known = Number.isSafeInteger(t.stockDeltaCents);
-  if (t.movementKind === "purchase") return t.shortageValuation && known ? Math.round(Number(t.total) * 100) - t.stockDeltaCents : 0;
-  if (!c) return 0;
-  if (!known) return Number(c.absorbedCents || 0);
-  return Math.round(Number(t.correctedTotal) * 100) - Math.round(Number(t.previousTotal) * 100) - t.stockDeltaCents -
-    ((c.changes || []) as Row[]).reduce((n, x) => n + x.valueCents - x.previousCents, 0);
-}
 /** إسطبلي (D-134، الحكم 1): قيود تكلفة صرف واحد (الحركة، أو «الحركة:الخيل»): في يومه بقيمته وقت الإقفال، وما صُحّح من شرائه بعده في يوم تسويته. الصرف نفسه يحمل قيمته بعد
  *  التصحيح. التسوية تُقرأ مرة واحدة لكل معرّف، ولو كان للصرف أكثر من جزء. */
 export function costEntries(s: State) {
@@ -61,9 +51,9 @@ export function recordedConsumption(s: State, month: string) {
       if (!Number.isSafeInteger(t.countCostCents) || t.countUnpriced) incomplete=true;
       if (Number.isSafeInteger(t.countCostCents)) countCents+=t.countCostCents;
     }
-    // إسطبلي (مراجعة الجولة السادسة، حكم محمد): ما دُفع في الشراء أو تصحيحه ولم يدخل المتوفر ولا صرفًا منسوبًا هو فرق جرد، في شهر الشراء نفسه.
+    // إسطبلي (مراجعة الجولة السادسة، حكم محمد): ما دُفع في الشراء أو تصحيحه ولم يدخل المتوفر ولا صرفًا منسوبًا هو فرق جرد، في شهر الشراء نفسه أو شهر الجرد الذي نقص فيه.
     // إسطبلي (D-134، البند 12): بيوم الرياض ككل حركة؛ كان يوم التسجيل بتوقيت UTC، فما سُجّل أول 3 ساعات من يوم بداية الحسابات يسقط.
-    if (inPeriod(movementDay(t))) countCents += unattributedCents(t);
+    if (inPeriod(unattributedDay(t))) countCents += unattributedCents(t);
   }
   const horseFeed = Object.values(byHorse).reduce((n,h)=>n+h.feed,0)/100;
   const horseSupply = Object.values(byHorse).reduce((n,h)=>n+h.supply,0)/100;

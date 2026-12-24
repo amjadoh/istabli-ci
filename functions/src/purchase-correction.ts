@@ -32,6 +32,8 @@ export function foldSettlements(s: State, purchase: Row, period: string, by: { u
     // وأثره على تكلفة الصرف كذلك: صرف في شهر مفتوح الآن تعود إليه تسويته المفتوحة.
     if (!closed.has(settledIn)) for (const x of (t.batchCorrection?.changes || []) as Row[])
       if (x.closedPeriod && !closed.has(String(x.date).slice(0, 7))) Object.assign(x, { closedPeriod: false, settlementCancelledBy: by.correctionId });
+    const counted = t.batchCorrection?.counted;
+    if (!closed.has(settledIn) && counted?.closedPeriod && !closed.has(String(counted.date).slice(0, 7))) Object.assign(counted, { closedPeriod: false, settlementCancelledBy: by.correctionId });
     if (!t.closedPeriodSettlement) continue;
     if (closed.has(t.settlementPeriod)) { kept += Math.round(Number(t.cashDelta) * 100); continue; }
     const expense = s.expenses.find((x) => x.id === t.adjustmentExpenseId), payment = s.expensePayments.find((x) => x.id === t.adjustmentPaymentId);

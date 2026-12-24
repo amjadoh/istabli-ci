@@ -91,18 +91,23 @@ export function priorBoardingPlan(s: State, old: Row | null, h: Row, today: stri
   const before = old ? horseAccount({ ...s, horses: s.horses.map((x) => (x.id === old.id ? old : x)) }, old, today, undefined, ALL_OWNERS).items : [];
   const after = isPrivate ? [] : horseAccount(s, h, today, undefined, ALL_OWNERS).items;
   const saved = ((old?.priorBoarding || []) as PriorBoardingEntry[]).map((e) => ({ month: e.month, recognizedIn: e.recognizedIn, ...recognizedOf(e, before, periods, String(h.id)) }));
-  const locked = saved.filter((e) => periods.has(e.recognizedIn)), entries: PriorBoardingEntry[] = [...locked];
+  // إسطبلي (مراجعة المحاسب، 2): ما اعتُرف به في شهر مقفل لا يتغير. وما اعتُرف به في شهر فُتح للتعديل يبقى فيه ما لم تتغير مطالبة شهره: فإن كان شهر المطالبة
+  // مقفلًا تغيّر مبلغه مكانه، وإن كان مفتوحًا كذلك رجع إليه. كان يُعدّ مقفلًا، فتصحيح الدخول يترك شهرًا بالسالب (−1,500) ومكررًا في الثاني (3,000).
+  const locked = saved.filter((e) => periods.get(e.recognizedIn)?.closed), entries: PriorBoardingEntry[] = [...locked];
+  const movable = saved.filter((e) => e.recognizedIn !== current && !locked.includes(e)).map((e) => ({ ...e }));
   const sum = (list: typeof saved, month: string, kind: keyof Claims) => money(list.filter((e) => e.month === month).reduce((n, e) => n + e[kind], 0));
   for (const p of past) {
     const m = String(p.id), report = reportedOf(p, h), now = claimsOfMonth(after, m), was = claimsOfMonth(before, m), entry = { month: m, recognizedIn: current, boarding: 0, services: 0 };
+    const settled = movable.filter((e) => e.month === m);
     for (const kind of ["boarding", "services"] as const) {
       const counted = p.closed && (report[kind] !== 0 || sum(locked, m, kind) !== 0), changed = now[kind] !== was[kind];
       if (counted && changed) return { entries: locked, problem: now.boarding + now.services === 0 ? PRIOR_BOARDING_LOCKED : CLOSED_CLAIM_CHANGED };
-      const kept = sum(saved.filter((e) => !locked.includes(e)), m, kind);
-      entry[kind] = p.closed && !counted ? now[kind] : changed ? 0 : kept;
+      if (changed) settled.forEach((e, i) => { e[kind] = p.closed && !i ? now[kind] : 0; });
+      entry[kind] = p.closed && !counted ? money(now[kind] - sum(settled, m, kind)) : changed ? 0 : sum(saved.filter((e) => e.recognizedIn === current), m, kind);
     }
     if (entry.boarding !== 0 || entry.services !== 0) entries.push(entry);
   }
+  entries.push(...movable.filter((e) => e.boarding !== 0 || e.services !== 0));
   return { entries: entries.sort((a, b) => a.month.localeCompare(b.month) || a.recognizedIn.localeCompare(b.recognizedIn)), problem: "" };
 }
 
