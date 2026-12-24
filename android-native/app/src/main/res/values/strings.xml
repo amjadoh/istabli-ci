@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">إسطبلي</string>
+    <string name="title_activity_main">إسطبلي</string>
+    <string name="package_name">com.stablesplatform.app</string>
+    <string name="custom_url_scheme">com.stablesplatform.app</string>
+</resources>
