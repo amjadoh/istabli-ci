@@ -207,6 +207,11 @@ test("routes, links and WhatsApp texts: the app prepares the text and opens the 
   assert.ok(isInAppBrowser("Mozilla/5.0 (iPhone) WhatsApp/2.23")); assert.ok(isInAppBrowser("Mozilla/5.0 (Linux; Android 13; wv) Chrome/120"));
   assert.ok(!isInAppBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Version/17.0 Mobile Safari/604.1"));
   assert.equal(monogram("إسطبل الريان"), "ر"); assert.equal(monogram("مربط الصافنات"), "ص"); assert.equal(monogram("الواحة"), "و"); assert.equal(monogram("إسطبل"), "إ"); assert.equal(monogram("  "), "");
+  // قرار أمجد 24 ديس: أغلبهم يكتب «إسطبل كذا»، فالحرف من الكلمة الثانية مهما كانت طريقة كتابة الأولى
+  for (const word of ["إسطبل", "اسطبل", "أسطبل", "إصطبل", "اصطبل", "استبل", "الإسطبل", "إسطبلات", "اصطبلات", "إسطــبل", "إِسْطَبْل", "Stable"])
+    for (const [rest, letter] of [["حسن", "ح"], ["الأثيل", "أ"], ["الواحة", "و"]]) for (const gap of [" ", "  ", "-", "_", ": "])
+      assert.equal(monogram(word + gap + rest), letter, word + gap + rest);
+  assert.equal(monogram("«إسطبل (حسن)»"), "ح"); assert.equal(monogram("إسطبل 7"), "7"); assert.equal(monogram("hassan"), "H"); assert.equal(monogram("🐎"), "");
   assert.equal(dataUrlBytes(url("image/png", PNG)), PNG.length); assert.equal(dataUrlBytes(url("image/jpeg", JPEG)), JPEG.length);
   assert.deepEqual(fitWithin(1400, 900, 512), { width: 512, height: 329 }); assert.deepEqual(fitWithin(300, 200, 512), { width: 300, height: 200 });
   assert.deepEqual(fitWithin(10, 4000, 512), { width: 1, height: 512 });

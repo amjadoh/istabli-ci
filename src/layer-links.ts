@@ -59,12 +59,13 @@ export const safeHttps = (url: string) => (/^https:\/\/[^\s]+$/i.test(url) ? url
 export const isInAppBrowser = (userAgent: string, native = false) =>
   !native && /FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|TikTok|musical_ly|Twitter|WhatsApp|; wv\)/i.test(userAgent);
 
-const GENERIC = /^(ال)?(إسطبل|اسطبل|أسطبل|مربط|مرابط|مزرعة|نادي|مركز|إسطبلات|اسطبلات)$/;
-/** الحرف الأول للشعار التلقائي: يتجاوز كلمات مثل «إسطبل» و«مربط» ليتميز كل إسطبل بحرفه. */
+/** كلمة «إسطبل» بكل طرق كتابتها (همزة أو بدونها، سين أو صاد، طاء أو تاء، مفرد أو جمع)، وما يشبهها من أسماء المكان. */
+const GENERIC = /^(ال)?([اأإآ][سص][طت]بل(ات)?|مربط|مرابط|مزرعة|نادي|مركز)$|^stables?$/i;
+/** الحرف مكان الشعار لإسطبل بلا شعار: أول حرف من اسمه، وإن بدأ الاسم بكلمة «إسطبل» فمن الكلمة التي بعدها (قرار أمجد)، وبدون «ال». */
 export function monogram(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
+  const words = name.normalize("NFC").replace(/[\u0640\u064B-\u0652\u0670]/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const word = words.find((w) => !GENERIC.test(w)) || words[0] || "";
-  return Array.from(word.replace(/^ال(?=.{2,})/, ""))[0] || "";
+  return (Array.from(word.replace(/^ال(?=.{2,})/, ""))[0] || "").toUpperCase();
 }
 /** حجم الصورة الفعلي من data URL (بالبايت). */
 export const dataUrlBytes = (url: string) => {
