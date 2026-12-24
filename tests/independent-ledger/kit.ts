@@ -24,7 +24,6 @@ export const RD: any = await load("/src/report-data.ts");
 export const CH: any = await load("/functions/src/collection-history.ts");
 export const MB: any = await load("/functions/src/month-balance.ts");
 export const MS: any = await load("/functions/src/month-state.ts");
-export const SC: any = await load("/functions/src/service-schedule.ts");
 export const SD: any = await load("/src/service-day.tsx");
 export const admin = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" };
 export const cents = (n: unknown) => Math.round(Number(n || 0) * 100);

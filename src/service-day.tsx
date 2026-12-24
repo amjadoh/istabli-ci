@@ -25,10 +25,12 @@ const DAY=/^\d{4}-\d{2}-\d{2}$/;
 const sessionsText=(key:"exitDropsSessions"|"exitKeepsRecorded"|"returnAddsSessions",x:{count:number;amount:number})=>x.count ? t(key,{count:displayNumber(x.count),amount:displayAmount(x.amount)}) : "";
 /** ما يمنع الحفظ (شهر مقفل، أو سجل خدمات اكتمل) يظهر في النموذج بنصه، ولا يعطّل الصفحة. */
 const orProblem=(hint:()=>string)=>{try{return hint();}catch(e){return errorText(e);}};
+/** ما بعد يوم الخروج من خدمات الخيل، ومنها ما مضى موعده ولم يُسجّل بعد. */
+export const sessionsAtExit=(s:State,h:Row,exit:string,now=new Date().toISOString())=>sessionsAfter(prepared(s,h,now).x,exit);
 /** إسطبلي (مراجعة المحاسب، 9): نموذج الإخراج بتاريخ سابق: ما يُلغى من المواعيد المجدولة بعده، وما سجّله الفريق بيده فيبقى على المالك. */
 export function exitSessionsHint(s:State,h:Row,exit:string,now=new Date().toISOString()){
   if(!DAY.test(exit) || exit<earliestExit(h))return "";
-  return orProblem(()=>{const {scheduled,recorded}=sessionsAfter(prepared(s,h,now).x,exit);return [sessionsText("exitDropsSessions",scheduled),sessionsText("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");});
+  return orProblem(()=>{const {scheduled,recorded}=sessionsAtExit(s,h,exit,now);return [sessionsText("exitDropsSessions",scheduled),sessionsText("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");});
 }
 /** المواعيد المجدولة التي تُحتسب لو رجع الخيل يوم `back`: الرجوع نفسه على نسخة منه. العدد والمبلغ. */
 export function sessionsOnReturn(s:State,h:Row,back:string,now=new Date().toISOString()){

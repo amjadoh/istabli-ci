@@ -41,6 +41,7 @@ const noShow = () => run(visit(BASE, "2026-12-12"), "primary", "booking.attendan
 const pay = (s: State, who: string, amount = 100, extra = {}) => ({ paymentType: "partial", amount, paidAt: TODAY, method: "cash", periods: [],
   expectedRevision: accountRevision(PEOPLE[who].role === "employee" ? { ...s, ...employeeLedger(s) } : s, s.horses.find((h) => h.id === "horse_main")!), ...extra });
 const paid = () => run(BASE, "primary", "income.pay", pay(BASE, "primary"), "horse_main", NOW, "receipt_1");
+const monthPaid = () => run(BASE, "primary", "income.pay", pay(BASE, "primary", Number(BASE.horses.find((h) => h.id === "horse_main")!.boardingFee)), "horse_main", NOW, "receipt_1");
 const expense = (extra = {}) => ({ name: "صيانة", cost: 200, frequency: "once", allocationScope: "all_active", horseIds: [], expenseKind: "operating", chargedTo: "stable", incurredAt: TODAY, ...extra });
 const vet = (extra = {}) => expense({ name: "بيطري", cost: 300, allocationScope: "selected", horseIds: ["horse_main"], chargedTo: "owner", ...extra });
 const buy = { amount: 10, total: 100, paidAt: TODAY, method: "cash" };
@@ -66,7 +67,7 @@ const LINES: Line[] = [
   { p: "P-006", what: "ينقل خيلًا عليه مبلغ", allow: MANAGERS, op: op("horse.save", horse({ ownerId: "o2", ownerTransfer: "move" }), "horse_main") },
   { p: "P-007", what: "يغيّر مالك خيل بلا مبلغ", allow: TEAM, op: op("horse.save", horse({ name: "برق", boardingFee: 0, dueDate: "2027-01-01", ownerId: "o2" }), "horse_free") },
   { p: "P-009", what: "يخرّج الخيل", allow: TEAM, op: op("horse.checkout", { exitDate: TODAY, exitReason: "customer_request" }, "horse_free") },
-  { p: "P-010", what: "يخرّج خيلًا دافعًا الشهر", allow: MANAGERS, state: paid(), op: op("horse.checkout", { exitDate: TODAY, exitReason: "customer_request", prepaidExit: "keep" }, "horse_main") },
+  { p: "P-010", what: "يخرّج خيلًا دافعًا الشهر", allow: MANAGERS, state: monthPaid(), op: op("horse.checkout", { exitDate: TODAY, exitReason: "customer_request", prepaidExit: "keep" }, "horse_main") },
   { p: "P-011", what: "يرجّع خيلًا خارجًا", allow: TEAM, state: run(BASE, "primary", "horse.checkout", { exitDate: "2026-12-09", exitReason: "customer_request" }, "horse_free"), op: op("horse.restore", { entryDate: TODAY }, "horse_free") },
   { p: "P-012", what: "يضيف مالك خيل", allow: TEAM, op: op("owner.save", { displayName: "ناصر" }) },
   { p: "P-013", what: "يطلب إيواء", allow: [...OWNER_SIDE, "visitor"], op: op("request.create", { requestType: "boarding", horseName: "ريم", age: "5", paymentTiming: "end" }) },

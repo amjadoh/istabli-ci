@@ -1,6 +1,6 @@
 // دفتر المواعيد المجدولة المستقل (D-012 وD-138، 9): خدمة بالمرة لها أيام وساعة تُحتسب بمرور موعدها ما دام الخيل موجودًا (ويوم خروجه منها)، ما لم يقل الفريق إنها لم تتم.
 // ومع خروج بأثر سابق ورجوع يلغي خروجًا خاطئًا وإيقاف الخدمة وإعادتها وتغيير سعرها وفتح الأشهر: مبلغ كل شهر، وبنود كشف المالك، وما يقوله النموذجان قبل الحفظ.
-import { A, F, Mismatch, SC, SD, Sim, addDays, at as instantOf, cents, isRefusal, lastDay, months, prevM, rng, type Outcome } from "./kit";
+import { A, F, Mismatch, SD, Sim, addDays, at as instantOf, cents, isRefusal, lastDay, months, prevM, rng, type Outcome } from "./kit";
 const mo = (d: string) => d.slice(0, 7), weekday = (d: string) => new Date(d + "T12:00:00Z").getUTCDay();
 type Session = { day: string; month: string; c: number; state: "due" | "done" | "skip" | "left" };
 type Horse = { id: string; stays: { from: string; to: string }[]; price: number; since: string; next: string; sessions: Session[] };
@@ -42,12 +42,12 @@ export function playSessions(seed: number, { days = 110, tail = 14 } = {}): Outc
   const ops: [number, () => void][] = [
     [5, () => { const h = r.pick(horses.filter((x) => !x.stays.at(-1)!.to)); if (h) subscribe(h); }],
     [2, () => { const h = r.pick(horses.filter((x) => x.price && !x.stays.at(-1)!.to)); if (h) run("horse.services.save", { services: [] }, h.id, () => { h.price = 0; }); }],
-    [8, () => { const h = r.pick(horses.filter((x) => !x.stays.at(-1)!.to)); if (!h) return; let i = h.stays.length - 1; while (i > 0 && h.stays[i - 1].to === h.stays[i].from) i--; const at = past(h.stays[i].from), after = (state: string) => h.sessions.filter((x) => x.state === state && x.day > at), said = SC.sessionsAfter(k.h(h.id), at);
+    [8, () => { const h = r.pick(horses.filter((x) => !x.stays.at(-1)!.to)); if (!h) return; let i = h.stays.length - 1; while (i > 0 && h.stays[i - 1].to === h.stays[i].from) i--; const at = past(h.stays[i].from), after = (state: string) => h.sessions.filter((x) => x.state === state && x.day > at), said = SD.sessionsAtExit(k.s, k.h(h.id), at, instantOf(day, stamp())); due();
       // ما يقوله نموذج الإخراج قبل الحفظ: ما يُلغى، وما أكّده الفريق فيبقى.
       for (const [name, x, list] of [["يُلغى", said.scheduled, after("due")], ["يبقى", said.recorded, after("done")]] as const) { same(`نموذج الإخراج يوم ${at}: عدد ما ${name}`, x.count / 100, list.length); same(`نموذج الإخراج يوم ${at}: مبلغ ما ${name}`, x.amount, list.reduce((n, y) => n + y.c, 0)); }
       run("horse.checkout", { exitDate: at, exitReason: "customer_request" }, h.id, () => { for (const x of after("due")) x.state = "left"; h.stays = h.stays.filter((s, j) => j <= i || s.from < at); h.stays.at(-1)!.to = at; }); }],
     [9, () => { const h = r.pick(horses.filter((x) => x.stays.at(-1)!.to)); if (!h) return; const out = h.stays.at(-1)!.to, at = r.pick([out, day, past(out)]);
-      const shown = SD.sessionsOnReturn(k.s, k.h(h.id), at, instantOf(day, stamp())), before = h.sessions.filter(live).length, n = steps;
+      const shown = SD.sessionsOnReturn(k.s, k.h(h.id), at, instantOf(day, stamp())); due(); const before = h.sessions.filter(live).length, n = steps;
       run("horse.restore", { entryDate: at }, h.id, () => { h.stays.push({ from: at, to: "" }); for (const x of h.sessions) if (x.state === "left" && x.day >= at) x.state = "due"; });
       if (steps > n) same(`نموذج الاستعادة من ${out} يوم ${at}: عدد المواعيد`, shown.count / 100, h.sessions.filter(live).length - before); }],
     [5, () => { const h = r.pick(horses), row = h && r.pick((k.h(h.id).serviceCharges || []).filter((x: any) => x.source === "scheduled")) as any; if (!row) return; const skip = r.chance(0.6);

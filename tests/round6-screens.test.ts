@@ -154,7 +154,7 @@ test("35: خيل منتقل بلا «عليك»، ومبلغ منع الحجز �
   s.owners = [{ id: "o1", displayName: "ناصر" }, { id: "o2", displayName: "نورة" }];
   s.horses = [{ id: "h", name: "شامخ", ownerId: "o1", ownerName: "ناصر", status: "boarding", boardingFee: 3100, billingPolicy: "per_day", paymentTiming: "start", entryDate: "2026-12-23", dueDate: "2026-12-23", accountAnchor: "2026-12-23", feeding: [] }];
   const text = ownerChangeWarning(s, { ...s.horses[0], ownerId: "o2", ownerTransfer: "keep" }, "2026-12-23", "admin");
-  assert.equal(text, "لا يبقى على ناصر مبلغ من هذا الخيل، ويبدأ حساب نورة من صفر من اليوم.");
+  assert.equal(text, "لا يبقى على ناصر مبلغ من هذا الخيل، ويبدأ حساب نورة من صفر من اليوم. ويُحتسب على نورة من يوم النقل 900.00 ر.س: رسوم أيامه وما سُجّل اليوم من خدمات أو مصروفات.");
 });
 test("39: خدمة وحدتها «جلسة» سعرها «لكل جلسة»", () => {
   assert.match(priceText({ id: "s", kind: "horse", billing: "per_use", unit: "session" }, 60), /لكل جلسة$/);

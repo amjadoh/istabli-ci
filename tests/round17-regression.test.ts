@@ -9,7 +9,7 @@ import lessons from "../src/help-lessons.json";
 
 test("Arabic field and action labels retain their own meanings at the call site", () => {
   assert.match(arabicSource("src/App.tsx"), /MonthSelect label="شهر التقرير"|MonthSelect label=شهر التقرير/);
-  assert.match(arabicSource("src/service-day.tsx"), /pending\?"تأكيد التنفيذ"/);
+  assert.match(arabicSource("src/service-day.tsx"), /waiting\(r\)\?"تأكيد التنفيذ"/);
   assert.match(arabicSource("src/services-ui.tsx"), /\["none", "بدون رسوم"\]/);
   // إسطبلي (D-127): العدد مع معدوده من دالة واحدة (كانت الكلمة ثابتة لكل عدد: «2 مرات» و«5 يومًا»).
   for (const [noun, expected] of [["time", ["0 مرة","مرة واحدة","مرتان","5 مرات","11 مرة"]], ["day", ["0 يوم","يوم واحد","يومان","5 أيام","11 يومًا"]]] as const)

@@ -328,6 +328,6 @@ test("C-02: الشريحة تعدّ كل معلّق حتى اليوم، والر
 
 test("V-10: «لم تتم» بشكل زر الخطر، و«تأكيد التنفيذ» الزر الرئيسي، فلا يتشابهان", () => {
   const day = readFileSync("src/service-day.tsx", "utf8");
-  assert.match(day, /<button className=\{r\.pending\?"button":"button outline"\}[\s\S]{0,120}?>\{r\.pending\?t\("confirmServiceDone"\):t\("correct"\)\}<\/button>/);
+  assert.match(day, /<button className=\{waiting\(r\)\?"button":"button outline"\}[\s\S]{0,120}?>\{waiting\(r\)\?t\("confirmServiceDone"\):t\("correct"\)\}<\/button>/);
   assert.match(day, /<button className="button danger" onClick=\{\(\)=>setEdit\("skip"\)\}>\{t\("notDone"\)\}<\/button>/);
 });
