@@ -542,7 +542,8 @@ async function constructionStrip(page, label, width) {
       await page.locator(".app > header .stable-avatar img").waitFor();
       {
         const rail = await box(page, ".app > .bottom-nav"), square = await box(page, ".app > header .stable-avatar"), name = await box(page, ".app > header .stable-name"), bell = await box(page, ".app > header .icon-button");
-        const text = await page.locator(".app > header .stable-name").evaluate((el) => ({ whole: el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1, lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) }));
+        // سطر مقصوص (line-clamp) يزيد ارتفاع محتواه سطرًا كاملًا؛ وبروز الحروف العربية عن سطرها بضعة بكسلات ليس قصًّا.
+        const text = await page.locator(".app > header .stable-name").evaluate((el) => { const line = parseFloat(getComputedStyle(el).lineHeight); return { whole: el.scrollHeight - el.clientHeight < line / 2, lines: Math.round(el.getBoundingClientRect().height / line) }; });
         assert.deepEqual(text, { whole: true, lines: 1 }, `${label}: الاسم الطويل كامل في سطر`);
         assert.ok(near(square.width, 50) && (rtl ? square.left <= 60 && name.left >= square.right && bell.left >= name.right && bell.right <= rail.left : square.right >= viewport.width - 60 && name.right <= square.left && bell.right <= name.left && bell.left >= rail.right),
           `${label}: الإسطبل واسمه في نهاية الرأس ${JSON.stringify({ square, name, bell })}`);

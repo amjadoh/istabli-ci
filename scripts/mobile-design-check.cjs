@@ -426,11 +426,11 @@ module.exports = async function checkMobileDesign(browser, base) {
       // رأس الزائر صار يعرض علامة الموقع (data-brand="site-mark") شفافة ومقصوصة حول الحذوة بلا حشوة عمدًا، فالمسافة صارت
       // خارج الصورة: الشرط نفسه باق (الشعار كله داخل الرأس ومعه مسافة)، ويُقاس من حد الصورة إلى حد الرأس بدل الحشوة.
       // إسطبلي (الجولة ٣٠، طلب أمجد «في الويب الشعار مقصوص»): كان يقبل علامة الموقع أو العلامة المربعة بحشوة؛ صار الرأس الشعار المعتمد
-      // الكامل (data-brand="site-logo") وحده بارتفاع ٥٦ وبنسبته الطولية، ومعه مسافة ٢ بكسل على الأقل فوقه وتحته داخل الرأس.
+      // الكامل (data-brand="site-logo") وحده بارتفاع ٦٠ (D-135، كان ٥٦) وبنسبته الطولية، ومعه مسافة ٢ بكسل على الأقل فوقه وتحته داخل الرأس.
       const fits = await mark.evaluate(img => {
         const style = getComputedStyle(img), rect = img.getBoundingClientRect(), bar = img.closest("header").getBoundingClientRect();
         return { ok: img.complete && img.naturalWidth > 0 && style.objectFit === "contain" && img.dataset.brand === "site-logo" &&
-          Math.abs(rect.height - 56) <= 1 && Math.abs(rect.width / rect.height - 568 / 720) <= 0.03 &&
+          Math.abs(rect.height - 60) <= 1 && Math.abs(rect.width / rect.height - 568 / 720) <= 0.03 &&
           rect.top >= bar.top + 2 && rect.bottom <= bar.bottom - 2, rect: [rect.top, rect.bottom, rect.width, rect.height], bar: [bar.top, bar.bottom] };
       });
       assert.ok(fits.ok, "الشعار ظاهر كاملًا في رأس الصفحة " + JSON.stringify(fits));

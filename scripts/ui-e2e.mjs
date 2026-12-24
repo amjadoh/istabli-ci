@@ -51,6 +51,8 @@ const { createHash } = await import("node:crypto");
 // ---------- الوقت بتوقيت السعودية (نفس قواعد التطبيق: UTC+3 بلا توقيت صيفي) ----------
 const H = 3600_000;
 const riyadhDay = (ms = Date.now()) => new Date(ms + 3 * H).toISOString().slice(0, 10);
+/** التاريخ كما تعرضه الشاشة: «27/12/2026» (العطل 74)، معزول الاتجاه (U+2066…U+2069). */
+const shownDate = (day) => "\u2066" + day.split("-").reverse().join("/") + "\u2069";
 const addDays = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const slotStart = (date, time) => Date.parse(`${date}T${time}:00+03:00`);
 const DAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
@@ -1464,7 +1466,7 @@ if (ready) {
       await review.click();
       const details = form.locator("details");
       await details.locator("summary").click();
-      assert.deepEqual(await details.locator("li bdi").allTextContents(), [`${date} · ${firstTime}`]);
+      assert.deepEqual(await details.locator("li bdi").allInnerTexts(), [`${shownDate(date)} · ${firstTime}`]);
       const otherId = "ui-r2-second-booking";
       await operate({ stableId: STABLE, action: "booking.create", requestId: otherId,
         data: { who: "visitor", visitorId: ids.visitor, serviceId: ids.visit, date, time: secondTime,
@@ -1477,8 +1479,8 @@ if (ready) {
       for (const time of [firstTime, secondTime]) assert.equal(await slotCount(ids.visit, date, time), 1);
       await review.click();
       await details.locator("summary").click();
-      assert.deepEqual((await details.locator("li bdi").allTextContents()).sort(),
-        [`${date} · ${firstTime}`, `${date} · ${secondTime}`]);
+      assert.deepEqual((await details.locator("li bdi").allInnerTexts()).sort(),
+        [`${shownDate(date)} · ${firstTime}`, `${shownDate(date)} · ${secondTime}`]);
       const before = await docData(`visitorAccounts/${ids.visitor}`);
       await stop.click();
       await page.locator(".svc-row", { hasText: "زيارة الإسطبل" }).getByText("موقوفة").waitFor();
@@ -1595,7 +1597,7 @@ if (ready) {
     if (firstBooking) await step("visitor: both cancelled appointments appear in the stable notice", s, async () => {
       const notices = page.getByRole("status", { name: "تغييرات حجوزاتك" });
       for (const time of [firstTime, secondTime])
-        await notices.getByRole("listitem").filter({ hasText: `${date} · ${time}` }).filter({ hasText: "زيارة الإسطبل" }).waitFor();
+        await notices.getByRole("listitem").filter({ hasText: `${shownDate(date)} · ${time}` }).filter({ hasText: "زيارة الإسطبل" }).waitFor();
     });
     await step("visitor: voided receipt blocks booking again with 40 riyals outstanding", s, async () => {
       await tab(page, "الخدمات والحجوزات");
@@ -2157,7 +2159,7 @@ if (ready) {
         await mainNav(page).waitFor({ timeout: 60000 });
         await dismissIntro(page);
         assert.equal(await headerName(page), THIRD);
-        await page.locator('header .brand img[src^="data:image/png"]').waitFor();
+        await page.locator('header .stable-avatar img[src^="data:image/png"]').waitFor();
         await eventually(async () => {
           const made = (await db.collection("stables").where("name", "==", THIRD).get()).docs[0];
           const logo = (await db.doc(`stables/${made.id}/files/logo`).get()).data();
