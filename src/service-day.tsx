@@ -2,40 +2,51 @@ import { t } from "./i18n";
 import { DateInput } from "./date-input";
 import {useState} from "react";
 import {businessDay} from "../functions/src/dates";
-import {dayServices,sessionsAfter} from "../functions/src/service-schedule";
+import {dayServices,recordDueServices,sessionsAfter} from "../functions/src/service-schedule";
+import {assertOpenFrom} from "../functions/src/periods";
 import {earliestExit} from "../functions/src/boarding";
 import {restoreHorse,type Row,type State} from "../functions/src/domain";
 import type {Act} from "./services-ui";
+import {errorText} from "./error-text";
 import {displayAmount,displayDate,displayNumber} from "./format";
 
 /** إسطبلي (الجولة ٣٢، C-09، الصف 65): الموعد المجدول المعلّق «تنتظر التأكيد» («خدمات تنتظر التأكيد»)؛ «بانتظار التأكيد» لطلب المالك وحده. */
 export function executionLabel(r:Row){
-  return r.cancelled?t("notDone"):r.pending?t("pendingConfirmationScheduled"):r.version>0||r.coveredBy?t("doneConfirmedByStaff"):t("doneAutomatically");
+  return r.cancelled?t(r.horseLeft?"canceledHorseLeft":"notDone"):r.pending?t("pendingConfirmationScheduled"):r.version>0||r.coveredBy?t("doneConfirmedByStaff"):t("doneAutomatically");
 }
+/** نسخة من الإسطبل للخيل وحده كما يجهّزها الخادم قبل الأمر: كل موعد مضى مسجّل، فيطابق ما يقوله النموذج ما يُحفظ. */
+function prepared(s:State,h:Row,now:string){
+  const x:Row={...structuredClone(h),accountVersion:undefined};
+  const copy={...s,horses:[x],financialPeriods:s.financialPeriods.map(({id,closed,reopened})=>({id,closed,reopened}))} as State;
+  recordDueServices(copy,now);
+  return {copy,x};
+}
+const DAY=/^\d{4}-\d{2}-\d{2}$/;
+const sessionsText=(key:"exitDropsSessions"|"exitKeepsRecorded"|"returnAddsSessions",x:{count:number;amount:number})=>x.count ? t(key,{count:displayNumber(x.count),amount:displayAmount(x.amount)}) : "";
+/** ما يمنع الحفظ (شهر مقفل، أو سجل خدمات اكتمل) يظهر في النموذج بنصه، ولا يعطّل الصفحة. */
+const orProblem=(hint:()=>string)=>{try{return hint();}catch(e){return errorText(e);}};
 /** إسطبلي (مراجعة المحاسب، 9): نموذج الإخراج بتاريخ سابق: ما يُلغى من المواعيد المجدولة بعده، وما سجّله الفريق بيده فيبقى على المالك. */
-export function exitSessionsHint(h:Row,exit:string){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(exit) || exit<earliestExit(h))return "";
-  const {scheduled,recorded}=sessionsAfter(h,exit),line=(key:"exitDropsSessions"|"exitKeepsRecorded",x:typeof scheduled)=>x.count ? t(key,{count:displayNumber(x.count),amount:displayAmount(x.amount)}) : "";
-  return [line("exitDropsSessions",scheduled),line("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");
+export function exitSessionsHint(s:State,h:Row,exit:string,now=new Date().toISOString()){
+  if(!DAY.test(exit) || exit<earliestExit(h))return "";
+  return orProblem(()=>{const {scheduled,recorded}=sessionsAfter(prepared(s,h,now).x,exit);return [sessionsText("exitDropsSessions",scheduled),sessionsText("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");});
 }
 /** المواعيد المجدولة التي تُحتسب لو رجع الخيل يوم `back`: الرجوع نفسه على نسخة منه. العدد والمبلغ. */
 export function sessionsOnReturn(s:State,h:Row,back:string,now=new Date().toISOString()){
-  const active=(x:Row)=>((x.serviceCharges||[]) as Row[]).filter(c=>c.source==="scheduled" && !c.cancelled),had=new Set(active(h).map(c=>c.id)),x:Row={...structuredClone(h),accountVersion:undefined};
-  restoreHorse({...s,horses:[x],financialPeriods:s.financialPeriods.map(({id,closed,reopened})=>({id,closed,reopened}))} as State,x,back,now);
-  const added=active(x).filter(c=>!had.has(c.id));
+  const {copy,x}=prepared(s,h,now),active=()=>((x.serviceCharges||[]) as Row[]).filter(c=>c.source==="scheduled" && !c.cancelled),had=new Set(active().map(c=>c.id));
+  restoreHorse(copy,x,back,now);
+  const added=active().filter(c=>!had.has(c.id));
   return {count:added.length,amount:added.reduce((n,c)=>n+Math.round(Number(c.amount||0)*100),0)/100};
 }
 /** نموذج الاستعادة: ما يعود من المواعيد المجدولة، قبل الحفظ. */
-export function returnSessionsHint(s:State,h:Row,back:string){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(back) || !h.exitDate || back<businessDay(h.exitDate) || back>businessDay(new Date().toISOString()))return "";
-  const {count,amount}=sessionsOnReturn(s,h,back);
-  return count ? t("returnAddsSessions",{count:displayNumber(count),amount:displayAmount(amount)}) : "";
+export function returnSessionsHint(s:State,h:Row,back:string,now=new Date().toISOString()){
+  if(!DAY.test(back) || !h.exitDate || back<businessDay(h.exitDate) || back>businessDay(now))return "";
+  return orProblem(()=>{assertOpenFrom(s,back);return sessionsText("returnAddsSessions",sessionsOnReturn(s,h,back,now));});
 }
 /** إسطبلي (الجولة ٣٢، C-09): «خدمات اليوم» لليوم، و«خدمات {التاريخ}» لغيره. */
 export const serviceDayTitle=(day:string,today:string)=>day===today?t("todaySServices"):t("servicesOnDate",{date:displayDate(day)});
 /** إسطبلي (الجولة ٣٢، C-02): كل موعد مجدول ينتظر التأكيد حتى اليوم (لا اليوم وحده)، فلا يضيع معلّق يوم سابق عن الشريحة. */
 export function pendingServicesThrough(s:State,today:string){
-  return s.horses.flatMap(horse=>((horse.serviceCharges||[]) as Row[]).filter(r=>r.source==="scheduled" && r.pending && !r.cancelled
+  return s.horses.flatMap(horse=>((horse.serviceCharges||[]) as Row[]).filter(r=>r.source==="scheduled" && waiting(r)
     && String(r.scheduledFor||"")<=today).map(record=>({horse,record})));
 }
 /** إسطبلي (الجولة ٣٢، C-02): أيام سابقة لليوم فيها مواعيد تنتظر التأكيد، غير اليوم المعروض: العدد وأقدم يوم. */
@@ -51,9 +62,11 @@ export function timeMinutes(time:unknown){
 }
 /** إسطبلي (الجولة ٣٣، م٤-02): خدمات اليوم بترتيب الوقت تصاعديًا (كان ترتيب الخيل: 01:00 قبل 00:30). */
 export const byTime=<T,>(rows:T[],time:(row:T)=>unknown)=>[...rows].sort((a,b)=>timeMinutes(time(a))-timeMinutes(time(b)));
+/** موعد ينتظر تأكيد الفريق. ما ألغاه خروج الخيل ليس منها. */
+const waiting=(r:Row)=>!!r.pending && !r.cancelled;
 /** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٢ / Cx٥-٣): هل يُعرض للعضو تصحيح قرار مسجل؟ الموظف لا يصحح قرارًا على خدمة حسب عدد
  *  المرات (تصحيحه يغيّر مبلغًا مسجلًا لمالك؛ الخادم يرفضه)؛ والقرار الأول له دائمًا. */
-export function canCorrectService(r:Row,role?:string){return r.pending || role!=="employee" || r.billing!=="per_use";}
+export function canCorrectService(r:Row,role?:string){return waiting(r) || role!=="employee" || r.billing!=="per_use";}
 function ServiceOccurrence({horse,record:r,act,role}:{horse:Row;record:Row;act:Act;role?:string}){
   const [edit,setEdit]=useState<"done"|"skip"|null>(null),[reason,setReason]=useState(""),[quantity,setQuantity]=useState("1"),[busy,setBusy]=useState(false);
   return <section className="card"><h3><bdi dir="auto">{r.name}</bdi> · <bdi dir="auto">{horse.name}</bdi></h3><p>{r.time} · {executionLabel(r)}{r.reason && " · "+r.reason}</p>
@@ -61,18 +74,18 @@ function ServiceOccurrence({horse,record:r,act,role}:{horse:Row;record:Row;act:A
       try{if(await act("service.performance",horse.id,{chargeId:r.id,version:r.version,decision:edit,quantity:Number(quantity),reason})){setEdit(null);setReason("");}}finally{setBusy(false);}
     }}>
       {edit==="done" && r.billing==="per_use" && <label className="field">{t("numberOfTimes")}<input type="number" required min={1} max={100} step={1} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>}
-      <label className="field">{t("reasonForChange2")}<input required={edit==="skip" || !r.pending} value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
+      <label className="field">{t("reasonForChange2")}<input required={edit==="skip" || !waiting(r)} value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
       <button className="button" disabled={busy}>{t("saveServiceRecord")}</button><button type="button" className="button outline" disabled={busy} onClick={()=>setEdit(null)}>{t("back2")}</button>
     </form>:!canCorrectService(r,role)?null:<div className="actions">
       {/* إسطبلي (الجولة ٣٢، V-10): «تأكيد التنفيذ» الفعل الرئيسي، و«لم تتم» بشكل زر الخطر، فلا يتشابهان. */}
-      <button className={r.pending?"button":"button outline"} onClick={()=>{setEdit("done");setQuantity(String(r.quantity||1));}}>{r.pending?t("confirmServiceDone"):t("correct")}</button>
+      <button className={waiting(r)?"button":"button outline"} onClick={()=>{setEdit("done");setQuantity(String(r.quantity||1));}}>{waiting(r)?t("confirmServiceDone"):t("correct")}</button>
       {!r.cancelled && <button className="button danger" onClick={()=>setEdit("skip")}>{t("notDone")}</button>}</div>}
   </section>;
 }
 export function ServiceDayPanel({state,act,role}:{state:State;act:Act;role?:string}){
   const today=businessDay(new Date().toISOString()),[day,setDay]=useState(today);
   const rows=byTime(dayServices(state,day),x=>x.record.time);
-  const pendingCount=rows.filter(x=>x.record.pending).length;
+  const pendingCount=rows.filter(x=>waiting(x.record)).length;
   const earlier=earlierPending(state,today,day);
   return <><label className="field">{t("serviceDate")}<DateInput max={today} value={day} onChange={e=>setDay(e.target.value)}/></label>
     <h2>{serviceDayTitle(day,today)}</h2>

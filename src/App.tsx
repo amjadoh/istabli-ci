@@ -1580,7 +1580,7 @@ function AppScreens() {
                           min: earliestExit(h),
                           max: today(),
                           // إسطبلي (مراجعة المحاسب، 9): ما يصير لخدمات مسجلة بعد التاريخ المختار، قبل الحفظ.
-                          hintFor: (v) => exitSessionsHint(h, String(v.exitDate || "")),
+                          hintFor: (v) => exitSessionsHint(s, h, String(v.exitDate || "")),
                         },
                         {
                           name: "exitReason",

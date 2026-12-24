@@ -3,6 +3,7 @@ import { FINANCE } from "./finance-terms";
 import type { Row, State } from "./domain";
 import { horseAccount, ownerViews } from "./accounts";
 import { isPrivateHorse } from "./services";
+import { quantityDigits } from "./feeding";
 import { reopenDeadline, REOPEN_ALERT_DAYS } from "./periods";
 export type AlertKind =
   "collection_due" | "stock_low" | "stock_empty" | "app_update" | "app_feedback" | "management_message" | "feedback_resolved" | "month_reclose" | "page_approved" | "page_rejected" | "page_hidden" | "stable_suspended" | "employee_invite" | "employee_waiver";
@@ -196,8 +197,8 @@ export function stockAlert(
       key: `stock_${meal.id}_${phase}_${sequence}`,
       kind: empty ? "stock_empty" : "stock_low",
       title: `${empty ? "نفاد" : "انخفاض"} مخزون ${meal.name}`,
-      body: `${meal.name} · المتوفر المحسوب \u2066${stock.toLocaleString("en-US", { maximumFractionDigits: 3 })}\u2069 ${meal.unit}`,
-      english:{title:`${empty?"Out of stock":"Low stock"}: ${meal.name}`,body:`${meal.name} · In stock: ${stock.toLocaleString("en-US",{maximumFractionDigits:3})} ${displayUnit(meal.unit, "en")}`},
+      body: `${meal.name} · المتوفر المحسوب \u2066${stock.toLocaleString("en-US", { maximumFractionDigits: quantityDigits(stock) })}\u2069 ${meal.unit}`,
+      english:{title:`${empty?"Out of stock":"Low stock"}: ${meal.name}`,body:`${meal.name} · In stock: ${stock.toLocaleString("en-US",{maximumFractionDigits:quantityDigits(stock)})} ${displayUnit(meal.unit, "en")}`},
       page: "inventory",
       mealTypeId: meal.id,
     },

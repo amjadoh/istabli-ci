@@ -38,6 +38,21 @@ test("1ج: دفعة صُحّحت بعد الإقفال ثم أُلغيت وال�
   assert.deepEqual(cash(k), [0, 0]);
 });
 
+test("1د: سلسلة أطول وأشهرها مختلفة: كل طرف تسوية في شهر مفتوح يرجع لشهر الدفعة، وما في شهر مقفل يبقى والفرق في الشهر الحالي", () => {
+  const FEB = "2027-02", k = new Sim("a1d"), h = k.horse("2026-11-01", "برق", "fahd"), one = k.pay("2026-11-20", h, 1000);
+  k.roll("2026-12-01"); const two = k.correct("2026-12-05", one, 700, "2026-11-20"); k.roll("2027-01-01"); const three = k.correct("2027-01-05", two, 900, "2026-11-20"); k.roll("2027-02-01");
+  assert.deepEqual(cash(k, [N, D, J, FEB]), [1000, -300, 200, 0]);
+  // يناير مقفل: +200 فيه. وديسمبر ونوفمبر مفتوحان: −300 ديسمبر ترجع إلى نوفمبر (700). والتصحيح إلى 800 فرقه −100 في فبراير.
+  k.reopen("2027-02-06", N); k.reopen("2027-02-06", D); k.correct("2027-02-07", three, 800, "2026-11-20");
+  assert.deepEqual(cash(k, [N, D, J, FEB]), [700, 0, 200, -100]);
+});
+test("1هـ: دفعة ديسمبر صُحّح تاريخها إلى نوفمبر المقفل فاحتُسبت في ديسمبر، ثم أُقفل ديسمبر: تصحيحها ثانية فرقه في يناير، ونوفمبر لا يتغير", () => {
+  const k = new Sim("a1e"), h = k.horse("2026-11-01", "برق", "fahd"); k.roll("2026-12-01");
+  const first = k.pay("2026-12-03", h, 1000), second = k.correct("2026-12-05", first, 700, "2026-11-20"); k.roll("2027-01-01");
+  k.reopen("2027-01-04", N); k.correct("2027-01-05", second, 900, "2026-11-20");
+  assert.deepEqual(cash(k, [N, D, J]), [0, 700, 200]);
+});
+
 test("2: خيل سُجّل بعد إقفال شهره («أشهر سابقة»)، ثم فُتح الشهران وصُحّح دخوله: 15 يومًا في شهرها ولا مكرر", () => {
   const k = new Sim("a2"); k.horse("2026-11-01", "برق", "fahd"); k.roll("2026-12-01");
   const h = k.horse("2026-12-02", "نجمة", "saad", { entryDate: "2026-11-01", dueDate: "2026-11-01", ...perDay(3000) });
@@ -98,6 +113,16 @@ test("6: حجز سدده سعد لا يُطالب به ناصر بعد نقلي�
   assert.equal(k.sum(N).outstanding, 3000);
 });
 
+test("6ب: ورجع الخيل لسعد نفسه: حجزه المسدد له، وناصر عليه إيواء أيامه وحده", () => {
+  const k = new Sim("a6b"), h = k.horse("2026-10-01", "ريح", "saad", { boardingFee: 3000 });
+  k.do("2026-10-01", "service.save", { kind: "booking", name: "تدريب", duration: 60, breakMinutes: 0, days: [0, 1, 2, 3, 4, 5, 6], from: "07:00", to: "21:00", capacity: 9, visitorPrice: 200, ownerFree: false, ownerPrice: 150, policy: { freeHours: 0, noShow: "full" } });
+  const svc = k.s.services[0], b = k.do("2026-10-12", "booking.create", { who: "owner", horseId: h, serviceId: svc.id, date: "2026-10-13", time: "19:00", acceptPolicy: true, expectedPrice: 150, expectedPolicy: SV.bookingPolicy(svc, 150, "owner").text });
+  k.do("2026-10-14", "booking.attendance", { attended: true }, b); k.pay("2026-10-20", h, 3150);
+  k.do("2026-11-02", "horse.save", k.terms(h, { ownerId: "nasser", ownerTransfer: "move" }), h); k.do("2026-11-19", "horse.save", k.terms(h, { ownerId: "saad", ownerTransfer: "keep" }), h);
+  assert.deepEqual(["saad", "nasser"].map((o) => { const x = statement(k, h, o); return [x.charged, x.outstanding, x.credit]; }), [[3150, 0, 0], [3000, 3000, 0]]);
+  assert.equal(k.sum(N).outstanding, 3000);
+});
+
 test("7: «لا يُسترد شيء» بعد نقل الملكية: إيواء الشهر كامل ولا مقدّمة، والسؤال يُعرض، والمبلغ المعروض هو ما يعود", () => {
   const k = new Sim("a7"), h = k.horse("2026-12-01", "برق", "fahd", { boardingFee: 3000 }); k.pay("2026-12-02", h, 1000);
   k.do("2026-12-10", "horse.save", k.terms(h, { ownerId: "saad", ownerTransfer: "move" }), h); k.pay("2026-12-11", h, 2000);
@@ -123,6 +148,28 @@ test("7ب: خرج يوم 1 بـ«دفعة مقدّمة» ورجع آخر الش�
     k.do("2026-12-31", "horse.restore", { entryDate: "2026-12-31" }, h);
     assert.equal(k.row(D, h).expected, 100);
   }
+});
+
+test("7ج: ديسمبر مدفوع من نوفمبر: خروج يوم 1 يسأل مالك الإسطبل ولا يمر من الموظف، و«لا يُسترد شيء» يبقيه كاملًا", () => {
+  const k = new Sim("a7d"), h = k.horse("2026-11-01", "برق", "fahd", perDay(3100, { paymentTiming: "start" })); k.pay("2026-11-20", h, 6200); k.roll("2026-12-01");
+  assert.equal(prepaidExit(k.s, k.h(h), "2026-12-01", "2026-12-01")?.back, 3100);
+  const leave = (extra: any, actor?: any) => k.do("2026-12-01", "horse.checkout", { exitDate: "2026-12-01", exitReason: "customer_request", ...extra }, h, "10:00:00", actor);
+  assert.throws(() => leave({}, { uid: "st", role: "employee", displayName: "سالم" }), /يقرره مالك الإسطبل/); assert.throws(() => leave({}), /اختر/);
+  const open = structuredClone(k.s); leave({ prepaidExit: "credit" });
+  assert.deepEqual([k.row(D, h)?.expected ?? 0, statement(k, h).credit], [0, 3100]);
+  k.s = open; leave({ prepaidExit: "keep" });
+  assert.deepEqual([k.row(D, h).expected, statement(k, h).credit], [3100, 0]);
+});
+test("7د: خيل رجع لمالكه الأول في الشهر نفسه: السؤال والمبلغ من جزأيه معًا، ولا يَعِد بما لا يعود", () => {
+  // ديسمبر 3,100 بعدد الأيام: فهد 1–10 (1,000) و21–31 (1,100)، وسعد 11–20 (1,000).
+  const make = (tag: string, amount: number) => { const k = new Sim(tag), h = k.horse("2026-12-01", "برق", "fahd", perDay(3100, { paymentTiming: "start" }));
+    k.do("2026-12-11", "horse.save", k.terms(h, { ownerId: "saad", ownerTransfer: "keep" }), h); k.do("2026-12-21", "horse.save", k.terms(h, { ownerId: "fahd", ownerTransfer: "keep" }), h); k.pay("2026-12-22", h, amount); return { k, h }; };
+  const all = make("a7e", 2100), some = make("a7f", 1000), leave = (x: typeof all, extra = {}) => x.k.do("2026-12-25", "horse.checkout", { exitDate: "2026-12-25", exitReason: "customer_request", ...extra }, x.h);
+  assert.equal(prepaidExit(all.k.s, all.k.h(all.h), "2026-12-25", "2026-12-25")?.back, 700, "سدّد جزأيه، والثاني صار 4 أيام");
+  assert.throws(() => leave(all), /اختر/); leave(all, { prepaidExit: "credit" });
+  assert.equal(statement(all.k, all.h).credit, 700);
+  assert.equal(prepaidExit(some.k.s, some.k.h(some.h), "2026-12-25", "2026-12-25"), null, "سدّد أيامه الأولى وحدها: لا يبقى له شيء"); leave(some);
+  assert.deepEqual([statement(some.k, some.h).outstanding, statement(some.k, some.h).credit], [400, 0]);
 });
 
 test("8: خروج بتاريخ أسبق بعد استعادة خروج خاطئ: 10 أيام = 1,000. ورجوع بعد غياب: لا خروج قبل يوم رجوعه", () => {
@@ -173,6 +220,32 @@ test("9ج: موعد أكّد الفريق أنه تم لا يلغيه الخرو
   assert.equal(k.row(D, h).serviceExpected, 300, "8 إلى 13 = 6 × 50، و14 لم تتم");
 });
 
+test("9د: موعد ألغاه الخروج: الموظف لا يعيد رسومه، ولا يُعرض له للتأكيد. وتسجيل يدوي أُلغي والخيل خارج: موعده ينتظر التأكيد بعد الرجوع ولا يضيع", () => {
+  const { k, h } = swims("a9d"), staff = { uid: "st", role: "employee", displayName: "سالم" }, of = (date: string) => k.h(h).serviceCharges.find((x: any) => x.scheduledFor === date);
+  k.do("2026-12-15", "horse.checkout", { exitDate: "2026-12-11", exitReason: "customer_request" }, h);
+  const done = { chargeId: of("2026-12-13").id, version: 0, decision: "done", quantity: 1, reason: "تمت" };
+  assert.throws(() => k.do("2026-12-15", "service.performance", done, h, "10:00:00", staff), /تصحيح/); assert.equal(k.row(D, h).serviceExpected, 200);
+  assert.deepEqual([SD.canCorrectService(of("2026-12-13"), "employee"), SD.executionLabel(of("2026-12-13"))], [false, "أُلغيت مع خروج الخيل"]);
+  // جلسة سجّلها الفريق بيده قبل ربط الجدول تغطي موعد يومها.
+  const m = new Sim("a9e"), x = m.horse("2026-12-01", "ريح", "fahd", perDay(3100));
+  m.do("2026-12-01", "service.save", { kind: "horse", name: "سباحة", billing: "per_use", unit: "session", price: 50, schedule: { mode: "auto", days: [0, 1, 2, 3, 4, 5, 6], time: "16:00" } });
+  const id = m.s.services[0].id, hand = m.do("2026-12-12", "service.record", { serviceId: id, horseId: x, date: "2026-12-12", quantity: 1, expectedUnitPrice: 50 }, undefined, "07:00:00");
+  m.do("2026-12-12", "horse.services.save", { services: [{ serviceId: id, price: 50 }] }, x, "08:00:00"); m.roll("2026-12-13");
+  m.do("2026-12-13", "horse.checkout", { exitDate: "2026-12-11", exitReason: "customer_request" }, x); m.do("2026-12-13", "service.record.cancel", { chargeId: hand, reason: "خطأ" }, x, "09:30:00");
+  m.do("2026-12-13", "horse.restore", { entryDate: "2026-12-11" }, x, "10:00:00");
+  const back = m.h(x).serviceCharges.find((c: any) => c.scheduledFor === "2026-12-12"); assert.deepEqual([!!back.pending, !!back.cancelled], [true, false]);
+  m.do("2026-12-13", "service.performance", { chargeId: back.id, version: back.version, decision: "done", quantity: 1, reason: "" }, x, "10:30:00", staff);
+  assert.equal(m.h(x).serviceCharges.find((c: any) => c.id === back.id).amount, 50);
+});
+test("9هـ: ما يقوله النموذجان = ما يُحفظ: موعد مضى ولم يُسجّل بعد يُعدّ، وشهر مقفل يظهر سببه بدل العدد", () => {
+  const { k, h } = swims("a9f"), plain = (text: string) => text.replace(/[\u2066\u2069]/g, "");
+  // 15/12 الخامسة عصرًا: موعد اليوم (الرابعة) مضى ولم يُسجّل. الخروج 11 يلغي 12 إلى 15 = 4.
+  assert.equal(plain(SD.exitSessionsHint(k.s, k.h(h), "2026-12-11", "2026-12-15T14:00:00Z")), "تُلغى مواعيد الخدمات المجدولة بعد هذا التاريخ: 4، ومبلغها 200.00 ر.س.");
+  k.do("2026-12-15", "horse.checkout", { exitDate: "2026-12-11", exitReason: "customer_request" }, h, "14:00:00"); assert.equal(k.row(D, h).serviceExpected, 200);
+  assert.equal(plain(SD.returnSessionsHint(k.s, k.h(h), "2026-12-11", "2026-12-15T15:00:00Z")), "تُحتسب مواعيد الخدمات المجدولة من هذا التاريخ: 4، ومبلغها 200.00 ر.س.");
+  k.roll("2027-01-01"); assert.match(SD.returnSessionsHint(k.s, k.h(h), "2026-12-11", "2027-01-03T10:00:00Z"), /محفوظ ومقفل/);
+});
+
 test("10: مصروف شهري على خيل خرج يبقى في صافيه، فمجموع «صافي كل خيل» = صافي الشهر", () => {
   const k = new Sim("a10"), h = k.horse("2026-11-01", "برق", "fahd"); k.horse("2026-11-01", "ريح", "saad");
   k.expense("2026-11-02", "علف خاص لبرق", 400, { frequency: "monthly", startMonth: N, incurredAt: "", allocationScope: "selected", horseIds: [h] });
@@ -208,6 +281,23 @@ test("11ب: جردان في شهرين ثم تصحيح السعر: فرق كل �
   assert.deepEqual([at(N), at(D), at(J)], [[300, 0, 300], [0, 30, 270], [0, 45, 225]]);
   k.s = before; k.fix("2027-01-07", bill, 22, 220); // الكيس 10: كيسان لم يدخلا المتوفر = 20 في شهر الشراء (D-131)
   assert.deepEqual([at(N), at(D), at(J)], [[220, 20, 200], [0, 20, 180], [0, 30, 150]]);
+});
+
+test("11د: تصحيح الكمية والسعر بعد جرد: الناقص في الجرد بسعر الفاتورة نفسه، ولو كان الباقي من الفاتورة أقل من هللة", () => {
+  const k = new Sim("a11e"); k.horse("2026-11-01", "برق", "fahd"); const m = k.meal("2026-11-02"), bill = k.buy("2026-11-03", m, 99.99, 999.9); k.roll("2026-12-01");
+  k.do("2026-12-05", "stock.reconcile", { actualQuantity: 49.99, reason: "جرد", activate: true }, m); k.reopen("2026-12-06", N); k.fix("2026-12-07", bill, 50, 20); // الكيس 0.40
+  const at = (month: string) => { const f = k.sum(month); return [f.invoicePurchases, f.consumption.countDifference, f.stockValue]; };
+  assert.deepEqual([at(N), at(D)], [[20, -20, 40], [0, 20, 20]]);
+});
+test("صنف دخل بسعره بعد نهاية الشهر وقبل إقفاله: ملف الشهر المقفل بلا سعره. ودخل فيه: بسعره", () => {
+  const price = (day: string) => { const k = new Sim("a14p" + day); k.horse("2026-11-01", "برق", "fahd"); const m = k.meal("2026-11-02"); k.do(day, "stock.move", { type: "add", amount: 3, reason: "وُجد", costMode: "price", unitPrice: 10 }, m);
+    k.roll("2026-12-02"); return k.s.financialPeriods.find((p: any) => p.id === N).basis.mealTypes[0].pricePerUnit; };
+  assert.deepEqual([price("2026-12-01"), price("2026-11-28")], [0, 10]);
+});
+test("خيل قديم بلا تاريخ دخول: خروجه ورجوعه يحسبان أيامه من أول الشهر", () => {
+  const k = new Sim("a8c"), h = k.horse("2026-12-01", "برق", "fahd", perDay(3100)); k.h(h).entryDate = "";
+  k.do("2026-12-11", "horse.checkout", { exitDate: "2026-12-11", exitReason: "customer_request" }, h); assert.equal(k.row(D, h).expected, 1000);
+  k.do("2026-12-21", "horse.restore", { entryDate: "2026-12-21" }, h); assert.equal(k.row(D, h).expected, 2100);
 });
 
 test("11ج: تغذية أُعيدت بعد خروج بأثر سابق: تزول معها تسوية سعرها، فلا فرق موجب في شهر وسالب في الذي بعده", () => {

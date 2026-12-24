@@ -276,9 +276,11 @@ export function correctFeedBatch(
     throw new Error(
       "تصحيح الكمية يتعارض مع حصص تغذية مسجلة؛ راجع الجرد والكمية الأصلية",
     );
+  // ما خرج من الدفعة يقتسم قيمتها ناقص المتبقي، فلا تضيع هللة. وجرد نقص فيه أكثر مما يبقى بعد تصحيح الكمية: بسعر الفاتورة نفسه.
+  const exact = stockPrecision(active.reduce((n, x) => n + x.part.quantity, 0)) <= gone;
   for (const { movement, portion, part } of active) {
     allocatedQuantity = stockPrecision(allocatedQuantity + part.quantity);
-    const cumulative = Math.round(gone > 0 ? ((cents - newRemainingCents) * allocatedQuantity) / gone : (cents * allocatedQuantity) / quantity);
+    const cumulative = Math.round(exact ? ((cents - newRemainingCents) * allocatedQuantity) / gone : (cents * allocatedQuantity) / quantity);
     const next = cumulative - allocatedCents,
       delta = next - part.valueCents;
     allocatedCents = cumulative;

@@ -612,6 +612,7 @@ export const ar = {
   "awaitingConfirmation": "بانتظار التأكيد",
   "serviceDate": "يوم التنفيذ",
   "notDone": "لم تتم",
+  "canceledHorseLeft": "أُلغيت مع خروج الخيل",
   "correct": "تصحيح",
   "confirmService": "تُحسب بعد تأكيد الفريق",
   "saveServiceRecord": "حفظ التنفيذ",

@@ -613,6 +613,7 @@ export const en = {
   "awaitingConfirmation": "Awaiting confirmation",
   "serviceDate": "Service date",
   "notDone": "Not done",
+  "canceledHorseLeft": "Canceled when the horse left",
   "correct": "Correct",
   "confirmService": "Recorded after staff confirmation",
   "saveServiceRecord": "Save service record",

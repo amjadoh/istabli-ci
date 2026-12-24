@@ -502,7 +502,8 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       const skipped=d.decision==="skip",quantity=skipped?0:integer(d.quantity??1,"الكمية",1,100);
       // إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٢ / Cx٥-٣، يحل محل حارس الإصلاح الخامس): أول قرار (تمت / لم تتم) تسجيل؛ وتصحيح قرار
       // مسجل من الموظف يُقبل فقط إن لم يغيّر مبلغًا مسجلًا لمالك (حلّ موعده أو لم يحل أو سُدّد).
-      const recordedBefore=a.role==="employee" && !record.pending ? Number(record.amount||0) : null;
+      // وموعد ألغاه خروج الخيل محسوم بصفر، ولو كان ينتظر التأكيد: كان الموظف يعيد رسومه (D-138، 9).
+      const recordedBefore=a.role==="employee" && (!record.pending || record.cancelled) ? (record.cancelled ? 0 : Number(record.amount||0)) : null;
       const reason=skipped || !record.pending ? required(d.reason,"سبب التصحيح",200) : text(d.reason,200);
       record.history=[...(record.history||[]),{version:record.version,pending:record.pending,cancelled:!!record.cancelled,quantity:record.quantity,amount:record.amount,at:now,by:a.uid,reason}];
       ensure(record.history.length<=50,"اكتمل سجل تصحيحات هذا الموعد");
@@ -550,7 +551,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         cancelReason: required(d.reason, "سبب الإلغاء", 200),
       });
       // إسطبلي (مراجعة الجولة السادسة): موعد كان هذا التسجيل يغطيه يعود بانتظار تأكيد الفريق: لا يُحتسب وحده ولا يضيع. وما أكّده الفريق كما هو.
-      for (const c of charges) if (c.coveredBy === target.id) { delete c.coveredBy; if (!c.cancelled && !c.version) Object.assign(c, { pending: true, updatedAt: now }); }
+      for (const c of charges) if (c.coveredBy === target.id) { delete c.coveredBy; if ((!c.cancelled || c.horseLeft) && !c.version) Object.assign(c, { pending: true, updatedAt: now }); }
       h.serviceCharges = charges;
       h.updatedAt = now;
       if (h.accountVersion) refreshAccountBalance(s, h, today, now);

@@ -19,3 +19,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Checks
         run: npm ci --ignore-scripts && npm test -- --part=${{ matrix.part }}
+  # الدفتر المستقل (D-138): تسلسلات عشوائية جديدة مع كل تشغيل، فوق القليلة الثابتة في جزء logic. رسالة الفشل فيها رقم البذرة:
+  # LEDGER_FROM=<البذرة> LEDGER_SEEDS=1 npx tsx --test tests/independent-ledger.test.ts
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LEDGER_SEEDS: 60
+      LEDGER_FROM: ${{ github.run_number }}000
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ledger
+        run: npm ci --ignore-scripts && npx tsx --test --test-concurrency=2 tests/independent-ledger.test.ts

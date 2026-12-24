@@ -11,7 +11,8 @@ type Lot = { id: string; month: string; qty: number; total: number; parts: { id:
 export class Book {
   first = ""; closed = new Set<string>(); reopened = new Set<string>(); j: Record<string, Record<string, number>> = {};
   horses = new Map<string, Horse>(); exps = new Map<string, Exp>(); pays: { id: string; exp: string; period: string; c: number; day: string; gone: boolean }[] = [];
-  receipts: { id: string; root: string; horse: string; owner: string; c: number; day: string; gone: boolean; settled?: string }[] = [];
+  /** `home` تاريخ استلامها، و`day` يوم احتسابها: يوم التصحيح إن كان شهر استلامها مقفلًا وقته. */
+  receipts: { id: string; root: string; horse: string; owner: string; c: number; home: string; day: string; gone: boolean; settled?: string }[] = [];
   visitors: { id: string; c: number; day: string; gone?: boolean; settled?: string }[] = [];
   vpays: { id: string; c: number; day: string; gone?: boolean; settled?: string }[] = [];
   lots: Lot[] = []; presence = new Map<string, Map<string, number>>(); frozen = new Map<string, any>(); moved = new Set<string>();
@@ -99,15 +100,19 @@ export class Book {
   /** تصحيح دفعة (`fixes`: ما أعاده drop): في شهرها، أو يوم التصحيح إن كان شهرها مقفلًا أو سُوّي تصحيح سابق لها في شهر مقفل (D-138، 1). */
   receive(id: string, horse: string, owner: string, c: number, day: string, today: string, fixes?: { root: string; settledBefore: boolean }) {
     const on = fixes && (this.closed.has(mo(day)) || fixes.settledBefore) ? today : day;
-    this.receipts.push({ id, root: fixes?.root || id, horse, owner, c, day: on, gone: false }); this.post(mo(on), "cash:" + horse, c);
+    this.receipts.push({ id, root: fixes?.root || id, horse, owner, c, home: day, day: on, gone: false }); this.post(mo(on), "cash:" + horse, c);
   }
-  /** إلغاء دفعة أو تصحيحها: من شهرها، أو تسوية يوم الإلغاء إن كان مقفلًا. وتسوية تصحيح سابق لها ما زالت في شهر مفتوح ترجع إلى شهرها المفتوح. */
+  /** إلغاء دفعة أو تصحيحها: من شهرها، أو تسوية يوم الإلغاء إن كان مقفلًا. وتسوية تصحيح سابق لها (عكس القديمة، واحتساب المصححة) ما زالت في شهر مفتوح ترجع إلى شهرها
+   *  المفتوح، كل طرف لحاله. وما بقي في شهر مقفل يجعل الفرق كله في الشهر الحالي. */
   drop(id: string, today: string) {
-    const r = this.receipts.find((x) => x.id === id)!, take = (x: typeof r, on: string, c: number) => this.post(mo(on), "cash:" + x.horse, c); let settledBefore = false;
+    const r = this.receipts.find((x) => x.id === id)!, take = (x: typeof r, on: string, c: number) => this.post(mo(on), "cash:" + x.horse, c), shut = (day: string) => this.closed.has(mo(day)); let settledBefore = r.day !== r.home && shut(r.day);
     r.gone = true;
     if (this.closed.has(mo(r.day))) { r.settled = today; take(r, today, -r.c); } else take(r, r.day, -r.c);
-    for (const x of this.receipts) if (x !== r && x.root === r.root && x.settled) {
-      if (this.closed.has(mo(x.settled)) || this.closed.has(mo(x.day))) { settledBefore = true; continue; }
+    for (const x of this.receipts) if (x !== r && x.root === r.root) {
+      if (x.day !== x.home && shut(x.day)) settledBefore = true;
+      else if (x.day !== x.home && !shut(x.home)) { if (!x.gone || x.settled) { take(x, x.day, -x.c); take(x, x.home, x.c); } x.day = x.home; }
+      if (!x.settled) continue;
+      if (shut(x.settled) || shut(x.day)) { settledBefore = true; continue; }
       take(x, x.settled, x.c); take(x, x.day, -x.c); delete x.settled;
     }
     return { root: r.root, settledBefore };

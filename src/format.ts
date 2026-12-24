@@ -1,6 +1,7 @@
 import { language, t } from "./i18n";
 import { arabicCount, type CountNoun } from "../functions/src/arabic-count";
 import type { DatedDue } from "../functions/src/upcoming-dues";
+import { quantityDigits } from "../functions/src/feeding";
 // Keep storage, calculations and input values numeric. Isolation belongs only to display text.
 const LRI = "\u2066";
 const PDI = "\u2069";
@@ -37,12 +38,7 @@ function numeric(
 /** Plain Western digits for file content or other non-UI output. */
 export const formatAmount = (value: unknown): string => numeric(value, 2, 2);
 export const formatNumber = (value: unknown): string => numeric(value, 0, 8);
-/** إسطبلي (العطل 95): ثلاث خانات تكفي الكمية من واحد فأكثر، وثلاث بعد أول رقم لما دونه: كان باقي القسمة على وزن الكيس يظهر «109.0000581 كجم». المحفوظ بدقته. */
-export const quantityDigits = (value: unknown): number => {
-  const n = Math.abs(finiteNumber(value) ?? 0);
-  return n >= 1 ? 3 : n > 0 ? Math.min(8, Math.ceil(-Math.log10(n)) + 3) : 8;
-};
-export const formatQuantity = (value: unknown): string => numeric(value, 0, quantityDigits(value));
+export const formatQuantity = (value: unknown): string => numeric(value, 0, quantityDigits(finiteNumber(value)));
 export const formatPrice = (value: unknown): string => numeric(value, 2, 8);
 export const formatPercent = (value: unknown): string =>
   `${numeric(value, 0, 2)}${finiteNumber(value) === undefined ? "" : "%"}`;

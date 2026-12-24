@@ -9,7 +9,8 @@ export function lastStayDay(exitDate: unknown) {
   return exit ? new Date(Date.parse(exit + "T00:00:00Z") - 86400000).toISOString().slice(0, 10) : "";
 }
 
-const staysOf = (h: Row) => structuredClone(h.stayPeriods?.length ? h.stayPeriods : [{ entryDate: h.entryDate || "" }]) as Row[];
+/** إقامات الخيل المحفوظة، أو إقامة واحدة من دخوله (الفارغ: من البداية، كما في stayDays). */
+export const staysOf = (h: Row) => structuredClone(h.stayPeriods?.length ? h.stayPeriods : [{ entryDate: h.entryDate || "" }]) as Row[];
 /** إقامات الخيل المتصلة إلى اليوم: رجوع في يوم الخروج نفسه يكمّل الإقامة (خروج سُجّل بالخطأ، D-125)، ورجوع بعد غياب إقامة جديدة. */
 const lastStart = (stays: Row[]) => {
   let i = stays.length - 1;
@@ -23,7 +24,7 @@ export const earliestExit = (h: Row) => { const stays = staysOf(h); return busin
 export function staysUntil(h: Row, exit: string): Row[] {
   let stays = staysOf(h);
   while (stays.length > 1 && exit < businessDay(stays[stays.length - 1].entryDate)) stays = stays.slice(0, -1);
-  stays[stays.length - 1] = { ...stays[stays.length - 1], entryDate: stays[stays.length - 1].entryDate || exit, exitDate: exit };
+  stays[stays.length - 1] = { ...stays[stays.length - 1], exitDate: exit };
   return stays;
 }
 

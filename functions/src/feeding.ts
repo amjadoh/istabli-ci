@@ -73,6 +73,11 @@ export const countedDifference = (t: Meal) => t.movementKind === "reconciliation
   (t.movementKind === "feeding_activation" && (Number(t.delta) < 0 || Number(t.previousBalance) > 0));
 export type FeedingSlot = { weekday: number; ordinal: number };
 export const stockPrecision = (n: number) => Math.round((n + Number.EPSILON) * 1e8) / 1e8;
+/** إسطبلي (العطل 97): ثلاث خانات تكفي الكمية من واحد فأكثر، وثلاث بعد أول رقم لما دونه: كان باقي القسمة على وزن الكيس يظهر «109.0000581 كجم». المحفوظ بدقته. */
+export const quantityDigits = (value?: number): number => {
+  const n = Math.abs(value ?? 0);
+  return n >= 1 ? 3 : n > 0 ? Math.min(8, Math.ceil(-Math.log10(n)) + 3) : 8;
+};
 export const addFeedingDays = (day: string, days: number) =>
   new Date(Date.parse(day + "T12:00:00Z") + days * 86400000).toISOString().slice(0, 10);
 export const previousFeedingDay = (day: string) => addFeedingDays(day, -1);

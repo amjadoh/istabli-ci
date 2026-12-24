@@ -567,11 +567,7 @@ function ownedPieces(h: Row, periods: Row[], items: Map<string, AccountItem>, vi
       if (who === viewer && part > 0) out.set(id, [...(out.get(id) || []), { start: Math.min(before, total - part), cents: part, dueFrom: starts[i] }]);
     }
   });
-  // رسوم حجز بقي باسمه له كاملة، إلا ما حُفظ منها لمالك غيره: حجز سدده سعد قبل نقلين لا يُطالب به ناصر (مراجعة المحاسب، 6).
-  for (const [id, item] of items) if (chargeOwner.get(id) === viewer) {
-    const others = (taken.get(id) || 0) - (out.get(id) || []).reduce((n, x) => n + x.cents, 0), left = cents(item.amount) - others;
-    if (left > 0) out.set(id, [{ start: others, cents: left, dueFrom: "" }]); else out.delete(id);
-  }
+  for (const [id, item] of items) if (chargeOwner.get(id) === viewer) out.set(id, [{ start: 0, cents: cents(item.amount), dueFrom: "" }]);
   return { pieces: out, itemId };
 }
 export function accountRevision(s: State, h: Row) {

@@ -29,7 +29,7 @@ import {
   assertOpenPeriod,
   basis as periodBasis,
 } from "./periods";
-import { boardingTerms, billingStartDay, earliestExit, staysUntil } from "./boarding";
+import { boardingTerms, billingStartDay, earliestExit, staysOf, staysUntil } from "./boarding";
 import { horseStatementChange, priorBoardingPlan, privateConversionProblem, statementChange, statementSnapshot } from "./prior-boarding";
 import { horseFormRevision } from "./horse-revision";
 import { addMonths, feeChangeBasis, feeFromProblem, nextBoardingHistory } from "./fee-change";
@@ -338,22 +338,26 @@ export function createdCollection(c: Pick<Command, "action" | "id">): Collection
   if (SAVE_ACTIONS.has(c.action) && c.id) return undefined;
   return CREATE_COLLECTION[c.action];
 }
-/** إسطبلي (مراجعة المحاسب، 1): تصحيح دفعة أو إلغاؤها وشهرها مفتوح، ولها تسوية من تصحيح سابق كان شهرها مقفلًا وقته: ما كان منها في شهر مفتوح يُلغى ويعود إلى شهره
- *  (كتصحيح الشراء، الحكم 3). ويعيد هل بقي منها شيء في شهر مقفل: فيبقى الشهر كما أُقفل، والفرق في الشهر الحالي. كانت 1,000 ثم 700 ثم 900 تصير 1,900 في شهرها. */
+/** إسطبلي (D-138، 1): تصحيح دفعة أو إلغاؤها، ولها تسوية من تصحيح سابق كان شهرها مقفلًا وقته. للتسوية طرفان: عكس الدفعة القديمة (`reversalAt`)، والمصححة مسجلة يوم التصحيح
+ *  (`cashRecognitionAt`). ما كان منهما في شهر مفتوح يعود إلى شهر الدفعة إن كان مفتوحًا، ويبقى أثره. ويعيد هل بقي منها شيء في شهر مقفل: فيبقى الشهر كما أُقفل، والفرق
+ *  في الشهر الحالي. كانت 1,000 ثم 700 ثم 900 تصير 1,900 في شهرها. */
 function foldReceipts(s: State, r: Row, now: string) {
   const shut = (at: unknown) => s.financialPeriods.some((p) => p.closed && p.id === businessDay(at).slice(0, 7)), root = r.correctionRootId || r.id;
-  let kept = false;
+  let kept = !!r.cashRecognitionAt && shut(r.cashRecognitionAt);
+  const fold = (x: Row, side: "reversalAt" | "cashRecognitionAt") => { x.settlementCancelled = { ...x.settlementCancelled, [side]: x[side], at: now }; delete x[side]; };
   for (const x of s.income) {
-    if (x.id === r.id || !x.reversalAt || (x.correctionRootId || x.id) !== root) continue;
-    if (shut(x.reversalAt) || shut(x.cashRecognitionAt || x.collectedAt)) { kept = true; continue; }
-    x.settlementCancelled = { reversalAt: x.reversalAt, at: now };
-    delete x.reversalAt;
+    if (x.id === r.id || (x.correctionRootId || x.id) !== root) continue;
+    if (x.cashRecognitionAt && shut(x.cashRecognitionAt)) kept = true;
+    else if (x.cashRecognitionAt && !shut(x.collectedAt)) fold(x, "cashRecognitionAt");
+    if (!x.reversalAt) continue;
+    if (shut(x.reversalAt) || shut(x.cashRecognitionAt || x.collectedAt)) kept = true;
+    else fold(x, "reversalAt");
   }
   return kept;
 }
 /** رجوع خيل مؤرشف يوم `day`: إقامة جديدة، ومواعيد خدماته المجدولة منذه. للأمر نفسه، ولقياس أثره على نسخة قبل الحفظ (حارس الموظف، ونموذج الاستعادة). */
 export function restoreHorse(s: State, h: Row, day: string, now: string) {
-  const stays = h.stayPeriods || [{ entryDate: h.entryDate || businessDay(h.exitDate), exitDate: businessDay(h.exitDate) }];
+  const stays = h.stayPeriods?.length ? h.stayPeriods : [{ ...staysOf(h)[0], exitDate: businessDay(h.exitDate) }];
   Object.assign(h, { stayPeriods: [...stays, { entryDate: day }], status: h.previousStatus || "boarding", exitDate: null, exitReason: null, updatedAt: now });
   // إسطبلي (الجولة ٢٦، ح-4): الحالة السابقة تخص الأرشيف فقط؛ بقاؤها بعد الاستعادة كان يستبعد الخيل من الرئيسية والسداد.
   delete h.previousStatus;
