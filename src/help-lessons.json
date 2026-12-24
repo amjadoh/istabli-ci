@@ -1,0 +1,511 @@
+[
+  {
+    "roles": [
+      "admin"
+    ],
+    "id": "add-horse",
+    "tab": "horses",
+    "title": "إضافة خيل",
+    "body": "اضغط زر الإضافة، ثم اختر المالك وأدخل بيانات الخيل.",
+    "steps": [],
+    "target": "إضافة خيل",
+    "alt": "زر الإضافة في أعلى قائمة الخيل",
+    "en": {
+      "title": "Add horse",
+      "body": "Select Add horse, choose the owner and enter the horse details.",
+      "alt": "Add horse button above the horse list",
+      "target": "Add horse",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "admin"
+    ],
+    "id": "payment",
+    "tab": "expenses",
+    "title": "تسجيل دفعة",
+    "body": "افتح كشف الخيل واضغط «تسجيل دفعة». إذا دفع المالك عن أكثر من خيل، سجّل لكل خيل دفعته.",
+    "steps": [
+      "الدفعات المستلمة",
+      "الاستحقاقات",
+      "كشف الحساب والدفعات"
+    ],
+    "target": "تسجيل دفعة",
+    "alt": "زر تسجيل دفعة في كشف الحساب والدفعات",
+    "en": {
+      "title": "Record payment",
+      "body": "Open the horse account statement and select Record payment. For several horses, record a separate payment for each.",
+      "alt": "Record payment in the account statement and payments",
+      "target": "Record payment",
+      "steps": [
+        "Payments received",
+        "Dues",
+        "Account statement and payments"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "admin"
+    ],
+    "id": "expense",
+    "tab": "expenses",
+    "title": "إضافة مصروف",
+    "body": "اضغط زر الإضافة، ثم اختر نوع المصروف وسجّل المبلغ.",
+    "steps": [],
+    "target": "إضافة مصروف",
+    "alt": "زر إضافة مصروف في المالية",
+    "en": {
+      "title": "Add expense",
+      "body": "Select Add expense, choose the expense type and enter the amount.",
+      "alt": "Add expense in Finance",
+      "target": "Add expense",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "admin",
+      "employee"
+    ],
+    "id": "stock",
+    "tab": "inventory",
+    "title": "مراجعة المخزون",
+    "body": "اضغط اسم الصنف لمراجعة الكمية المتوفرة وحد التنبيه.",
+    "steps": [],
+    "target": "مركزات",
+    "alt": "اسم الصنف في قائمة المخزون",
+    "en": {
+      "title": "Review inventory",
+      "body": "Select an item to review its stock and alert level.",
+      "alt": "Item name in Inventory",
+      "target": "Concentrate feed",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "admin"
+    ],
+    "id": "invite",
+    "tab": "dashboard",
+    "title": "دعوة عضو",
+    "body": "من قائمة الحساب اختر «الأعضاء»، ثم اختر نوع الدعوة وأنشئ رابطها.",
+    "steps": [
+      "css:.account-menu-toggle"
+    ],
+    "target": "الأعضاء",
+    "alt": "زر الأعضاء في قائمة حساب مالك الإسطبل",
+    "en": {
+      "title": "Invite a member",
+      "body": "Open Members from the account menu. Choose the invitation type and create a link.",
+      "alt": "Members in the stable owner’s account menu",
+      "target": "Members",
+      "steps": [
+        "css:.account-menu-toggle"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "admin"
+    ],
+    "id": "public-page",
+    "tab": "dashboard",
+    "title": "الصفحة العامة",
+    "body": "من «حسابي» افتح صفحة الإسطبل لمراجعة ما سيظهر في الدليل.",
+    "steps": [
+      "css:.account-menu-toggle",
+      "حسابي"
+    ],
+    "target": "إظهار صفحة الإسطبل في دليل الإسطبلات",
+    "alt": "زر إعداد الصفحة العامة في قائمة الحساب",
+    "en": {
+      "title": "Public page",
+      "body": "Open My account, then the stable page to review what the directory will show.",
+      "alt": "Public page settings in the account menu",
+      "target": "Show the stable in the directory",
+      "steps": [
+        "css:.account-menu-toggle",
+        "My account"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "admin"
+    ],
+    "id": "reports",
+    "tab": "expenses",
+    "title": "عرض التقارير",
+    "body": "افتح التقارير واختر الشهر لمراجعة الإيرادات والتكاليف.",
+    "steps": [],
+    "target": "التقارير",
+    "alt": "تبويب التقارير ضمن أقسام المالية",
+    "en": {
+      "title": "View reports",
+      "body": "Open Reports and choose a month to review revenue and costs.",
+      "alt": "Reports tab in Finance",
+      "target": "Reports",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "employee"
+    ],
+    "id": "today",
+    "tab": "dashboard",
+    "title": "مهام اليوم",
+    "body": "افتح التفاصيل لمراجعة ما يحتاج متابعة اليوم.",
+    "steps": [],
+    "target": "text:تفاصيل مهام اليوم",
+    "alt": "عنصر توسيع تفاصيل مهام اليوم في الرئيسية",
+    "en": {
+      "title": "Today’s tasks",
+      "body": "Expand task details to review what needs attention today.",
+      "alt": "Task details on Home",
+      "target": "text:Today’s task details",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "employee"
+    ],
+    "id": "issue",
+    "tab": "inventory",
+    "title": "صرف التغذية",
+    "body": "افتح الصنف واختر «صرف يدوي» لتسجيل كمية خرجت خارج البرنامج المعتاد.",
+    "steps": [
+      "مركزات"
+    ],
+    "target": "صرف يدوي",
+    "alt": "زر الصرف اليدوي في تفاصيل الصنف",
+    "en": {
+      "title": "Record feed use",
+      "body": "Open the item and select Manual use to record use outside the feeding plan.",
+      "alt": "Manual use in item details",
+      "target": "Manual use",
+      "steps": [
+        "Concentrate feed"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "employee"
+    ],
+    "id": "service",
+    "tab": "horses",
+    "title": "تسجيل خدمة",
+    "body": "افتح ملف الخيل واضغط تسجيل الخدمة، ثم أدخل عدد المرات وتاريخ التنفيذ.",
+    "steps": [
+      "text:نجمة"
+    ],
+    "target": "تسجيل خدمة حسب عدد المرات",
+    "alt": "زر تسجيل خدمة ضمن خدمات الخيل",
+    "en": {
+      "title": "Record a service",
+      "body": "Open the horse profile and record a service. Enter how many times it was provided and the service date.",
+      "alt": "Record a per-use service in horse services",
+      "target": "Record a per-use service",
+      "steps": [
+        "text:Najmah"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "employee"
+    ],
+    "id": "owners",
+    "tab": "horses",
+    "title": "سجل الملاك",
+    "body": "افتح سجل الملاك من قائمة الخيل لمراجعة بيانات المالك.",
+    "steps": [],
+    "target": "سجل الملاك",
+    "alt": "زر سجل الملاك في صفحة الخيل",
+    "en": {
+      "title": "Owner records",
+      "body": "Open Owner records from the horse list to review owner details.",
+      "alt": "Owner records button on Horses",
+      "target": "Owner records",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "owner",
+      "viewer"
+    ],
+    "id": "horses",
+    "tab": "horses",
+    "title": "ملف الخيل",
+    "body": "اضغط اسم الخيل للاطلاع على بياناته وخدماته.",
+    "steps": [],
+    "target": "text:نجمة",
+    "alt": "اسم الخيل في قائمة خيلي",
+    "en": {
+      "title": "Horse profile",
+      "body": "Select a horse name to see its details and services.",
+      "alt": "Horse name in My horses",
+      "target": "text:Najmah",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "owner",
+      "viewer"
+    ],
+    "id": "statement",
+    "tab": "horses",
+    "title": "كشف الحساب والدفعات",
+    "body": "افتح كشف الحساب والدفعات، ثم اختر الخيل لمراجعة بنود حسابه.",
+    "steps": [],
+    "target": "كشف الحساب والدفعات",
+    "alt": "زر كشف الحساب والدفعات في صفحة خيلي",
+    "en": {
+      "title": "Account statement and payments",
+      "body": "Open Account statement and payments. Choose the horse to review its account.",
+      "alt": "Account statement and payments on My horses",
+      "target": "Account statement and payments",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "owner",
+      "viewer"
+    ],
+    "id": "requests",
+    "tab": "horses",
+    "title": "متابعة الطلبات",
+    "body": "افتح طلباتي للاطلاع على حالة كل طلب.",
+    "steps": [],
+    "target": "طلباتي",
+    "alt": "زر طلباتي بجوار إجراءات الخيل",
+    "en": {
+      "title": "Track requests",
+      "body": "Open My requests to check each request’s status.",
+      "alt": "My requests beside horse actions",
+      "target": "My requests",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "owner",
+      "viewer"
+    ],
+    "id": "services",
+    "tab": "dashboard",
+    "title": "خدمات اليوم",
+    "body": "من الرئيسية اضغط عرض الخدمات للاطلاع على خدمات الإسطبل.",
+    "steps": [],
+    "target": "عرض الخدمات",
+    "alt": "زر عرض الخدمات في بطاقة خدمات اليوم",
+    "en": {
+      "title": "Today’s services",
+      "body": "On Home, choose View services to see the stable’s services.",
+      "alt": "View services on the daily services card",
+      "target": "View services",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "visitor"
+    ],
+    "id": "reserve",
+    "tab": "services",
+    "title": "حجز موعد",
+    "body": "اختر الخدمة واضغط «احجز موعدًا»، ثم اختر اليوم والوقت.",
+    "steps": [],
+    "target": "احجز موعدًا",
+    "alt": "زر حجز موعد في بطاقة الخدمة",
+    "en": {
+      "title": "Book a visit",
+      "body": "Choose a service and select Book a visit, then choose a day and time.",
+      "alt": "Book a visit on the service card",
+      "target": "Book a visit",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "visitor"
+    ],
+    "id": "date",
+    "tab": "services",
+    "title": "اختيار يوم الحجز",
+    "body": "اختر يومًا متاحًا لتظهر مواعيده.",
+    "steps": [
+      "احجز موعدًا"
+    ],
+    "target": "css:.svc-days button:enabled",
+    "alt": "أيام الحجز المتاحة في نموذج الموعد",
+    "en": {
+      "title": "Choose a booking day",
+      "body": "Select an available day to see appointments.",
+      "alt": "Available days on the booking form",
+      "target": "css:.svc-days button:enabled",
+      "steps": [
+        "Book a visit"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "visitor"
+    ],
+    "id": "time",
+    "tab": "services",
+    "title": "اختيار وقت الحجز",
+    "body": "اختر الوقت المتاح واقرأ سياسة الحجز قبل التأكيد.",
+    "steps": [
+      "احجز موعدًا"
+    ],
+    "target": "css:.svc-slots button:enabled",
+    "alt": "أوقات الخدمة المتاحة في نموذج الحجز",
+    "en": {
+      "title": "Choose a booking time",
+      "body": "Choose an available time and read the booking policy before confirming.",
+      "alt": "Available times on the booking form",
+      "target": "css:.svc-slots button:enabled",
+      "steps": [
+        "Book a visit"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "visitor"
+    ],
+    "id": "bookings",
+    "tab": "bookings",
+    "title": "حجوزاتي",
+    "body": "اضغط حجوزاتي لمراجعة حالة الحجز وموعده.",
+    "steps": [],
+    "target": "css:[data-tour-tab=\"bookings\"]",
+    "alt": "تبويب حجوزاتي في شريط التنقل",
+    "en": {
+      "title": "My bookings",
+      "body": "Open My bookings to review booking times and status.",
+      "alt": "My bookings in navigation",
+      "target": "css:[data-tour-tab=\"bookings\"]",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "visitor"
+    ],
+    "id": "requests",
+    "tab": "bookings",
+    "title": "متابعة طلباتي",
+    "body": "افتح طلباتي من شاشة حجوزاتي للاطلاع على الطلبات.",
+    "steps": [],
+    "target": "طلباتي",
+    "alt": "زر طلباتي في شاشة حجوزاتي",
+    "en": {
+      "title": "Track my requests",
+      "body": "Open My requests from My bookings to review your requests.",
+      "alt": "My requests on My bookings",
+      "target": "My requests",
+      "steps": []
+    }
+  },
+  {
+    "roles": [
+      "employee"
+    ],
+    "id": "alerts",
+    "tab": "dashboard",
+    "title": "قراءة الإشعارات",
+    "body": "افتح قائمة الحساب ثم الإشعارات لقراءة الرسائل التي وصلتك.",
+    "steps": [
+      "css:.account-menu-toggle"
+    ],
+    "target": "الإشعارات",
+    "alt": "زر الإشعارات في قائمة الحساب",
+    "en": {
+      "title": "Read notifications",
+      "body": "Open the account menu and select Notifications to read your messages.",
+      "alt": "Notifications in the account menu",
+      "target": "Notifications",
+      "steps": [
+        "css:.account-menu-toggle"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "owner",
+      "viewer"
+    ],
+    "id": "alerts",
+    "tab": "horses",
+    "title": "قراءة الإشعارات",
+    "body": "افتح قائمة الحساب ثم الإشعارات لقراءة الرسائل التي وصلتك.",
+    "steps": [
+      "css:.account-menu-toggle"
+    ],
+    "target": "الإشعارات",
+    "alt": "زر الإشعارات في قائمة الحساب",
+    "en": {
+      "title": "Read notifications",
+      "body": "Open the account menu and select Notifications to read your messages.",
+      "alt": "Notifications in the account menu",
+      "target": "Notifications",
+      "steps": [
+        "css:.account-menu-toggle"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "visitor"
+    ],
+    "id": "alerts",
+    "tab": "bookings",
+    "title": "قراءة الإشعارات",
+    "body": "افتح قائمة الحساب ثم الإشعارات لقراءة الرسائل التي وصلتك.",
+    "steps": [
+      "css:.account-menu-toggle"
+    ],
+    "target": "الإشعارات",
+    "alt": "زر الإشعارات في قائمة الحساب",
+    "en": {
+      "title": "Read notifications",
+      "body": "Open the account menu and select Notifications to read your messages.",
+      "alt": "Notifications in the account menu",
+      "target": "Notifications",
+      "steps": [
+        "css:.account-menu-toggle"
+      ]
+    }
+  },
+  {
+    "roles": [
+      "owner",
+      "viewer"
+    ],
+    "id": "appointments",
+    "tab": "services",
+    "title": "مواعيد الخدمات",
+    "body": "نسّق مواعيد الخيل مع الإسطبل عبر واتساب، وتجد حجوزاتك السابقة في «حجوزاتي».",
+    "steps": [],
+    "target": "css:.svc-owner-whatsapp",
+    "alt": "تنبيه تنسيق المواعيد عبر واتساب في شاشة الخدمات",
+    "en": {
+      "title": "Service appointments",
+      "body": "Arrange your horses’ appointments with the stable on WhatsApp. Earlier bookings stay in My bookings.",
+      "alt": "WhatsApp appointment note on the services screen",
+      "target": "css:.svc-owner-whatsapp",
+      "steps": []
+    }
+  }
+]
