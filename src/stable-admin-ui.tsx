@@ -117,6 +117,8 @@ export function InvitesPanel({ stableName, owners, primary = false, staff = fals
   // إسطبلي (الجولة ٣٣، ربط الوكيل): القاعدة نفسها في stable-fields (تُختبر): الوكيل يرى سجلات الملاك المربوطة بحساب.
   const free = inviteOwnerChoices(owners, role);
   const emailProblem = inviteEmailProblem(role, recipientEmail);
+  // إسطبلي (B-36): دعوة الوكيل تحتاج سجل مالكه. الزر المقفل يقول ما ينقصه، ولو لم يوجد سجل بعد.
+  const ownerMissing = role !== "viewer" || ownerRecordId ? "" : free.length ? t("chooseOwnerRecord") : t("agentInviteNeedsOwner", { owners: t("owners") });
   // طلبان متداخلان: الأحدث وحده يُعرض. ورابط جديد قُبل أو أُلغي لا يبقى معروضًا «صالحًا».
   const turn = useRef(0);
   const refresh = async () => {
@@ -189,8 +191,9 @@ export function InvitesPanel({ stableName, owners, primary = false, staff = fals
       </label>
       {error && <p className="notice error" role="alert">{error}</p>}
       {emailProblem && !busy && <p className="small muted" id="invite-email-reason" role="status">{emailProblem}</p>}
+      {ownerMissing && !busy && <p className="small muted" id="invite-owner-reason" role="status">{ownerMissing}</p>}
       <button type="button" className="button outline" disabled={busy || (role === "viewer" && !ownerRecordId) || !!emailProblem}
-        aria-describedby={emailProblem ? "invite-email-reason" : undefined}
+        aria-describedby={emailProblem ? "invite-email-reason" : ownerMissing ? "invite-owner-reason" : undefined}
         onClick={() => void create()}>
         {busy ? t("oneMoment") : t("createInvitationLink")}
       </button>

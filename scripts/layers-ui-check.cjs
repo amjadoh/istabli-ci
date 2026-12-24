@@ -213,7 +213,7 @@ if (require.main !== module) return;
       assert.deepEqual(await city.locator("button").allTextContents(), ["الكل", "الرياض", "جدة"]);
       await city.getByText("جدة").click();
       await page.waitForFunction(() => document.querySelectorAll(".directory-card").length === 1);
-      await list.getByRole("button", { name: /الصافنات/ }).click();
+      await list.getByRole("link", { name: /الصافنات/ }).click();
       await page.goBack();
       assert.equal(await city.getByText("جدة").getAttribute("aria-pressed"), "true");
       await page.getByRole("searchbox",{name:"ابحث باسم الإسطبل أو المدينة",exact:true}).fill("الواحة");
@@ -248,7 +248,7 @@ if (require.main !== module) return;
       // إسطبلي: الرجوع من صفحة إسطبل يعيد الدليل بكلمة البحث ونتائجه.
       await search.fill("الرياض"); await searchButton.click();
       await page.waitForFunction(() => document.querySelectorAll(".directory-list li").length === 2);
-      await list.getByRole("button", { name: /إسطبل البادية/ }).click();
+      await list.getByRole("link", { name: /إسطبل البادية/ }).click();
       await page.getByRole("heading", { name: "إسطبل البادية", exact: true }).waitFor();
       // لا خدمات حجز ولا تواصل منشور: الزر لا يعد بحجز، ولا «تواصل معه مباشرة».
       await page.getByRole("button", { name: "انضم كزائر", exact: true }).waitFor();
@@ -262,7 +262,7 @@ if (require.main !== module) return;
       await search.fill(""); await list.getByRole("listitem").nth(2).waitFor();
 
       // ---- صفحة الإسطبل العامة: معلوماته، خدماته للاطلاع، زر رئيسي واحد، وواتساب لمن نشر رقمه فقط ----
-      await list.getByRole("button", { name: /إسطبل الواحة/ }).click();
+      await list.getByRole("link", { name: /إسطبل الواحة/ }).click();
       await page.getByRole("heading", { name: "إسطبل الواحة", exact: true }).waitFor();
       assert.ok(await page.locator(".service-list").evaluate(el => !!(el.compareDocumentPosition(document.querySelector(".public-actions")) & Node.DOCUMENT_POSITION_FOLLOWING)));
       await page.getByRole("link",{name:"الموقع على الخريطة"}).waitFor();
@@ -279,6 +279,8 @@ if (require.main !== module) return;
       await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).waitFor();
       assert.deepEqual((await layerCalls()).filter((c) => c[0] === "join"), []);
       await page.getByRole("dialog", { name: "تسجيل الدخول", exact: true }).getByRole("button", {name:/^(إغلاق|رجوع)$/}).click();
+      // إسطبلي (E-27): علامة النافذة تُزال من سجل المتصفح بعد إغلاقها، ثم يُفتح العنوان التالي.
+      await page.waitForFunction(() => !history.state?.stablesOverlay);
       await page.evaluate(() => { history.pushState({}, "", "/s/qa_public_b"); dispatchEvent(new PopStateEvent("popstate")); });
       await page.getByRole("heading", { name: "مربط الصافنات", exact: true }).waitFor();
       assert.equal(await page.getByRole("link", { name: /تواصل عبر واتساب/ }).count(), 0, "لا زر واتساب لمن لم ينشر رقمه");

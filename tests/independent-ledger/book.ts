@@ -48,7 +48,7 @@ export class Book {
     const off = (d: string) => h.pauses.some((p) => p.rule === "deduct" && p.from <= d && d <= p.to);
     const used = h.spans.map((s) => { let n = 0, x = 0; for (let d = m + "-01"; d <= lastDay(m); d = addDays(d, 1)) if (d >= s.from && (!s.until || d < s.until) && this.here(h, d)) { n++; if (off(d)) x++; } return { n, x, from: s.from, c: s.prices.filter((p) => p.m <= m).at(-1)?.c ?? 0 }; }).filter((x) => x.n);
     if (!used.length) return 0;
-    if (h.policy !== "per_day") {
+    if (h.policy !== "per_day" || h.override.get(m)?.keep !== undefined) {
       // «الشهر كاملًا»: الشهر مرة واحدة بآخر سعر، ناقص أيام الإيقاف المخصومة منذ بدء الخدمة؛ وصفر إن غطى الخصم كل أيامها.
       const served = used.reduce((n, u) => n + u.n, 0), cut = used.reduce((n, u) => n + u.x, 0); if (cut >= served) return 0;
       let all = 0; for (let d = m + "-01"; d <= lastDay(m); d = addDays(d, 1)) if (d >= used[0].from && this.here(h, d) && off(d)) all++;

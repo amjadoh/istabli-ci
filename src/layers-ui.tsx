@@ -1,7 +1,7 @@
 import { LegalLinks, LegalPage } from "./legal-pages";
 import { BrandSiteLogo } from "./brand-logo";
 import { KnowledgePage } from "./knowledge";
-import { BrandHomeLink, SiteBar, SiteFooter } from "./public-site";
+import { BrandHomeLink, followSiteLink, SiteBar, SiteFooter } from "./public-site";
 import { systemLabel } from "./i18n";
 import { direction as interfaceDirection } from "./i18n";
 import { t } from "./i18n";
@@ -125,7 +125,7 @@ export const openMyAccount = (page: { getElementById: (id: string) => { scrollIn
   if (own) own.scrollIntoView({ behavior: "smooth", block: "start" }); else navigate("/");
 };
 /** إطار شاشات ما قبل الدخول: رأس بهوية إسطبلي وزر الدخول أو الحساب. */
-function LayerShell({ theme, session, onLogin, onStart, children, navigation, site = "", mobile = false, onHome }: { navigation?:ReactNode; theme: string; session: LayerSession; onLogin: () => void; onStart: () => void; children: ReactNode; site?: string | null; mobile?: boolean; onHome?: () => void }) {
+function LayerShell({ theme, session, onLogin, onStart, children, navigation, site = "", mobile = false, onHome, onAccount }: { navigation?:ReactNode; theme: string; session: LayerSession; onLogin: () => void; onStart: () => void; children: ReactNode; site?: string | null; mobile?: boolean; onHome?: () => void; onAccount?: () => void }) {
   // إسطبلي: site ليس null في المتصفح قبل الدخول فقط (الموقع): روابط الرأس أو قائمة ☰ على الجوال، والتذييل الغني في آخر كل صفحة عامة.
   // التطبيق الأصلي وما بعد الدخول كما هما.
   const visitor = site !== null && !session.signedIn && !session.restoring;
@@ -140,7 +140,7 @@ function LayerShell({ theme, session, onLogin, onStart, children, navigation, si
           <BrandHomeLink onHome={session.signedIn ? onHome : undefined} />
         </div>
         {visitor ? <SiteBar current={site || ""} mobile={mobile} onLogin={onLogin} onStart={onStart} /> : session.signedIn ? (
-          <button type="button" className="header-login" onClick={() => openMyAccount()}>{t("myAccount")} <ChevronLeft size={16} /></button>
+          <button type="button" className="header-login" onClick={() => (onAccount || openMyAccount)()}>{t("myAccount")} <ChevronLeft size={16} /></button>
         ) : session.restoring ? null : (
           <button type="button" className="header-login" onClick={onLogin}>{t("signIn2")}</button>
         )}
@@ -262,7 +262,7 @@ function Directory({ onReport, onStart, memberships=[], current }: { onReport: (
       {error && <p className="notice error" role="alert">{error} <button type="button" className="text-link" onClick={() => void load(search)}>{t("retry")}</button></p>}
       {items === null && !error && <p className="empty-state" role="status">{t("loading")}</p>}
       {shown && shown.length === 0 && !next && (search || city || service || openOnly ? (
-        <p className="empty-state"><b>{t("noResults")}</b>{t("tryADifferentNameOrCity")}</p>
+        <p className="empty-state"><b>{t("noResults")}</b>{service.trim() || openOnly ? t("noResultsWithFilters", { spaces: t("boardingSpacesAvailable") }) : t("tryADifferentNameOrCity")}</p>
       ) : (
         <div className="empty-state">
           <b>{t("noPublishedStablesYet")}</b>{t("haveAStableRegisterItAndPublish")}
@@ -276,7 +276,7 @@ function Directory({ onReport, onStart, memberships=[], current }: { onReport: (
         <ul className="directory-list" aria-label={t("publishedStables")}>
           {shown.map((stable) => (
             <li key={stable.id}>
-              <button type="button" className="directory-card" data-stable={stable.id} onClick={() => navigate(`/s/${stable.id}`)}>
+              <a className="directory-card" href={`/s/${stable.id}`} data-stable={stable.id} onClick={followSiteLink}>
                 <PublicLogo stable={stable} />
                 <span>
                   <b><bdi dir="auto">{stable.name}</bdi></b>
@@ -288,7 +288,7 @@ function Directory({ onReport, onStart, memberships=[], current }: { onReport: (
                   {stable.services.map(x=><small key={x.name}><bdi dir="auto">{x.name}</bdi> · {displayAmount(x.visitorPrice)}{t("sar2")}</small>)}
                   {BADGES_VISIBLE && stable.badges.length > 0 && <span className="badges">{stable.badges.map((badge) => <span className="pill" key={badge}>{badge}</span>)}</span>}
                 </span>
-              </button>
+              </a>
               {safeHttps(stable.mapUrl || "") && <a className="action-link" href={safeHttps(stable.mapUrl || "")} target="_blank" rel="noopener noreferrer">{t("viewOnMap")}</a>}
             </li>
           ))}
@@ -473,7 +473,7 @@ function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: (
         <button type="button" className="button outline" onClick={()=>{setError("");if(tracking){setTracking("");setQuestion("");questionId.current=crypto.randomUUID();}setAsk(true);}}>{t("askTheStable")}</button>
         {ask && <Sheet title={t("ask")+stable.name} close={()=>{if(busy)return false;setAsk(false);}}>
           {tracking ? <><p role="status">{t("theStableReceivedYourQuestionTrackingNumber")} {tracking}</p><p className="muted">{membership ? t("questionReplyArrives") : t("questionReplyNeedsJoin")}</p></> : <>
-            <label className="field">{t("yourQuestion")}<textarea value={question} maxLength={1000} onChange={e=>setQuestion(e.target.value)}/></label>
+            <label className="field">{t("yourQuestion")}<textarea value={question} maxLength={1000} onChange={e=>setQuestion(e.target.value)}/>{question.trim().length<5 && <small className="muted">{t("signinuiText2",{value1:displayNumber(5)})}</small>}</label>
             <button className="button" disabled={busy || question.trim().length<5} onClick={()=>{
               const send=async()=>{setBusy(true);setError("");try{
                 const answer=await askPublicStable(id,questionId.current,question.trim());setTracking(answer.tracking);
@@ -552,6 +552,14 @@ function InviteScreen({ token, session, onLogin }: { token: string; session: Lay
     try { await acceptInvite(token, ownerTerms ? consent.version : 0); navigate("/", true); }
     catch (e) { setError(errorText(e)); setBusy(false); }
   };
+  // إسطبلي (D-17): «الدخول بحساب آخر» يخرج من هذا الحساب ويفتح نافذة الدخول مباشرة (كان يعيد صفحة الدعوة ويحتاج ضغطة ثانية).
+  const switchAccount = async () => {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await logout(); onLogin(t("signInToAcceptTheInvitation")); }
+    catch (e) { setError(errorText(e)); }
+    finally { setBusy(false); }
+  };
   return (
     <div className="invite-hero">
       <StableAvatar name={preview.stableName || ""} logo={preview.logo} size="large" />
@@ -562,7 +570,8 @@ function InviteScreen({ token, session, onLogin }: { token: string; session: Lay
         <>
           <p className="notice error" role="alert">{t("inviteOtherAccount")}</p>
           <p className="muted">{t("signedInUsing")} <bdi dir="ltr" className="ltr">{session.email}</bdi></p>
-          <button type="button" className="button gold" onClick={() => void logout()}>{t("signInWithAnotherAccount")}</button>
+          {error && <p className="notice error" role="alert">{error}</p>}
+          <button type="button" className="button gold" disabled={busy} onClick={() => void switchAccount()}>{t("signInWithAnotherAccount")}</button>
         </>
       ) : session.signedIn ? (
         <>
@@ -570,7 +579,7 @@ function InviteScreen({ token, session, onLogin }: { token: string; session: Lay
           {error && <p className="notice error" role="alert">{error}</p>}
           {ownerTerms && <TermsConsent kind="boarding" given={preview.terms} onChange={setConsent} />}
           <button type="button" className="button gold" disabled={busy || (ownerTerms && !consent.ready)} onClick={() => void accept()}>{busy ? t("joining") : t("acceptInvitationAndEnter")}</button>
-          <button type="button" className="text-link" disabled={busy} onClick={() => void logout()}>{t("signInWithAnotherAccount")}</button>
+          <button type="button" className="text-link" disabled={busy} onClick={() => void switchAccount()}>{t("signInWithAnotherAccount")}</button>
         </>
       ) : (
         <>
@@ -643,14 +652,14 @@ function DeleteAccountPage({ session, login }: { session: LayerSession; login: (
         <label className="field">{t("typeDeleteToConfirm")}<input autoComplete="off" value={confirmation} disabled={busy} onChange={e => setConfirmation(e.target.value)}/></label>
         {Object.entries(requiredNames).map(([sid,name])=><label className="field" key={sid}>{t("enterTheStableName")}{name}{t("toConfirmDeletionOfTheStableAnd")}<input required value={stableNames[sid] || ""} onChange={e=>setStableNames({...stableNames,[sid]:e.target.value})}/></label>)}
         <button className="button danger" disabled={busy || confirmation !== t("delete") || Object.entries(requiredNames).some(([sid,name])=>stableNames[sid]!==name)}>{t("deleteMyAccount")}</button>
-        <button type="button" disabled={busy} onClick={()=>navigate("/")}>{t("cancel")}</button>
+        <button type="button" className="button outline" disabled={busy} onClick={()=>navigate("/")}>{t("cancel")}</button>
       </form> :
       <button className="button gold" disabled={session.restoring} onClick={login}>{t("signInToDeleteAccount")}</button>}
     {error && <p className="notice error" role="alert">{error}</p>}
   </section>;
 }
 
-export function LayerRoutes({ route, theme, session, platform, navigation, site = false, mobile = false, onHome }: { navigation?:ReactNode; route: Exclude<Route, { name: "home" }>; theme: string; session: LayerSession; platform: ReactNode; /** الموقع العام في المتصفح قبل الدخول (عريضًا أو جوالًا). */ site?: boolean; /** موقع الجوال (قائمة ☰). */ mobile?: boolean; /** الداخل: شعار الرأس يفتح أول تبويب في شريطه. */ onHome?: () => void }) {
+export function LayerRoutes({ route, theme, session, platform, navigation, site = false, mobile = false, onHome, onAccount }: { navigation?:ReactNode; route: Exclude<Route, { name: "home" }>; theme: string; session: LayerSession; platform: ReactNode; /** الموقع العام في المتصفح قبل الدخول (عريضًا أو جوالًا). */ site?: boolean; /** موقع الجوال (قائمة ☰). */ mobile?: boolean; /** الداخل: شعار الرأس يفتح أول تبويب في شريطه. */ onHome?: () => void; /** الداخل وإسطبله مفتوح: «حسابي» في الرأس يفتح صفحته. */ onAccount?: () => void }) {
   const [reportAt, setReportAt] = useState<string>(() => history.state?.reportAt || "");
   const [loginReason, setLoginReason] = useState<string | null>(null);
   // إسطبلي (الجولة ٣٣ الإصلاح، D-02): نافذة الدخول تفتح «إنشاء حساب جديد» من «سجّل إسطبلك» وحده.
@@ -678,7 +687,7 @@ export function LayerRoutes({ route, theme, session, platform, navigation, site 
     if (!signedIn) { pending.current = null; closeReport(); startIntent.set(""); }
   };
   return (
-    <LayerShell navigation={navigation} theme={theme} session={session} onHome={onHome} onLogin={() => { pending.current = null; startIntent.set(""); setLoginRegister(false); setLoginReason(""); }} onStart={startStable}
+    <LayerShell onAccount={onAccount} navigation={navigation} theme={theme} session={session} onHome={onHome} onLogin={() => { pending.current = null; startIntent.set(""); setLoginRegister(false); setLoginReason(""); }} onStart={startStable}
       mobile={mobile} site={site ? (route.name === "stables" || route.name === "stable" ? "directory" : route.name === "knowledge" ? "knowledge" : "") : null}>
       {route.name === "delete-account" && <DeleteAccountPage session={session} login={() => setLoginReason(t("signInToDeleteYourAccount"))} />}
       {route.name === "stables" && <Directory onReport={openReport} memberships={session.stables} current={session.current}

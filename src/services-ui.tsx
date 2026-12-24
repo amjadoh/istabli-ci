@@ -941,7 +941,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
               <div className="spread"><span><Bidi text={chargeLabel(c)} /><small className="muted"> · {dayLabel(c.date)}</small></span>
                 {zeroChargeNote(c) ? <small className="muted">{zeroChargeNote(c)}</small> : <b className={c.cancelled ? "svc-strike" : ""}>{money(c.amount)} {message("currency")}</b>}</div>
               {/* إسطبلي (الجولة ٣٢، C-01): رسوم عدم حضور أُلغيت تظهر بسطر الإلغاء وسببه. */}
-              {c.cancelled && <small className="muted">{c.feeWaived ? message("waiveFeeLine", { reason: c.cancelReason || "" }) : <>{message("cancelled2")} {c.cancelReason}</>}</small>}
+              {c.cancelled && <small className="muted">{c.feeWaived ? message("waiveFeeLine", { reason: c.cancelReason || "" }) : c.horseLeft ? message("canceledHorseLeft") : <>{message("cancelled2")} {c.cancelReason || c.reason}</>}</small>}
               {staffView && !c.cancelled && c.source === "record" && cancelId !== c.id && !cancelProblem(c) && (
                 <button type="button" className="svc-link" onClick={() => { setCancelId(c.id); setReason(""); }}>{message("cancelEntry")}</button>
               )}

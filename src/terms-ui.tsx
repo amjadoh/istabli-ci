@@ -43,7 +43,7 @@ export function TermsConsent({ stableId, kind, onChange, given }: {
     return () => { alive = false; };
   }, [stableId, kind, attempt, given?.version]);
   if (failed)
-    return <p className="notice" role="alert">{t("unableToLoadTheStableSTerms")} <button type="button" className="text-link" onClick={() => setAttempt((n) => n + 1)}>{t("retry")}</button></p>;
+    return <p className="notice error" role="alert">{t("unableToLoadTheStableSTerms")} <button type="button" className="text-link" onClick={() => setAttempt((n) => n + 1)}>{t("retry")}</button></p>;
   if (!entry) return <p className="muted small" role="status">{t("loadingStableTerms")}</p>;
   if (!entry.text) return null;
   return (
@@ -85,6 +85,8 @@ export function TermsEditor({ dueTiming = "" }: { dueTiming?: Parameters<typeof 
   const [terms, setTerms] = useState<StableTerms | null>(null), [draft, setDraft] = useState<Record<TermsKind, string>>({ boarding: "", visit: "" });
   const [busy, setBusy] = useState(""), [error, setError] = useState(""), [done, setDone] = useState("");
   const [log, setLog] = useState<TermsAcceptance[] | null>(null);
+  /** القسم الذي ضُغط حفظه: رسالته تحت زره. فارغ: خطأ التحميل أو السجل. */
+  const [savedAt, setSavedAt] = useState<TermsKind | "">("");
   const written = useRef(draft);
   written.current = draft;
   const load = async (saved?: TermsKind) => {
@@ -93,10 +95,10 @@ export function TermsEditor({ dueTiming = "" }: { dueTiming?: Parameters<typeof 
     return next;
   };
   useEffect(() => { load().catch((e) => setError(errorText(e))); }, []);
-  if (!terms) return error ? <p className="notice" role="alert">{error}</p> : <p className="muted" role="status">{t("loading")}</p>;
+  if (!terms) return error ? <p className="notice error" role="alert">{error}</p> : <p className="muted" role="status">{t("loading")}</p>;
   const save = async (kind: TermsKind) => {
     if (busy) return;
-    setBusy(kind); setError(""); setDone("");
+    setBusy(kind); setSavedAt(kind); setError(""); setDone("");
     try {
       const result = await saveStableTerms(kind, draft[kind]);
       const next = await load(kind), other = kind === "boarding" ? "visit" : "boarding";
@@ -105,6 +107,7 @@ export function TermsEditor({ dueTiming = "" }: { dueTiming?: Parameters<typeof 
       setDone(!result.changed ? t("textUnchanged") : draft[kind].trim() ? t("termsuiText3", {value1: TERMS_LABEL[kind], value2: displayNumber(result.version)}) : t("termsuiText2", {value1: TERMS_LABEL[kind]}));
     } catch (e) { setError(errorText(e)); } finally { setBusy(""); }
   };
+  const outcome = <>{error && <p className="notice error" role="alert">{error}</p>}{done && <p className="notice" role="status">{done}</p>}</>;
   return (
     <div dir={interfaceDirection} className="terms-editor">
       <p className="muted">{t("writeYourStableSTermsOnceFor")}</p>
@@ -121,17 +124,17 @@ export function TermsEditor({ dueTiming = "" }: { dueTiming?: Parameters<typeof 
             <button type="button" className="button gold" disabled={!!busy || draft[kind].trim() === terms[kind].text} onClick={() => void save(kind)}>{busy === kind ? t("saving") : t("save")}</button>
             {!draft[kind].trim() && <button type="button" className="button outline" onClick={() => setDraft({ ...draft, [kind]: termsTemplate(kind, dueTiming) })}>{t("startFromTemplate")}</button>}
           </div>
+          {savedAt === kind && outcome}
         </section>
       ))}
-      {error && <p className="notice" role="alert">{error}</p>}
-      {done && <p className="notice" role="status">{done}</p>}
+      {!savedAt && outcome}
       <p className="notice">
         {t("theTemplateIsGuidanceSeekLegalAdvice")} <b>{t("retainTheHorse")}</b> {t("untilPaymentBut")} <b>{t("sellingOrOtherwiseDisposingOfItRequires")}</b>{t("aClauseAllowingImmediateDisposalMayBe")}
       </p>
       <section className="card" aria-label={t("acceptanceRecords")}>
         <h2>{t("acceptanceRecords")}</h2>
         {!log ? (
-          <button type="button" className="button outline" onClick={() => void termsAcceptances().then((result) => setLog(result.items)).catch((e) => setError(errorText(e)))}>{t("viewRecentAcceptances")}</button>
+          <button type="button" className="button outline" onClick={() => void termsAcceptances().then((result) => setLog(result.items)).catch((e) => { setSavedAt(""); setDone(""); setError(errorText(e)); })}>{t("viewRecentAcceptances")}</button>
         ) : log.length ? (
           <ul className="terms-log">
             {log.map((row) => (

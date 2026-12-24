@@ -7,7 +7,8 @@ const listeners = new Set<() => void>();
 /** إسطبلي (العطل 60): كم صفحة فُتحت داخل التطبيق قبل الحالية، محفوظ مع عنوانها، فزر رجوع أندرويد يعرف هل قبلها صفحة. */
 export const routeDepth = () => Number(history.state?.stablesDepth) || 0;
 export function navigate(path: string, replace = false) {
-  if (path !== location.pathname + location.search) history[replace ? "replaceState" : "pushState"]({ stablesDepth: routeDepth() + (replace ? 0 : 1) }, "", path);
+  // إسطبلي (E-27): علامة نافذة مفتوحة في المتصفح (browser-back) تصير سطر الصفحة الجديدة، فلا يبقى في السجل سطر لا يفعل شيئًا.
+  if (path !== location.pathname + location.search) history[replace || history.state?.stablesOverlay ? "replaceState" : "pushState"]({ stablesDepth: routeDepth() + (replace ? 0 : 1) }, "", path);
   listeners.forEach((fn) => fn());
   window.scrollTo(0, 0);
 }

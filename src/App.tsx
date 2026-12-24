@@ -39,7 +39,7 @@ import { prepaidExit } from "../functions/src/prepaid-exit";
 import { ownerOnDate } from "../functions/src/owner-transfer";
 import { FeedingEditor, FeedingFormError, FeedingPlanSummary, feedingFormError } from "./feeding-editor";
 import { horsePresentOn, feedingSkipped, feedingAtDate, feedingOnDate, feedingMeasure, feedingUnitPrice, expenseFeedMeal, feedAvailable, shownFeedItem } from "../functions/src/feeding";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, ReactNode } from "react";
 import { inventoryNeeds } from "../functions/src/inventory-needs";
 import { StockOverview } from "./stock-overview";
 import { InventoryDashboard, InventoryItemNeeds, InventoryRunwayPanel } from "./inventory-dashboard";
@@ -113,10 +113,11 @@ import { alertTextFor } from "../functions/src/alerts";
 import { pushDestination, showsForegroundPush } from "./push-navigation";
 import { androidPush, clearTray, finishDetach, pendingPush, consumePush, openPush, trayTopics, watchPushOpen, watchPushReceived } from "./native-push";
 import { useRoute, navigate, routeDepth, startIntent, afterEnter } from "./router";
-import { afterWindows, closeTopWindow, countsAsTyped, keepWindow, pageTyped, windowsSaved } from "./open-windows";
+import { afterWindows, closeTopWindow, countsAsTyped, keepWindow, openWindowCount, pageTyped, watchWindows, windowsSaved } from "./open-windows";
+import { browserBack, type BackApp } from "./browser-back";
 import { backStep } from "./back-step";
 import { appLinkPath, openInvite } from "./app-link";
-import { shareOrigin } from "./layer-links";
+import { parseRoute, shareOrigin } from "./layer-links";
 import { holdsScreen, savesTo } from "./session-hold";
 import { commandFailure, OFFLINE_TEXT } from "./error-text";
 import { errorOrigin, leftOrigin, originGone } from "./error-origin";
@@ -494,8 +495,6 @@ function AppScreens() {
     markTourSeen(tourWho, localStorage, previewing ? undefined : a.role);
     if (!previewing) void saveTourVersion(a.uid, TOUR_VERSION).catch(() => {});
   };
-  // إسطبلي (الجولة ٣٣، E-27): نافذة الصنف مفتوحة (تُرسم في صفحة المخزون وحدها).
-  const stockItemOpen = !!stockItem && tab === "inventory";
   const startTour = () => { setAccountMenuOpen(false); setHelpOpen(false); setTourOpen(true); };
   const mainRef = useRef<HTMLElement>(null),
     lock = useRef(false),
@@ -618,11 +617,8 @@ function AppScreens() {
     const handle = NativeApp.addListener("backButton", () => goBack.current());
     return () => { void handle.then((h) => h.remove()); };
   }, []);
-  // إسطبلي: زر الرجوع في المتصفح وتطبيق أندرويد (غلاف ويب) يغلق النافذة المفتوحة أولاً بدل مغادرة التطبيق
-  // (كان يضيع ما كُتب في النموذج). كل نافذة مفتوحة لها علامة في سجل المتصفح بنفس العنوان.
-  // إسطبلي (الجولة ٣٣، E-27): ومعها الجولة والبلاغ والدخول ونافذة الصنف (في صفحة المخزون، حيث تُرسم).
-  const overlays = [tourOpen, reportOpen, loginOpen, helpOpen, feedbackOpen, releaseOpen, accountMenuOpen, !!accountHorseId, !!form, !!detail, !!detail?.back, stockItemOpen];
-  const overlayCount = overlays.filter(Boolean).length;
+  // إسطبلي (E-34 وE-27): رجوع المتصفح: النافذة العليا (أي نافذة مسجّلة في open-windows)، ثم الصفحة السابقة (browser-back). App يُرسم مع كل نافذة تُفتح أو تُغلق.
+  useSyncExternalStore(watchWindows, openWindowCount, openWindowCount);
   // قائمة الحساب تُغلق بزر Escape أينما كان التركيز، ويعود إلى زرها.
   useEffect(() => {
     if (!accountMenuOpen) return;
@@ -634,7 +630,7 @@ function AppScreens() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [accountMenuOpen]);
-  const backMarker = useRef(false), skipPop = useRef(false), closeTop = useRef<() => boolean>(() => false);
+  const closeTop = useRef<() => boolean>(() => false);
   closeTop.current = () => {
     if (tourOpen) { closeTour(); return true; }
     const top = closeTopWindow();
@@ -666,29 +662,26 @@ function AppScreens() {
     document.addEventListener("click", moved, true); document.addEventListener("focusin", moved);
     return () => { watch.disconnect(); document.removeEventListener("click", moved, true); document.removeEventListener("focusin", moved); };
   }, [error]);
-  const pushMarker = () => {
-    history.pushState({ ...(history.state || {}), stablesOverlay: true }, "", location.href);
-    backMarker.current = true;
+  // إسطبلي (E-34 وE-27): سجل المتصفح يتبع الصفحة والنوافذ. التطبيق الأصلي له زره (goBack).
+  const backApp = useRef<BackApp | null>(null);
+  backApp.current = {
+    scope: () => (a && parseRoute(location.pathname).name === "home" ? [a.uid, stables.current, a.role].join("|") : ""),
+    page: () => tab,
+    home: () => (a?.role === "visitor" ? "services" : "dashboard"),
+    closeTop: () => closeTop.current(),
+    // أثناء الحفظ تبقى الصفحة، ونموذج فيه كتابة لم تُحفظ يسأل أولًا.
+    show: (page, kept) => (busy ? kept() : leavePage(() => { pageHistory.current.pop(); showPage(page); }, kept)),
   };
+  const browserStep = useRef<ReturnType<typeof browserBack> | null>(null);
+  if (!browserStep.current && !Capacitor.isNativePlatform() && typeof window !== "undefined")
+    browserStep.current = browserBack(window.history, {
+      scope: () => backApp.current!.scope(), page: () => backApp.current!.page(), home: () => backApp.current!.home(),
+      closeTop: () => backApp.current!.closeTop(), show: (page, kept) => backApp.current!.show(page, kept),
+    });
+  useEffect(() => { browserStep.current?.note(); }, [tab, a?.uid, a?.role, stables.current, route.name]);
+  useEffect(() => { browserStep.current?.sync(openWindowCount() + Number(tourOpen) + Number(accountMenuOpen)); });
   useEffect(() => {
-    if (Capacitor.isNativePlatform()) return;
-    // نافذة تحت المغلقة ما زالت مفتوحة (أو فُتحت أول نافذة): علامة لها.
-    if (overlayCount > 0 && !backMarker.current) pushMarker();
-    else if (overlayCount === 0 && backMarker.current) {
-      backMarker.current = false;
-      // أُغلقت النافذة من داخلها: تُزال علامتها من السجل (إن بقي العنوان نفسه).
-      if (history.state?.stablesOverlay) { skipPop.current = true; history.back(); }
-    }
-  }, [overlayCount]);
-  useEffect(() => {
-    if (Capacitor.isNativePlatform()) return;
-    const onPop = () => {
-      if (skipPop.current) { skipPop.current = false; return; }
-      if (!backMarker.current) return;
-      backMarker.current = false;
-      // أثناء الحفظ لا تُغلق النافذة: تبقى علامتها.
-      if (!closeTop.current()) pushMarker();
-    };
+    const onPop = (event: PopStateEvent) => browserStep.current?.pop(event.state);
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -736,8 +729,9 @@ function AppScreens() {
   const [pushTab,setPushTab] = useState("");
   const pageHistory = useRef<string[]>([]);
   useEffect(()=>{pageHistory.current=[];},[stables.current,a?.uid,a?.role]);
-  const go = (page: string) => {
-    if(page !== tab) pageHistory.current.push(tab);
+  /** `fresh`: عنوان الصفحة أُضيف الآن لها (رجوع من الدليل إلى شريط التطبيق)، فلا سطر ثان. والجولة تفتح صفحات كثيرة بنفسها، فلا سطر لكل واحدة. */
+  const go = (page: string, fresh = false) => {
+    if(page !== tab) { pageHistory.current.push(tab); if (!tourOpen) browserStep.current?.open(page, fresh); }
     setStockItem("");
     setPushTab("");
     setUnpaidOnly(false);
@@ -746,11 +740,9 @@ function AppScreens() {
     setSearch("");
     mainRef.current?.scrollTo({ top: 0 });
   };
-  /** «رجوع» في رأس الصفحة وزر رجوع الجوال: الصفحة التي جاء منها، وإلا أول صفحة في شريطه. */
-  const pageBack = () => {
-    setTab(pageHistory.current.pop() || (a?.role === "visitor" ? "services" : "dashboard"));
-    setStockItem(""); setSearch(""); mainRef.current?.scrollTo({ top: 0 });
-  };
+  const showPage = (page: string) => { setTab(page); setStockItem(""); setUnpaidOnly(false); setSearch(""); mainRef.current?.scrollTo({ top: 0 }); };
+  /** «رجوع» في رأس الصفحة وزر رجوع الجوال: الصفحة التي جاء منها، وإلا أول صفحة في شريطه. وفي المتصفح هو رجوع المتصفح نفسه. */
+  const pageBack = () => { if (!browserStep.current?.back()) showPage(pageHistory.current.pop() || (a?.role === "visitor" ? "services" : "dashboard")); };
   // إسطبلي (العطلان 58 و61): نموذج داخل الصفحة نفسها (خدمة جديدة، حجز، رسالة، دعوة) فيه كتابة لم تُحفظ: رجوع الجوال وضغط الإشعار يسألان قبل تركه.
   const pageField = (note: "touched" | "changed") => (event: { target: EventTarget }) => {
     const el = event.target as HTMLInputElement;
@@ -1597,7 +1589,7 @@ function AppScreens() {
                   setDetail(null);
                   setForm({
                     title: message("restoreHorse"),
-                    fields: [{ name: "entryDate", label: message("horseReturnDate"), type: "date", required: true, min: String(h.exitDate || "").slice(0, 10), max: today(), hintFor: (v) => returnSessionsHint(s, h, String(v.entryDate || "")) }],
+                    fields: [{ name: "entryDate", label: message("horseReturnDate"), type: "date", required: true, min: String(h.exitDate || "").slice(0, 10), max: today(), hintFor: (v) => returnSessionsHint(s, h, String(v.entryDate || ""), undefined, a?.role) }],
                     note: [message("horseReturnNote"), ...(returned.length ? [message("horseReturnStock", { items: returned.map((x) => `${x.name} ${displayQuantity(x.amount)} ${unitInText(x.unit)}`).join(message("label")) })] : [])].join(" "),
                     values: { entryDate: today() },
                     submit: (d) => execute({ action: "horse.restore", id: h.id, data: { entryDate: d.entryDate } }),
@@ -1621,7 +1613,7 @@ function AppScreens() {
                           min: earliestExit(h),
                           max: today(),
                           // إسطبلي (مراجعة المحاسب، 9): ما يصير لخدمات مسجلة بعد التاريخ المختار، قبل الحفظ.
-                          hintFor: (v) => exitSessionsHint(s, h, String(v.exitDate || "")),
+                          hintFor: (v) => exitSessionsHint(s, h, String(v.exitDate || ""), undefined, a?.role),
                         },
                         {
                           name: "exitReason",
@@ -1646,7 +1638,7 @@ function AppScreens() {
                           hidden: (v) => !prepaidExit(s, h, v.exitDate, today()),
                           hintFor: (v) => {
                             const p = prepaidExit(s, h, v.exitDate, today());
-                            return p ? message("prepaidExitHint", { month: displayMonthName(p.month), back: displayAmount(p.back) }) : "";
+                            return p ? message("prepaidExitHint", { month: displayMonthName(p.month), back: displayAmount(p.back + (p.covers || 0)) }) + (p.covers ? " " + message("prepaidExitCovers", { covers: displayAmount(p.covers) }) : "") : "";
                           },
                         },
                       ],
@@ -1684,7 +1676,7 @@ function AppScreens() {
       const h = s.horses.find((h) => h.id === id);
       if (h) {
         horseDetail(h);
-        history.replaceState({}, "", location.pathname);
+        history.replaceState(history.state, "", location.pathname);
       }
     }
   }, [a?.uid, a?.dataReady, s.horses.length]);
@@ -1888,11 +1880,12 @@ function AppScreens() {
   }, [trayPage, stables.current, rawActor?.role]);
   const openPage = (page: string) => {
     if (page === "stables" || page === "directory") { navigate("/stables"); return; }
-    if (route.name !== "home") navigate("/");
+    const fresh = route.name !== "home";
+    if (fresh) navigate("/");
     // إسطبلي (الجولة ٣٣ الإصلاح، D-02): «تسجيل الدخول» يفتح وضع الدخول دائمًا وينسى نية «إسطبل» السابقة.
     if (page === "login") { startIntent.set(""); setLoginRegister(false); setLoginOpen(true); return; }
     if (page === "welcome") { closeLogin(); return; }
-    go(page);
+    go(page, fresh);
     pageHistory.current=[];
   };
   const directoryPage = route.name === "stable" || route.name === "stables";
@@ -1959,6 +1952,7 @@ function AppScreens() {
     return <LayerRoutes key={route.name === "privacy" || route.name === "terms" ? route.name : "public"}
       route={route} navigation={route.name === "platform" ? undefined : navigation} site={site} mobile={siteMobile}
       onHome={a ? () => openPage(homeTab(a.role)) : undefined}
+      onAccount={a && route.name !== "platform" ? () => openPage("more") : undefined}
       theme={theme}
       session={{ uid: stables.uid || "", email: stables.email, signedIn: !!stables.uid && authPhase !== "signed-out", restoring: authPhase === "restoring" && !stables.uid, stables: stables.list, membershipsReady: stables.membershipsReady === true, current:stables.current, disabledStableIds: stables.disabledStableIds }}
       platform={<PlatformAdmin key={stables.uid} email={stables.email} uid={stables.uid || ""} onLogout={() => void logout().then(() => navigate("/", true))} onStables={isPlatformAdmin && stables.list.length ? () => { startIntent.set(""); setStableViewUid(stables.uid!); selectStable(null); navigate("/"); } : undefined} />}
@@ -2021,7 +2015,7 @@ function AppScreens() {
           <div className="header-actions">
             <button
               className="icon-button"
-              aria-label={message("alerts")}
+              aria-label={message(notifications.unread > 0 ? "alertsUnread" : "alerts")}
               onClick={() => go("notifications")}
             >
               <Bell size={21} />
@@ -2390,7 +2384,7 @@ function AppScreens() {
                             {message("reviewAndSetFees")}
                           </Button>
                         )}
-                      {r.status === "pending" && ["owner", "viewer"].includes(a.role) && !previewing && <WithdrawRequest request={r} ask={ask}/>}
+                      {r.status === "pending" && !isStaff && !previewing && <WithdrawRequest request={r} ask={ask}/>}
                       {!isStaff && r.status === "awaiting_owner_approval" && (<>
                         <Button
                           kind="gold"

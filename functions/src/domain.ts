@@ -6,7 +6,7 @@ import { feedingMeasure, feedAvailable, expenseFeedMeal, validateFeedingSchedule
 import { consumeScheduledFeeding, hasPendingFeeding, reverseFeedingPortions } from "./feeding-stock";
 import { dropSessionsAfterExit, recordDueServices, returnSessions } from "./service-schedule";
 import { priceUnpricedUse, unpricedUse } from "./unpriced-use";
-import { correctedPurchaseStock, foldSettlements } from "./purchase-correction";
+import { correctedPurchaseStock, foldSettlements, latestBill } from "./purchase-correction";
 import { monthlyExpense } from "./estimates";
 import {
   expensePaid,
@@ -482,8 +482,12 @@ export function visibleState(s: State, a: Actor): State {
 /** إسطبلي: الأوامر المتاحة لغير الإدارة (مالك، مشاهد، زائر). يُفحص في الخادم قبل قراءة أي مجموعة. */
 const MEMBER_ACTIONS = ["request.create", "request.accept", "profile.save"];
 export function assertActionAllowed(a: Pick<Actor, "role">, action: string) {
-  // إسطبلي (D-127): مالك الخيل أو وكيله يسحب طلبه (إيواء أو خدمة) وهو بانتظار المراجعة.
-  if (action === "service.add.request" || action === "service.add.respond" || action === "request.withdraw") {
+  // إسطبلي (D-127، D-147): صاحب الطلب يسحبه وهو بانتظار المراجعة: مالك الخيل ووكيله، والزائر لطلب إيوائه.
+  if (action === "request.withdraw") {
+    ensure(!staff(a as Actor), "سحب الطلب لصاحبه؛ يمكنك رفضه من «الطلبات»");
+    return;
+  }
+  if (action === "service.add.request" || action === "service.add.respond") {
     ensure(a.role === "owner" || a.role === "viewer", "هذه العملية متاحة لمالك الخيل ووكيل المالك");
     return;
   }
@@ -1156,6 +1160,8 @@ export function applyCommand(
         exitDate: date(d.exitDate),
         exitReason: d.exitReason,
         updatedAt: now,
+        // ما عاد من التغذية بهذا الخروج وحده (returnedByExit).
+        exitRecordedAt: now,
       });
       keepPriorBoarding(s, was, h, today);
       closeStaleTimingRequests(s, h.id, now);
@@ -1279,6 +1285,7 @@ export function applyCommand(
       const shortageValuation=purchaseFeedBatch(m,c.requestId,amount,total,now,s.inventoryTransactions);
       m.currentStock = stockPrecision(Number(m.currentStock || 0) + amount);
       // Latest purchase rate is used only for the open month's estimate; the invoice keeps its exact total.
+      const priceBefore = m.pricePerUnit;
       m.pricePerUnit = Number((total / amount).toFixed(8));
       const purchase = {
         stockTransactionId: c.requestId,
@@ -1345,6 +1352,8 @@ export function applyCommand(
         performedBy: a.uid,
         createdAt: now,
       });
+      // فاتورة بتاريخ أقدم من آخر فاتورة: سعر الصنف يبقى سعر الأحدث بتاريخها (latestBill).
+      if (latestBill(s, m.id)?.id !== c.requestId) m.pricePerUnit = priceBefore;
       break;
     }
     case "stock.purchase.correct": {
@@ -1401,9 +1410,7 @@ export function applyCommand(
         payment.amount=expense.cost;payment.correctedAt=now;payment.correctionId=c.requestId;
       }
       meal.currentStock=balance;
-      const latest = s.inventoryTransactions.filter(t=>t.mealTypeId===meal.id&&t.movementKind==="purchase")
-        .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||b.id.localeCompare(a.id))[0];
-      if(latest?.id===id) meal.pricePerUnit=Number((total/amount).toFixed(8));
+      if(latestBill(s,meal.id)?.id===id) meal.pricePerUnit=Number((total/amount).toFixed(8));
       original.latestCorrectionId=c.requestId;
       s.inventoryTransactions.push(record);
       break;

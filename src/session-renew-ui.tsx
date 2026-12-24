@@ -61,7 +61,7 @@ export function RenewSessionPanel({ account, busy, error, onRenew, onOther }: {
         <Fingerprint size={18} aria-hidden="true" /> {t("continueWithBiometrics")}
       </button>
       <button type="button" className="button outline" disabled={busy} onClick={onOther}>{t("useAnotherAccount")}</button>
-      {error && <p className="notice" role="alert">{error}</p>}
+      {error && <p className="notice error" role="alert">{error}</p>}
     </div>
   );
 }

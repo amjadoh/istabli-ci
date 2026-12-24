@@ -63,7 +63,8 @@ test("المربع للملاك وحدهم باسمه الجديد، والضغ�
   const app = readFileSync("src/App.tsx", "utf8");
   assert.match(app, /setIncomeTab\("pending"\);setLateOnly\(true\);go\("income"\);[^\n]*message\("ownersOverdue"\)/);
   assert.match(app, /<UnpaidLink rows=\{followUp\.forecast\.payables\.rows\} admin=\{isAdmin\} onOpen=\{\(\) => \{ go\("expenses"\); setUnpaidOnly\(true\); \}\} \/>/);
-  assert.match(app, /const go = \(page: string\) => \{[^}]*setUnpaidOnly\(false\);/);
+  assert.match(app, /const go = \(page: string, fresh = false\) => \{[\s\S]{0,300}setUnpaidOnly\(false\);/);
+  assert.match(app, /const showPage = \(page: string\) => \{[^}]*setUnpaidOnly\(false\);/);
   assert.match(app, /\{tab === "expenses" && isStaff && unpaidOnly && followUp && \([\s\S]{0,700}payExpense\(s\.expenses\.find\(\(e\) => e\.id === row\.expenseId\) \|\| \{ id: row\.expenseId, name: row\.name \}, row\.period\)/);
   assert.match(app, /\{tab === "expenses" && isStaff && !\(unpaidOnly && followUp\) && \(/);
 });

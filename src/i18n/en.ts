@@ -1882,7 +1882,7 @@ export const en = {
   "tapYourNameToOpenHelpApp": "Tap your name at the top for Activity log, Notifications, Send a report or note, My account, Help, App tour and Stable directory.",
   "yourAccountMenu": "Your account menu",
   "readStableMessagesReportResolutionsAndApp": "Read stable messages, report resolutions and app updates here.",
-  "headerAriaLabelAlerts": "header [aria-label=\"Notifications\"]",
+  "headerAriaLabelAlerts": "header [aria-label^=\"Notifications\"]",
   "yourAccountAndPayments": "Your account and payments",
   "bookVisitsOrRidingAppointmentsManyAre": "Book visits or riding appointments. Many are free for horse owners. Track dates under My bookings. Find Services & bookings in the navigation bar.",
   "svcTabsButtonBookAVisit": ".svc-tabs button|Book a visit",
@@ -2988,11 +2988,13 @@ export const en = {
   "applyToOldestFirst": "Apply to oldest first",
   "exitDropsSessions": "Scheduled services after this date will be canceled: {count}, worth SAR {amount}.",
   "returnAddsSessions": "Scheduled services from this date will be charged: {count}, worth SAR {amount}.",
-  "exitKeepsRecorded": "Staff recorded {count} services after this date, worth SAR {amount}. They stay on the owner's statement; cancel them from the horse's card if they didn't take place.",
+  "returnWaitsSessions": "Scheduled services that return and are charged only after staff confirm them: {count}.",
+  "exitKeepsRecorded": "Services recorded by staff after this date: {count}, worth SAR {amount}. They stay on the owner’s statement. If they didn’t take place, change scheduled ones in Today’s services on their day, and cancel the others from the horse’s card.",
   "prepaidExitQuestion": "The checkout month is paid. What happens to the rest?",
   "prepaidExitCredit": "Keep the rest as an advance payment for the owner",
   "prepaidExitKeep": "Refund nothing and charge the full month",
   "prepaidExitHint": "Remaining from {month}: SAR {back}",
+  "prepaidExitCovers": "SAR {covers} of it pays the owner’s other amounts.",
   "chooseOption": "Choose",
   "reopenClosedMonth": "Open the month for editing",
   "monthOpenForEditing": "The month is open for editing after closing. Close it once you finish the correction.",
@@ -3219,5 +3221,8 @@ export const en = {
   "expenseCancelledNote": "The expense itself was canceled",
   "logExpenseCancelled": "Cancel expense",
   "ownerTransferStartsWith": "From the transfer day, {newOwner} is charged SAR {amount}: the fees for their days and any services or expenses recorded today.",
-  "ownerTransferCovered": "{newOwner}’s advance payment on this horse covers {covered} SAR of it, leaving {left} SAR outstanding."
+  "ownerTransferCovered": "{newOwner}’s advance payment on this horse covers {covered} SAR of it, leaving {left} SAR outstanding.",
+  "noResultsWithFilters": "Change the service you typed, or turn off “{spaces}”.",
+  "agentInviteNeedsOwner": "Add the owner in {owners} first, then invite their agent.",
+  "alertsUnread": "Notifications, new items"
 } satisfies Record<keyof typeof ar, string>;

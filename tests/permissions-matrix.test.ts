@@ -78,6 +78,7 @@ const LINES: Line[] = [
   { p: "P-017", what: "يغيّر سعر طلب خدمة", allow: TEAM, state: serviceRequest(), op: op("service.add.review", { decision: "offer", price: 250 }, "ask_walk") },
   { p: "P-017", what: "يرفض طلب خدمة", allow: TEAM, state: serviceRequest(), op: op("service.add.review", { decision: "reject" }, "ask_walk") },
   { p: "P-018", what: "يسحب طلبه", allow: OWNER_SIDE, state: serviceRequest(), op: op("request.withdraw", {}, "ask_walk") },
+  { p: "P-018", what: "الزائر يسحب طلب إيوائه هو (D-147)", allow: ["visitor"], state: boardingRequest("visitor"), op: op("request.withdraw", {}, "ask_board") },
   { p: "P-019", what: "يطلب تغيير موعد الدفع", allow: OWNER_SIDE, op: op("timing.change.request", { timing: "start" }, "horse_main") },
   ...(["approve", "reject"].map((decision): Line => ({ p: "P-020", what: "موعد الدفع: " + decision, allow: TEAM, state: run(BASE, "owner", "timing.change.request", { timing: "start" }, "horse_main", NOW, "ask_timing"),
     op: op("timing.change.review", { decision }, "ask_timing") }))),

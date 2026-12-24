@@ -167,8 +167,9 @@ test("التنقل والجولة: عنوان الصفحة باسم زرها، �
   assert.match(app, /expenses: message\("finance"\),/);
   assert.equal(ar.alerts, ar.notifications);
   assert.equal(en.alerts, en.notifications);
-  assert.equal(ar.headerAriaLabelAlerts, `header [aria-label="${ar.alerts}"]`);
-  assert.equal(en.headerAriaLabelAlerts, `header [aria-label="${en.alerts}"]`);
+  // إسطبلي (E-23): أول الاسم لا كله: الجرس يزيد «يوجد جديد» حين يصل إشعار، والجولة تشير إليه في الحالين.
+  assert.equal(ar.headerAriaLabelAlerts, `header [aria-label^="${ar.alerts}"]`);
+  assert.equal(en.headerAriaLabelAlerts, `header [aria-label^="${en.alerts}"]`);
   assert.equal(ar.accountDetailsAndSettings, ar.myAccount);
   assert.equal(en.accountDetailsAndSettings, en.myAccount);
   // رابط الرجوع من صفحة الإسطبل باسم «دليل الإسطبلات».

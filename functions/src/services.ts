@@ -127,10 +127,12 @@ export function monthlyServiceCharge(h: Row, entry: Row, month: string, undatedF
   // إسطبلي (الجولة ٣٠، م٧-١): «تُخصم أيام الإيقاف» تطرح أيام الإيقاف من الأيام المحتسبة، بالهللة كـ«بعدد أيام الإقامة».
   const pausedIn = (list: typeof spans) => list.map((x) => pauseInMonth(entry, h, month, x.from, x.until))
     .reduce((n, p) => ({ days: n.days + p.days, deducted: n.deducted + p.deducted }), { days: 0, deducted: 0 });
+  // إسطبلي (D-107، D-147): «لا يُسترد شيء، ويُحتسب الشهر كاملًا» يشمل خدماته الشهرية كإيوائه. كانت تُحتسب بأيامها فيعود باقيها للمالك.
+  const kept = ((h.accountCycles || []) as Row[]).some((c) => String(c.dueDate).slice(0, 7) === month && c.prepaidExit === "keep");
   const chargeOf = (list: typeof spans) => {
     let paused = pausedIn(list), amount = 0;
     const served = list.reduce((n, x) => n + x.days.length, 0);
-    if (boardingTerms(h, month).policy === "per_day") {
+    if (boardingTerms(h, month).policy === "per_day" && !kept) {
       for (const each of new Set(list.map((x) => x.price))) {
         const same = list.filter((x) => x.price === each);
         amount += monthlyServiceCents(cents(each), full, same.reduce((n, x) => n + x.days.length, 0), true, pausedIn(same).deducted);

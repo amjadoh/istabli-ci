@@ -2327,10 +2327,10 @@ if (ready) {
         await page.getByText("لا نتائج").waitFor();
         await shot(s, "directory-no-results");
         await searchFor(page, "الصافنات");
-        await directory(page).getByRole("button", { name: new RegExp(SAFINAT) }).waitFor();
+        await directory(page).getByRole("link", { name: new RegExp(SAFINAT) }).waitFor();
       });
       await step("guest: a public stable page shows its approved info and booking services, and WhatsApp only when the stable opted in", s, async () => {
-        await directory(page).getByRole("button", { name: new RegExp(SAFINAT) }).click();
+        await directory(page).getByRole("link", { name: new RegExp(SAFINAT) }).click();
         await page.getByRole("heading", { name: SAFINAT, exact: true }).waitFor();
         assert.equal(new URL(page.url()).pathname, `/s/${layer.safinat}`);
         assert.equal(await page.getByText("شريك التجربة").count(), 0, "الشارات مخفية الآن (D-128، P-080)");

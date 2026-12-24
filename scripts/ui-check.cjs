@@ -410,7 +410,7 @@ async function main() {
       await check("Web notifications show the approved collection time without device-only push options",async()=>{
         await page.getByRole("dialog",{name:"مركزات",exact:true}).getByRole("button",{name:"رجوع",exact:true}).click();
         // إسطبلي (الجولة ٢٥): توحيد المسميات: الجرس وصفحته «الإشعارات» (كان «التنبيهات»)، وزر القائمة «حسابي».
-        await page.getByRole("button",{name:"الإشعارات",exact:true}).click();
+        await page.getByRole("button",{name:/^الإشعارات(، يوجد جديد)?$/}).click();
         const panel=page.locator(".notification-page");await panel.waitFor();
         assert.equal(await panel.getByRole("checkbox").count(),0);
         assert.match(await panel.textContent(),/9.*مساءً بتوقيت السعودية/);
@@ -599,7 +599,7 @@ async function main() {
     const page=await context.newPage();page.on("pageerror",e=>report.errors.push(e.message));
     await page.goto(base+"/tests/ui/app.html?scenario=owner-alerts");
     await page.getByRole("dialog").getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
-    await page.getByRole("button",{name:"الإشعارات",exact:true}).click();
+    await page.getByRole("button",{name:/^الإشعارات(، يوجد جديد)?$/}).click();
     const panel=page.locator(".notification-page");await panel.waitFor();
     assert.equal(await panel.getByRole("checkbox").count(),0);
     assert.match(await panel.textContent(),/إشعاراتك/);
@@ -614,7 +614,7 @@ async function main() {
     for (const secondary of [0, 1]) {
       await page.goto(base+"/tests/ui/app.html?scenario=primary-notifications&secondary="+secondary);
       if (!secondary) await page.getByRole("dialog").getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
-      await page.getByRole("button",{name:"الإشعارات",exact:true}).click();
+      await page.getByRole("button",{name:/^الإشعارات(، يوجد جديد)?$/}).click();
       assert.equal(await page.evaluate(() => window.__stablesQA().users.find(u => u.id === "qa").primary), !secondary);
       const composer=page.locator(".management-message-composer");await composer.waitFor();
       await composer.getByRole("button",{name:/اختر شخصًا أو أكثر/}).click();

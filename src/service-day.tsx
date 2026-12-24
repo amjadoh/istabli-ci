@@ -5,7 +5,7 @@ import {businessDay} from "../functions/src/dates";
 import {dayServices,recordDueServices,sessionsAfter} from "../functions/src/service-schedule";
 import {assertOpenFrom} from "../functions/src/periods";
 import {earliestExit} from "../functions/src/boarding";
-import {restoreHorse,type Row,type State} from "../functions/src/domain";
+import {restoreHorse,type Row,type State,employeeChangesDue} from "../functions/src/domain";
 import type {Act} from "./services-ui";
 import {errorText} from "./error-text";
 import {displayAmount,displayDate,displayNumber} from "./format";
@@ -25,24 +25,26 @@ const DAY=/^\d{4}-\d{2}-\d{2}$/;
 const sessionsText=(key:"exitDropsSessions"|"exitKeepsRecorded"|"returnAddsSessions",x:{count:number;amount:number})=>x.count ? t(key,{count:displayNumber(x.count),amount:displayAmount(x.amount)}) : "";
 /** ما يمنع الحفظ (شهر مقفل، أو سجل خدمات اكتمل) يظهر في النموذج بنصه، ولا يعطّل الصفحة. */
 const orProblem=(hint:()=>string)=>{try{return hint();}catch(e){return errorText(e);}};
+/** الموظف بتاريخ سابق يغيّر مبلغًا محتسبًا (P-009 وP-011): النموذج يقول ما سيقوله الخادم، لا عددًا ومبلغًا لن يُحفظا. */
+const staffOnly=(role:string|undefined,day:string,now:string,amount:number)=>{if(role==="employee" && day<businessDay(now) && amount>0)throw new Error(employeeChangesDue(amount));};
 /** ما بعد يوم الخروج من خدمات الخيل، ومنها ما مضى موعده ولم يُسجّل بعد. */
 export const sessionsAtExit=(s:State,h:Row,exit:string,now=new Date().toISOString())=>sessionsAfter(prepared(s,h,now).x,exit);
 /** إسطبلي (مراجعة المحاسب، 9): نموذج الإخراج بتاريخ سابق: ما يُلغى من المواعيد المجدولة بعده، وما سجّله الفريق بيده فيبقى على المالك. */
-export function exitSessionsHint(s:State,h:Row,exit:string,now=new Date().toISOString()){
+export function exitSessionsHint(s:State,h:Row,exit:string,now=new Date().toISOString(),role?:string){
   if(!DAY.test(exit) || exit<earliestExit(h))return "";
-  return orProblem(()=>{const {scheduled,recorded}=sessionsAtExit(s,h,exit,now);return [sessionsText("exitDropsSessions",scheduled),sessionsText("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");});
+  return orProblem(()=>{assertOpenFrom(s,exit);const {scheduled,recorded}=sessionsAtExit(s,h,exit,now);staffOnly(role,exit,now,scheduled.amount);return [sessionsText("exitDropsSessions",scheduled),sessionsText("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");});
 }
-/** المواعيد المجدولة التي تُحتسب لو رجع الخيل يوم `back`: الرجوع نفسه على نسخة منه. العدد والمبلغ. */
+/** المواعيد المجدولة التي تُحتسب لو رجع الخيل يوم `back`: الرجوع نفسه على نسخة منه. العدد والمبلغ، و`waiting` ما ينتظر تأكيد الفريق فلا يُحتسب قبله (D-012). */
 export function sessionsOnReturn(s:State,h:Row,back:string,now=new Date().toISOString()){
   const {copy,x}=prepared(s,h,now),active=()=>((x.serviceCharges||[]) as Row[]).filter(c=>c.source==="scheduled" && !c.cancelled),had=new Set(active().map(c=>c.id));
   restoreHorse(copy,x,back,now);
-  const added=active().filter(c=>!had.has(c.id));
-  return {count:added.length,amount:added.reduce((n,c)=>n+Math.round(Number(c.amount||0)*100),0)/100};
+  const added=active().filter(c=>!had.has(c.id)),counted=added.filter(c=>!c.pending);
+  return {count:counted.length,amount:counted.reduce((n,c)=>n+Math.round(Number(c.amount||0)*100),0)/100,waiting:added.length-counted.length};
 }
 /** نموذج الاستعادة: ما يعود من المواعيد المجدولة، قبل الحفظ. */
-export function returnSessionsHint(s:State,h:Row,back:string,now=new Date().toISOString()){
+export function returnSessionsHint(s:State,h:Row,back:string,now=new Date().toISOString(),role?:string){
   if(!DAY.test(back) || !h.exitDate || back<businessDay(h.exitDate) || back>businessDay(now))return "";
-  return orProblem(()=>{assertOpenFrom(s,back);return sessionsText("returnAddsSessions",sessionsOnReturn(s,h,back,now));});
+  return orProblem(()=>{assertOpenFrom(s,back);const x=sessionsOnReturn(s,h,back,now);staffOnly(role,back,now,x.amount);return [sessionsText("returnAddsSessions",x),x.waiting ? t("returnWaitsSessions",{count:displayNumber(x.waiting)}) : ""].filter(Boolean).join(" ");});
 }
 /** إسطبلي (الجولة ٣٢، C-09): «خدمات اليوم» لليوم، و«خدمات {التاريخ}» لغيره. */
 export const serviceDayTitle=(day:string,today:string)=>day===today?t("todaySServices"):t("servicesOnDate",{date:displayDate(day)});

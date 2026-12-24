@@ -10,12 +10,18 @@ const open: OpenWindow[] = [];
 let waiting: { run: () => void; kept?: () => void } | null = null;
 
 export const openWindowCount = () => open.length;
+const watchers = new Set<() => void>();
+/** يُستدعى كلما فُتحت نافذة أو أُغلقت، ولو من شاشة لا يعرفها App (الدليل، صافي الخيل، معاينة الرسالة). */
+export const watchWindows = (fn: () => void) => { watchers.add(fn); return () => { watchers.delete(fn); }; };
+const changed = () => { for (const fn of [...watchers]) fn(); };
 export function registerWindow(win: OpenWindow) {
   open.push(win);
+  changed();
   return () => {
     const at = open.indexOf(win);
     if (at < 0) return;
     open.splice(at, 1);
+    changed();
     // إجراء ينتظر (إشعار ضُغط ونافذة تسأل): بعد «تجاهل» أو انتهاء الحفظ يكمل. بعد رسم الشاشة، لا أثناءه.
     if (waiting) queueMicrotask(() => { if (waiting) afterWindows(waiting.run, waiting.kept); });
   };

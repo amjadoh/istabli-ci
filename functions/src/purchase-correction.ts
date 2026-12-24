@@ -46,10 +46,13 @@ export function foldSettlements(s: State, purchase: Row, period: string, by: { u
   return kept / 100;
 }
 
+/** آخر فاتورة شراء للصنف بتاريخها حتى نهاية الشهر، لا بيوم تسجيلها: فاتورة قديمة وصلت متأخرة لا تغيّر سعر الصنف. القاعدة الواحدة لسعر الصنف اليوم ولسعر الشهر المفتوح. */
+export const latestBill = (s: Pick<State, "inventoryTransactions">, mealId: string, month = "9999-12") => s.inventoryTransactions
+  .filter((t) => t.movementKind === "purchase" && t.mealTypeId === mealId && purchasePeriod(t.paidAt) <= month)
+  .sort((a, b) => String(a.paidAt).localeCompare(String(b.paidAt)) || String(a.createdAt).localeCompare(String(b.createdAt))).at(-1);
 /** سعر الوحدة في آخر شراء للصنف حتى نهاية الشهر، بما يُحتسب من فاتورته في شهرها (undefined إن لم يُشترَ). سعر الشهر المفتوح للتعديل منه: لا يغيّره شراء شهر بعده، ولا تصحيح سُوّي في شهر بعده. */
 export function purchasePriceAt(s: Pick<State, "inventoryTransactions" | "expenses">, mealId: string, month: string) {
-  const bill = s.inventoryTransactions.filter((t) => t.movementKind === "purchase" && t.mealTypeId === mealId && purchasePeriod(t.paidAt) <= month)
-    .sort((a, b) => String(a.paidAt).localeCompare(String(b.paidAt)) || String(a.createdAt).localeCompare(String(b.createdAt))).at(-1);
+  const bill = latestBill(s, mealId, month);
   const expense = bill && s.expenses.find((e) => e.stockTransactionId === bill.id && !e.purchaseAdjustment);
   const total = Number(expense?.cost ?? bill?.total), amount = Number(expense?.quantity ?? bill?.amount);
   return amount > 0 && total > 0 ? Number((total / amount).toFixed(8)) : undefined;

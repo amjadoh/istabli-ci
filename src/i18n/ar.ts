@@ -1881,7 +1881,7 @@ export const ar = {
   "tapYourNameToOpenHelpApp": "تُفتح عندما تضغط اسمك في الأعلى: سجل العمليات، والإشعارات، وإرسال بلاغ أو ملاحظة، وحسابي، والتعليمات، وجولة في التطبيق، ودليل الإسطبلات.",
   "yourAccountMenu": "قائمة حسابك",
   "readStableMessagesReportResolutionsAndApp": "هنا تصلك رسائل الإسطبل، وإشعار حل بلاغك، وتحديثات التطبيق.",
-  "headerAriaLabelAlerts": "header [aria-label=\"الإشعارات\"]",
+  "headerAriaLabelAlerts": "header [aria-label^=\"الإشعارات\"]",
   "yourAccountAndPayments": "حسابك ودفعاتك",
   "bookVisitsOrRidingAppointmentsManyAre": "زيارة الإسطبل أو ركوب الخيل بموعد محدد، وكثير منها مجاني لملاك الخيل. ومن «حجوزاتي» تتابع مواعيدك. وتجدها في شريط التنقل ← «الخدمات والحجوزات».",
   "svcTabsButtonBookAVisit": ".svc-tabs button|حجز موعد",
@@ -2987,11 +2987,13 @@ export const ar = {
   "applyToOldestFirst": "التوزيع على الأقدم أولًا",
   "exitDropsSessions": "تُلغى مواعيد الخدمات المجدولة بعد هذا التاريخ: {count}، ومبلغها {amount} ر.س.",
   "returnAddsSessions": "تُحتسب مواعيد الخدمات المجدولة من هذا التاريخ: {count}، ومبلغها {amount} ر.س.",
-  "exitKeepsRecorded": "سجّل الفريق بعد هذا التاريخ خدمات عددها {count} ومبلغها {amount} ر.س، وتبقى في كشف المالك. ألغِها من بطاقة الخيل إن لم تتم.",
+  "returnWaitsSessions": "تعود مواعيد تنتظر تأكيد الفريق، ولا تُحتسب قبله: {count}.",
+  "exitKeepsRecorded": "سجّل الفريق بعد هذا التاريخ خدمات عددها {count} ومبلغها {amount} ر.س، وتبقى في كشف المالك. إن لم تتم، فغيّر الموعد المجدول من «خدمات اليوم» في يومه، وألغِ غيره من بطاقة الخيل.",
   "prepaidExitQuestion": "رسوم شهر الخروج مدفوعة، فما العمل بالمتبقي؟",
   "prepaidExitCredit": "المتبقي دفعة مقدّمة للمالك",
   "prepaidExitKeep": "لا يُسترد شيء، ويُحتسب الشهر كاملًا",
   "prepaidExitHint": "المتبقي من {month}: {back} ر.س",
+  "prepaidExitCovers": "منها {covers} ر.س تسدد ما بقي على المالك من مبالغ أخرى.",
   "chooseOption": "اختر",
   "reopenClosedMonth": "فتح الشهر للتعديل",
   "monthOpenForEditing": "الشهر مفتوح للتعديل بعد إقفاله. أقفله بعد الانتهاء من التصحيح.",
@@ -3218,5 +3220,8 @@ export const ar = {
   "expenseCancelledNote": "أُلغي المصروف نفسه",
   "logExpenseCancelled": "إلغاء مصروف",
   "ownerTransferStartsWith": "ويُحتسب على {newOwner} من يوم النقل {amount} ر.س: رسوم أيامه وما سُجّل اليوم من خدمات أو مصروفات.",
-  "ownerTransferCovered": "وتغطي الدفعة المقدّمة لدى {newOwner} على هذا الخيل {covered} ر.س من ذلك، والمتبقي عليه {left} ر.س."
+  "ownerTransferCovered": "وتغطي الدفعة المقدّمة لدى {newOwner} على هذا الخيل {covered} ر.س من ذلك، والمتبقي عليه {left} ر.س.",
+  "noResultsWithFilters": "غيّر الخدمة المكتوبة، أو ألغِ خيار «{spaces}».",
+  "agentInviteNeedsOwner": "أضف المالك في «{owners}» أولًا، ثم ادعُ وكيله.",
+  "alertsUnread": "الإشعارات، يوجد جديد"
 } as const;

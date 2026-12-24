@@ -21,6 +21,7 @@ export const serverMessages = {
   logoTeam: { ar: "شعار الإسطبل لإدارة الإسطبل والموظف فقط", en: "Only stable management and staff can change the stable logo." },
   requestNotYours: { ar: "الطلب غير موجود ضمن طلباتك", en: "This request isn't one of yours." },
   requestTimingCancel: { ar: "افتح طلب تغيير موعد الدفع لإلغائه", en: "Open the due date change request to cancel it." },
+  requestWithdrawOwnerOnly: { ar: "سحب الطلب لصاحبه؛ يمكنك رفضه من «الطلبات»", en: "Only the person who sent a request can withdraw it. You can decline it under Requests." },
   requestAlreadyReviewed: { ar: "لا يمكن سحب الطلب بعد مراجعته. راجع آخر تحديث", en: "You can't withdraw a request after it has been reviewed. Check the latest update." },
   questionAnswerRequired: { ar: "اكتب الرد على السؤال", en: "Enter your answer to the question." },
   visitorLeaveBooking: { ar: "لديك حجز قادم في هذا الإسطبل. ألغِه من «حجوزاتي» أولًا، ثم غادر الإسطبل.", en: "You have an upcoming booking at this stable. Cancel it in My bookings first, then leave the stable." },

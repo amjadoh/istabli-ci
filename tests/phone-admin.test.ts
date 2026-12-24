@@ -61,5 +61,5 @@ test("العطل 11: صفحة إدارة المنصة فيها «حسابي» ب
   assert.match(account, /<LanguageChoice \/>[\s\S]*onClick=\{onLogout\}>\{t\("signOut"\)\}[\s\S]*\/delete-account/);
   assert.equal(page.split("/delete-account").length - 1, 1);
   assert.match(readFileSync("src/App.tsx", "utf8"), /<PlatformAdmin [^\n]*onLogout=\{\(\) => void logout\(\)/);
-  assert.match(readFileSync("src/layers-ui.tsx", "utf8"), /className="header-login" onClick=\{\(\) => openMyAccount\(\)\}>\{t\("myAccount"\)\}/);
+  assert.match(readFileSync("src/layers-ui.tsx", "utf8"), /className="header-login" onClick=\{\(\) => \(onAccount \|\| openMyAccount\)\(\)\}>\{t\("myAccount"\)\}/);
 });

@@ -344,10 +344,10 @@ test("إسطبلي: names copied into other people's records are always clean te
 
 test("إسطبلي: role is checked before any collection read; requestId is a required string", () => {
   for (const action of Object.keys(needs)) {
-    const memberAction = ["request.create", "request.accept", "profile.save", "booking.create", "booking.cancel", "booking.move"].includes(action);
+    const memberAction = ["request.create", "request.accept", "request.withdraw", "profile.save", "booking.create", "booking.cancel", "booking.move"].includes(action);
     // إسطبلي: طلب إضافة الخدمة والرد على عرضها للمالك وحده، ومراجعتها للمدير قبل قراءة أي مجموعة.
     // إسطبلي (الجولة ٢٩، ق-4): و«طلب تغيير موعد الدفع» وإلغاؤه كذلك لمالك الخيل، ومراجعته لمالك الإسطبل.
-    const ownerOnly = ["request.withdraw","service.add.request","service.add.respond","timing.change.request","timing.change.cancel"].includes(action);
+    const ownerOnly = ["service.add.request","service.add.respond","timing.change.request","timing.change.cancel"].includes(action);
     for (const role of ["visitor", "owner", "viewer"] as const) {
       if (action === "service.add.review" || action === "timing.change.review") assert.throws(() => assertActionAllowed({role},action), /للإدارة والموظف فقط/); // D-128: والموظف كذلك (P-017 وP-020)
       // إسطبلي (الجولة ٣٢، C-01): «إلغاء رسوم عدم الحضور» لإدارة الإسطبل والموظف (D-128، P-031)، يُرفض لغيرهم قبل أي قراءة.
@@ -359,6 +359,8 @@ test("إسطبلي: role is checked before any collection read; requestId is a r
     }
     // إسطبلي: تُرفض أوامر التقارير والرواتب قبل تحميل المجموعات.
     if (ownerOnly) assert.throws(() => assertActionAllowed({role:"employee"},action), /لمالك الخيل/);
+    // D-147: سحب الطلب لصاحبه (مالك الخيل أو وكيله أو الزائر)، لا لفريق الإسطبل.
+    else if (action === "request.withdraw") assert.throws(() => assertActionAllowed({role:"employee"},action), /سحب الطلب لصاحبه/);
     // إسطبلي (الجولة ٢٧): «جهّز إسطبلك» (stable.setup) لمالك الإسطبل وحده كتهيئة الحسابات.
     // إسطبلي (D-011): فتح الشهر المقفل للتعديل وإقفاله لمالك الإسطبل أو نائبه.
     else if (["finance.snapshot","finance.reopen","finance.reclose","finance.setup","finance.freeze-history","expense.salary.settle-history","stable.setup"].includes(action))

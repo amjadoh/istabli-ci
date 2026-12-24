@@ -1,0 +1,150 @@
+// إسطبلي (سهولة الاستخدام، التنقل): E-34 رجوع المتصفح يرجع للصفحة السابقة داخل التطبيق، وE-27 يغلق أي نافذة مفتوحة أولًا ويسأل عن المكتوب.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { browserBack } from "../src/browser-back";
+import { openWindowCount, registerWindow, watchWindows } from "../src/open-windows";
+
+/** متصفح وتطبيق مصغّران: `press` زر الرجوع، و`left` خرج من التطبيق. الرسم بعد كل خطوة كما في App (note مع تغيّر الصفحة، ثم sync).
+ *  لا يقلّد تخطي كروم لسطر أُضيف بلا لمسة: رجوعان متتاليان بلا لمس يُجرَّبان بمتصفح حقيقي. */
+function browser(first = "dashboard") {
+  const entries: any[] = [{}], windows: { name: string; close: () => boolean }[] = [];
+  let at = 0, left = false, tab = first, scope = "u|s1|admin", noted = "", dirty = false; // `path`: صفحة عامة (الدليل)، لا إسطبل فيها.
+  const history = {
+    get state() { return entries[at]; },
+    pushState(state: unknown) { entries.splice(at + 1); entries.push(structuredClone(state)); at++; },
+    replaceState(state: unknown) { entries[at] = structuredClone(state); },
+    back() { if (at === 0) { left = true; return; } at--; step.pop(entries[at]); },
+  };
+  const window = (name: string, onClose?: () => void) => windows.push({ name, close: () => { windows.splice(windows.findIndex((w) => w.name === name), 1); onClose?.(); return true; } });
+  const make = () => browserBack(history, {
+    scope: () => (entries[at].path ? "" : scope), page: () => tab, home: () => "dashboard",
+    closeTop: () => (windows.length ? windows[windows.length - 1].close() : true),
+    show: (page, kept) => { if (!dirty) { tab = page; return; } pending = page; window("ask", kept); },
+  });
+  let pending = "", step: ReturnType<typeof browserBack> = make();
+  const draw = () => { if (noted !== tab + scope) { noted = tab + scope; step.note(); } step.sync(windows.length); };
+  draw();
+  return {
+    go(page: string) { if (page !== tab) step.open(page); tab = page; draw(); },
+    /** صفحة تُفتح من نافذة (قائمة الحساب، التنبيه): تُغلق بفتحها. */
+    goFrom(name: string, page: string) { windows.splice(windows.findIndex((w) => w.name === name), 1); step.open(page); tab = page; draw(); },
+    window(name: string) { window(name); draw(); },
+    busy(name: string) { windows.push({ name, close: () => false }); draw(); },
+    close() { windows.pop(); draw(); },
+    type() { dirty = true; },
+    keep() { windows.pop(); step.open(tab); draw(); },
+    discard() { dirty = false; windows.pop(); tab = pending; draw(); },
+    /** الجولة تعرض صفحة بنفسها بلا سطر جديد. */
+    tour(page: string) { tab = page; draw(); },
+    directory() { history.pushState({ path: "/stables" }); draw(); },
+    /** الشريط السفلي من الدليل: عنوان التطبيق يُضاف أولًا، ثم صفحته فيه (openPage). */
+    bar(page: string) { history.pushState({}); step.open(page, true); tab = page; draw(); },
+    stable(id: string) { scope = `u|${id}|admin`; tab = "dashboard"; draw(); },
+    pageBack() { const moved = step.back(); draw(); return moved; },
+    reload() { step = make(); noted = ""; windows.length = 0; tab = "dashboard"; draw(); },
+    press() { history.back(); if (!left) draw(); },
+    now: () => (left ? "خرج" : [entries[at].path || tab, ...windows.map((w) => w.name)].join(" + ")),
+    entries, history,
+  };
+}
+
+test("E-34: من «الرئيسية» إلى «الخيل» ثم «المالية»: كل رجوع يرجع صفحة، ولا خروج إلا من الأولى", () => {
+  const b = browser();
+  b.go("horses"); b.go("expenses");
+  b.press(); assert.equal(b.now(), "horses", "كان يخرج من التطبيق");
+  b.press(); assert.equal(b.now(), "dashboard");
+  b.press(); assert.equal(b.now(), "خرج");
+});
+test("E-27: نافذة مفتوحة تُغلق أولًا وتبقى الصفحة، ثم ترجع الصفحة. ونافذتان بضغطتين", () => {
+  const b = browser();
+  b.go("horses"); b.window("horse"); b.window("payment");
+  b.press(); assert.equal(b.now(), "horses + horse");
+  b.press(); assert.equal(b.now(), "horses");
+  b.press(); assert.equal(b.now(), "dashboard");
+});
+test("E-27: نافذة أُغلقت من داخلها لا تترك ضغطة رجوع بلا أثر", () => {
+  const b = browser();
+  b.go("horses"); b.window("horse"); b.close();
+  b.press(); assert.equal(b.now(), "dashboard");
+});
+test("E-34: صفحة فُتحت من قائمة الحساب: ضغطة واحدة تعيد ما قبلها", () => {
+  const b = browser();
+  b.go("horses"); b.window("menu"); b.goFrom("menu", "owners");
+  b.press(); assert.equal(b.now(), "horses");
+  b.press(); assert.equal(b.now(), "dashboard");
+});
+test("E-27: أثناء الحفظ تبقى النافذة ولو تكرر الرجوع", () => {
+  const b = browser();
+  b.go("horses"); b.busy("form");
+  b.press(); b.press(); assert.equal(b.now(), "horses + form");
+});
+test("E-34 وD-131 (61): نموذج في الصفحة فيه كتابة يسأل: «متابعة الكتابة» تبقي الصفحة وسجلها، و«تجاهل» يرجع خطوة", () => {
+  const b = browser();
+  b.go("services"); b.type();
+  b.press(); assert.equal(b.now(), "services + ask");
+  b.keep(); assert.equal(b.now(), "services");
+  b.press(); assert.equal(b.now(), "services + ask", "يسأل مرة ثانية ولا يخرج");
+  b.press(); assert.equal(b.now(), "services", "رجوع المتصفح عن السؤال = متابعة الكتابة");
+  b.press(); b.discard(); assert.equal(b.now(), "dashboard");
+  b.press(); assert.equal(b.now(), "خرج");
+});
+test("E-34: صفحة من إسطبل سابق لا تُفتح في الإسطبل الجديد", () => {
+  const b = browser();
+  b.go("members"); b.go("owners"); b.stable("s2"); b.go("horses");
+  b.press(); assert.equal(b.now(), "dashboard");
+  b.press(); assert.equal(b.now(), "dashboard", "«الأعضاء» كانت للإسطبل السابق");
+});
+test("E-34: من الدليل إلى صفحة في الشريط السفلي: الرجوع للدليل، ثم لما قبله، بلا ضغطة بلا أثر", () => {
+  const b = browser();
+  b.go("horses"); b.directory(); b.bar("expenses");
+  assert.equal(b.now(), "expenses");
+  b.press(); assert.equal(b.now(), "/stables");
+  b.press(); assert.equal(b.now(), "horses");
+  b.press(); assert.equal(b.now(), "dashboard");
+});
+test("E-34: الجولة تمر على صفحات كثيرة ولا تترك سطرًا لكل واحدة، ورجوع المتصفح أثناءها يغلقها ويعيد صفحة البداية", () => {
+  const b = browser();
+  b.go("horses"); b.window("tour"); b.tour("inventory"); b.tour("services"); b.close();
+  assert.equal(b.now(), "services");
+  b.press(); assert.equal(b.now(), "dashboard");
+  const c = browser();
+  c.go("horses"); c.window("tour"); c.tour("inventory");
+  c.press(); assert.equal(c.now(), "horses");
+});
+test("E-34: زر «رجوع» في رأس الصفحة هو رجوع المتصفح: لا يزيد سطرًا، وبلا صفحة قبلها يقول false", () => {
+  const b = browser();
+  assert.equal(b.pageBack(), false);
+  b.go("owners"); assert.equal(b.pageBack(), true); assert.equal(b.now(), "dashboard");
+  b.press(); assert.equal(b.now(), "خرج");
+});
+test("E-34: إعادة التحميل لا تكسر الرجوع ولا تفتح نافذة", () => {
+  const b = browser();
+  b.go("horses"); b.window("horse"); b.reload();
+  assert.equal(b.now(), "dashboard");
+  assert.equal(b.history.state.stablesOverlay, undefined, "علامة النافذة القديمة تُمسح، فلا يستبدل navigate سطر الصفحة");
+  for (let i = 0; i < 3 && b.now() !== "خرج"; i++) b.press();
+  assert.equal(b.now(), "خرج");
+});
+test("E-27: بلاغ أُغلق من داخله لا يُفتح وحده مع إعادة التحميل", () => {
+  const b = browser();
+  b.history.replaceState({ ...b.history.state, reportAt: "/about" });
+  b.window("report"); b.history.replaceState({ ...b.history.state, reportAt: "" }); b.close();
+  assert.equal(b.history.state.reportAt, "");
+});
+test("E-27: كل نافذة تُفتح أو تُغلق تُبلّغ App، ولو من شاشة لا يعرفها", () => {
+  const seen: number[] = [], stop = watchWindows(() => seen.push(openWindowCount()));
+  const leave = registerWindow({ close: () => true });
+  leave(); leave(); stop();
+  registerWindow({ close: () => true })();
+  assert.deepEqual(seen, [1, 0]);
+});
+test("E-34 وE-27: App في المتصفح وحده يستعمل browser-back، وأندرويد على زره", () => {
+  const app = readFileSync("src/App.tsx", "utf8"), at = (text: string) => { const i = app.indexOf(text); assert.ok(i > 0, text); return i; };
+  at("!browserStep.current && !Capacitor.isNativePlatform()");
+  at("if (!tourOpen) browserStep.current?.open(page, fresh);");
+  at("if (!browserStep.current?.back())");
+  assert.ok(at("browserStep.current?.note();") < at("browserStep.current?.sync("), "الصفحة تُكتب في سطرها قبل علامة النافذة");
+  assert.match(app, /NativeApp\.addListener\("backButton", \(\) => goBack\.current\(\)\)/);
+  assert.match(readFileSync("src/router.ts", "utf8"), /replace \|\| history\.state\?\.stablesOverlay \? "replaceState" : "pushState"/);
+});

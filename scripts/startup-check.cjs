@@ -89,8 +89,9 @@ async function noActions(page) {
     await page.waitForFunction(()=>!!window.__startupQA.timings.dataArrived);
     assert.equal(await page.getByText("لا يوجد مبلغ حتى نهاية الشهر",{exact:true}).count(),0);
     // إسطبلي: بطاقة مالك الخيل «المستحق حتى اليوم» (غير المسدَّد مما حلّ)، لا «استحق» لوحة مالك الإسطبل.
-    const card=page.getByRole("region",{name:"المتبقي حتى نهاية الشهر"});
-    await card.getByText("لا يوجد مبلغ حتى نهاية الشهر",{exact:true}).waitFor();
+    // إسطبلي (A-23): مالك بلا خيل ولا مبلغ: بطاقة واحدة «لا خيل بعد» بدل بطاقات أصفار، ولا تظهر هي أيضًا قبل اكتمال الحساب.
+    const card=page.locator("main");
+    await card.getByText("لا خيل بعد",{exact:true}).waitFor();
     assert.equal(await card.locator(".value-negative").count(),0);
     // إسطبلي: سجل دفعات المالك في تبويب خيلي.
     await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"خيلي",exact:true}).click();

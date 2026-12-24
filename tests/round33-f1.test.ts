@@ -61,9 +61,10 @@ test("A-13 وE-20: بعد فشل الحفظ يُمرَّر إلى رسالة ا�
   assert.match(app, /<p ref=\{formErrorRef\} className="notice error" role="alert">/);
 });
 
-test("E-27: الجولة والبلاغ والدخول ونافذة الصنف في overlays وcloseTop ومعالج أندرويد بالترتيب نفسه", () => {
-  assert.match(app, /const overlays = \[tourOpen, reportOpen, loginOpen, helpOpen, feedbackOpen, releaseOpen, accountMenuOpen, !!accountHorseId, !!form, !!detail, !!detail\?\.back, stockItemOpen\];/);
-  assert.match(app, /const stockItemOpen = !!stockItem && tab === "inventory";/);
+test("E-27: كل نافذة مسجّلة والجولة وقائمة الحساب لها علامة رجوع، وcloseTop ومعالج أندرويد بالترتيب نفسه", () => {
+  // إسطبلي (E-27): النوافذ من open-windows نفسها لا من قائمة أسماء، فأي نافذة (الدليل، صافي الخيل، المعاينة) يغلقها رجوع المتصفح.
+  assert.doesNotMatch(app, /const overlays = /);
+  assert.match(app, /browserStep\.current\?\.sync\(openWindowCount\(\) \+ Number\(tourOpen\) \+ Number\(accountMenuOpen\)\);/);
   // إسطبلي (الأعطال 58 و60 و61، D-131): الترتيب لم يعد قائمة أسماء في App: كل نافذة تسجّل نفسها عند فتحها (open-windows)، والعليا تُغلق أولًا، في
   // المتصفح وأندرويد بالدالة نفسها. سلوكه يُختبر في tests/round6-navigation.test.ts.
   assert.match(app, /const closeLogin = \(\) => \{ startIntent\.set\(""\); setLoginOpen\(false\); \};/);

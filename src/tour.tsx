@@ -8,6 +8,7 @@ import {
   Plus, Receipt, Sparkles, UserRound, Users, Wallet,
 } from "lucide-react";
 import type { TourIcon, TourStep } from "./tour-steps";
+import { tourKey, tourSwipe } from "./tour-keys";
 import { displayNumber } from "./format";
 import "./tour.css";
 
@@ -137,9 +138,10 @@ export function ProductTour({ steps, name, prepare, onClose }: {
   const back = () => setIndex((i) => Math.max(0, i - 1));
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(false); }
-      else if (e.key === "ArrowLeft" || e.key === "Enter") next();
-      else if (e.key === "ArrowRight") back();
+      const move = tourKey(e.key, !!(e.target as Element | null)?.closest?.("button, a"));
+      if (move === "close") { e.preventDefault(); onClose(false); }
+      else if (move === "next") next();
+      else if (move === "back") back();
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
@@ -182,7 +184,7 @@ export function ProductTour({ steps, name, prepare, onClose }: {
           const start = touch.current; touch.current = null;
           if (start === null) return;
           const dx = e.changedTouches[0].clientX - start;
-          if (dx < -50) next(); else if (dx > 50) back();
+          const move = tourSwipe(dx); if (move === "next") next(); else if (move === "back") back();
         }}
       >
         <button type="button" className="tour-skip" onClick={() => onClose(false)}>

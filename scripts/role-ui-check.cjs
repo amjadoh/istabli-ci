@@ -30,6 +30,12 @@ module.exports = async function checkRoleScreens(browser, base) {
         await fits();
         if(label==="الإسطبلات") { await page.getByRole("heading",{name:label,exact:true}).waitFor(); await page.goBack(); await nav.waitFor(); }
       }
+      // إسطبلي (E-34 وE-27): رجوع المتصفح يغلق القائمة المفتوحة أولًا، ثم يرجع إلى التبويب السابق داخل التطبيق.
+      const pages = (await nav.getByRole("button").allTextContents()).filter((name) => name !== "الإسطبلات");
+      const shows = (name) => page.waitForFunction((label) => document.querySelector('.bottom-nav [aria-current="page"]')?.textContent === label, name);
+      await button(nav, pages[0]).click(); await button(nav, pages[1]).click(); await shows(pages[1]);
+      await openMenu(); await page.goBack(); await menu.waitFor({ state: "detached" }); await shows(pages[1]);
+      await page.goBack(); await shows(pages[0]);
       await openMenu();
       await visible(button(menu,"الأعضاء"), admin);
       await visible(button(menu,"صندوق البلاغات"), admin);

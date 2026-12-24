@@ -56,10 +56,12 @@ test("مالك الخيل ووكيله يسحبان طلب الخدمة وهو �
     assert.equal(last(ask(s)).status, "pending");
   }
 });
-test("سحب الطلب: لا يسحب طلب غيره، ولا بعد المراجعة، ولا الإدارة ولا الزائر، ولا طلب موعد الدفع", () => {
+test("سحب الطلب: لا يسحب طلب غيره، ولا بعد المراجعة، ولا الإدارة، ولا طلب موعد الدفع", () => {
   const s = ask(stable()), id = last(s).id;
   assert.throws(() => run(s, saad, "request.withdraw", id, {}), /غير موجود ضمن طلباتك/);
-  for (const a of [admin, { ...fahd, role: "visitor" as const }]) assert.throws(() => run(s, a, "request.withdraw", id, {}), /لمالك الخيل ووكيل المالك/);
+  assert.throws(() => run(s, admin, "request.withdraw", id, {}), /سحب الطلب لصاحبه/);
+  // D-147: الزائر يسحب طلب إيوائه هو (في permissions-matrix)، ولا يصل إلى طلب غيره.
+  assert.throws(() => run(s, { ...fahd, uid: "visitor_x", ownerRecordId: undefined, role: "visitor" as const }, "request.withdraw", id, {}), /غير موجود ضمن طلباتك/);
   const offered = run(s, admin, "service.add.review", id, { decision: "offer", price: 300 });
   assert.throws(() => run(offered, fahd, "request.withdraw", id, {}), /بعد مراجعته/);
   const timing = structuredClone(s); last(timing).requestType = "timing_change";
