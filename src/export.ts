@@ -353,12 +353,12 @@ export async function exportStatement(s: State, ownerId: string, day: string, fo
  *  رقم أو معرّف أو تاريخ داخلها يُقرأ من اليسار كما كُتب (ومعه علامته «−50.00»). الرموز لا تُرسم. */
 export const isolated = (cell: string) => "\u2068" + cell.replace(/\u2066[^\u2069]*\u2069|[+\-−]?[A-Za-z0-9](?:[ A-Za-z0-9.,:/_()&'+\-]*[A-Za-z0-9%])?/g,
   (run) => run.startsWith("\u2066") ? run : "\u2066" + run + "\u2069") + "\u2069";
-/** صورة جاهزة للرسم، أو null إن لم تُحمَّل: الملف يخرج بنصه كاملًا ولو غاب الشعار. */
+/** صورة جاهزة للرسم، أو null إن لم تُحمَّل خلال 4 ثوانٍ: الملف يخرج بنصه كاملًا ولو غاب الشعار أو تعطلت الشبكة. */
 async function picture(src: string) {
   if (!src || typeof Image === "undefined") return null;
   const image = new Image();
   image.src = src;
-  return image.decode().then(() => image, () => null);
+  return Promise.race([image.decode().then(() => image, () => null), new Promise<null>((done) => setTimeout(done, 4000, null))]);
 }
 /** إسطبلي (D-135، أمجد ٢٤ ديسمبر): الملف صادر من الإسطبل، فشعاره واسمه في رأسه، وشعار إسطبلي صغير في آخر كل صفحة. */
 async function writePdf(rows: string[], title: string, about: string[], filename: string, stable: { name: string; logo: string }) {

@@ -17,9 +17,10 @@ export function StableButton({ name, logo, ready, member, membership, open, onTo
   open: boolean;
   onToggle: () => void;
 }) {
+  const account = [member, membership].filter(Boolean).join(t("label"));
   return (
     <button type="button" className="account-menu-toggle" aria-expanded={open} onClick={onToggle}
-      aria-label={name ? t("stableAccountMenu", { stable: name, member }) : t("AppText17", { value1: member })}>
+      aria-label={name ? t("stableAccountMenu", { stable: name, member: account }) : t("AppText17", { value1: account })}>
       <span className="stable-id">
         <span className="stable-line">{name && <b className="stable-name"><bdi dir="auto">{name}</bdi></b>}<ChevronDown size={15} strokeWidth={2.6} aria-hidden="true" /></span>
         <small><bdi dir="auto">{member.trim().split(/\s+/)[0]}</bdi>{membership && " · " + membership}</small>

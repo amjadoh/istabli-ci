@@ -608,6 +608,17 @@ function AppScreens() {
   // إسطبلي (الجولة ٣٣، E-27): ومعها الجولة والبلاغ والدخول ونافذة الصنف (في صفحة المخزون، حيث تُرسم).
   const overlays = [tourOpen, reportOpen, loginOpen, helpOpen, feedbackOpen, releaseOpen, accountMenuOpen, !!accountHorseId, !!form, !!detail, stockItemOpen];
   const overlayCount = overlays.filter(Boolean).length;
+  // قائمة الحساب تُغلق بزر Escape أينما كان التركيز، ويعود إلى زرها.
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setAccountMenuOpen(false);
+      document.querySelector<HTMLElement>(".account-menu-toggle")?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [accountMenuOpen]);
   const backMarker = useRef(false), skipPop = useRef(false), closeTop = useRef<() => boolean>(() => false);
   closeTop.current = () => {
     if (tourOpen) { closeTour(); return true; }
@@ -1989,7 +2000,7 @@ function AppScreens() {
             aria-label={message("closeAccountMenu")}
             onClick={() => setAccountMenuOpen(false)}
           />
-          <nav className="account-popover" aria-label={message("moreAccountOptions")} onKeyDown={e=>{if(e.key==="Escape")setAccountMenuOpen(false);}}>
+          <nav className="account-popover" aria-label={message("moreAccountOptions")}>
             <div className="account-menu-profile"><span className="account-profile-avatar">{a.photoURL ? <img src={a.photoURL} alt="" referrerPolicy="no-referrer"/> : a.displayName.charAt(0)}</span><div><strong><bdi dir="auto">{a.displayName}</bdi></strong><small>{ownMembership}</small></div><button className="account-close" aria-label={message("closeMenu")} onClick={()=>setAccountMenuOpen(false)}><X size={18}/></button></div>
             {canPreview(rawActor, isPlatformAdmin) && (previewing /* مؤقت: تبديل المستخدم */
               ? <button onClick={()=>switchUser(null)}><Users size={18}/><span>{message("backToMyAccount")}</span><ChevronLeft size={16}/></button>

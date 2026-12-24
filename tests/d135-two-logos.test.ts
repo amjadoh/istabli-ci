@@ -17,7 +17,7 @@ test("زر الإسطبل: الشعار في المربع، واسم الإسط�
   const html = button();
   assert.equal(text(html), "|إسطبل الواحة|محمد| · مالك الإسطبل|");
   assert.match(html, /<span class="stable-avatar small" aria-hidden="true"><img src="data:image\/png;base64,iVBORw0KGgo=" alt=""\/><\/span><\/button>$/, "المربع آخر الزر، عند حافة الرأس");
-  assert.match(html, /aria-label="إسطبل الواحة، حساب محمد العتيبي، افتح المزيد"/);
+  assert.match(html, /aria-label="إسطبل الواحة، حساب محمد العتيبي، مالك الإسطبل، افتح المزيد"/);
   assert.match(html, /aria-expanded="false"/);
 });
 test("إسطبل بلا شعار: أول حرف من اسمه. وقبل أن تصل بطاقته يتأخر الحرف لحظة، فلا يظهر ثم يتبدل بالشعار، ولا يبقى المربع فارغًا بشبكة مقطوعة", () => {
@@ -36,8 +36,8 @@ test("قبل أن يصل اسم الإسطبل لا يُكتب «إسطبلي» 
   assert.doesNotMatch(app.match(/stableName = [^\n]+/)![0], /BRAND/);
 });
 
-/** يشغّل PDF خارج المتصفح ويعيد النصوص والصور المرسومة بأماكنها. `broken`: الصور لا تُحمَّل. */
-async function printed(call: (m: typeof import("../src/export")) => Promise<unknown>, broken = false) {
+/** يشغّل PDF خارج المتصفح ويعيد النصوص والصور المرسومة بأماكنها. `broken`: الصور لا تُحمَّل، أو تبقى معلّقة (`hangs`). */
+async function printed(call: (m: typeof import("../src/export")) => Promise<unknown>, broken: boolean | "hangs" = false) {
   const names = ["window", "localStorage", "document", "Image"] as const, kept = names.map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const), makeUrl = URL.createObjectURL;
   const fake = (key: string, value: unknown) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   await import("jspdf"); // قبل النافذة الوهمية
@@ -46,7 +46,7 @@ async function printed(call: (m: typeof import("../src/export")) => Promise<unkn
   try {
     fake("window", {}); fake("localStorage", { getItem: () => null });
     // شعار الإسطبل ٣٠٠×١٥٠ (عريض)، وشعار إسطبلي ٥٦٨×٧٢٠.
-    fake("Image", class { src = ""; get naturalWidth() { return this.src === LOGO ? 300 : 568; } get naturalHeight() { return this.src === LOGO ? 150 : 720; } decode() { return broken ? Promise.reject(new Error("x")) : Promise.resolve(); } });
+    fake("Image", class { src = ""; get naturalWidth() { return this.src === LOGO ? 300 : 568; } get naturalHeight() { return this.src === LOGO ? 150 : 720; } decode() { return broken === "hangs" ? new Promise(() => {}) : broken ? Promise.reject(new Error("x")) : Promise.resolve(); } });
     fake("document", { documentElement: {}, fonts: { ready: Promise.resolve() }, createElement: () => ({ click() {}, toDataURL: () => pixel, getContext: () => ({ fillRect() {},
       fillText: (value: string, x: number, y: number) => texts.push({ text: value.replace(/[\u2066-\u2069]/g, ""), x, y }), drawImage: (i: { src: string }, x: number, y: number, w: number, h: number) => images.push({ src: i.src, x, y, w, h }) }) }) });
     URL.createObjectURL = () => "blob:x";
@@ -77,4 +77,13 @@ test("إسطبل بلا شعار، أو صورة لم تُحمَّل: الملف
   const broken = await printed((m) => m.exportStatement(state(), "o1", "2026-12-24", "PDF", undefined, false, LOGO), true);
   assert.equal(broken.images.length, 0);
   assert.deepEqual(broken.texts.map((x) => x.text), plain.texts.map((x) => x.text));
+});
+test("صورة معلّقة بشبكة مقطوعة: الملف يخرج بنصه بعد 4 ثوانٍ ولا ينتظرها", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const file = printed((m) => m.exportStatement(state(), "o1", "2026-12-24", "PDF", undefined, false, LOGO), "hangs");
+  let done = false;
+  void file.then(() => { done = true; });
+  for (let i = 0; i < 200 && !done; i++) { await new Promise((next) => setImmediate(next)); t.mock.timers.tick(100); }
+  const { images, texts } = await file;
+  assert.equal(images.length, 0); assert.equal(texts[0].text, "إسطبل الواحة");
 });

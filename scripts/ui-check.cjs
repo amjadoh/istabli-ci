@@ -142,7 +142,7 @@ async function main() {
         async () => {
           await page
             .getByRole("button", {
-              name: /حساب مدير تجريبي، افتح المزيد$/,
+              name: /حساب مدير تجريبي،.*افتح المزيد$/,
             })
             .click();
           await page
