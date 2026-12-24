@@ -5,20 +5,24 @@
 import { money, type Row, type State } from "./domain";
 import { ALL_OWNERS, horseAccount, endOfMonth } from "./accounts";
 import { boardingAmount, boardingTerms, earliestExit, staysUntil } from "./boarding";
+import { dropSessionsAfterExit } from "./service-schedule";
 
 export type PrepaidExitChoice = "credit" | "keep";
 export const PREPAID_EXIT_CHOICES: readonly PrepaidExitChoice[] = ["credit", "keep"];
 export const PREPAID_EXIT_CHOOSE = "رسوم إيواء شهر الخروج مدفوعة؛ اختر: المتبقي دفعة مقدّمة للمالك، أو لا يُسترد شيء ويُحتسب الشهر كاملًا";
 export const PREPAID_EXIT_ADMIN = "خروج خيل دافع رسوم شهر خروجه يقرره مالك الإسطبل أو نائبه";
 
-/** الخيل بعد الإخراج بتاريخ `exit` (للحساب فقط). */
+/** الخيل بعد الإخراج بتاريخ `exit` (للحساب فقط)، ومعه مواعيد الخدمات التي يلغيها الخروج نفسه، كما يحفظه الخادم: بدونها كان المبلغ المعروض أقل من المحفوظ. */
 export function afterExit(h: Row, exit: string): Row {
-  return { ...h, status: "archived", previousStatus: h.status, exitDate: exit, stayPeriods: staysUntil(h, exit) };
+  const left: Row = { ...h, status: "archived", previousStatus: h.status, exitDate: exit, stayPeriods: staysUntil(h, exit), serviceCharges: structuredClone(h.serviceCharges || []) };
+  dropSessionsAfterExit(left, exit, "");
+  return left;
 }
 
 /**
  * ما يبقى للمالك من إيواء شهر الخروج لو احتُسب بأيام الإقامة (يوم الخروج ما ينحسب): `keep` الشهر كما كان قبل الإخراج، و`credit` بأيامه، و`back` ما يصير دفعة مقدّمة.
  * null لو ما يبقى له شي (الشهر غير مدفوع، أو المدفوع لا يزيد على أيامه، أو المبلغين متساويين): لا سؤال.
+ * السؤال من إيواء شهر الخروج وحده (P-010)، لا من رصيد الكشف: كان مبلغ آخر على المالك يستهلك الباقي فيختفي السؤال، ويُخرج الموظف خيلًا شهره مدفوع. `covers`: ما يسدد من الباقي تلك المبالغ.
  * إسطبلي (D-138): الشهر من بند الكشف نفسه، ولو سُدّد مقدّمًا قبل أن يبدأ (دفعة نوفمبر عن ديسمبر لا تحفظ دورته): كان الموظف يُخرجه بلا سؤال. و`back` من كشف المالك الحالي
  * كله بعد الخروج وقبله، فلا يَعِد النموذج بمبلغ لا يعود: خيل رجع لمالكه الأول له جزءان من الشهر.
  */
@@ -33,8 +37,9 @@ export function prepaidExit(s: State, h: Row, exit: string, today: string) {
   if (!(credit < keep)) return null;
   const plan = { month, cycleKey: String(whole.cycleKey || whole.dueDate), paid, keep, credit, back: 0 }, left = afterExit(h, exit);
   applyPrepaidExit(left, plan, "credit", "", "");
-  plan.back = money(account(left).credit - mine.credit);
-  return plan.back > 0 ? plan : null;
+  const after = account(left), rest = money(paid - ofMonth(after.items).reduce((n, x) => n + x.amount, 0));
+  plan.back = money(Math.max(0, after.credit - mine.credit));
+  return rest > 0 ? { ...plan, ...(rest > plan.back ? { covers: money(rest - plan.back) } : {}) } : null;
 }
 
 /** يثبّت اختيار مالك الإسطبل على دورة شهر الخروج، ويحفظها إن لم تُحفظ بعد. */

@@ -1556,7 +1556,7 @@ function AppScreens() {
                   setDetail(null);
                   setForm({
                     title: message("restoreHorse"),
-                    fields: [{ name: "entryDate", label: message("horseReturnDate"), type: "date", required: true, min: String(h.exitDate || "").slice(0, 10), max: today(), hintFor: (v) => returnSessionsHint(s, h, String(v.entryDate || "")) }],
+                    fields: [{ name: "entryDate", label: message("horseReturnDate"), type: "date", required: true, min: String(h.exitDate || "").slice(0, 10), max: today(), hintFor: (v) => returnSessionsHint(s, h, String(v.entryDate || ""), undefined, a?.role) }],
                     note: [message("horseReturnNote"), ...(returned.length ? [message("horseReturnStock", { items: returned.map((x) => `${x.name} ${displayQuantity(x.amount)} ${unitInText(x.unit)}`).join(message("label")) })] : [])].join(" "),
                     values: { entryDate: today() },
                     submit: (d) => execute({ action: "horse.restore", id: h.id, data: { entryDate: d.entryDate } }),
@@ -1580,7 +1580,7 @@ function AppScreens() {
                           min: earliestExit(h),
                           max: today(),
                           // إسطبلي (مراجعة المحاسب، 9): ما يصير لخدمات مسجلة بعد التاريخ المختار، قبل الحفظ.
-                          hintFor: (v) => exitSessionsHint(s, h, String(v.exitDate || "")),
+                          hintFor: (v) => exitSessionsHint(s, h, String(v.exitDate || ""), undefined, a?.role),
                         },
                         {
                           name: "exitReason",
@@ -1605,7 +1605,7 @@ function AppScreens() {
                           hidden: (v) => !prepaidExit(s, h, v.exitDate, today()),
                           hintFor: (v) => {
                             const p = prepaidExit(s, h, v.exitDate, today());
-                            return p ? message("prepaidExitHint", { month: displayMonthName(p.month), back: displayAmount(p.back) }) : "";
+                            return p ? message("prepaidExitHint", { month: displayMonthName(p.month), back: displayAmount(p.back + (p.covers || 0)) }) + (p.covers ? " " + message("prepaidExitCovers", { covers: displayAmount(p.covers) }) : "") : "";
                           },
                         },
                       ],

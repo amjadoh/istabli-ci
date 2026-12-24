@@ -99,11 +99,11 @@ export function recordDueServices(s:State,instant:string){
   }
 }
 const sessionDay=(c:Row)=>businessDay(c.scheduledFor||c.date);
-/** ما سجّله الفريق بيده: خدمة مسجلة، أو موعد أكّد أنه تم. لا يُلغى وحده. */
-const byStaff=(c:Row)=>c.source==="record" || Number(c.version||0)>0;
+/** ما سجّله الفريق بيده: خدمة مسجلة، أو رسوم حجز حضره الخيل، أو موعد أكّد أنه تم. لا يُلغى وحده. */
+const byStaff=(c:Row)=>c.source!=="scheduled" || Number(c.version||0)>0;
 /** خدمات الخيل المسجلة بعد يوم خروجه: المجدولة التي لم يؤكدها أحد (تُلغى مع الخروج)، وما سجّله الفريق بيده (يبقى، والنموذج ينبّه إليه). العدد والمبلغ. */
 export function sessionsAfter(h:Row,exit:string){
-  const after=((h.serviceCharges||[]) as Row[]).filter(c=>["scheduled","record"].includes(c.source) && !c.cancelled && !(c.coveredBy && !Number(c.amount)) && sessionDay(c)>exit);
+  const after=((h.serviceCharges||[]) as Row[]).filter(c=>["scheduled","record","booking"].includes(c.source) && !c.cancelled && !(c.coveredBy && !Number(c.amount)) && sessionDay(c)>exit);
   const of=(list:Row[])=>({count:list.length,amount:list.reduce((n,c)=>n+Math.round(Number(c.amount||0)*100),0)/100});
   return {scheduled:of(after.filter(c=>!byStaff(c))),recorded:of(after.filter(byStaff))};
 }

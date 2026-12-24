@@ -55,6 +55,8 @@ export async function exportExcel(
     .sort((a, b) => place.get(a.sourceReceiptId || a.id)! - place.get(b.sourceReceiptId || b.id)!);
   // إسطبلي (D-134، البند 7): حالة الشهر نفسها التي في شاشة المصروفات: لقطة الشهر المقفل ومعها ما سُدّد من مصروفاته بعد إقفاله.
   // و`live` لما يأخذ حالة الشهر بنفسه: الملخص، وورقة الخيل، وكمية المخزون. وكل قائمة إلى نهاية الشهر، فالملف واحد وهو مقفل أو مفتوح للتعديل.
+  // ودفعات الزوار من القائمة نفسها التي تعرضها الصفحة: كانت في عنوانها وفي الملخص بلا صف في الورقة.
+  const visitorReceipts = monthReceipts(s, month).visitors;
   const live = s, end = monthEnd(month), closed = s.financialPeriods.find((p) => p.id === month && p.closed);
   s = monthState(s, month);
   const expenses = s.expenses.filter((e) => e.frequency !== "once" || businessDay(e.incurredAt || e.createdAt) <= end);
@@ -108,7 +110,9 @@ export async function exportExcel(
         i.notes || "",
         i.cashAdjustment ? t("correctionAdjustment") : receiptStatusLabel(i.status),
         i.sourceReceiptId || i.correctsReceiptId || "", i.changeReason || "", businessDay(i.changedAt), i.changedByName || "",
-      ]),
+      ]).concat(visitorReceipts.map(({ account, row: p, day, cents, settled }) => ["", account.displayName, cents / 100, "", "", day, settled ? t("correctionAdjustment") : t("visitorPayments"),
+        ({ bank: t("bankTransfer"), transfer: t("bankTransfer"), cash: t("cash"), card: t("card"), other: t("other") } as Record<string, string>)[p.method] || "", 0, "",
+        settled ? t("correctionAdjustment") : t("visitorPayments"), p.id, "", "", ""])),
     ],
     [
       t("inventory"),

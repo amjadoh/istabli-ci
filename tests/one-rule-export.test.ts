@@ -2,6 +2,8 @@
 // كان ملف نوفمبر يكتب 800 «غير مسدد»، والشاشة 0.
 import { mock, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { bookingPolicy } from "../functions/src/services";
+import { monthReceipts } from "../functions/src/receipt-cash";
 import ExcelJS from "exceljs";
 import { applyCommand, emptyState, type Actor, type State } from "../functions/src/domain";
 import { accountRevision } from "../functions/src/accounts";
@@ -64,4 +66,17 @@ test("البند 7 والحكم 1: ملف نوفمبر واحد وهو مقفل�
     now[t("financialSummary")][0][0] = String(now[t("financialSummary")][0][0]).replace(t("notClosed"), "");
     for (const sheet of new Set([...Object.keys(was), ...Object.keys(now)])) assert.deepEqual(now[sheet], was[sheet], `${name}: ${sheet}`);
   }
+});
+test("ورقة «الدفعات المستلمة» فيها دفعات الزوار: مجموعها = سطر الملخص = عنوان الصفحة", async (tc) => {
+  let s = horse("برق", "2026-11-01", H, { ...emptyState(), owners: [{ id: "fahd", displayName: "فهد" }] } as State);
+  s = run(s, "service.save", { kind: "booking", name: "ركوب", duration: 60, breakMinutes: 0, days: [0, 1, 2, 3, 4, 5, 6], from: "07:00", to: "21:00", capacity: 9, visitorPrice: 200, ownerFree: true, ownerPrice: 0, policy: { freeHours: 0, noShow: "full" } }, "2026-11-02");
+  const svc = s.services[0] as any;
+  s = run(s, "booking.create", { who: "visitor", visitorName: "ليان", visitorPhone: "0550000201", serviceId: svc.id, date: "2026-11-20", time: "19:00", acceptPolicy: true, expectedPrice: 200, expectedPolicy: bookingPolicy(svc, 200, "visitor").text }, "2026-11-19");
+  s = run(s, "booking.attendance", { attended: true }, "2026-11-21", s.bookings[0].id);
+  s = run(s, "visitor.payment", { amount: 200, method: "cash", paidAt: "2026-11-21" }, "2026-11-21", s.visitorAccounts[0].id);
+  s = run(s, "income.pay", { paymentType: "partial", periods: [], amount: 1000, paidAt: "2026-11-20", method: "cash", expectedRevision: accountRevision(s, s.horses[0]) }, "2026-11-21", H);
+  const sheets = await book(tc, s, NOV);
+  const line = sheets[t("financialSummary")].find((r) => r[0] === t("paymentsReceived"))![1];
+  const sum = sheets[t("paymentsReceived")].slice(1).reduce((n: number, r) => n + Number(r[2] || 0), 0);
+  assert.deepEqual([monthReceipts(s, NOV).total, line, sum], [1200, 1200, 1200]);
 });
