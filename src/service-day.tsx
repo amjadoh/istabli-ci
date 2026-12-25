@@ -5,6 +5,8 @@ import {businessDay} from "../functions/src/dates";
 import {dayServices,recordDueServices,sessionsAfter} from "../functions/src/service-schedule";
 import {assertOpenFrom} from "../functions/src/periods";
 import {earliestExit} from "../functions/src/boarding";
+import {afterExit} from "../functions/src/prepaid-exit";
+import {statementChange,statementSnapshot} from "../functions/src/prior-boarding";
 import {restoreHorse,type Row,type State,employeeChangesDue} from "../functions/src/domain";
 import type {Act} from "./services-ui";
 import {errorText} from "./error-text";
@@ -14,10 +16,13 @@ import {displayAmount,displayDate,displayNumber} from "./format";
 export function executionLabel(r:Row){
   return r.cancelled?t(r.horseLeft?"canceledHorseLeft":"notDone"):r.pending?t("pendingConfirmationScheduled"):r.version>0||r.coveredBy?t("doneConfirmedByStaff"):t("doneAutomatically");
 }
+/** أشهر الحسابات بلا أرقامها. حالة الموظف بلا تقارير، ومعها معرّفات الأشهر وحدها. */
+const monthsOf=(s:State)=>(s.financialPeriods.length ? s.financialPeriods.map(({id,closed,reopened})=>({id,closed,reopened}))
+  : [...(s.closedMonths||[]).map(id=>({id,closed:true})),...(s.openMonths||[]).map(id=>({id,closed:false}))]) as Row[];
 /** نسخة من الإسطبل للخيل وحده كما يجهّزها الخادم قبل الأمر: كل موعد مضى مسجّل، فيطابق ما يقوله النموذج ما يُحفظ. */
 function prepared(s:State,h:Row,now:string){
   const x:Row={...structuredClone(h),accountVersion:undefined};
-  const copy={...s,horses:[x],financialPeriods:s.financialPeriods.map(({id,closed,reopened})=>({id,closed,reopened}))} as State;
+  const copy={...s,horses:[x],financialPeriods:monthsOf(s)} as State;
   recordDueServices(copy,now);
   return {copy,x};
 }
@@ -26,13 +31,17 @@ const sessionsText=(key:"exitDropsSessions"|"exitKeepsRecorded"|"returnAddsSessi
 /** ما يمنع الحفظ (شهر مقفل، أو سجل خدمات اكتمل) يظهر في النموذج بنصه، ولا يعطّل الصفحة. */
 const orProblem=(hint:()=>string)=>{try{return hint();}catch(e){return errorText(e);}};
 /** الموظف بتاريخ سابق يغيّر مبلغًا محتسبًا (P-009 وP-011): النموذج يقول ما سيقوله الخادم، لا عددًا ومبلغًا لن يُحفظا. */
-const staffOnly=(role:string|undefined,day:string,now:string,amount:number)=>{if(role==="employee" && day<businessDay(now) && amount>0)throw new Error(employeeChangesDue(amount));};
+function staffOnly(role:string|undefined,day:string,now:string,s:State,views:()=>[Row,Row]){
+  if(role!=="employee" || day>=businessDay(now))return;
+  const [before,after]=views().map(x=>statementSnapshot({...s,horses:[x]},[x],businessDay(now))),amount=statementChange(before,after);
+  if(amount>0)throw new Error(employeeChangesDue(amount));
+}
 /** ما بعد يوم الخروج من خدمات الخيل، ومنها ما مضى موعده ولم يُسجّل بعد. */
 export const sessionsAtExit=(s:State,h:Row,exit:string,now=new Date().toISOString())=>sessionsAfter(prepared(s,h,now).x,exit);
 /** إسطبلي (مراجعة المحاسب، 9): نموذج الإخراج بتاريخ سابق: ما يُلغى من المواعيد المجدولة بعده، وما سجّله الفريق بيده فيبقى على المالك. */
 export function exitSessionsHint(s:State,h:Row,exit:string,now=new Date().toISOString(),role?:string){
   if(!DAY.test(exit) || exit<earliestExit(h))return "";
-  return orProblem(()=>{assertOpenFrom(s,exit);const {scheduled,recorded}=sessionsAtExit(s,h,exit,now);staffOnly(role,exit,now,scheduled.amount);return [sessionsText("exitDropsSessions",scheduled),sessionsText("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");});
+  return orProblem(()=>{const {copy,x}=prepared(s,h,now);assertOpenFrom(copy,exit);const {scheduled,recorded}=sessionsAfter(x,exit),kept={...x,accountVersion:h.accountVersion};staffOnly(role,exit,now,s,()=>[kept,afterExit(kept,exit)]);return [sessionsText("exitDropsSessions",scheduled),sessionsText("exitKeepsRecorded",recorded)].filter(Boolean).join(" ");});
 }
 /** المواعيد المجدولة التي تُحتسب لو رجع الخيل يوم `back`: الرجوع نفسه على نسخة منه. العدد والمبلغ، و`waiting` ما ينتظر تأكيد الفريق فلا يُحتسب قبله (D-012). */
 export function sessionsOnReturn(s:State,h:Row,back:string,now=new Date().toISOString()){
@@ -44,7 +53,7 @@ export function sessionsOnReturn(s:State,h:Row,back:string,now=new Date().toISOS
 /** نموذج الاستعادة: ما يعود من المواعيد المجدولة، قبل الحفظ. */
 export function returnSessionsHint(s:State,h:Row,back:string,now=new Date().toISOString(),role?:string){
   if(!DAY.test(back) || !h.exitDate || back<businessDay(h.exitDate) || back>businessDay(now))return "";
-  return orProblem(()=>{assertOpenFrom(s,back);const x=sessionsOnReturn(s,h,back,now);staffOnly(role,back,now,x.amount);return [sessionsText("returnAddsSessions",x),x.waiting ? t("returnWaitsSessions",{count:displayNumber(x.waiting)}) : ""].filter(Boolean).join(" ");});
+  return orProblem(()=>{const {copy,x:was}=prepared(s,h,now);assertOpenFrom(copy,back);const x=sessionsOnReturn(s,h,back,now),view=(day:string)=>{const y:Row=structuredClone({...was,accountVersion:h.accountVersion});restoreHorse({...copy,horses:[y]} as State,y,day,now);return y;};staffOnly(role,back,now,s,()=>[view(businessDay(now)),view(back)]);return [sessionsText("returnAddsSessions",x),x.waiting ? t("returnWaitsSessions",{count:displayNumber(x.waiting)}) : ""].filter(Boolean).join(" ");});
 }
 /** إسطبلي (الجولة ٣٢، C-09): «خدمات اليوم» لليوم، و«خدمات {التاريخ}» لغيره. */
 export const serviceDayTitle=(day:string,today:string)=>day===today?t("todaySServices"):t("servicesOnDate",{date:displayDate(day)});

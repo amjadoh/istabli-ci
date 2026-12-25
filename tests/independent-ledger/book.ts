@@ -4,7 +4,7 @@ import { addDays, cents, lastDay, months, nextM, prevM } from "./kit";
 export const mo = (day: string) => day.slice(0, 7);
 export const dim = (m: string) => Number(lastDay(m).slice(8));
 const round = Math.round;
-type Horse = { id: string; name: string; priv: boolean; from: string; policy: string; fees: { m: string; c: number }[]; stays: { from: string; to: string }[]; late: Map<string, { r: string; c: number }>; override: Map<string, { keep?: number; perDay?: boolean }>;
+type Horse = { id: string; name: string; priv: boolean; from: string; policy: string; fees: { m: string; c: number }[]; stays: { from: string; to: string }[]; late: Map<string, { r: string; c: number }>; override: Map<string, { keep?: number; walk?: number; perDay?: boolean }>;
   spans: { from: string; until: string; prices: { m: string; c: number }[] }[]; pauses: { id: string; from: string; to: string; rule: string }[]; charges: { id: string; c: number; day: string; gone?: boolean; settled?: string }[]; opening: { c: number; day: string } | null; openShut: Set<string>; timing: string };
 type Exp = { id: string; c: number; freq: string; start: string; day: string; owner: boolean; horses: string[]; shares: Record<string, number>; salary: boolean; saved: Map<string, number>; gone: boolean };
 type Lot = { id: string; month: string; qty: number; total: number; parts: { id: string; qty: number; day: string }[]; posts: { m: string; kind: "buy" | "use"; useMonth: string; c: number }[]; priced: boolean };
@@ -43,12 +43,19 @@ export class Book {
     if (!days) return 0;
     return h.policy === "per_day" || o?.perDay ? round((this.fee(h, m) * days) / dim(m)) : this.fee(h, m);
   }
+  /** D-147: «لا يُسترد شيء» يُبقي الخدمة السارية يوم الخروج بمبلغها قبله. `undefined` إن لم تكن سارية يومها. */
+  walkKept(h: Horse, at: string) {
+    const m = mo(at), end = lastDay(m);
+    const ran = h.spans.some((s) => (s.from <= m + "-01" || s.from < at) && s.from <= end && (!s.until || s.until > at));
+    return ran ? this.walk(h, m) : undefined;
+  }
   walk(h: Horse, m: string) {
     if (h.priv) return 0;
+    const fixed = h.override.get(m)?.walk; if (fixed !== undefined) return fixed;
     const off = (d: string) => h.pauses.some((p) => p.rule === "deduct" && p.from <= d && d <= p.to);
     const used = h.spans.map((s) => { let n = 0, x = 0; for (let d = m + "-01"; d <= lastDay(m); d = addDays(d, 1)) if (d >= s.from && (!s.until || d < s.until) && this.here(h, d)) { n++; if (off(d)) x++; } return { n, x, from: s.from, c: s.prices.filter((p) => p.m <= m).at(-1)?.c ?? 0 }; }).filter((x) => x.n);
     if (!used.length) return 0;
-    if (h.policy !== "per_day" || h.override.get(m)?.keep !== undefined) {
+    if (h.policy !== "per_day") {
       // «الشهر كاملًا»: الشهر مرة واحدة بآخر سعر، ناقص أيام الإيقاف المخصومة منذ بدء الخدمة؛ وصفر إن غطى الخصم كل أيامها.
       const served = used.reduce((n, u) => n + u.n, 0), cut = used.reduce((n, u) => n + u.x, 0); if (cut >= served) return 0;
       let all = 0; for (let d = m + "-01"; d <= lastDay(m); d = addDays(d, 1)) if (d >= used[0].from && this.here(h, d) && off(d)) all++;

@@ -605,8 +605,8 @@ export function accountRevision(s: State, h: Row) {
 export const cyclesOf = (h: Row, items: AccountItem[], fallback = (x: AccountItem) => ({ fee: Number(x.amount), policy: "full_month" })) => {
   const saved = new Map(((h.accountCycles || []) as Row[]).map((c) => [String(c.dueDate), c]));
   const cycles: Record<string, any>[] = items.filter((x) => x.kind === "boarding").map((x) => {
-    const dueDate = x.cycleKey || x.dueDate, exit = saved.get(dueDate)?.prepaidExit;
-    return { dueDate, amount: x.amount, baseFee: x.baseFee ?? fallback(x).fee, billingPolicy: x.billingPolicy || fallback(x).policy, ...(exit ? { prepaidExit: exit } : {}) };
+    const dueDate = x.cycleKey || x.dueDate, old = saved.get(dueDate), exit = old?.prepaidExit;
+    return { dueDate, amount: x.amount, baseFee: x.baseFee ?? fallback(x).fee, billingPolicy: x.billingPolicy || fallback(x).policy, ...(exit ? { prepaidExit: exit } : {}), ...(old?.keptServices ? { keptServices: old.keptServices } : {}) };
   });
   const chosen = [...saved.values()].filter((c) => c.prepaidExit && !cycles.some((x) => x.dueDate === c.dueDate));
   return chosen.length ? [...cycles, ...chosen].sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate))) : cycles;

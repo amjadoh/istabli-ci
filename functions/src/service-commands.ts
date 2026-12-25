@@ -125,8 +125,8 @@ function chargeVisitor(s: State, b: Row, kind: "session" | "no_show" | "late_can
     // إسطبلي (مراجعة المحاسب، D-110 «في شهر الموعد عشان لو ما جا»): ورسوم عدم الحضور مثلها، كرسوم مالك الخيل. كانت بيوم تسجيلها.
     // إسطبلي (D-110، مراجعة الدفعة): الجلسة إيراد شهر موعدها، إلا لو انقفل الشهر قبل تسجيل الحضور (D-011): تنحسب في الشهر المفتوح، مثل رسوم مالك الخيل.
     id, bookingId: b.id, kind, name, amount: value,
-    // وموعد قبل بداية الحسابات سُجّل بعدها: من أول يوم فيها. كان يبقى على الزائر مبلغ لا يدخل إيراد أي شهر.
-    date: [chargeDay(s, kind === "late_cancel" ? today : b.date, today), accountingStart(s)].sort().pop()!,
+    // وموعد قبل بداية الحسابات سُجّل بعدها: من أول يوم فيها، أو من اليوم إن أُقفل شهره. كان يبقى على الزائر مبلغ لا يدخل إيراد أي شهر.
+    date: chargeDay(s, [kind === "late_cancel" ? today : b.date, accountingStart(s)].sort().pop()!, today),
     bookingDate: b.date, bookingTime: b.time, createdAt: now,
   }];
   account.updatedAt = now;

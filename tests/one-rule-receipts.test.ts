@@ -56,7 +56,7 @@ test("البند 4: عنوان الصفحة وقائمتاها من الدالة
   const app = readFileSync("src/App.tsx", "utf8");
   for (const part of ["{money(receipts.total)}", "{receipts.visitors.map(", "const received = receipts.owners;"]) assert.ok(app.includes(part), part);
 });
-test("البند 4: ورقة «الدفعات المستلمة» في ملف كل شهر مجموعها دفعات الملاك في ملخصه: نوفمبر 500 وديسمبر −500", async () => {
+test("البند 4: ورقة «الدفعات المستلمة» في ملف كل شهر مجموعها كل دفعات ملخصه، الملاك والزوار: نوفمبر 500 + 200 وديسمبر −500 − 200", async () => {
   const kept = (["window", "localStorage", "document"] as const).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const), makeUrl = URL.createObjectURL;
   const fake = (key: string, value: unknown) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   let blob: Blob | undefined;
@@ -71,7 +71,7 @@ test("البند 4: ورقة «الدفعات المستلمة» في ملف ك�
       const at = (name: string) => rows[0].indexOf(name);
       return rows.slice(1).map((r) => [r[at(t("amount2"))], r[at(t("status"))]]);
     };
-    assert.deepEqual([await read(NOV), await read(DEC)], [[[500, t("cancelled")]], [[-500, t("correctionAdjustment")]]]);
+    assert.deepEqual([await read(NOV), await read(DEC)], [[[500, t("cancelled")], [200, t("visitorPayments")]], [[-500, t("correctionAdjustment")], [-200, t("correctionAdjustment")]]]);
   } finally {
     URL.createObjectURL = makeUrl;
     for (const [key, prop] of kept) if (prop) Object.defineProperty(globalThis, key, prop); else Reflect.deleteProperty(globalThis, key);

@@ -2,9 +2,10 @@
 // «credit» الباقي يصير دفعة مقدّمة للمالك (الشهر ينحسب بأيام الإقامة)، أو «keep» ما يرجع شي والشهر انحسب كامل.
 // مثال القرار: دفع إيواء ديسمبر 3,000 مقدّم، والخيل طلع 10 ديسمبر: الباقي تقريباً 2,000.
 // دوال خالصة: الخادم (horse.checkout) ونموذج الإخراج.
-import { money, type Row, type State } from "./domain";
+import { money, statementHorizon, type Row, type State } from "./domain";
 import { ALL_OWNERS, horseAccount, endOfMonth } from "./accounts";
-import { boardingAmount, boardingTerms, earliestExit, staysUntil } from "./boarding";
+import { billingStartDay, boardingAmount, boardingTerms, earliestExit, staysUntil } from "./boarding";
+import { servicesKeptAt, type KeptService } from "./services";
 import { dropSessionsAfterExit } from "./service-schedule";
 
 export type PrepaidExitChoice = "credit" | "keep";
@@ -28,14 +29,16 @@ export function afterExit(h: Row, exit: string): Row {
  */
 export function prepaidExit(s: State, h: Row, exit: string, today: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(exit || "") || !h.accountVersion || exit < earliestExit(h)) return null;
-  const month = exit.slice(0, 7);
-  const account = (x: Row, owner?: string) => horseAccount({ ...s, horses: s.horses.map((y) => (y.id === x.id ? x : y)) }, x, today, endOfMonth(exit), owner);
+  // الكشف بأفقه الفعلي: دفعة علاج يناير وحده تبقى على بندها، ولا تظهر رصيدًا يسدد إيواء ديسمبر.
+  const month = exit.slice(0, 7), horizon = [endOfMonth(exit), statementHorizon(s, h, today)].sort().pop()!;
+  const account = (x: Row, owner?: string) => horseAccount({ ...s, horses: s.horses.map((y) => (y.id === x.id ? x : y)) }, x, today, horizon, owner);
   const ofMonth = (items: ReturnType<typeof account>["items"]) => items.filter((x) => x.kind === "boarding" && String(x.cycleKey || x.dueDate).slice(0, 7) === month);
   const mine = account(h), paid = money(ofMonth(mine.items).reduce((n, x) => n + x.paid, 0)), whole = ofMonth(account(h, ALL_OWNERS).items)[0];
   if (!whole || !(paid > 0)) return null;
   const keep = whole.amount, credit = boardingAmount(afterExit(h, exit), month, Number(whole.baseFee ?? keep), "per_day");
   if (!(credit < keep)) return null;
-  const plan = { month, cycleKey: String(whole.cycleKey || whole.dueDate), paid, keep, credit, back: 0 }, left = afterExit(h, exit);
+  const services = servicesKeptAt(h, exit, billingStartDay(h, s.income.filter((i) => i.horseId === h.id)));
+  const plan = { month, cycleKey: String(whole.cycleKey || whole.dueDate), paid, keep, credit, back: 0, ...(Object.keys(services).length ? { services } : {}) }, left = afterExit(h, exit);
   applyPrepaidExit(left, plan, "credit", "", "");
   const after = account(left), rest = money(paid - ofMonth(after.items).reduce((n, x) => n + x.amount, 0));
   plan.back = money(Math.max(0, after.credit - mine.credit));
@@ -43,10 +46,12 @@ export function prepaidExit(s: State, h: Row, exit: string, today: string) {
 }
 
 /** يثبّت اختيار مالك الإسطبل على دورة شهر الخروج، ويحفظها إن لم تُحفظ بعد. */
-export function applyPrepaidExit(h: Row, plan: { month: string; cycleKey: string; keep: number; credit: number }, choice: PrepaidExitChoice, by: string, now: string) {
+export function applyPrepaidExit(h: Row, plan: { month: string; cycleKey: string; keep: number; credit: number; services?: Record<string, KeptService> }, choice: PrepaidExitChoice, by: string, now: string) {
   const cycles = (h.accountCycles || []) as Record<string, any>[], terms = boardingTerms(h, plan.month);
   const cycle: Record<string, any> = cycles.find((c) => String(c.dueDate) === plan.cycleKey) || { dueDate: plan.cycleKey, amount: plan.keep, baseFee: terms.fee, billingPolicy: terms.policy };
-  const chosen: Record<string, any> = choice === "keep" ? { ...cycle, amount: plan.keep, billingPolicy: "full_month", prepaidExit: "keep" } : { ...cycle, billingPolicy: "per_day", prepaidExit: "credit" };
+  const { keptServices: _, ...base } = cycle;
+  const chosen: Record<string, any> = choice === "keep" ? { ...base, amount: plan.keep, billingPolicy: "full_month", prepaidExit: "keep", ...(plan.services ? { keptServices: plan.services } : {}) }
+    : { ...base, billingPolicy: "per_day", prepaidExit: "credit" };
   h.accountCycles = [...cycles.filter((c) => c !== cycle), chosen].sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
   h.prepaidExit = { month: plan.month, choice, keep: plan.keep, credit: plan.credit, by, at: now };
 }

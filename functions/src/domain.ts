@@ -1161,7 +1161,7 @@ export function applyCommand(
         exitReason: d.exitReason,
         updatedAt: now,
         // ما عاد من التغذية بهذا الخروج وحده (returnedByExit).
-        exitRecordedAt: now,
+        exitRequestId: c.requestId,
       });
       keepPriorBoarding(s, was, h, today);
       closeStaleTimingRequests(s, h.id, now);
