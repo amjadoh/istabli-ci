@@ -124,7 +124,7 @@ export function monthlyServiceCharge(h: Row, entry: Row, month: string, undatedF
       ...(current === null ? [] : [{ price: current, from: start && String(start.startDate).slice(0, 7) === month ? String(start.startDate) : "", until: "",
         setOn: String(start?.startSetOn || ""), dated: !!start }])]
       .filter((x) => x.dated || !undatedFrom || month >= undatedFrom.slice(0, 7))
-      .map((x) => ({ ...x, days: stay.filter((d) => d >= x.from && (!x.until || d < x.until)) })).filter((x) => x.days.length);
+      .map((x) => ({ ...x, held: false, days: stay.filter((d) => d >= x.from && (!x.until || d < x.until)) })).filter((x) => x.days.length);
   };
   type Spans = ReturnType<typeof spansOf>;
   // إسطبلي (الجولة ٣٠، م٧-١): «تُخصم أيام الإيقاف» تطرح أيام الإيقاف من الأيام المحتسبة، بالهللة كـ«بعدد أيام الإقامة».
@@ -149,34 +149,43 @@ export function monthlyServiceCharge(h: Row, entry: Row, month: string, undatedF
   const spans = spansOf(h);
   // إسطبلي (D-107، D-147): «لا يُسترد شيء» يُبقي الخدمة السارية يوم الخروج بمبلغها قبله (بخصم إيقافها)، ولو خرج يوم 1. وبعد رجوعه في الشهر نفسه:
   // لا ينقص المحفوظ بإيقافها، ويزيد لو انتهى إيقاف مخصوم قبل موعده، وفترة جديدة لا يُحتسب منها إلا ما زاد سعرها على المحفوظ: أيامها مدفوعة به.
-  const kept = ((h.accountCycles || []) as Row[]).find((c) => String(c.dueDate).slice(0, 7) === month && c.prepaidExit === "keep")?.keptServices?.[entry.serviceId] as KeptService | undefined;
-  const keptCharge = ({ cents: floor, price: paid, exit }: KeptService) => {
-    const home: Row = { ...h, stayPeriods: [...(h.stayPeriods || []), { entryDate: exit }] }, ranAt = (x: Spans[number]) => x.from <= month + "-01" || x.from < exit;
-    const all = spansOf(home), base = chargeOf(perDay ? all.filter(ranAt) : all, home);
-    const added = perDay ? chargeOf(spans.filter((x) => !ranAt(x)).map((x) => ({ ...x, price: Math.max(0, x.price - paid) }))).cents : 0;
-    return { paused: base.paused, cents: Math.max(floor, base.cents) + added };
+  const kept = keptServicesOf(h, month)?.[entry.serviceId];
+  const ranAt = (x: Spans[number]) => !kept || x.from <= month + "-01" || x.from < kept.exit;
+  const addedBy = (list: Spans) => perDay && kept ? chargeOf(list.filter((x) => !ranAt(x)).map((x) => ({ ...x, price: Math.max(0, x.price - kept.price) }))).cents : 0;
+  const keptCharge = ({ cents: floor, total, exit }: KeptService) => {
+    const home: Row = { ...h, stayPeriods: [...(h.stayPeriods || []), { entryDate: exit }] }, all = spansOf(home), base = chargeOf(perDay ? all.filter(ranAt) : all, home);
+    return { paused: base.paused, base: base.cents, cents: Math.max(total, Math.max(floor, base.cents) + addedBy(spans)) };
   };
-  if (kept && !spans.length) spans.push({ price: kept.price, from: "", until: "", setOn: "", dated: true, days: [] });
+  if (kept && !spans.some(ranAt)) spans.unshift({ price: kept.price, from: "", until: "", setOn: "", dated: true, held: true, days: [kept.exit] });
   const days = spans.reduce((n, x) => n + x.days.length, 0), price = spans.at(-1)?.price ?? current ?? 0;
-  const { paused, cents: amount } = kept ? keptCharge(kept) : chargeOf(spans);
+  const { paused, cents: amount, base = 0 } = kept ? keptCharge(kept) : { ...chargeOf(spans), base: undefined };
   // إسطبلي (D-129): نصيب كل فترة من مبلغ الشهر: الأولى بما كان عليها لو لم ترجع الخدمة، وكل فترة بعدها بما أضافته. المجموع هو الشهر نفسه بالهللة.
   let counted = 0;
   const parts = spans.map((x, i) => {
-    const upTo = i === spans.length - 1 ? amount : Math.min(amount, Math.max(counted, chargeOf(spans.slice(0, i + 1)).cents));
+    // المحفوظ كله على ما قُدّم قبل الخروج، وعلى الفترة الجديدة ما زاد سعرها وحده.
+    const upTo = i === spans.length - 1 ? amount : kept && perDay && !ranAt(spans[i + 1]) ? Math.max(counted, amount - addedBy(spans.slice(i + 1))) : Math.min(amount, Math.max(counted, chargeOf(spans.slice(0, i + 1)).cents));
     const part = { span: x, cents: upTo - counted, paused: pausedIn([x], h) };
     counted = upTo;
     return part;
   });
-  return { price, days, spans, paused, cents: amount, parts };
+  return { price, days, spans, paused, cents: amount, parts, base };
 }
-/** مبلغ خدمة شهرية محفوظ على دورة شهر الخروج مع «لا يُسترد شيء». */
-export type KeptService = { price: number; cents: number; exit: string };
+/** مبلغ خدمة شهرية محفوظ على دورة شهر الخروج مع «لا يُسترد شيء»: `cents` و`price` يوم أول خروج (`exit`)، ويرتفع `cents` بإنهاء إيقاف مخصوم مبكر؛ و`total` أقل ما يبقى عليها بعد خروج ثانٍ. */
+export type KeptService = { price: number; cents: number; exit: string; total: number };
+export const keptServicesOf = (h: Row, month: string) => ((h.accountCycles || []) as Row[])
+  .find((c) => String(c.dueDate).slice(0, 7) === month && c.prepaidExit === "keep")?.keptServices as Record<string, KeptService> | undefined;
+/** بعد إنهاء إيقاف مخصوم مبكر: ما زاد على المحفوظ يثبت (بلا فرق سعر فترة جديدة)، فلا ينقصه إيقاف الخدمة بعده. */
+export function raiseKept(h: Row, entry: Row, month: string) {
+  const kept = keptServicesOf(h, month)?.[entry.serviceId];
+  if (kept) kept.cents = Math.max(kept.cents, monthlyServiceCharge(h, entry, month).base);
+}
 /** الخدمات الشهرية السارية يوم الخروج بمبالغها قبله (`h` الخيل قبل الإخراج). */
 export function servicesKeptAt(h: Row, exit: string, undatedFrom = billingStartDay(h)): Record<string, KeptService> {
-  const month = exit.slice(0, 7), out: Record<string, KeptService> = {};
+  const month = exit.slice(0, 7), out: Record<string, KeptService> = {}, before = keptServicesOf(h, month);
   for (const entry of ((h.services || []) as Row[]).filter((x) => x.billing === "monthly" && x.history?.length)) {
     const { spans, price, cents: value } = monthlyServiceCharge(h, entry, month, undatedFrom);
-    if (spans.some((x) => (x.from <= month + "-01" || x.from < exit) && (!x.until || x.until > exit))) out[entry.serviceId] = { price, cents: value, exit };
+    // غير سارية يوم الخروج (أُوقفت قبله، أو تعود بعده): يبقى محفوظها السابق كما هو.
+    if (spans.some((x) => !x.held && (x.from <= month + "-01" || x.from < exit) && (!x.until || x.until > exit))) out[entry.serviceId] = { ...(before?.[entry.serviceId] || { price, cents: value, exit }), total: value };
   }
   return out;
 }

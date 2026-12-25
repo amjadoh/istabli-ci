@@ -4,7 +4,7 @@ import { addDays, cents, lastDay, months, nextM, prevM } from "./kit";
 export const mo = (day: string) => day.slice(0, 7);
 export const dim = (m: string) => Number(lastDay(m).slice(8));
 const round = Math.round;
-type Horse = { id: string; name: string; priv: boolean; from: string; policy: string; fees: { m: string; c: number }[]; stays: { from: string; to: string }[]; late: Map<string, { r: string; c: number }>; override: Map<string, { keep?: number; walk?: { c: number; price: number; exit: string }; perDay?: boolean }>;
+type Horse = { id: string; name: string; priv: boolean; from: string; policy: string; fees: { m: string; c: number }[]; stays: { from: string; to: string }[]; late: Map<string, { r: string; c: number }>; override: Map<string, { keep?: number; walk?: { c: number; price: number; exit: string; least: number }; perDay?: boolean }>;
   spans: { from: string; until: string; prices: { m: string; c: number }[] }[]; pauses: { id: string; from: string; to: string; rule: string }[]; charges: { id: string; c: number; day: string; gone?: boolean; settled?: string }[]; opening: { c: number; day: string } | null; openShut: Set<string>; timing: string };
 type Exp = { id: string; c: number; freq: string; start: string; day: string; owner: boolean; horses: string[]; shares: Record<string, number>; salary: boolean; saved: Map<string, number>; gone: boolean };
 type Lot = { id: string; month: string; qty: number; total: number; parts: { id: string; qty: number; day: string }[]; posts: { m: string; kind: "buy" | "use"; useMonth: string; c: number }[]; priced: boolean };
@@ -47,17 +47,23 @@ export class Book {
   walkKept(h: Horse, at: string) {
     const m = mo(at), end = lastDay(m);
     const ran = h.spans.some((s) => (s.from <= m + "-01" || s.from < at) && s.from <= end && (!s.until || s.until > at));
-    if (!ran) return h.override.get(m)?.walk;
+    const was = h.override.get(m)?.walk; if (!ran) return was;
+    if (was) return { ...was, least: this.walk(h, m) };
     const last = h.spans.filter((s) => s.from <= end && (!s.until || s.until > m + "-01")).at(-1)!;
-    return { c: this.walk(h, m), price: last.prices.filter((p) => p.m <= m).at(-1)?.c ?? 0, exit: at };
+    return { c: this.walk(h, m), least: this.walk(h, m), price: last.prices.filter((p) => p.m <= m).at(-1)?.c ?? 0, exit: at };
   }
   walk(h: Horse, m: string) {
     if (h.priv) return 0;
     const fixed = h.override.get(m)?.walk; if (!fixed) return this.walkBy(h, m);
+    const late = (from: string) => this.late(h, m, from), full = h.policy !== "per_day";
     // المحفوظ لا ينقص؛ ويزيد لو خفّ خصم الإيقاف كأن الخيل ما خرج؛ وفترة بدأت بعد الخروج عليها فرق السعر وحده.
-    const late = (from: string) => from > m + "-01" && from >= fixed.exit, full = h.policy !== "per_day";
-    return Math.max(fixed.c, this.walkBy(h, m, (d) => this.here(h, d) || d >= fixed.exit, (s) => full || !late(s.from))) + (full ? 0 : this.walkBy(h, m, undefined, (s) => late(s.from), fixed.price));
+    return Math.max(fixed.least, Math.max(fixed.c, this.stayed(h, m)) + (full ? 0 : this.walkBy(h, m, undefined, (s) => late(s.from), fixed.price)));
   }
+  late(h: Horse, m: string, from: string) { return from > m + "-01" && from >= h.override.get(m)!.walk!.exit; }
+  /** ما قُدّم قبل الخروج، كأن الخيل ما خرج. */
+  stayed(h: Horse, m: string) { const exit = h.override.get(m)!.walk!.exit; return this.walkBy(h, m, (d) => this.here(h, d) || d >= exit, (s) => h.policy !== "per_day" || !this.late(h, m, s.from)); }
+  /** إنهاء إيقاف مخصوم مبكر يرفع المحفوظ. */
+  resumed(h: Horse) { for (const [m, o] of h.override) if (o.walk) o.walk.c = Math.max(o.walk.c, this.stayed(h, m)); }
   walkBy(h: Horse, m: string, here = (d: string) => this.here(h, d), only = (_: { from: string }) => true, paid = 0) {
     const off = (d: string) => h.pauses.some((p) => p.rule === "deduct" && p.from <= d && d <= p.to);
     const used = h.spans.filter(only).map((s) => { let n = 0, x = 0; for (let d = m + "-01"; d <= lastDay(m); d = addDays(d, 1)) if (d >= s.from && (!s.until || d < s.until) && here(d)) { n++; if (off(d)) x++; } return { n, x, from: s.from, c: Math.max(0, (s.prices.filter((p) => p.m <= m).at(-1)?.c ?? 0) - paid) }; }).filter((x) => x.n);

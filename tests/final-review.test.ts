@@ -6,6 +6,7 @@ import { prepaidExit } from "../functions/src/prepaid-exit";
 import { visibleState } from "../functions/src/domain";
 import * as MS from "../functions/src/month-state";
 import { exitSessionsHint } from "../src/service-day";
+import { serviceStartPreview } from "../src/service-start-ui";
 
 const staff = { uid: "st", role: "employee", displayName: "سالم" };
 for (const billingPolicy of ["full_month", "per_day"])
@@ -184,4 +185,57 @@ test("نموذج الموظف في شهر فُتح لمالك الإسطبل: ي
   try { k.do("2027-01-03", "horse.checkout", { exitDate: "2026-12-20", exitReason: "customer_request" }, h, "10:00:00", staff); } catch (e) { server = (e as Error).message; }
   assert.ok(server);
   assert.equal(plain(exitSessionsHint(visibleState(k.s, staff as any), k.h(h), "2026-12-20", "2027-01-03T10:00:00Z", "employee")), plain(server));
+});
+test("إنهاء إيقاف مبكر بعد الرجوع ثم إيقاف الخدمة: يبقى 520 ولا تعود 100", () => {
+  const { k, h, out, service } = trained("n1", "2026-12-01", "2026-12-01"), id = k.s.services[0].id;
+  k.do("2026-12-02", "horse.service.pause", { serviceId: id, from: "2026-12-11", to: "2026-12-20", reason: "إصابة", feeRule: "deduct" }, h);
+  k.pay("2026-12-03", h, 3520); out("2026-12-11", "keep"); k.do("2026-12-16", "horse.restore", { entryDate: "2026-12-16" }, h);
+  k.do("2026-12-16", "horse.service.resume", { serviceId: id, pauseId: k.h(h).services[0].pauses[0].id }, h, "13:00:00"); assert.equal(service("2026-12-16"), 520);
+  k.pay("2026-12-17", h, 100); k.do("2026-12-22", "horse.services.save", { services: [] }, h);
+  assert.deepEqual([service("2026-12-22"), A.horseAccount(k.s, k.h(h), "2026-12-22").credit], [520, 0]);
+});
+test("إعادة اشتراك بسعر أعلى بعد الاحتفاظ: المعاينة 690، والمستحق الآن 620، والقادم 70", () => {
+  const { k, h, out } = trained("n2", "2026-12-01", "2026-12-01"), id = k.s.services[0].id;
+  k.pay("2026-12-02", h, 3100); out("2026-12-11", "keep"); k.do("2026-12-21", "horse.restore", { entryDate: "2026-12-21" }, h);
+  k.do("2026-12-22", "horse.services.save", { services: [] }, h);
+  assert.equal(serviceStartPreview(k.h(h), 930, "2026-12-25", "2026-12-23", id), 690);
+  k.do("2026-12-23", "horse.services.save", { services: [{ serviceId: id, price: 930, startDate: "2026-12-25" }] }, h, "11:00:00");
+  const items = A.horseAccount(k.s, k.h(h), "2026-12-23").items.filter((x: any) => x.kind === "service"), sum = (f: (x: any) => boolean) => items.filter(f).reduce((n: number, x: any) => n + x.amount, 0);
+  assert.deepEqual([sum((x) => x.dueDate <= "2026-12-23"), sum((x) => x.dueDate > "2026-12-23")], [620, 70]);
+});
+test("«الشهر كاملًا» وإيقاف بخصم وخروجان مع الاحتفاظ: التدريب يبقى 420", () => {
+  const k = new Sim("n3"), h = k.horse("2026-12-01", "برق", "fahd", { boardingFee: 3100, billingPolicy: "full_month" });
+  k.do("2026-12-01", "service.save", { kind: "horse", name: "تدريب", billing: "monthly", price: 620 }, undefined, "09:00:00"); const id = k.s.services[0].id;
+  k.do("2026-12-01", "horse.services.save", { services: [{ serviceId: id, price: 620, startDate: "2026-12-01" }] }, h, "11:00:00");
+  k.do("2026-12-02", "horse.service.pause", { serviceId: id, from: "2026-12-11", to: "2026-12-20", reason: "إصابة", feeRule: "deduct" }, h); k.pay("2026-12-03", h, 3520);
+  const out = (day: string) => k.do(day, "horse.checkout", { exitDate: day, exitReason: "customer_request", prepaidExit: "keep" }, h);
+  const due = (day: string) => { const x = A.horseAccount(k.s, k.h(h), day); return [x.charged, x.outstanding]; };
+  out("2026-12-11"); assert.deepEqual(due("2026-12-11"), [3520, 0]); k.do("2026-12-21", "horse.restore", { entryDate: "2026-12-21" }, h); assert.deepEqual(due("2026-12-21"), [3520, 0]);
+  out("2026-12-24"); assert.deepEqual(due("2026-12-24"), [3520, 0]);
+});
+// بعد التدريب 620 المحفوظ من 11، أُوقف 22 ويعود 25 بسعر 930: على الفترة الجديدة 7 × 10 = 70.
+const again = (tag: string) => {
+  const x = trained(tag, "2026-12-01", "2026-12-01"), id = x.k.s.services[0].id; x.k.pay("2026-12-02", x.h, 3720); x.out("2026-12-11", "keep");
+  x.k.do("2026-12-21", "horse.restore", { entryDate: "2026-12-21" }, x.h); x.k.do("2026-12-22", "horse.services.save", { services: [] }, x.h);
+  x.k.do("2026-12-23", "horse.services.save", { services: [{ serviceId: id, price: 930, startDate: "2026-12-25" }] }, x.h, "11:00:00");
+  return { ...x, id };
+};
+test("خروج ثانٍ قبل أن تبدأ الفترة الجديدة: يبقى 620 بلا فرقها", () => {
+  const { k, h, out, service } = again("p1"); assert.equal(service("2026-12-23"), 690);
+  if (prepaidExit(k.s, k.h(h), "2026-12-24", "2026-12-24")) out("2026-12-24", "keep"); else k.do("2026-12-24", "horse.checkout", { exitDate: "2026-12-24", exitReason: "customer_request" }, h);
+  assert.equal(service("2026-12-24"), 620);
+});
+test("إنهاء إيقاف «تبقى الرسوم كاملة» لا يثبّت فرق الفترة الجديدة: 620 + 3 × 10 = 650", () => {
+  const { k, h, id, service } = again("p2");
+  k.do("2026-12-25", "horse.service.pause", { serviceId: id, from: "2026-12-26", to: "2026-12-29", reason: "إصابة", feeRule: "full" }, h);
+  k.do("2026-12-27", "horse.service.resume", { serviceId: id, pauseId: k.h(h).services[0].pauses[0].id }, h); k.do("2026-12-28", "horse.services.save", { services: [] }, h);
+  assert.equal(service("2026-12-28"), 650);
+});
+test("إعادة اشتراك بعد إنهاء إيقاف مبكر: 520 + 70 = 590", () => {
+  const { k, h, out, service } = trained("p3", "2026-12-01", "2026-12-01"), id = k.s.services[0].id;
+  k.do("2026-12-02", "horse.service.pause", { serviceId: id, from: "2026-12-11", to: "2026-12-20", reason: "إصابة", feeRule: "deduct" }, h);
+  k.pay("2026-12-03", h, 3520); out("2026-12-11", "keep"); k.do("2026-12-16", "horse.restore", { entryDate: "2026-12-16" }, h);
+  k.do("2026-12-16", "horse.service.resume", { serviceId: id, pauseId: k.h(h).services[0].pauses[0].id }, h, "13:00:00");
+  k.do("2026-12-22", "horse.services.save", { services: [] }, h); assert.equal(service("2026-12-22"), 520);
+  k.do("2026-12-23", "horse.services.save", { services: [{ serviceId: id, price: 930, startDate: "2026-12-25" }] }, h, "11:00:00"); assert.equal(service("2026-12-23"), 590);
 });

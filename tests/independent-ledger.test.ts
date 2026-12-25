@@ -8,6 +8,7 @@ import { playRandom } from "./independent-ledger/random";
 import { playFeeding } from "./independent-ledger/feeding";
 import { playSessions } from "./independent-ledger/sessions";
 import { playDue } from "./independent-ledger/due";
+import { playKept, reached } from "./independent-ledger/kept";
 
 const FROM = Number(process.env.LEDGER_FROM || 1);
 async function run(few: number, play: (seed: number) => Outcome | Promise<Outcome>, least: number) {
@@ -18,6 +19,10 @@ async function run(few: number, play: (seed: number) => Outcome | Promise<Outcom
 }
 test("كل رقم في التقرير والبطاقات والكشوف والملفات = الدفتر المستقل، بأوامر عادية", async (t) => { t.diagnostic(await run(6, (seed) => playRandom(seed), 2000)); });
 test("ومع فتح أشهر وخروج ورجوع ونقل ملكية وتصحيح دفعات بكثرة", async (t) => { t.diagnostic(await run(8, (seed) => playRandom(seed, { heavy: true }), 2000)); });
+test("«لا يُسترد شيء» ثم رجوع وإيقاف وإعادة بسعر آخر وخروج ثانٍ في الشهر نفسه (D-147)", async (t) => {
+  t.diagnostic(await run(60, (seed) => playKept(seed), 10));
+  t.diagnostic(JSON.stringify(reached)); assert.ok(Math.min(...Object.values(reached)) > 0 || Number(process.env.LEDGER_SEEDS || 60) < 40, JSON.stringify(reached));
+});
 test("ومع إرجاع بداية الحسابات، وأوامر بعد منتصف الليل، وملف Excel المنزّل", async (t) => {
   t.diagnostic(await run(4, async (seed) => { night.on = seed % 2 === 0; try { return await playRandom(seed, { moveStart: true, heavy: true, files: 0.02 }); } finally { night.on = false; } }, 1500));
 });
