@@ -134,8 +134,8 @@ export function reverseFeedingPortions(s: State, horse: Row, dates: (day: string
 export function returnedByExit(s: Pick<State, "inventoryTransactions">, horse: Row) {
   const items = new Map<string, { name: string; unit: string; amount: number }>();
   for (const t of s.inventoryTransactions) {
-    // حركات الخروج الأخير وحده، بوقته نفسه: لا وجبة تخطّاها الفريق قبله، ولا ما عاد بخروج سابق جُرد بعده.
-    if (t.movementKind !== "feeding_correction" || t.horseId !== horse.id || !horse.exitDate || t.createdAt !== horse.exitRecordedAt) continue;
+    // حركات الخروج الأخير وحده، بمعرّف طلبه: لا وجبة تخطّاها الفريق قبله، ولا ما عاد بخروج سابق جُرد بعده.
+    if (t.movementKind !== "feeding_correction" || t.horseId !== horse.id || !horse.exitDate || !horse.exitRequestId || !String(t.id).startsWith(`feeding_reverse_${horse.exitRequestId}_`)) continue;
     const source = s.inventoryTransactions.find((x) => x.movementKind === "feeding" && t.reversalSources?.[0]?.startsWith(x.id + ":"));
     if (!source) continue;
     const item = items.get(t.mealTypeId) || { name: String(t.mealName || ""), unit: String(source.unit || ""), amount: 0 };

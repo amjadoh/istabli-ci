@@ -126,16 +126,17 @@ export function monthlyServiceCharge(h: Row, entry: Row, month: string, undatedF
       setOn: String(start?.startSetOn || ""), dated: !!start }])]
     .filter((x) => x.dated || !undatedFrom || month >= undatedFrom.slice(0, 7))
     .map((x) => ({ ...x, days: stay.filter((d) => d >= x.from && (!x.until || d < x.until)) })).filter((x) => x.days.length);
+  // إسطبلي (D-107، D-147): «لا يُسترد شيء» يُبقي الخدمة السارية يوم الخروج بمبلغها قبله (بخصم إيقافها)، ولو خرج يوم 1. خدمة أُوقفت قبله أو بدأت بعد رجوعه على حسابها.
+  const kept = ((h.accountCycles || []) as Row[]).find((c) => String(c.dueDate).slice(0, 7) === month && c.prepaidExit === "keep")?.keptServices?.[entry.serviceId] as KeptService | undefined;
+  if (kept && !spans.length) spans.push({ price: kept.price, from: "", until: "", setOn: "", dated: true, days: [] });
   const days = spans.reduce((n, x) => n + x.days.length, 0), price = spans.at(-1)?.price ?? current ?? 0, full = monthDaysOf(month);
   // إسطبلي (الجولة ٣٠، م٧-١): «تُخصم أيام الإيقاف» تطرح أيام الإيقاف من الأيام المحتسبة، بالهللة كـ«بعدد أيام الإقامة».
   const pausedIn = (list: typeof spans) => list.map((x) => pauseInMonth(entry, h, month, x.from, x.until))
     .reduce((n, p) => ({ days: n.days + p.days, deducted: n.deducted + p.deducted }), { days: 0, deducted: 0 });
-  // إسطبلي (D-107، D-147): «لا يُسترد شيء، ويُحتسب الشهر كاملًا» يشمل خدماته الشهرية كإيوائه. كانت تُحتسب بأيامها فيعود باقيها للمالك.
-  const kept = ((h.accountCycles || []) as Row[]).some((c) => String(c.dueDate).slice(0, 7) === month && c.prepaidExit === "keep");
   const chargeOf = (list: typeof spans) => {
     let paused = pausedIn(list), amount = 0;
     const served = list.reduce((n, x) => n + x.days.length, 0);
-    if (boardingTerms(h, month).policy === "per_day" && !kept) {
+    if (boardingTerms(h, month).policy === "per_day") {
       for (const each of new Set(list.map((x) => x.price))) {
         const same = list.filter((x) => x.price === each);
         amount += monthlyServiceCents(cents(each), full, same.reduce((n, x) => n + x.days.length, 0), true, pausedIn(same).deducted);
@@ -148,7 +149,7 @@ export function monthlyServiceCharge(h: Row, entry: Row, month: string, undatedF
     }
     return { paused, cents: amount };
   };
-  const { paused, cents: amount } = chargeOf(spans);
+  const { paused, cents: amount } = kept ? { paused: { days: kept.days, deducted: kept.deducted }, cents: kept.cents } : chargeOf(spans);
   // إسطبلي (D-129): نصيب كل فترة من مبلغ الشهر: الأولى بما كان عليها لو لم ترجع الخدمة، وكل فترة بعدها بما أضافته. المجموع هو الشهر نفسه بالهللة.
   let counted = 0;
   const parts = spans.map((x, i) => {
@@ -158,6 +159,17 @@ export function monthlyServiceCharge(h: Row, entry: Row, month: string, undatedF
     return part;
   });
   return { price, days, spans, paused, cents: amount, parts };
+}
+/** مبلغ خدمة شهرية محفوظ على دورة شهر الخروج مع «لا يُسترد شيء». */
+export type KeptService = { price: number; cents: number; days: number; deducted: number };
+/** الخدمات الشهرية السارية يوم الخروج بمبالغها قبله (`h` الخيل قبل الإخراج). */
+export function servicesKeptAt(h: Row, exit: string, undatedFrom = billingStartDay(h)): Record<string, KeptService> {
+  const month = exit.slice(0, 7), out: Record<string, KeptService> = {};
+  for (const entry of ((h.services || []) as Row[]).filter((x) => x.billing === "monthly" && x.history?.length)) {
+    const { spans, price, cents: value, paused } = monthlyServiceCharge(h, entry, month, undatedFrom);
+    if (spans.some((x) => (x.from <= month + "-01" || x.from < exit) && (!x.until || x.until > exit))) out[entry.serviceId] = { price, cents: value, ...paused };
+  }
+  return out;
 }
 export const SERVICE_START_INVALID = "حدد تاريخ بدء الخدمة";
 export const SERVICE_START_BEFORE_ENTRY = "تاريخ بدء الخدمة يسبق دخول الخيل إلى الإسطبل";

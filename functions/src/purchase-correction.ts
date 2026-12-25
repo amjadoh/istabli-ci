@@ -1,6 +1,6 @@
 // إسطبلي (العطل 28، D-131): المتوفر بعد تصحيح عملية شراء، دالة واحدة للخادم ولمعاينة النموذج. كانت المعاينة تجمع الكمية المصححة على المتوفر دون أن تطرح
 // الأصلية: 20 إلى 18 والمتوفر 97 تعرض 115 بدل 95.
-import type { Row, State } from "./domain";
+import { money, type Row, type State } from "./domain";
 import { purchasePeriod } from "./dates";
 import { stockPrecision } from "./feeding";
 
@@ -50,11 +50,15 @@ export function foldSettlements(s: State, purchase: Row, period: string, by: { u
 export const latestBill = (s: Pick<State, "inventoryTransactions">, mealId: string, month = "9999-12") => s.inventoryTransactions
   .filter((t) => t.movementKind === "purchase" && t.mealTypeId === mealId && purchasePeriod(t.paidAt) <= month)
   .sort((a, b) => String(a.paidAt).localeCompare(String(b.paidAt)) || String(a.createdAt).localeCompare(String(b.createdAt))).at(-1);
-/** سعر الوحدة في آخر شراء للصنف حتى نهاية الشهر، بما يُحتسب من فاتورته في شهرها (undefined إن لم يُشترَ). سعر الشهر المفتوح للتعديل منه: لا يغيّره شراء شهر بعده، ولا تصحيح سُوّي في شهر بعده. */
+/** سعر الوحدة في آخر شراء للصنف حتى نهاية الشهر، بما يُحتسب من فاتورته في شهرها (undefined إن لم يُشترَ). سعر الشهر المفتوح للتعديل منه: لا يغيّره شراء شهر بعده، ولا تصحيح سُوّي في شهر بعده؛ وتسوية شهره أو ما قبله تدخل فيه. */
 export function purchasePriceAt(s: Pick<State, "inventoryTransactions" | "expenses">, mealId: string, month: string) {
   const bill = latestBill(s, mealId, month);
   const expense = bill && s.expenses.find((e) => e.stockTransactionId === bill.id && !e.purchaseAdjustment);
-  const total = Number(expense?.cost ?? bill?.total), amount = Number(expense?.quantity ?? bill?.amount);
+  // التصحيحات السارية في الشهر: ما دخل الفاتورة نفسها، وما سُوّي حتى نهايته. السعر كما حُفظ يوم التصحيح، فلا يغيّره فتح الشهر وإقفاله.
+  const fixes = bill ? s.inventoryTransactions.filter((t) => t.movementKind === "purchase_correction" && t.originalPurchaseId === bill.id && (!t.closedPeriodSettlement || String(t.settlementPeriod) <= month))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))) : [];
+  const total = money(Number(expense?.cost ?? bill?.total) + fixes.filter((t) => t.closedPeriodSettlement).reduce((n, t) => n + Number(t.cashDelta || 0), 0));
+  const amount = Number(fixes.at(-1)?.correctedQuantity ?? expense?.quantity ?? bill?.amount);
   return amount > 0 && total > 0 ? Number((total / amount).toFixed(8)) : undefined;
 }
 /** `original` عملية الشراء الأصلية، و`amount` كميتها الصحيحة. جرد فعلي بعد الشراء يغلب: المتوفر يبقى كما جُرد. */
