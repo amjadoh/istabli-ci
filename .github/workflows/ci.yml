@@ -1,0 +1,33 @@
+name: CI
+# يشتغل على main وفروع الوكلاء. خطوة "Checks" هي اللي يقراها المنظّم.
+# أربعة أجزاء متوازية (scripts/test-all.mjs --part)، وكل جزء يكمل بعد الفشل ويطلع قائمة الإخفاقات كاملة.
+on:
+  push:
+    branches: [main, 'agent/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [logic, server, ui, app]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checks
+        run: npm ci --ignore-scripts && npm test -- --part=${{ matrix.part }}
+  # الدفتر المستقل (D-138): تسلسلات عشوائية جديدة مع كل تشغيل، فوق القليلة الثابتة في جزء logic. رسالة الفشل فيها رقم البذرة:
+  # LEDGER_FROM=<البذرة> LEDGER_SEEDS=1 npx tsx --test tests/independent-ledger.test.ts
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LEDGER_SEEDS: 60
+      LEDGER_FROM: ${{ github.run_number }}000
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ledger
+        run: npm ci --ignore-scripts && npx tsx --test --test-concurrency=2 tests/independent-ledger.test.ts
