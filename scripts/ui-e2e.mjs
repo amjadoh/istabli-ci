@@ -241,8 +241,7 @@ async function tab(page, label) {
   await assertReadable(page, label);
 }
 async function openMenu(page) {
-  // إسطبلي: للدليل رأس مستقل، ومنه يعود العضو إلى إسطبله.
-  if (new URL(page.url()).pathname === "/stables") await button(page.locator("header"), "حسابي").click();
+  // سرج (D-144): للدليل نفس رأس الصفحات، فقائمة الحساب تُفتح منه مباشرة.
   const menu = page.getByRole("navigation", { name: "المزيد وخيارات الحساب" });
   if (!(await menu.isVisible())) await page.getByRole("button", { name: /افتح المزيد$/ }).click();
   await menu.waitFor();
@@ -433,7 +432,7 @@ async function sweep(s) {
         await dialog.waitFor({ state: "hidden" });
       }
       // إسطبلي: نعود من الدليل كي يبدأ الفحص التالي داخل الإسطبل.
-      if (label === "دليل الإسطبلات") await button(page.locator("header"), "حسابي").click();
+      if (label === "دليل الإسطبلات") await page.locator(".bottom-nav button").first().click();
       if (expected.tour) {
         await page.locator(".tour-skip").click();
         await page.locator(".tour-skip").waitFor({ state: "hidden" });

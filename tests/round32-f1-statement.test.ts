@@ -64,7 +64,9 @@ test("A-21 (الصف 60): صافي الخيل «فائض / عجز {المبلغ}
   assert.match(plain(horseNetText(250)), /^فائض 250\.00\s?ر\.س$/u);
   assert.match(plain(horseNetText(-300)), /^عجز 300\.00\s?ر\.س$/u);
   const panel = readFileSync("src/finance-ui.tsx", "utf8");
-  assert.match(panel, /<b>\{netWords\(result, \(\) => ""\)\.trim\(\)\}\{netState\(result\) !== "balanced" && <> <Amount value=\{Math\.abs\(result\)\} \/><\/>\}<\/b>/);
+  // سرج (T-141): الكلمة بجانب الاسم والرقم وحده الكبير، و«توازن» بلا مبلغ.
+  assert.match(panel, /<i className="sj-net" data-net=\{netState\(result\)\}>\{netWords\(result, \(\) => ""\)\.trim\(\)\}<\/i>/);
+  assert.match(panel, /<b>\{netState\(result\) === "balanced" \? netWords\(result, \(\) => ""\)\.trim\(\) : <Amount value=\{Math\.abs\(result\)\} \/>\}<\/b>/);
   assert.match(app, /`\$\{FINANCE\.result\} \$\{horseNetText\(f\.margin\)\}`/);
   assert.doesNotMatch(app, /message\("AppText13"/);
 });

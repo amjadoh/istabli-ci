@@ -49,7 +49,8 @@ test("الشعار أول عنصر في رأس التطبيق ورأس الصف�
   // أول ما في الرأس .brand، وأول ما فيه الرابط؛ الداخل إلى أول تبويب في شريطه بالدالة نفسها التي يستعملها الشريط (openPage).
   assert.match(header, /^      <header>\r?\n\s*<div className="brand">\r?\n(?:\s*\{\/\*[\s\S]*?\*\/\}\r?\n)?\s*<BrandHomeLink onHome=\{a \? \(\) => openPage\(homeTab\(a\.role\)\) : undefined\} \/>/);
   // إسطبلي (D-135، أمجد ٢٤ ديسمبر): لا شيء بجانب الشعار؛ الإسطبل المفتوح في الطرف الثاني (tests/d135-two-logos.test.ts).
-  assert.match(header, /<BrandHomeLink [^\n]*\/>\r?\n\s*<\/div>\r?\n\s*\{a \? \(\r?\n\s*<div className="header-actions">/);
+  assert.match(header, /<BrandHomeLink [^\n]*\/>\r?\n\s*<\/div>\r?\n\s*\{a \? \(\r?\n\s*accountBar\r?\n/);
+  assert.match(app, /const accountBar = a && \(\r?\n\s*<div className="header-actions">/, "سرج: نفس طرف الرأس في التطبيق والصفحات العامة");
   assert.doesNotMatch(header, /<small>|BRAND\.latinName/, "سطر STABLY تحت الاسم");
   assert.match(app, /const openPage = \(page: string\) => \{/);
   assert.match(app, /onOpen=\{openPage\}/, "الشريط يفتح صفحاته بـ openPage");

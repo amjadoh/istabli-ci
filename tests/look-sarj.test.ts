@@ -42,7 +42,13 @@ test("سرج: ألسنة المالية بترتيبها، والتقارير ل
 });
 test("سرج: الدليل وحسابي تبويبان، فلهما رأس الصفحات بصورة وعنوان (D-144)", () => {
   const layers = readFileSync("src/layers-ui.tsx", "utf8");
-  assert.match(layers, /page=\{route\.name === "stables" \? "directory" : undefined\}/);
+  assert.match(layers, /page=\{route\.name === "stables" \? "directory" : route\.name === "platform" \? "platform" : undefined\}/);
+  // من فتح إسطبله: نفس الجرس والإسطبل وقائمته في الدليل، و«الرئيسية» لمن ليس له شريط صفحات وحده.
+  assert.match(layers, /\{!isTab && <BackLink to="\/" label=\{t\("home"\)\} \/>\}/);
+  assert.match(layers, /: account \? account : session\.signedIn \? \(/);
+  const app = readFileSync("src/App.tsx", "utf8");
+  assert.match(app, /account=\{route\.name !== "platform" && accountBar\} accountMenu=\{route\.name !== "platform" && accountMenu\}/);
+  assert.match(app, /const leaveLayer = \(\) => \{ if \(a && route\.name !== "home"\) openPage\(homeTab\(a\.role\)\); \};/);
   assert.match(layers, /<div className="section-heading"><div>\s*<p className="eyebrow">[^\n]*\s*<h1 className="is-long">\{t\("stableDirectory"\)\}<\/h1>/);
   for (const page of ["directory", "more"]) assert.match(css, new RegExp(`\\.content\\[data-page="${page}"\\]\\{--sj-photo:url`));
 });

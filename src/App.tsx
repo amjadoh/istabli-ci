@@ -2093,6 +2093,58 @@ function AppScreens() {
       />
     </label>
   );
+  // سرج (T-141، D-144): الدليل صفحة كاملة مثل الباقي: نفس الجرس والإسطبل وقائمته. ونوافذ القائمة تُرسم داخل الإسطبل، فيُرجع إليه قبل فتحها.
+  const leaveLayer = () => { if (a && route.name !== "home") openPage(homeTab(a.role)); };
+  const menuGo = (page: string) => { if (route.name === "home") go(page); else openPage(page); };
+  const accountBar = a && (
+          <div className="header-actions">
+            <button
+              className="icon-button"
+              aria-label={message(notifications.unread > 0 ? "alertsUnread" : "alerts")}
+              onClick={() => menuGo("notifications")}
+            >
+              <Bell size={21} />
+              {/* إسطبلي (الجولة ٣٢، A-24، الصف 186): نقطة الجديد لكل عضو تصله الإشعارات، لا للفريق وحده. */}
+              {notifications.unread > 0 && <i />}
+            </button>
+            <StableButton name={stableName} logo={card?.logo || ""} ready={cardReady} member={a.displayName} membership={ownMembership}
+              open={accountMenuOpen} onToggle={() => setAccountMenuOpen(!accountMenuOpen)} />
+          </div>
+  );
+  const accountMenu = accountMenuOpen && a && (
+        <>
+          <button
+            className="account-menu-backdrop"
+            aria-label={message("closeAccountMenu")}
+            onClick={() => setAccountMenuOpen(false)}
+          />
+          <nav className="account-popover" aria-label={message("moreAccountOptions")}>
+            <div className="account-menu-profile"><span className="account-profile-avatar">{a.photoURL ? <img src={a.photoURL} alt="" referrerPolicy="no-referrer"/> : a.displayName.charAt(0)}</span><div><strong><bdi dir="auto">{a.displayName}</bdi></strong><small>{ownMembership}</small></div><button className="account-close" aria-label={message("closeMenu")} onClick={()=>setAccountMenuOpen(false)}><X size={18}/></button></div>
+            {canPreview(rawActor, isPlatformAdmin) && (previewing /* مؤقت: تبديل المستخدم */
+              ? <button onClick={()=>{leaveLayer();switchUser(null);}}><Users size={18}/><span>{message("backToMyAccount")}</span><ChevronLeft size={16}/></button>
+              : <button onClick={()=>{leaveLayer();setAccountMenuOpen(false);setDetail({title:message("switchUser"),content:<PreviewSwitcher state={rawState} role={ownType} current={preview} onPick={switchUser} onBack={()=>switchUser(null)}/>});}}><Users size={18}/><span>{message("switchUserTemporarily")}</span><ChevronLeft size={16}/></button>)}
+            {isStaff && <h3>{message("stableManagement")}</h3>}
+            {isStaff && <button onClick={()=>menuGo("owners")}><Users size={18}/><span>{message("owners")}</span><ChevronLeft size={16}/></button>}
+            {isStaff && <button onClick={()=>menuGo("requests")}><ClipboardList size={18}/><span>{message("requests2")}</span><ChevronLeft size={16}/></button>}
+            {seesMembers && <button onClick={()=>menuGo("members")}><Users size={18}/><span>{message("members")}</span><ChevronLeft size={16}/></button>}
+            {/* إسطبلي (العطل 13): لا «سجل العمليات» للزائر: القواعد لا تسمح له بقراءته فكان فارغًا دائمًا، وعملياته كلها في «حجوزاتي» و«طلباتي». */}
+            {showsActivityLog(a.role) && can("activityLog") && <button onClick={()=>menuGo("activity")}><History size={18}/><span>{message("activityLog")}</span><ChevronLeft size={16}/></button>}
+            <h3>{message("contact")}</h3>
+            {can("messages") && !previewing && <button onClick={()=>menuGo("notifications")}><Send size={18}/><span>{message("notifyMembers")}</span><ChevronLeft size={16}/></button>}
+            <button onClick={()=>menuGo("notifications")}><Bell size={18}/><span>{message("notifications")}</span><ChevronLeft size={16}/></button>
+            {can("messages") && <button onClick={()=>{leaveLayer();setAccountMenuOpen(false);setFeedbackOpen(true);}}><MessageSquareText size={18}/><span>{message("reportsInbox")}</span><ChevronLeft size={16}/></button>}
+            {!previewing && <button onClick={()=>{leaveLayer();setAccountMenuOpen(false);setReportOpen(true);}}><Flag size={18}/><span>{message("sendAReport")}</span><ChevronLeft size={16}/></button>}
+            <h3>{message("accountAndHelp")}</h3>
+            <button onClick={()=>menuGo("more")}><SlidersHorizontal size={18}/><span>{message("accountDetailsAndSettings")}</span><ChevronLeft size={16}/></button>
+            {stables.list.length > 1 && !previewing && <button onClick={()=>{leaveLayer();setAccountMenuOpen(false);selectStable(null);}}><Repeat size={18}/><span>{message("switchStable")}</span><ChevronLeft size={16}/></button>}
+            <button onClick={()=>{leaveLayer();setAccountMenuOpen(false);setHelpOpen(true);}}><BookOpen size={18}/><span>{message("help")}</span><ChevronLeft size={16}/></button>
+            <button onClick={()=>{leaveLayer();startTour();}}><Compass size={18}/><span>{message("appTour")}</span><ChevronLeft size={16}/></button>
+            <button onClick={()=>{setAccountMenuOpen(false);navigate("/stables");}}><MapPin size={18}/><span>{message("stableDirectory")}</span><ChevronLeft size={16}/></button>
+            <p className="session-note"><ShieldCheck size={16}/>{message("signInSessionSaved")} {countPhrase(7, "day", true)}</p>
+            <button onClick={()=>{leaveLayer();void logout();}}><LogOut size={18}/><span>{message("signOut")}</span><ChevronLeft size={16}/></button>
+          </nav>
+        </>
+  );
   // إسطبلي (المرحلة ٣): مسارات ما قبل الدخول تُعرض لأي أحد (دليل الإسطبلات بلا تسجيل دخول)،
   // ولا تنتظر فتح إسطبل. لا تُعرض فيها أي بيانات داخلية.
   // إسطبلي: حساب لم يؤكَّد بريده يقف هنا في كل المسارات: لا إسطبل يُفتح ولا طلب يذهب للخادم قبل التأكيد.
@@ -2102,6 +2154,7 @@ function AppScreens() {
       route={route} navigation={route.name === "platform" ? undefined : navigation} site={site} mobile={siteMobile}
       onHome={a ? () => openPage(homeTab(a.role)) : undefined}
       onAccount={a && route.name !== "platform" ? () => openPage("more") : undefined}
+      account={route.name !== "platform" && accountBar} accountMenu={route.name !== "platform" && accountMenu}
       theme={theme}
       session={{ uid: stables.uid || "", email: stables.email, signedIn: !!stables.uid && authPhase !== "signed-out", restoring: authPhase === "restoring" && !stables.uid, stables: stables.list, membershipsReady: stables.membershipsReady === true, current:stables.current, disabledStableIds: stables.disabledStableIds }}
       platform={<PlatformAdmin key={stables.uid} email={stables.email} uid={stables.uid || ""} onLogout={() => void logout().then(() => navigate("/", true))} onStables={isPlatformAdmin && stables.list.length ? () => { startIntent.set(""); setStableViewUid(stables.uid!); selectStable(null); navigate("/"); } : undefined} />}
@@ -2163,19 +2216,7 @@ function AppScreens() {
           <BrandHomeLink onHome={a ? () => openPage(homeTab(a.role)) : undefined} />
         </div>
         {a ? (
-          <div className="header-actions">
-            <button
-              className="icon-button"
-              aria-label={message(notifications.unread > 0 ? "alertsUnread" : "alerts")}
-              onClick={() => go("notifications")}
-            >
-              <Bell size={21} />
-              {/* إسطبلي (الجولة ٣٢، A-24، الصف 186): نقطة الجديد لكل عضو تصله الإشعارات، لا للفريق وحده. */}
-              {notifications.unread > 0 && <i />}
-            </button>
-            <StableButton name={stableName} logo={card?.logo || ""} ready={cardReady} member={a.displayName} membership={ownMembership}
-              open={accountMenuOpen} onToggle={() => setAccountMenuOpen(!accountMenuOpen)} />
-          </div>
+          accountBar
         ) : authPhase==="signed-out" ? (site ? (
           // إسطبلي: في المتصفح قبل الدخول رأس موقع: روابط، مفتاح اللغة، الدخول، ودعوة واحدة؛ وعلى الجوال زر ☰ يفتحها في قائمة.
           <SiteBar current="home" mobile={siteMobile} onLogin={() => { startIntent.set(""); setLoginRegister(false); setLoginOpen(true); }} onStart={() => { startIntent.set("stable"); setLoginRegister(true); setLoginOpen(true); }} />
@@ -2185,40 +2226,7 @@ function AppScreens() {
           </button>
         )) : <span className="muted small">{message("restoreAccount")}</span>}
       </header>
-      {accountMenuOpen && a && (
-        <>
-          <button
-            className="account-menu-backdrop"
-            aria-label={message("closeAccountMenu")}
-            onClick={() => setAccountMenuOpen(false)}
-          />
-          <nav className="account-popover" aria-label={message("moreAccountOptions")}>
-            <div className="account-menu-profile"><span className="account-profile-avatar">{a.photoURL ? <img src={a.photoURL} alt="" referrerPolicy="no-referrer"/> : a.displayName.charAt(0)}</span><div><strong><bdi dir="auto">{a.displayName}</bdi></strong><small>{ownMembership}</small></div><button className="account-close" aria-label={message("closeMenu")} onClick={()=>setAccountMenuOpen(false)}><X size={18}/></button></div>
-            {canPreview(rawActor, isPlatformAdmin) && (previewing /* مؤقت: تبديل المستخدم */
-              ? <button onClick={()=>switchUser(null)}><Users size={18}/><span>{message("backToMyAccount")}</span><ChevronLeft size={16}/></button>
-              : <button onClick={()=>{setAccountMenuOpen(false);setDetail({title:message("switchUser"),content:<PreviewSwitcher state={rawState} role={ownType} current={preview} onPick={switchUser} onBack={()=>switchUser(null)}/>});}}><Users size={18}/><span>{message("switchUserTemporarily")}</span><ChevronLeft size={16}/></button>)}
-            {isStaff && <h3>{message("stableManagement")}</h3>}
-            {isStaff && <button onClick={()=>go("owners")}><Users size={18}/><span>{message("owners")}</span><ChevronLeft size={16}/></button>}
-            {isStaff && <button onClick={()=>go("requests")}><ClipboardList size={18}/><span>{message("requests2")}</span><ChevronLeft size={16}/></button>}
-            {seesMembers && <button onClick={()=>go("members")}><Users size={18}/><span>{message("members")}</span><ChevronLeft size={16}/></button>}
-            {/* إسطبلي (العطل 13): لا «سجل العمليات» للزائر: القواعد لا تسمح له بقراءته فكان فارغًا دائمًا، وعملياته كلها في «حجوزاتي» و«طلباتي». */}
-            {showsActivityLog(a.role) && can("activityLog") && <button onClick={()=>go("activity")}><History size={18}/><span>{message("activityLog")}</span><ChevronLeft size={16}/></button>}
-            <h3>{message("contact")}</h3>
-            {can("messages") && !previewing && <button onClick={()=>go("notifications")}><Send size={18}/><span>{message("notifyMembers")}</span><ChevronLeft size={16}/></button>}
-            <button onClick={()=>go("notifications")}><Bell size={18}/><span>{message("notifications")}</span><ChevronLeft size={16}/></button>
-            {can("messages") && <button onClick={()=>{setAccountMenuOpen(false);setFeedbackOpen(true);}}><MessageSquareText size={18}/><span>{message("reportsInbox")}</span><ChevronLeft size={16}/></button>}
-            {!previewing && <button onClick={()=>{setAccountMenuOpen(false);setReportOpen(true);}}><Flag size={18}/><span>{message("sendAReport")}</span><ChevronLeft size={16}/></button>}
-            <h3>{message("accountAndHelp")}</h3>
-            <button onClick={()=>go("more")}><SlidersHorizontal size={18}/><span>{message("accountDetailsAndSettings")}</span><ChevronLeft size={16}/></button>
-            {stables.list.length > 1 && !previewing && <button onClick={()=>{setAccountMenuOpen(false);selectStable(null);}}><Repeat size={18}/><span>{message("switchStable")}</span><ChevronLeft size={16}/></button>}
-            <button onClick={()=>{setAccountMenuOpen(false);setHelpOpen(true);}}><BookOpen size={18}/><span>{message("help")}</span><ChevronLeft size={16}/></button>
-            <button onClick={startTour}><Compass size={18}/><span>{message("appTour")}</span><ChevronLeft size={16}/></button>
-            <button onClick={()=>{setAccountMenuOpen(false);navigate("/stables");}}><MapPin size={18}/><span>{message("stableDirectory")}</span><ChevronLeft size={16}/></button>
-            <p className="session-note"><ShieldCheck size={16}/>{message("signInSessionSaved")} {countPhrase(7, "day", true)}</p>
-            <button onClick={()=>void logout()}><LogOut size={18}/><span>{message("signOut")}</span><ChevronLeft size={16}/></button>
-          </nav>
-        </>
-      )}
+      {accountMenu}
       {previewing && preview && <PreviewBanner target={preview} onBack={() => switchUser(null)} />}
       <main ref={mainRef} onFocusCapture={pageField("touched")} onInputCapture={pageField("changed")} onChangeCapture={pageField("changed")}>
         {!a && authPhase!=="signed-out" ? (
@@ -3236,7 +3244,7 @@ function AppScreens() {
               </>
             )}
             {tab === "controls" && isAdmin && can("membersManage") && !previewing && a.dataReady && <>
-              <h1>{titles.controls}</h1>
+              {heading("")}
               <MemberControls key={stables.current} heading={false} viewer={isPrimaryAdmin ? "primary" : "deputy"} source={stableControlsSource} />
             </>}
             {tab === "activity" && showsActivityLog(a.role) && can("activityLog") && (
@@ -3331,7 +3339,7 @@ function AppScreens() {
                     onClick={startTour}
                   />
                   <LegalLinks />
-                  {!previewing && <button className="button outline" onClick={() => navigate("/delete-account")}>{message("deleteAccount")}</button>}
+                  {!previewing && <button className="button outline sj-danger" onClick={() => navigate("/delete-account")}>{message("deleteAccount")}</button>}
                   {showsActivityLog(a.role) && can("activityLog") && <MenuLink
                     icon={<History />}
                     label={message("activityLog")}

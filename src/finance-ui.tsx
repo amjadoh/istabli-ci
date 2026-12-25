@@ -195,9 +195,10 @@ export function HorseFinancialPanel({
         </div>
         {!f.privateHorse && (
           <div className={`hc-tile hc-result ${result < 0 ? "negative" : ""}`} data-figure="result">
-            <small>{FINANCE.result}</small>
-            {/* إسطبلي (الجولة ٣٢، A-21، الصف 60): «فائض / عجز {المبلغ}» و«توازن» بلا مبلغ، لا رقم خام. */}
-            <b>{netWords(result, () => "").trim()}{netState(result) !== "balanced" && <> <Amount value={Math.abs(result)} /></>}</b>
+            {/* إسطبلي (الجولة ٣٢، A-21، الصف 60): «فائض / عجز {المبلغ}» و«توازن» بلا مبلغ، لا رقم خام.
+                سرج (T-141): الكلمة صغيرة بلون حالتها بجانب الاسم، والرقم وحده الكبير. */}
+            <small>{FINANCE.result}{netState(result) !== "balanced" && <> <i className="sj-net" data-net={netState(result)}>{netWords(result, () => "").trim()}</i></>}</small>
+            <b>{netState(result) === "balanced" ? netWords(result, () => "").trim() : <Amount value={Math.abs(result)} />}</b>
           </div>
         )}
       </div>

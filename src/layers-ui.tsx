@@ -126,7 +126,7 @@ export const openMyAccount = (page: { getElementById: (id: string) => { scrollIn
   if (own) own.scrollIntoView({ behavior: "smooth", block: "start" }); else navigate("/");
 };
 /** إطار شاشات ما قبل الدخول: رأس بهوية إسطبلي وزر الدخول أو الحساب. */
-function LayerShell({ theme, session, onLogin, onStart, children, navigation, site = "", mobile = false, onHome, onAccount, page }: { navigation?:ReactNode; /** إسطبلي (D-144): الصفحة التي هي تبويب في الشريط (الدليل): لها رأس الصفحات بالصورة والعنوان. */ page?: string; theme: string; session: LayerSession; onLogin: () => void; onStart: () => void; children: ReactNode; site?: string | null; mobile?: boolean; onHome?: () => void; onAccount?: () => void }) {
+function LayerShell({ theme, session, onLogin, onStart, children, navigation, site = "", mobile = false, onHome, onAccount, account, accountMenu, page }: { /** سرج (D-144): جرس العضو وإسطبله وقائمته كرأس التطبيق؛ من لم يفتح إسطبلًا يبقى له «حسابي». */ account?: ReactNode; accountMenu?: ReactNode; navigation?:ReactNode; /** إسطبلي (D-144): الصفحة التي هي تبويب في الشريط (الدليل): لها رأس الصفحات بالصورة والعنوان. */ page?: string; theme: string; session: LayerSession; onLogin: () => void; onStart: () => void; children: ReactNode; site?: string | null; mobile?: boolean; onHome?: () => void; onAccount?: () => void }) {
   // إسطبلي: site ليس null في المتصفح قبل الدخول فقط (الموقع): روابط الرأس أو قائمة ☰ على الجوال، والتذييل الغني في آخر كل صفحة عامة.
   // التطبيق الأصلي وما بعد الدخول كما هما.
   const visitor = site !== null && !session.signedIn && !session.restoring;
@@ -141,12 +141,13 @@ function LayerShell({ theme, session, onLogin, onStart, children, navigation, si
               الزائر إلى ‎/‎ كرابط «الرئيسية» في الموقع، والداخل إلى أول تبويب في شريطه (onHome من App). اسمه للقارئ الصوتي في aria-label. */}
           <BrandHomeLink onHome={session.signedIn ? onHome : undefined} />
         </div>
-        {visitor ? <SiteBar current={site || ""} mobile={mobile} onLogin={onLogin} onStart={onStart} /> : session.signedIn ? (
+        {visitor ? <SiteBar current={site || ""} mobile={mobile} onLogin={onLogin} onStart={onStart} /> : account ? account : session.signedIn ? (
           <button type="button" className="header-login" onClick={() => (onAccount || openMyAccount)()}>{t("myAccount")} <ChevronLeft size={16} /></button>
         ) : session.restoring ? null : (
           <button type="button" className="header-login" onClick={onLogin}>{t("signIn2")}</button>
         )}
       </header>
+      {accountMenu}
       <main><div className="content layer" data-page={page}>{children}</div>{visitor && <SiteFooter mobile={mobile} />}</main>
       {navigation}
     </div>
@@ -190,7 +191,7 @@ const directoryFilters = {service:"",openOnly:false};
 const directoryMemory: { city: string; typed: string; search: string; items: PublicStable[] | null; next: unknown | null; scroll: number } =
   { city: "", typed: "", search: "", items: null, next: null, scroll: 0 };
 /** دليل الإسطبلات: الصفحة المشتركة بين الإسطبلات. تُتصفح بلا تسجيل دخول، وبصفحات محدودة. */
-function Directory({ onReport, onStart, memberships=[], current }: { onReport: () => void; /** «سجّل إسطبلك»: نافذة الدخول بنية «إسطبل». */ onStart: () => void; memberships?:StableMembership[]; current?:string|null }) {
+function Directory({ onReport, onStart, memberships=[], current, isTab = false }: { /** سرج (T-141): الدليل تبويب في شريط هذا المستخدم، فلا يحتاج «الرئيسية» ليرجع. */ isTab?: boolean; onReport: () => void; /** «سجّل إسطبلك»: نافذة الدخول بنية «إسطبل». */ onStart: () => void; memberships?:StableMembership[]; current?:string|null }) {
   const restored = useRef(directoryMemory.items !== null);
   const [typed, setTyped] = useState(directoryMemory.typed), [search, setSearch] = useState(directoryMemory.search);
   const [items, setItems] = useState<PublicStable[] | null>(directoryMemory.items), [next, setNext] = useState<unknown | null>(directoryMemory.next);
@@ -245,7 +246,7 @@ function Directory({ onReport, onStart, memberships=[], current }: { onReport: (
   };
   return (
     <>
-      <BackLink to="/" label={t("home")} />
+      {!isTab && <BackLink to="/" label={t("home")} />}
       <div className="section-heading"><div>
         <p className="eyebrow"><bdi dir="auto">{BRAND.name}</bdi></p>
         <h1 className="is-long">{t("stableDirectory")}</h1>
@@ -667,7 +668,7 @@ function DeleteAccountPage({ session, login }: { session: LayerSession; login: (
   </section>;
 }
 
-export function LayerRoutes({ route, theme, session, platform, navigation, site = false, mobile = false, onHome, onAccount }: { navigation?:ReactNode; route: Exclude<Route, { name: "home" }>; theme: string; session: LayerSession; platform: ReactNode; /** الموقع العام في المتصفح قبل الدخول (عريضًا أو جوالًا). */ site?: boolean; /** موقع الجوال (قائمة ☰). */ mobile?: boolean; /** الداخل: شعار الرأس يفتح أول تبويب في شريطه. */ onHome?: () => void; /** الداخل وإسطبله مفتوح: «حسابي» في الرأس يفتح صفحته. */ onAccount?: () => void }) {
+export function LayerRoutes({ route, theme, session, platform, navigation, site = false, mobile = false, onHome, onAccount, account, accountMenu }: { account?: ReactNode; accountMenu?: ReactNode; navigation?:ReactNode; route: Exclude<Route, { name: "home" }>; theme: string; session: LayerSession; platform: ReactNode; /** الموقع العام في المتصفح قبل الدخول (عريضًا أو جوالًا). */ site?: boolean; /** موقع الجوال (قائمة ☰). */ mobile?: boolean; /** الداخل: شعار الرأس يفتح أول تبويب في شريطه. */ onHome?: () => void; /** الداخل وإسطبله مفتوح: «حسابي» في الرأس يفتح صفحته. */ onAccount?: () => void }) {
   const [reportAt, setReportAt] = useState<string>(() => history.state?.reportAt || "");
   const [loginReason, setLoginReason] = useState<string | null>(null);
   // إسطبلي (الجولة ٣٣ الإصلاح، D-02): نافذة الدخول تفتح «إنشاء حساب جديد» من «سجّل إسطبلك» وحده.
@@ -695,10 +696,10 @@ export function LayerRoutes({ route, theme, session, platform, navigation, site 
     if (!signedIn) { pending.current = null; closeReport(); startIntent.set(""); }
   };
   return (
-    <LayerShell onAccount={onAccount} navigation={navigation} theme={theme} session={session} onHome={onHome} onLogin={() => { pending.current = null; startIntent.set(""); setLoginRegister(false); setLoginReason(""); }} onStart={startStable} page={route.name === "stables" ? "directory" : undefined}
+    <LayerShell onAccount={onAccount} account={account} accountMenu={accountMenu} navigation={navigation} theme={theme} session={session} onHome={onHome} onLogin={() => { pending.current = null; startIntent.set(""); setLoginRegister(false); setLoginReason(""); }} onStart={startStable} page={route.name === "stables" ? "directory" : route.name === "platform" ? "platform" : undefined}
       mobile={mobile} site={site ? (route.name === "stables" || route.name === "stable" ? "directory" : route.name === "knowledge" ? "knowledge" : "") : null}>
       {route.name === "delete-account" && <DeleteAccountPage session={session} login={() => setLoginReason(t("signInToDeleteYourAccount"))} />}
-      {route.name === "stables" && <Directory onReport={openReport} memberships={session.stables} current={session.current}
+      {route.name === "stables" && <Directory onReport={openReport} memberships={session.stables} current={session.current} isTab={!!account}
         onStart={startStable}/>}
       {reportAt === location.pathname && session.signedIn && <PublicReportSheet key={session.uid + ":" + reportAt} session={session} pageId={route.name === "stable" && !session.disabledStableIds?.includes(route.id) ? route.id : undefined} close={closeReport} />}
       {route.name === "stable" && <PublicStablePage onReport={openReport} key={route.id} id={route.id} session={session} requireLogin={requireLogin} />}

@@ -28,7 +28,7 @@ test("D-04: لا نتائج مع خدمة مكتوبة أو «توجد أماك�
 });
 test("D-14: «حسابي» في رأس الدليل يفتح صفحة «حسابي» لمن إسطبله مفتوح، وإدارة المنصة على قسمها", () => {
   assert.match(layers, /onClick=\{\(\) => \(onAccount \|\| openMyAccount\)\(\)\}>\{t\("myAccount"\)\}/);
-  assert.match(layers, /<LayerShell onAccount=\{onAccount\} /);
+  assert.match(layers, /<LayerShell onAccount=\{onAccount\} account=\{account\} accountMenu=\{accountMenu\} /);
   assert.match(app, /onAccount=\{a && route\.name !== "platform" \? \(\) => openPage\("more"\) : undefined\}/);
 });
 test("D-16: «اسأل الإسطبل» يقول حد السؤال ما دام أقصر منه، والزر على الحد نفسه", () => {

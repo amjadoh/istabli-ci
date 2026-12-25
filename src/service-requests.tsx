@@ -64,7 +64,7 @@ export function ServiceRequestCard({request:r,actor,act,ask,horse,service}:{requ
     try{if(await act("service.add.review",r.id,{decision:"offer",...started,price:Number(price)}))setEdit(false);}finally{setBusy(false);}
   };
   const ownerSide=["owner","viewer"].includes(actor.role),status=serviceRequestStatus(r,ownerSide),monthText=serviceOfferMonth(r,horse,serviceStartToday());
-  return <section className="card"><h2>{t("addService2")} {r.serviceName}</h2><p><bdi dir="auto">{r.horseName}</bdi> · {status}</p>
+  return <section className="card"><h2>{t("addService2")} {r.serviceName}</h2><p><bdi dir="auto">{r.horseName}</bdi> · <span className={"pill" + (r.status === "rejected" ? " red" : "")}>{status}</span></p>
     <p>{priceText(r,r.agreedPrice??r.offeredPrice??r.requestedPrice)}</p>{r.schedule && <p>{scheduleLabel(r.schedule)}</p>}
     {returnedText(r) && <p className="notice">{returnedText(r)}</p>}
     {monthly && startShown && <p>{t("serviceStartsOn",{date:displayDate(startShown)})}</p>}

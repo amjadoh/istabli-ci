@@ -141,8 +141,10 @@ export function PlatformAdmin({ email, uid, onStables, onLogout }: { email: stri
     );
   return (
     <>
-      <p className="eyebrow"><bdi dir="auto">{BRAND.name}</bdi></p>
-      <h1>{t("platformAdministration")}</h1>
+      <div className="section-heading"><div>
+        <p className="eyebrow"><bdi dir="auto">{BRAND.name}</bdi></p>
+        <h1 className="is-long">{t("platformAdministration")}</h1>
+      </div></div>
       {onStables && <button type="button" className="button outline" onClick={onStables}>{t("myStables")}</button>}
       <p className="muted small">{t("thisPageShowsOperationalInformationAndCounts")}</p>
       <div className="platform-tabs" role="tablist" aria-label={t("platformSections")}>

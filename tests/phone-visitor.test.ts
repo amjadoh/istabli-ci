@@ -72,6 +72,6 @@ test("العطل 13: «سجل العمليات» لا يظهر للزائر، و
   assert.equal(showsActivityLog("visitor"), false);
   for (const role of ["admin", "employee", "owner", "viewer"]) assert.equal(showsActivityLog(role), true);
   const app = readFileSync("src/App.tsx", "utf8");
-  assert.equal(app.split('go("activity")').length - 1, 2);
+  assert.equal(app.split(/[gG]o\("activity"\)/).length - 1, 2);
   assert.equal(app.split("showsActivityLog(a.role) && ").length - 1, 3);
 });
