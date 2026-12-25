@@ -20,7 +20,7 @@ test("A-24 (الصف 186): نقطة الجرس لكل عضو عنده إشعار
 });
 
 test("A-35 (الصف 105): مجموع «تفاصيل مهام اليوم» ظاهر للموظف أيضًا (الافتراضي showTotal=true)، ولا شيء آخر يتغير له", () => {
-  assert.match(app, /<TodayActions followUp=\{followUp\}\s/);
+  assert.match(app, /<TodayActions followUp=\{seesAccounts \? followUp : [^\n]*\n/);
   assert.doesNotMatch(app, /showTotal=\{isAdmin\}/);
   assert.match(readFileSync("src/follow-up-ui.tsx", "utf8"), /showTotal=true/);
   // الرواتب والتقارير ما زالت للإدارة وحدها.

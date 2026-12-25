@@ -3333,6 +3333,7 @@ export const en = {
   "mcResetGo": "Return",
   "mcGoBack": "Go back",
   "mcLogNote": "Every change is kept in the activity log with the name of who made it.",
+  "mcChanged": "What your account can use has changed, so the page was refreshed.",
   "mcOffHere": "This page is off for your account. Ask the stable owner.",
   "mcFeeLocked": "Changing boarding fees is off for your account.",
   "mcSecHorses": "Horses", "mcSecRequests": "Requests and services", "mcSecBookings": "Bookings", "mcSecPayments": "Payments and statements",

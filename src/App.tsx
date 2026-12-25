@@ -137,9 +137,9 @@ import { PlatformAdmin, usePlatformKnown } from "./platform-ui";
 import { InvitesPanel, PagePanel, SampleDataControl, StableLogoControl } from "./stable-admin-ui";
 import { MemberControls, type ControlsSource } from "./member-controls";
 import { AllowContext } from "./member-allow";
-import { readsStaffLedger } from "./member-scope";
+import { readsOf, readsStaffLedger } from "./member-scope";
 import { pageControl, pageInstead } from "./member-controls-view";
-import { can as switchAllows, switchCell, switchGroup, type SwitchKey } from "../functions/src/switches";
+import { memberSwitches, can as switchAllows, switchCell, switchGroup, type SwitchKey } from "../functions/src/switches";
 import { saveStableControls, stableControls } from "./layer-service";
 // ثابت خارج المكوّن: مصدر جديد كل رسم يعيد التحميل بلا توقف.
 const stableControlsSource: ControlsSource = { load: () => stableControls(), save: saveStableControls };
@@ -760,6 +760,8 @@ function AppScreens() {
     can = (key: SwitchKey) => !!a && !!switchCell(key, switchGroup(a)) && switchAllows(a, key),
     /** حد نموذج الخيل: من شُغّل له «نقل خيل عليه مبلغ» يعامله النموذج كمالك الإسطبل، ومن توقف عنه كالموظف، كما يعاملهما الخادم. */
     horseRole = !isStaff ? a?.role : can("horsesWithBalance") ? "admin" : "employee",
+    /** كشف مالك الخيل حق له. والفريق يفتحه للاطلاع أو لتسجيل دفعة منه. */
+    seesAccounts = !isStaff || can("statementsView") || can("paymentsRecord"),
     /** القائمة تبقى للإدارة ولو توقفت إدارتها (D-143، 13)، وتُفتح لموظف شُغّلت له. */
     seesMembers = isAdmin || can("membersManage"),
     // عضوية العضو في الإسطبل المفتوح، في الرأس وقائمة الحساب و«حسابي». قبل اكتمال البيانات لا يُعرف مالك الإسطبل من نائبه، فلا تُكتب.
@@ -1781,7 +1783,7 @@ function AppScreens() {
             </div>
           )}
           {/* إسطبلي (الجولة ٣٢، A-01 وA-02، الصفان 101 و154): آخر ما في البطاقة المفتوحة: «تسجيل دفعة» للإدارة والموظف، و«كشف الحساب والدفعات». */}
-          {!isPrivateHorse(h) && (!isStaff || can("statementsView") || can("paymentsRecord")) && <HorseCardAccountActions canPay={canRecordPayment(a) && can("paymentsRecord")}
+          {!isPrivateHorse(h) && seesAccounts && <HorseCardAccountActions canPay={canRecordPayment(a) && can("paymentsRecord")}
             onPay={() => collect(h, { fromCard: true, view: "pay" })} onStatement={() => collect(h, { fromCard: true })} />}
         </>
       );
@@ -1810,9 +1812,19 @@ function AppScreens() {
     setTab("requests");
     newRequest(intent==="wait");
   }, [a?.uid, a?.dataReady, stables.current, releaseOpen, tourOpen, route.name]);
+  // إسطبلي (D-130): مفتاح يغيّر ما يُقرأ يعيد فتح البيانات ويقفل النموذج المفتوح، فيُقال السبب.
+  const lastReads = useRef({ who: "", reads: "" });
+  useEffect(() => {
+    if (!rawActor?.dataReady) return;
+    const next = { who: [rawActor.uid, stables.current, rawActor.role].join("|"), reads: readsOf(rawActor.role, rawActor.switches || memberSwitches(rawActor)) }, was = lastReads.current;
+    lastReads.current = next;
+    if (was.who === next.who && was.reads !== next.reads) setToast(message("mcChanged"));
+  }, [rawActor?.uid, rawActor?.dataReady, rawActor?.switches, stables.current]);
   // إسطبلي (الجولة ٣٢، A-01، الصف 101): الكشف المفتوح من بطاقة الخيل يحفظ البطاقة، وإغلاقه يعيد فتحها.
   const accountReturn = useRef<string | null>(null);
   const collect = (h: Row, open: { fromCard?: boolean; view?: "statement" | "pay"; owner?: string } = {}) => {
+    // إسطبلي (D-130): كشف متوقف عن العضو لا يُفتح من المهام ولا من التنبيه، إلا لمن يسجّل الدفعات منه.
+    if (!seesAccounts) { setToast(message("mcOffHere")); return; }
     accountReturn.current = open.fromCard ? h.id : null;
     setDetail(null);
     setAccountView(open.view || "statement"); setSavedReceipt(null);
@@ -1884,7 +1896,7 @@ function AppScreens() {
     // تُحسب من جديد بعد جواب «تجاهل ما كتبته؟».
     const destination = pushDestination(target, {
       uid: stables.uid || "", current: stables.current, memberships: stables.list,
-      ready: !!rawActor?.dataReady, role: rawActor?.role,
+      ready: !!rawActor?.dataReady, role: rawActor?.role, messages: !!rawActor && switchAllows(rawActor, "messages"),
     });
     if (destination.action === "wait") return;
     if (destination.action === "discard") { consumePush(); switchingForPush.current = ""; return; }
@@ -2257,7 +2269,7 @@ function AppScreens() {
                   {/* الجولة تفتحها: خطوتها تشير إلى بطاقات المهام نفسها. */}
                   <details className="follow-up-group" open={tourOpen || undefined}>
                     <summary>{message("todaySTaskDetails")}</summary>
-                    <TodayActions followUp={followUp}
+                    <TodayActions followUp={seesAccounts ? followUp : { ...followUp, collections: { ...followUp.collections, overdue: [], dueToday: [] }, collectionTotals: { ...followUp.collectionTotals, overdue: 0, dueToday: 0 } }}
                       stockItems={urgentStock.map(item => ({ id:item.id, name:item.name,
                         message:item.currentStock <= 0 ? message("outOfStock") : item.currentStock <= item.minThreshold ? message("alertLevelReached") : message("insufficientForToday") }))}
                       onHorse={(id, owner) => { const horse = s.horses.find(row => row.id === id); if (horse) collect(horse, { owner }); }}
@@ -3060,7 +3072,7 @@ function AppScreens() {
                         {displayNumber(horses.filter((h) => h.status === "archived").length)}{" "}
                         {message("archived")}
                       </p>
-                      <p className="muted">
+                      {can("statementsView") && <><p className="muted">
                         {message("totalPaymentsReceived")}{" "}
                         {money(
                           ownerReceiptSummary(s, o.id).total,
@@ -3069,13 +3081,13 @@ function AppScreens() {
                       </p>
                       <p>{message("outstandingForHorses")} {money(balance)} {message("currency")}{overdue > 0 && <> · {FINANCE.late} {money(overdue)} {message("currency")}</>}</p>
                       {overdue > 0 && <a className="button outline" target="_blank" rel="noopener noreferrer"
-                        href={whatsappShareUrl(arrearsMessage(name,o,overdue), linked?.phoneNumber || o.phoneNumber)}>{message("sendAnOverdueReminderViaWhatsapp")}</a>}
+                        href={whatsappShareUrl(arrearsMessage(name,o,overdue), linked?.phoneNumber || o.phoneNumber)}>{message("sendAnOverdueReminderViaWhatsapp")}</a>}</>}
                       {o.notes && <p className="muted"><bdi dir="auto">{o.notes}</bdi></p>}
                       <div className="actions">
                         {can("ownersEdit") && <Button kind="outline" onClick={() => ownerForm(o)}>
                           {message("editDetails")}
                         </Button>}
-                        {isAdmin && demoMode && !linked && (
+                        {can("membersManage") && isAdmin && demoMode && !linked && (
                           <Button
                             kind="outline"
                             onClick={() => memberForm(undefined, o)}
@@ -3083,7 +3095,7 @@ function AppScreens() {
                             {message("enableOwnerSignIn")}
                           </Button>
                         )}
-                        {isAdmin &&
+                        {isAdmin && can("membersManage") &&
                           linked &&
                           linked.id !== a.uid &&
                           linked.primary !== true && (isPrimaryAdmin || linked.role !== "admin") && (

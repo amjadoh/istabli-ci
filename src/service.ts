@@ -190,8 +190,8 @@ export function connect(callback: typeof emit) {
   let disposed = false, generation = 0, expiresAt = 0, retryCount = 0;
   // صاحب الحساب طلب شاشة اختيار الإسطبل («تبديل الإسطبل»)، فلا يُفتح المحفوظ تلقائياً.
   let pickManually = false;
-  // إسطبلي (D-130): أول رفض لقراءة يحكمها مفتاح يعيد الدخول بالمفاتيح الجديدة، ولا يقفل الحساب. الثاني قبل اكتمال البيانات رفض حقيقي.
-  let switchDenied = false;
+  // إسطبلي (D-130): رفض قراءة يحكمها مفتاح يعيد الدخول بالمفاتيح الجديدة، ولا يقفل الحساب. رفض ثانٍ بالمفاتيح نفسها قبل اكتمال البيانات رفض حقيقي.
+  let switchDenied = "";
   let dataGate: ReturnType<typeof createStartupDataGate> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let sessionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -199,7 +199,7 @@ export function connect(callback: typeof emit) {
   const authenticate = async (current: User | null, again = false) => {
     const attempt = ++generation;
     if (!again) readyOnce = recovering = "";
-    if (current?.uid !== accountUid) switchDenied = false;
+    if (current?.uid !== accountUid) switchDenied = "";
     let failedAttempt = false;
     const superseded = () => disposed || attempt !== generation || auth?.currentUser?.uid !== current?.uid;
     const stale = () => failedAttempt || superseded();
@@ -447,7 +447,7 @@ export function connect(callback: typeof emit) {
             a.dataReady = progress.stage === "ready";
             if (a.dataReady) {
               authError = undefined; retryCount = 0; maintenanceRequestId = undefined;
-              switchDenied = false;
+              switchDenied = "";
               readyOnce = current!.uid + "|" + stableId; recovering = "";
               clearTimeout(retryTimer);
             }
@@ -527,7 +527,8 @@ export function connect(callback: typeof emit) {
           }, error => {
             if (stale() || actor !== a) return;
             // القواعد قد تقطع القراءة قبل أن يصل تغيّر المفتاح نفسه.
-            if ((error as { code?: string }).code === "permission-denied" && SWITCHED_READS.includes(c) && !switchDenied) { switchDenied = true; void authenticate(current); return; }
+            const now = JSON.stringify(a.switches);
+            if ((error as { code?: string }).code === "permission-denied" && SWITCHED_READS.includes(c) && switchDenied !== now) { switchDenied = now; void authenticate(current); return; }
             void failAuthentication(error);
           }));
         }

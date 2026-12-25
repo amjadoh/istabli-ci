@@ -116,8 +116,14 @@ export async function pageCommand(action: string, data: Record<string, any> = {}
   return { ok: true };
 }
 // إسطبلي (D-130): «التحكم بالأعضاء».
-export const stableControls = async (): Promise<ControlsData> => structuredClone({ ...qaSwitches, stables: 0 });
-export const saveStableControls = (changes: SwitchChange[], data: ControlsData) => saveQaSwitches("stable", changes, Number(data.stable?.version || 0));
+// `lag`: قراءة ترجع نسخة الجهاز قبل الحفظ، كما يفعل Firestore ووثيقته مشترك فيها.
+let held: typeof qaSwitches | undefined;
+export const stableControls = async (): Promise<ControlsData> => structuredClone({ ...(held || qaSwitches), stables: 0 });
+export const saveStableControls = async (changes: SwitchChange[], data: ControlsData): Promise<ControlsData> => {
+  if ((window as any).__switchesQA.lag) held = structuredClone(qaSwitches);
+  await saveQaSwitches("stable", changes, Number(data.stable?.version || 0));
+  return structuredClone({ ...data, stable: qaSwitches.stable });
+};
 export const platformControls = async (stableId?: string): Promise<ControlsData> => structuredClone({ general: qaSwitches.general, stable: stableId ? qaSwitches.stable : { values: {} }, stables: 12 });
 export const savePlatformControls = (changes: SwitchChange[], data: ControlsData) => saveQaSwitches("general", changes, Number(data.general?.version || 0));
 export async function joinAsVisitor(stableId: string) { calls.push(["join", stableId]); return { stableId, role: "visitor", joined: true }; }

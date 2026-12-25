@@ -178,7 +178,7 @@ export function HomeFinance({ state, month, admin, onReports, stock, onAddHorse,
   return (
     <div className="home-finance" dir={interfaceDirection}>
       <FirstHorseCard state={state} admin={admin} onAdd={onAddHorse}/>
-      <OwnerCollection state={state}/>
+      {can("statementsView") && <OwnerCollection state={state}/>}
       {admin && can("financeReports") && <MonthResult state={state} month={month} onReports={onReports} onUnpriced={onUnpriced}/>}
       {stock}
     </div>

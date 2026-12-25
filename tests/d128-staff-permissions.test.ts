@@ -385,8 +385,8 @@ test("دليل الموظف وشاشاته تطابق صلاحياته", () => {
   assert.match(app, /\{!isAdmin && !previewing && can\("invites"\) && <InvitesPanel staff /);
   assert.match(app, /tab === "members" && seesMembers/);
   assert.match(app, /\{isStaff && can\("stableDetails"\) && \(\s*<MenuLink\s*icon=\{<SlidersHorizontal \/>\}\s*label=\{message\("stableDetails"\)\}/);
-  for (const label of ["stableSetupTitle", "termsAndConditions", "publicPage"]) {
+  for (const [label, key] of [["stableSetupTitle", "stableSetup"], ["termsAndConditions", "stableSetup"], ["publicPage", "publicPage"]]) {
     const i = app.indexOf(`label={message("${label}")}`);
-    assert.match(app.slice(i - 200, i), /\{can\("(?:stableSetup|publicPage)"\) && !previewing/, label);
+    assert.match(app.slice(i - 200, i), new RegExp(`\\{can\\("${key}"\\) && !previewing(?![^]*\\{can\\()`), label);
   }
 });

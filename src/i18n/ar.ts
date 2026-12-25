@@ -3332,6 +3332,7 @@ export const ar = {
   "mcResetGo": "إرجاع",
   "mcGoBack": "رجوع",
   "mcLogNote": "كل تغيير يُحفظ باسم من غيّره في «سجل العمليات».",
+  "mcChanged": "تغيّر المتاح لحسابك، فتحدّثت الصفحة.",
   "mcOffHere": "هذه الصفحة متوقفة عن حسابك. اسأل مالك الإسطبل.",
   "mcFeeLocked": "تغيير رسوم الإيواء متوقف عن حسابك.",
   "mcSecHorses": "الخيل", "mcSecRequests": "الطلبات والخدمات", "mcSecBookings": "الحجوزات", "mcSecPayments": "الدفعات والكشوف",

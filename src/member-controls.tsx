@@ -14,7 +14,8 @@ import "./member-controls.css";
 
 export type ControlsSource = {
   load: (stableId?: string) => Promise<ControlsData>;
-  save: (changes: SwitchChange[], data: ControlsData) => Promise<unknown>;
+  /** الوضع بعد الحفظ، أو لا شيء فيُقرأ من جديد. */
+  save: (changes: SwitchChange[], data: ControlsData) => Promise<ControlsData | void>;
 };
 type Ask = { title: string; body: ReactNode; go: string; run: () => Promise<void> };
 type Toast = { text: string; back?: SwitchChange[] };
@@ -41,8 +42,8 @@ export function MemberControls({ viewer, source, stables = [], heading = true }:
     if (!data || busy || !changes.length) return;
     setBusy(true); setError("");
     try {
-      await source.save(changes, data);
-      await load(); // الوضع كما حفظه الخادم، لا كما ظنّته الشاشة.
+      const saved = await source.save(changes, data); // الوضع كما حفظه الخادم، لا كما ظنّته الشاشة.
+      if (saved) { turn.current++; setData(saved); } else await load();
       setToast({ text, back });
     } catch (e) {
       const message = errorText(e);

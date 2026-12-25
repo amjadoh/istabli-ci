@@ -13,7 +13,7 @@ export function freshAlert<T extends { id: string; read: boolean; createdAt: str
 /** A notification is a navigation hint. Membership and screen access still come from the active session. */
 export function pushDestination(target: PushOpen, session: {
   uid: string; current: string | null | undefined; memberships: { id: string }[];
-  ready: boolean; role?: string;
+  ready: boolean; role?: string; /** يفتح صندوق البلاغات: مفتاح «messages». */ messages?: boolean;
 }) {
   if (!session.uid) return { action: "wait" } as const;
   if (target.userId !== session.uid) return { action: "discard" } as const;
@@ -34,7 +34,7 @@ export function pushDestination(target: PushOpen, session: {
       if (session.role === "owner" || session.role === "viewer") return { action: "open", page: "income" } as const;
       break;
     case "feedback":
-      if (session.role === "admin") return { action: "feedback" } as const;
+      if (staff && session.messages) return { action: "feedback" } as const;
       break;
     case "notifications":
       return { action: "open", page: "notifications" } as const;

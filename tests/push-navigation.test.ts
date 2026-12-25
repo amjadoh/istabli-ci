@@ -17,7 +17,11 @@ test("a tap waits for the correct account, stable and screen access before openi
     assert.equal(pushDestination({...target,page}, {...session, role}).action, "open");
     assert.equal(pushDestination({...target,page}, {...session, role:"visitor"}).action, "discard");
   }
-  assert.equal(pushDestination({...target,page:"feedback"}, {...session,role:"admin"}).action,"feedback");
+  assert.equal(pushDestination({...target,page:"feedback"}, {...session,role:"admin",messages:true}).action,"feedback");
+  // إسطبلي (D-143): صندوق البلاغات بمفتاحه: يفتح لموظف أُتيح له، ولا يفتح لنائب توقف عنه.
+  assert.equal(pushDestination({...target,page:"feedback"}, {...session,role:"employee",messages:true}).action,"feedback");
+  assert.equal(pushDestination({...target,page:"feedback"}, {...session,role:"admin",messages:false}).action,"discard");
+  assert.equal(pushDestination({...target,page:"feedback"}, {...session,role:"owner",messages:true}).action,"discard");
   assert.equal(pushDestination({...target,page:"feedback"}, {...session,role:"employee"}).action,"discard");
   const inviteToken = "a".repeat(43);
   assert.deepEqual(pushDestination({...target,page:"invite",inviteToken}, {...session,memberships:[]}), {action:"invite",path:"/i/"+inviteToken});

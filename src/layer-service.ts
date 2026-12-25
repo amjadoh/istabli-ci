@@ -211,13 +211,17 @@ export async function stableControls(): Promise<ControlsData> {
   const [general, stable] = await Promise.all([switchDoc("platformPublic/switches"), switchDoc(`stables/${stableId}/switches/main`)]);
   return { general, stable, stables: 0 };
 }
-export const saveStableControls = (changes: SwitchChange[], data: ControlsData) =>
-  scoped("memberSwitches", { action: "save", changes, expectedVersion: Number(data.stable?.version || 0), requestId: crypto.randomUUID() });
+/** الوضع الجديد من رد الحفظ نفسه: الجهاز مشترك في الوثيقة، فقراءتها بعده قد ترجع نسخته السابقة. */
+export const saveStableControls = async (changes: SwitchChange[], data: ControlsData): Promise<ControlsData> => {
+  const { version, values } = await scoped<{ version: number; values: SwitchValues }>("memberSwitches", { action: "save", changes, expectedVersion: Number(data.stable?.version || 0), requestId: crypto.randomUUID() });
+  return { ...data, stable: { version, values } };
+};
 /** المفاتيح العامة وعدد الإسطبلات، ومعها وضع إسطبل للعرض إن اختير. */
 export async function platformControls(stableId?: string): Promise<ControlsData> {
   const found = await platformCommand<{ version: number; values: SwitchValues; stables: number; stable?: SwitchValues }>("switches", stableId ? { stableId } : {});
   return { general: { version: found.version, values: found.values }, stable: { values: found.stable || {} }, stables: found.stables };
 }
 /** الخادم يرفض أي إيقاف عام إلا بعدد الإسطبلات الذي رآه المدير في التنبيه (confirmedStables). */
-export const savePlatformControls = (changes: SwitchChange[], data: ControlsData) =>
-  platformCommand("switchesSave", { changes, expectedVersion: Number(data.general?.version || 0), confirmedStables: data.stables, requestId: crypto.randomUUID() });
+export const savePlatformControls = async (changes: SwitchChange[], data: ControlsData): Promise<void> => {
+  await platformCommand("switchesSave", { changes, expectedVersion: Number(data.general?.version || 0), confirmedStables: data.stables, requestId: crypto.randomUUID() });
+};

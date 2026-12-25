@@ -86,6 +86,11 @@ const TITLE = "التحكم بالأعضاء";
     await x.tab("وكيل مالك الخيل"); await x.locked("serviceRequest");
     assert.match(await x.text(x.row("serviceRequest")), /موقوفة عن مالك الخيل، فتتوقف عن وكيله\./);
     await x.done();
+    // قراءة متأخرة بعد الحفظ لا ترجع بالشاشة، و«تراجع» يُقبل.
+    x = await open("role=admin"); await controls(x); await x.tab("الموظف"); await x.page.evaluate(() => { window.__switchesQA.lag = true; });
+    await x.sw("paymentsRecord").click(); await x.page.locator(".mc-toast").waitFor(); assert.equal(await x.sw("paymentsRecord").getAttribute("aria-checked"), "false");
+    await x.page.locator(".mc-toast").getByRole("button", { name: "تراجع" }).click(); await x.page.getByText("رجع كل شيء كما كان قبل التغيير").waitFor();
+    assert.equal(await x.sw("paymentsRecord").getAttribute("aria-checked"), "true"); await x.done();
 
     // النائب: ما يخصه رمادي، وما توقف عنه لا يعطيه لغيره.
     x = await open("role=admin&deputy=1"); await controls(x);
@@ -117,8 +122,15 @@ const TITLE = "التحكم بالأعضاء";
     await x.page.locator(".account-menu-toggle").click(); assert.equal(await x.page.getByRole("button", { name: "الأعضاء", exact: true }).count(), 0);
     await x.done();
 
+    // موظف توقفت عنه «كشوف الملاك» و«تسجيل الدفعات»: لا مبالغ ملاك في الرئيسية ولا مهام تحصيل تفتح الكشف.
+    x = await open("role=employee"); const due = x.main.getByRole("region", { name: "مستحقات ملاك الخيل" }), tasks = x.main.locator(".today-actions");
+    await due.waitFor(); await x.main.getByText("تفاصيل مهام اليوم").click(); const money = /متأخر ·/; assert.match(await x.text(tasks), money);
+    await x.set("stable", ["statementsView", "paymentsRecord"].map((key) => ({ group: "employee", key, on: false })));
+    await due.waitFor({ state: "detached" }); assert.doesNotMatch(await x.text(tasks), money); await x.done();
+
     // نائب توقفت عنه «الرواتب وصافي الشهر»: لا صافٍ ولا راتب ولا تقارير، والمصروفات تبقى.
     x = await open("role=admin&deputy=1"); await x.set("stable", [{ group: "deputy", key: "financeReports", on: false }]);
+    await x.page.getByText("تغيّر المتاح لحسابك، فتحدّثت الصفحة.").waitFor();
     await x.nav("المالية"); assert.equal(await x.main.getByRole("button", { name: "التقارير", exact: true }).count(), 0);
     assert.doesNotMatch(await x.text(x.main), /الرواتب/); await x.nav("الخيل"); assert.doesNotMatch(await x.text(x.main), /صافي/); await x.done();
 

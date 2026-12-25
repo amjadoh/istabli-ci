@@ -976,3 +976,12 @@ test("القواعد تقطع القراءة قبل وصول المفتاح: ي�
   await cut("activities"); await again(); assert.equal(h.latest().phase, "ready");
   await cut("activities"); assert.equal(h.latest().phase, "blocked"); h.dispose();
 });
+test("إيقافان متتابعان يقطعان القراءة قبل وصول المفتاح: الحساب يبقى مفتوحًا بالمفاتيح الأخيرة", async () => {
+  const h = await enter(as("admin")); await h.fill();
+  const cut = (name: string) => { h.subscriptions.find((s) => s.active && s.path === `stables/${STABLE}/${name}`)!.error!({ code: "permission-denied", message: "x" }); return flush(); };
+  const again = async () => { h.deliverMemberships(); await flush(); h.deliverProfile(as("admin")); await flush(); };
+  await h.setSwitches(OWN, { deputy: { financeReports: false } }, false); await cut("incomes"); await again();
+  await h.setSwitches(OWN, { deputy: { financeReports: false, activityLog: false } }, false); await cut("activities");
+  assert.notEqual(h.latest().phase, "blocked"); await again(); await h.fill();
+  assert.equal(h.latest().phase, "ready"); assert.equal(h.actor().dataReady, true); assert.equal(h.actor().switches.activityLog, false); h.dispose();
+});

@@ -1,4 +1,5 @@
 import { useAllow } from "./member-allow";
+import { readsStaffLedger } from "./member-scope";
 import { direction as interfaceDirection } from "./i18n";
 import { chargeMode, missingSchedule, suggestedDays } from "../functions/src/service-schedule";
 import { TIMES_COMPLETE, agreedTimes, countTimes, latestTimes, maxRecorded, reducedFrom } from "../functions/src/service-times";
@@ -922,7 +923,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   const recFull = !!recSvc && !!record && Number(record.quantity) > maxRecorded(horse, recSvc.id, record.date.slice(0, 7));
   const recPrice = recSvc && record ? perUsePrice(horse, recSvc, record.date) : 0;
   // إسطبلي (T-109، D-112 وD-121): خدمة منسية: تُحتسب اليوم إن كان شهرها مقفلًا، وتاريخها قبل نقل الملكية يُسأل عن مالكه.
-  const late = record ? lateEntry(state, actor.role, record.date, true) : null, recOwner = record ? ownerOnDate(state, horse, record.date) : null;
+  const late = record ? lateEntry(state, readsStaffLedger(actor) ? "employee" : actor.role, record.date, true) : null, recOwner = record ? ownerOnDate(state, horse, record.date) : null;
   return (
     <section className="svc-horse" dir={interfaceDirection} aria-label={message("horseServices")}>
       <div className="spread"><h3>{message("services")}</h3>
@@ -996,7 +997,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
               <input type="number" min={1} step={1} value={record.quantity} onChange={(e) => setRecord({ ...record, quantity: e.target.value })} /></label>
           </div>
           <label className="field"><span>{message("date")}</span><DateInput max={todayKey()} value={record.date} onChange={(e) => setRecord({ ...record, date: e.target.value })} /></label>
-          {late && <LateEntryNotice key={late.closed} late={late} onReopen={admin ? act : undefined} />}
+          {late && <LateEntryNotice key={late.closed} late={late} onReopen={can("monthReopen") ? act : undefined} />}
           {recOwner && <label className="field"><span>{message("serviceOwnerQuestion")}</span>
             <select value={record.billedOwner || "previous"} onChange={(e) => setRecord({ ...record, billedOwner: e.target.value })}>
               <option value="previous">{message("serviceOwnerPrevious")}</option><option value="current">{message("expenseOwnerCurrent")}</option></select>
