@@ -16,13 +16,13 @@ import {displayAmount,displayDate,displayNumber} from "./format";
 export function executionLabel(r:Row){
   return r.cancelled?t(r.horseLeft?"canceledHorseLeft":"notDone"):r.pending?t("pendingConfirmationScheduled"):r.version>0||r.coveredBy?t("doneConfirmedByStaff"):t("doneAutomatically");
 }
-/** أشهر الحسابات بلا أرقامها. حالة الموظف بلا تقارير، ومعها معرّفات الأشهر وحدها. */
-const monthsOf=(s:State)=>(s.financialPeriods.length ? s.financialPeriods.map(({id,closed,reopened})=>({id,closed,reopened}))
-  : [...(s.closedMonths||[]).map(id=>({id,closed:true})),...(s.openMonths||[]).map(id=>({id,closed:false}))]) as Row[];
+/** أشهر الحسابات بلا أرقامها. حالة الموظف بلا تقارير، ومعها معرّفات الأشهر وحدها، وما انقضى منها مقفل عليه ولو فُتح لمالك الإسطبل. */
+const monthsOf=(s:State,now:string)=>(s.financialPeriods.length ? s.financialPeriods.map(({id,closed,reopened})=>({id,closed,reopened}))
+  : [...(s.closedMonths||[]).map(id=>({id,closed:true})),...(s.openMonths||[]).map(id=>({id,closed:id<businessDay(now).slice(0,7)}))]) as Row[];
 /** نسخة من الإسطبل للخيل وحده كما يجهّزها الخادم قبل الأمر: كل موعد مضى مسجّل، فيطابق ما يقوله النموذج ما يُحفظ. */
 function prepared(s:State,h:Row,now:string){
   const x:Row={...structuredClone(h),accountVersion:undefined};
-  const copy={...s,horses:[x],financialPeriods:monthsOf(s)} as State;
+  const copy={...s,horses:[x],financialPeriods:monthsOf(s,now)} as State;
   recordDueServices(copy,now);
   return {copy,x};
 }

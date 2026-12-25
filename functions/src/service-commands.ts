@@ -15,7 +15,7 @@ import { amountText } from "./amount-text";
 import { arabicCount } from "./arabic-count";
 import { paidItems, staffServiceCancelProblem } from "./staff-rules";
 import {
-  BOARDING_SERVICE_ID, SERVICE_UNITS, SESSION_DURATIONS, BOOKING_WINDOW_DAYS, MAX_SERVICE_CHARGES, serviceHistoryFull,
+  BOARDING_SERVICE_ID, SERVICE_UNITS, SESSION_DURATIONS, BOOKING_WINDOW_DAYS, MAX_SERVICE_CHARGES, raiseKept, serviceHistoryFull,
   OPEN_BOOKING, addDays, bookingFee, bookingPolicy, policyWording, bookingPrice, cents, generateSlots,
   ownsBooking, isLateCancellation, isPrivateHorse, lineTotal, perUsePrice, slotDocId, slotStart,
   subscriptionPrice, subscribedPrice, upcomingService, serviceStartProblem, servedUntil, startedHistory, upcomingServiceBookings, validTime, visitorBalance, weekday, normalizePhone, overlaps, EXIT_CANCELS_BOOKING,
@@ -492,6 +492,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(!pauseMonths(pause.from, pause.to).some((m) => closed.has(m) &&
         pauseInMonth(entry, h, m).deducted !== pauseInMonth({ ...entry!, pauses: next } as Row, h, m).deducted), PAUSE_RESUME_CLOSED);
       entry!.pauses = next;
+      for (const m of pauseMonths(pause.from, pause.to)) raiseKept(h, entry!, m);
       h.updatedAt = now;
       if (h.accountVersion) refreshAccountBalance(s, h, today, now);
       return h.ownerId;
