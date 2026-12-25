@@ -1,3 +1,4 @@
+import { wholeItemId } from "../functions/src/accounts";
 import { sharedFile } from "./shared-file";
 import { deliverFile } from "./save-file";
 import { displayUnit } from "./display-unit";
@@ -60,6 +61,9 @@ export async function exportExcel(
   const live = s, end = monthEnd(month), closed = s.financialPeriods.find((p) => p.id === month && p.closed);
   s = monthState(s, month);
   const expenses = s.expenses.filter((e) => e.frequency !== "once" || businessDay(e.incurredAt || e.createdAt) <= end);
+  /** سجل البند المحفوظ في توزيع دفعة أو سداد مصروف، لتاريخه الأصلي (T-109). */
+  const source = (horseId: string, x: Record<string, any>) => x.expenseId ? live.expenses.find((e) => e.id === x.expenseId)
+    : ((live.horses.find((h) => h.id === horseId)?.serviceCharges || []) as Record<string, any>[]).find((c) => "service_charge_" + c.id === wholeItemId(String(x.id)));
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
   book.creator = BRAND.name;
@@ -171,7 +175,7 @@ export async function exportExcel(
         i.ownerName,
         businessDay(i.collectedAt),
         x.dueDate,
-        x.kind === "boarding" ? t("boardingFees") : x.kind === "opening" ? openingItemName(x) : savedName(x.name),
+        x.kind === "boarding" ? t("boardingFees") : x.kind === "opening" ? openingItemName(x) : datedName(savedName(x.name), source(i.horseId, x)),
         x.amount,
       ]),
     ),
@@ -214,7 +218,7 @@ export async function exportExcel(
         (p) => !p.expenseCancelledAt && (paymentPeriod(p) === month || String(p.paidAt).slice(0, 7) === month),
       )
       .map((p) => [
-        savedName(p.expenseName, p),
+        datedName(savedName(p.expenseName, p), source("", p)),
         p.amount,
         p.paidAt,
         paymentPeriod(p),

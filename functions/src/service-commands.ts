@@ -7,12 +7,12 @@ import { ensure, date, money, OPEN_REQUEST, staff, statementHorizon, type Actor,
 import {historyFull,missedSession,readSchedule,horseSchedule,agreedSchedule,missingSchedule,subscribeSchedule} from "./service-schedule";
 import {TIMES_COMPLETE,agreeTimes,latestTimes,maxRecorded,maxTimes,performanceProblem,performedAmount,readTimes,recallHeld,reduceTimes} from "./service-times";
 import {changedService,changedServiceText} from "./boarding-offer";
-import { assertCountedToday, assertOpenFrom, assertOpenPeriod, settledMonth } from "./periods";
+import { assertCountedToday, assertOpenFrom, assertOpenPeriod, assertShownMonth, settledMonth } from "./periods";
 import { LAYER_LIMITS, riyadhDay, safeName } from "./layer-text";
 import { endOfMonth, horseAccount, ownerViews, refreshAccountBalance, wholeItemId } from "./accounts";
 import { stayDates, MAX_PAUSES, PAUSE_NOT_FOUND, PAUSE_NOT_MONTHLY, PAUSE_RESUME_CLOSED, endPause, pauseInMonth, pauseMonths, pauseProblem, pausesOf } from "./service-pause";
 import { accountingStart } from "./accounting-boundary";
-import { assignServiceOwner, EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, SERVICE_OWNER_NO_PREVIOUS } from "./owner-transfer";
+import { assignServiceOwner, EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, OWNER_CHOICE_NEEDED, ownerOnDate, SERVICE_OWNER_NO_PREVIOUS } from "./owner-transfer";
 import { horsePresentOn } from "./feeding";
 import { amountText } from "./amount-text";
 import { arabicCount } from "./arabic-count";
@@ -430,7 +430,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(!s.services.some((x) => x.id !== id && sameName(x.name, name)), "توجد خدمة بنفس الاسم");
       const base: Row = {
         ...old, id, kind, name,
-        description: text(d.description, 300),
+        description: boarding && d.description === undefined ? old?.description || "" : text(d.description, 300),
         active: boarding ? true : d.active !== false,
         createdAt: old?.createdAt ?? now, createdBy: old?.createdBy ?? a.uid, updatedAt: now,
       };
@@ -440,7 +440,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         ensure(!old || !d.billing || d.billing === old.billing, "لا يمكن تغيير احتساب الخدمة بعد إضافة الخدمة؛ أضف خدمة جديدة");
         const unit = billing === "per_use" ? d.unit || "session" : "";
         ensure(billing !== "per_use" || Object.hasOwn(SERVICE_UNITS, unit), "حدد الوحدة");
-        const price = amount(d.price, "السعر");
+        const price = boarding && old && d.price === undefined ? Number(old.price) : amount(d.price, "السعر");
         // إسطبلي (D-142): سعر «إيواء وتشبيه» لحاله. فارغ: سعر الإيواء نفسه. نسخة قديمة لا ترسله: يبقى المحفوظ.
         const breedingPrice = !boarding ? null : d.breedingPrice === undefined ? old?.breedingPrice ?? null
           : d.breedingPrice === "" || d.breedingPrice === null ? null : amount(d.breedingPrice, "سعر الإيواء والتشبيه");
@@ -642,16 +642,18 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       // إسطبلي (T-109، D-112): شهره مقفل، أو بعده شهر مقفل: يُحتسب اليوم ومعه تاريخه الأصلي. والوجود والسعر والعدد والمالك بالتاريخ الأصلي.
       const forgotten = settledMonth(s, day.slice(0, 7));
       if (forgotten) assertCountedToday(s, day, today, d.countedMonth);
+      assertShownMonth(forgotten ? today : day, d.countedMonth);
       ensure(horsePresentOn(h, day), "الخيل لم يكن في الإسطبل بهذا التاريخ");
       const quantity = integer(d.quantity, "الكمية", 1, 100);
       // إسطبلي (D-142): حد مالك الخيل على التسجيل اليدوي كذلك، بجدول أو بدونه.
       ensure(quantity <= maxRecorded(h, svc.id, day.slice(0, 7)), TIMES_COMPLETE);
-      const unitPrice = perUsePrice(h, svc, day.slice(0, 7));
+      const unitPrice = perUsePrice(h, svc, day);
       ensure(cents(d.expectedUnitPrice) === cents(unitPrice), "تغيّر سعر الخدمة؛ راجع المبلغ قبل التسجيل");
       const billedOwner = String(d.billedOwner ?? "");
       ensure(!billedOwner || EXPENSE_OWNER_CHOICES.includes(billedOwner), EXPENSE_OWNER_INVALID);
       const previousOwner = billedOwner === "previous" ? assignServiceOwner(s, h, c.requestId, day, now) : "";
       ensure(billedOwner !== "previous" || previousOwner, SERVICE_OWNER_NO_PREVIOUS);
+      ensure(billedOwner || !ownerOnDate(s, h, day), OWNER_CHOICE_NEEDED);
       chargeHorse(s, h, {
         id: c.requestId, source: "record", serviceId: svc.id, name: svc.name, unit: svc.unit,
         quantity, unitPrice, amount: lineTotal(unitPrice, quantity), date: forgotten ? today : day, ...(forgotten ? { originalDate: day } : {}),

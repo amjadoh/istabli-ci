@@ -229,6 +229,17 @@ function dueParts(item: AccountItem, schedule: DuePart[], pieces: Piece[]): Acco
 /** معرّف الحجز اللي انسجلت منه رسوم خدمة على الخيل (حضور، عدم حضور، إلغاء متأخر)، والموعد المجدول بمعرّفه هو (`bookingIds` في فترة المالك)، وكذلك
  *  خدمة سُجّلت بيد على المالك السابق (D-121). */
 export const chargeBookingId = (c: Row) => String(c?.bookingId || (c?.source === "scheduled" || c?.billedOwner === "previous" ? c.id : "") || "");
+/** إسطبلي (D-148، أحكام المراجعة، 1): سجل الخدمات كما يراه مالك الخيل ووكيله: بنوده هو بحصته منها. ما بقي على مالك سابق أو سُجّل عليه لا يظهر، وكذلك ملغى أو مجاني قبل يوم صار الخيل له.
+ *  للعرض وحده: وثيقة الخيل نفسها فيها السجل كله، وفصله مهمة تمنع الإطلاق (docs/TASKS.md). */
+export function ownerCharges(h: Row): Row[] {
+  const prior = h.priorOwnerShares as PriorShares | undefined, kept = new Set(prior?.bookingIds), taken = new Map(prior?.items.map((x) => [x.id, cents(x.amount)]));
+  return ((h.serviceCharges || []) as Row[]).flatMap((c) => {
+    const all = cents(c.amount), own = all - (taken.get("service_charge_" + c.id) || 0);
+    if (kept.has(chargeBookingId(c)) || (all > 0 && own <= 0)) return [];
+    if ((c.cancelled || (!all && !c.pending)) && String(c.originalDate || c.date) < String(h.ownerSince || "")) return [];
+    return [own === all ? c : { ...c, amount: own / 100 }];
+  });
+}
 /** إسطبلي (D-134، الحكم 4): «مصروفات على المالك» لخيل، بحصته من كل مصروف وتاريخه، من بداية الحسابات (الجولة ٢٦، ح-9). دالة واحدة للكشف ولاستردادها في تقرير الشهر.
  *  حصة الخيل في ملفه (`accountExtras`) لمالكه الذي لا يقرأ وثائق المصروفات. `settled`: حُصّلت في السجل القديم قبل الكشف، فليست بندًا فيه. */
 export function billedExpenses(s: State, h: Row, receipts = s.income.filter((r) => r.horseId === h.id && activeReceipt(r))): Row[] {

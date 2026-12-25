@@ -11,11 +11,13 @@ export type StartupDataProgress = {
 
 /** Use only after every watched collection has an authoritative server snapshot.
  * The server remains responsible for freezing periods and all financial writes.
+ * إسطبلي (العطل 102): شهر فتحه مالك الإسطبل للتعديل (`reopened`) ليس شهرًا ناقص الإقفال: الخادم يتركه مفتوحًا (closePeriods) ويقفله هو أو الإقفال التلقائي
+ * (expiredReopened)، فانتظار إقفاله هنا كان يوقف فتح التطبيق كله حتى نهاية المهلة.
  */
 export function requiresStartupMaintenance(state: State, today: string) {
   const month = today.slice(0, 7);
   return !state.financialPeriods.some(period => period.id === month) ||
-    state.financialPeriods.some(period => period.id < month && !period.closed) ||
+    state.financialPeriods.some(period => period.id < month && !period.closed && !period.reopened) ||
     hasPendingFeeding(state, previousFeedingDay(today));
 }
 

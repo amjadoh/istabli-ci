@@ -152,10 +152,12 @@ export function assertOpenPeriod(s: State, day: string) {
   ensure(!inClosedMonth(s, day), DAY_IN_CLOSED_MONTH);
 }
 /** إسطبلي (T-109، D-112): ما نُسي وتاريخه في شهر مقفل يُحتسب اليوم، ويبقى تاريخه الأصلي معه للعرض وحده. `shown`: شهر الاحتساب كما قرأه المستخدم قبل الحفظ.
- *  بلا عرضه (نسخة تطبيق أقدم)، أو إن تغيّر الشهر والنموذج مفتوح: يُرفض كما كان، فلا يُحتسب مبلغ في شهر لم يُعرض. وما قبل بداية الحسابات مرفوض. */
+ *  بلا عرضه (نسخة تطبيق أقدم)، أو إن تغيّر الشهر والنموذج مفتوح: يُرفض كما كان، فلا يُحتسب مبلغ في شهر لم يُعرض. */
 export function assertCountedToday(s: State, day: string, today: string, shown: unknown) {
-  ensure(!accountingStart(s) || day >= accountingStart(s), "التاريخ قبل بداية الحسابات");
   const problem = openFromProblem(s, day);
   ensure(shown === today.slice(0, 7), problem || DAY_IN_CLOSED_MONTH);
   assertOpenPeriod(s, today);
 }
+/** شهر الاحتساب المعروض يُقارن بالفعلي دائمًا: شهر فُتح للتعديل من جلسة ثانية والنموذج مفتوح يغيّره كذلك. بلا قيمة: لم يُعرض شيء. */
+export const COUNTED_MONTH_CHANGED = "تغيّر شهر الاحتساب المعروض في النموذج؛ راجع الشهر ثم احفظ.";
+export const assertShownMonth = (day: string, shown: unknown) => ensure(!shown || shown === day.slice(0, 7), COUNTED_MONTH_CHANGED);

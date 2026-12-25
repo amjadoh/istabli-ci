@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import type {State} from "../functions/src/domain";
-import {horseAccount} from "../functions/src/accounts";
+import {horseAccount, ownerCharges} from "../functions/src/accounts";
 import {transferredAccounts} from "../functions/src/owner-transfer";
 import {monthEnd} from "../functions/src/finance";
 import {activeReceipt} from "../functions/src/receipt-cash";
@@ -93,7 +93,7 @@ export function CollectionCard({row, owner, open, day = todayKey()}: {row: Horse
 export function OwnerToday({state,ownerId,day,onServices}:{state:import("../functions/src/domain").State;ownerId:string;day:string;onServices:()=>void}){
   const horses=state.horses.filter(h=>h.ownerId===ownerId);
   const visits=state.bookings.filter(b=>b.ownerId===ownerId && b.date===day && ["pending","confirmed","attended"].includes(b.status));
-  const services=horses.flatMap(h=>(h.serviceCharges || []).filter((c:{date:string;cancelled?:boolean;source?:string})=>c.date===day && !c.cancelled && c.source==="record").map((c:{name:string;id:string})=>({id:h.id+c.id,name:h.name+" · "+c.name})));
+  const services=horses.flatMap(h=>ownerCharges(h).filter(c=>(c.originalDate || c.date)===day && !c.cancelled && c.source==="record").map(c=>({id:h.id+c.id,name:h.name+" · "+c.name})));
   const scheduled=dayServices(state,day).filter(x=>x.horse.ownerId===ownerId);
   // إسطبلي (الجولة ٣٣، م٤-02): المواعيد المجدولة والحجوزات سطر واحد بترتيب الوقت تصاعديًا (كانت 01:00 قبل 00:30).
   const timed=byTime([

@@ -83,10 +83,11 @@ export const byTime=<T,>(rows:T[],time:(row:T)=>unknown)=>[...rows].sort((a,b)=>
 const waiting=(r:Row)=>!!r.pending && !r.cancelled;
 type Books=Pick<State,"financialPeriods">;
 /** ما يمنع كل زر على موعد، بشرط الخادم نفسه (performanceProblem): الشهر، وما بقي من عدد المرات، ومن يصحّح مبلغًا (الحكم ٢ / Cx٥-٣). "" = يُقبل.
- *  «تصحيح» موعد تم يغيّر عدد مراته، فيُعرض إن قُبل عدد غيره. */
+ *  «تصحيح» موعد تم يغيّر عدد مراته، فيُعرض إن قُبل عدد غيره. وتم مرة واحدة ولم يبق غيرها: لا عدد غيره، فتصحيحه الوحيد «لم تتم»، ومن لا يقبل منه يرى السبب مكان الزر. */
 function occurrenceLimits(books:Books,role:string|undefined,horse:Row,r:Row){
   const most=maxDone(horse,r),counted=Number(r.quantity||1),other=waiting(r)||r.cancelled||r.billing!=="per_use"?1:counted<most?counted+1:Math.max(1,counted-1);
-  return {most,done:performanceProblem(books,role,horse,r,"done",other),skip:r.cancelled?"cancelled":performanceProblem(books,role,horse,r,"skip",0)};
+  const skip=r.cancelled?"cancelled":performanceProblem(books,role,horse,r,"skip",0),same=r.billing==="per_use" && !waiting(r) && !r.cancelled && other===counted;
+  return {most,done:same && skip?skip:performanceProblem(books,role,horse,r,"done",other),skip};
 }
 /** هل يُعرض للعضو قرار على هذا الموعد؟ */
 export const canCorrectService=(horse:Row,r:Row,role?:string,books:Books={financialPeriods:[]})=>{const x=occurrenceLimits(books,role,horse,r);return !x.done || !x.skip;};

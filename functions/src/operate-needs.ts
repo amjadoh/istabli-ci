@@ -72,7 +72,7 @@ export const needs: Record<string, Collection[]> = {
   // إسطبلي (مراجعة الجولة ٢٧): والأشهر المقفلة كي لا تبدأ الحسابات بعد شهر مقفل فيسقط تقريره المحفوظ.
   // إسطبلي (الجولة ٢٧، إصلاح البندين ١ و٩): والخيل كي لا يسقط شهر إيواء محسوب، ودفعات الزوار كي لا تختفي دفعة مسجلة.
   // والمصروفات كي لا يسقط مصروف على مالك خيل تاريخه قبل البداية الجديدة (D-134).
-  "stable.setup": ["settings", "income", "expenses", "expensePayments", "financialPeriods", "horses", "visitorAccounts", "registrationRequests"],
+  "stable.setup": ["settings", "income", "expenses", "expensePayments", "financialPeriods", "horses", "visitorAccounts", "registrationRequests", "services"],
   // إسطبلي: إيقاف خدمة حجز يلغي حجوزاتها القادمة ويُنقص عدادات مواعيدها في نفس المعاملة.
   "service.save": ["services", "bookings", "bookingSlots", "horses"],
   "horse.services.save": ["services"],

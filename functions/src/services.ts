@@ -226,11 +226,15 @@ export function startedHistory(history: Row[], price: number, start: string, tod
 export const horseSubscription = (h: Row, serviceId: string) =>
   ((h.services || []) as Row[]).find((x) => x.serviceId === serviceId);
 
-/** Price used for a per-use record on this horse: its own agreed price, otherwise the catalogue price. */
-export function perUsePrice(h: Row, service: Row, month: string) {
+/** إسطبلي (D-148، أحكام المراجعة، 6): سعر الدليل الساري يوم `day` بتوقيت الرياض، من سجل أسعاره. قبل أول سعر محفوظ: أول سعر. */
+function cataloguePrice(service: Row, day: string) {
+  const history = (service.priceHistory || []) as Row[];
+  return Number((history.filter((x) => businessDay(x.at) <= day).at(-1) || history[0] || service).price || 0);
+}
+/** سعر المرة لخدمة نُفذت يوم `day`: السعر المتفق عليه لهذا الخيل في شهره، وإلا سعر الدليل يومها. للمعاينة وللحفظ. */
+export function perUsePrice(h: Row, service: Row, day: string) {
   const own = horseSubscription(h, service.id);
-  const price = own ? subscriptionPrice(own, month) : null;
-  return price ?? Number(service.price || 0);
+  return (own ? subscriptionPrice(own, day.slice(0, 7)) : null) ?? cataloguePrice(service, day);
 }
 export const isPrivateHorse = (h: Row) =>
   h.status === "private" || (h.status === "archived" && h.previousStatus === "private");

@@ -147,7 +147,7 @@ import { stableSetup, defaultHorseTiming } from "../functions/src/stable-setup";
 import { StableSetupForm } from "./stable-setup";
 import { CareLog } from "./care-log";
 import { lateEntry, LateEntryNotice } from "./late-entry";
-import { activeHorseFilter, horseFilterChips, matchesHorseFilter } from "./horse-filters";
+import { activeHorseFilter, horseFilterChips, horseListFigures, matchesHorseFilter } from "./horse-filters";
 import { countText, listedRequests, newestFirst, openRequests } from "./list-order";
 import { stockMovement, stockMovements } from "./stock-log";
 import { activityDetailText, activityLabel } from "./action-labels";
@@ -818,9 +818,7 @@ function AppScreens() {
   ).filter((h) => !isStaff || horseOwner === "all" || (horseOwner === "private" ? h.status === "private" : h.ownerName === horseOwner));
   const shownHorseFilter = activeHorseFilter(horseFilter, isAdmin, !staffMonthWaiting);
   const horseFigures = new Map(tab === "horses" && isStaff ? horseRows.map((h) => {
-    const finance = withMonthBalance(horseFinance(ms, h, month), ms, h, month, today());
-    const statement = finance.privateHorse ? null : horseStatement(s, h, today());
-    return [h.id, { finance, statement, privateHorse: !!finance.privateHorse, outstanding: finance.outstanding, late: statement?.late || 0, margin: finance.margin, complete: finance.complete }] as const;
+    return [h.id, horseListFigures(s, ms, h, month, today())] as const;
   }) : []);
   const visibleHorseRows = horseRows.filter((h) => { const f = horseFigures.get(h.id); return !f || matchesHorseFilter(f, shownHorseFilter, isAdmin); });
   /** «تراجع» و«رجوع» وبعد التنفيذ: تأكيد فُتح من بطاقة الخيل يعود إليها، وغيره يُغلق. */
@@ -1309,7 +1307,9 @@ function AppScreens() {
     });
   };
   /** إسطبلي (G-10): القاعدة في app-rules (expensePreviousOwners)، ومعها إخفاء السؤال لمصروف له حصة نقل محفوظة. */
-  const expensePreviousOwners = (v: Record<string, any>) => previousOwnersOf(s, v);
+  // إسطبلي (D-148، أحكام المراجعة، 7): من الحالة الحية: نُقل الخيل والنموذج مفتوح، فيظهر السؤال فيه ويبقى المكتوب.
+  const expensePreviousOwners = (v: Record<string, any>) => previousOwnersOf(liveState.current, v);
+  const liveHorse = (h: Row) => liveState.current.horses.find((x) => x.id === h.id) || h, previousOwnerOf = (h: Row) => (day: string) => ownerOnDate(liveState.current, liveHorse(h), day)?.name || "";
   // إسطبلي (العطل 8، D-032): الموظف لا يغيّر مبلغ مصروف مسجّل ولا تكراره ولا شهره (الخادم يرفضه)؛ يراها للقراءة، والتاريخ داخل شهره.
   // إسطبلي (D-128، P-044): إلا فاتورة «على المالك» سجّلها هو اليوم: يعدّلها كلها، وتبقى «على المالك».
   const expenseProblem = (e: Row) => isAdmin ? "" : a && ownerBilledExpense(e) ? staffOwnerBilledProblem(s, a, s.expenses.find((x) => x.id === e.id) || e, new Date().toISOString()) : "";
@@ -1403,6 +1403,8 @@ function AppScreens() {
           when: ["frequency", "once"],
           hintFor: (v) => v.incurredAt === e?.incurredAt ? originalDateText(e) : "",
           ...recordedMonth(e),
+          // مصروف له تاريخ أصلي: تاريخه المحفوظ في شهر غير شهر وقوعه، فلا يغيّره الموظف (P-043).
+          ...(e?.originalDate ? recorded(e) : {}),
         },
         {
           name: "startMonth",
@@ -1645,11 +1647,11 @@ function AppScreens() {
                       title: message("AppText20", {value1: h.name}),
                       // إسطبلي (الجولة ٣٣): «من دفع قيمة الفاتورة…؟» أزرار اختيار (كان قائمة)؛ الخيارات والقيم والطلب كما هي.
                       // إسطبلي (G-10): مصروف بتاريخ قبل نقل ملكية الخيل: يُسأل على أي مالك يُسجَّل.
-                      fields: horseExpenseFields(h, (day) => ownerOnDate(s, h, day)?.name || "").map((f) => f.name === "paidBy" ? { ...f, choice: true } : f),
+                      fields: horseExpenseFields(h, previousOwnerOf(h), () => String(liveHorse(h).ownerName || "")).map((f) => f.name === "paidBy" ? { ...f, choice: true } : f),
                       values: horseExpenseValues(today()),
                       lateEntry: { role: a?.role, day: (v) => v.incurredAt, free: (v) => v.paidBy === "owner_direct", reopen: isAdmin ? act : undefined },
                       submit: (d) =>
-                        execute({ action: "expense.save", data: horseExpensePayload(h.id, d, (day) => ownerOnDate(s, h, day)?.name || "") }),
+                        execute({ action: "expense.save", data: horseExpensePayload(h.id, d, previousOwnerOf(h)) }),
                     });
                   }}
                 >
@@ -2375,7 +2377,7 @@ function AppScreens() {
                                   : `${FINANCE.result} ${horseNetText(f.margin)}`}
                           </p>
                         )}
-                        {!f.privateHorse && (() => {
+                        {!isPrivateHorse(h) && (() => {
                           // إسطبلي (فحص TestSprite D3): «القادم» من horseStatement كالكشف ورئيسية المالك، بكامل بنود أول موعد
                           // (كان من أفق نهاية الشهر فيُسقط إيواء الشهر القادم: «القادم 200» والكشف «القادم 1,700» في التاريخ نفسه).
                           const { late, dueToday, upcoming: future, incurred } = cached?.statement ?? horseStatement(s, h, today());

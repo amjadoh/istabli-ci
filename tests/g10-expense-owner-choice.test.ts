@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyCommand, emptyState, visibleState, type Actor, type State } from "../functions/src/domain";
 import { horseAccount, ALL_OWNERS } from "../functions/src/accounts";
-import { EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, TRANSFERRED_ACCOUNT, expenseHasTransferShare, ownerOnDate } from "../functions/src/owner-transfer";
+import { EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, OWNER_CHOICE_NEEDED, TRANSFERRED_ACCOUNT, expenseHasTransferShare, ownerOnDate } from "../functions/src/owner-transfer";
 import { serverMessageKey } from "../functions/src/server-messages";
 import { expensePreviousOwners, horseExpenseFields, horseExpensePayload, horseExpenseValues } from "../src/app-rules";
 
@@ -30,7 +30,7 @@ const vet = (s: State, extra: Record<string, unknown>, a: Actor = admin, id?: st
 const expenseOn = (s: State, owner?: string) => horseAccount(s, horse(s), "2026-12-15", undefined, owner).items.filter((x) => x.kind === "expense").map((x) => [x.name, x.amount, x.remaining]);
 const outstanding = (s: State, owner?: string) => horseAccount(s, horse(s), "2026-12-15", undefined, owner).outstanding;
 
-test("G-10: مصروف بتاريخ قبل النقل: بالاختيار «المالك وقت المصروف» يقع على فهد، و«المالك الحالي» أو بلا اختيار يقع على سعد", () => {
+test("G-10: مصروف بتاريخ قبل النقل: بالاختيار «المالك وقت المصروف» يقع على فهد، و«المالك الحالي» يقع على سعد، وبلا اختيار يُرفض", () => {
   const base = transferred();
   assert.deepEqual(ownerOnDate(base, horse(base), "2026-11-10"), { id: "o1", name: "فهد" });
   assert.equal(ownerOnDate(base, horse(base), "2026-11-15"), null, "يوم النقل للمالك الجديد");
@@ -42,7 +42,10 @@ test("G-10: مصروف بتاريخ قبل النقل: بالاختيار «ال
   assert.deepEqual([outstanding(onOld, "o1"), outstanding(onOld), outstanding(onOld, ALL_OWNERS)], [2400.55, 1000, 3400.55]);
   assert.equal(onOld.expenses.at(-1)!.billedOwner, "previous");
 
-  for (const s of [vet(base, { billedOwner: "current" }), vet(base, {})]) {
+  // بلا اختيار: يُطلب (D-148، أحكام المراجعة، 7).
+  assert.throws(() => vet(base, {}), new RegExp(OWNER_CHOICE_NEEDED));
+  {
+    const s = vet(base, { billedOwner: "current" });
     assert.deepEqual([expenseOn(s, "o1"), expenseOn(s)], [[], [["علاج بيطري", 400.55, 400.55]]]);
     assert.deepEqual([outstanding(s, "o1"), outstanding(s), outstanding(s, ALL_OWNERS)], [2000, 1400.55, 3400.55]);
     assert.equal(s.expenses.at(-1)!.billedOwner, undefined);

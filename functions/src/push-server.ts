@@ -2,11 +2,13 @@ import { requireActiveAccount } from "./account-deletion";
 import { createHash } from "node:crypto";
 import { getMessaging } from "firebase-admin/messaging";
 import { getAuth } from "firebase-admin/auth";
-import { type Firestore, type DocumentReference, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { type Firestore, type DocumentReference, type Transaction, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { HttpsError } from "./localized-error";
 import { onCall } from "firebase-functions/v2/https";
+import { activeReceipt } from "./receipt-cash";
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { resolveAccess } from "./access";
+import type { Row } from "./domain";
 import { memberPath, stableIdOf, stablePath } from "./stables";
 import { inviteTokenHash } from "./layer-rules";
 import { slotStart } from "./services";
@@ -55,7 +57,13 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
       return {ok:true};
     });
   });
-  async function sendTo(uid:string,event:PushEvent,key:string,deadline:number,language: "ar"|"en" = "ar") {
+  /** إسطبلي (D-148، أحكام المراجعة، 3): العضو ما زال من مستلمي الحدث (عضويته وصفته وارتباط الوكيل بمالكه)؟ يُقرأ مع كتابة الإشعار ومع كل جهاز، لا من قائمة المستلمين الأولى. */
+  const stillRecipient = async (tx:Transaction,event:PushEvent,uid:string) => {
+    const member = (await tx.get(db.doc(memberPath(event.stableId,uid)))).data();
+    return !!member && pushRecipients(event,[{...member,id:uid}]).length > 0;
+  };
+  /** `allowed`: شرط يُقرأ في معاملة كل جهاز قبل الإرسال إليه. */
+  async function sendTo(uid:string,event:PushEvent,key:string,deadline:number,language: "ar"|"en" = "ar",allowed:(tx:Transaction)=>Promise<boolean> = async()=>true) {
     if (!Number.isFinite(deadline) || deadline <= Date.now()) return 0;
     const found=await devices.where("userId","==",uid).get();
     let sent=0;
@@ -63,6 +71,7 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
       const receipt=db.doc(stablePath(event.stableId)+"/pushDeliveries/"+pushKey(key+":"+uid+":"+device.id));
       const claim=await db.runTransaction(async tx=>{
         const [delivery,current]=await Promise.all([tx.get(receipt),tx.get(device.ref)]);
+        if(!(await allowed(tx))) return {sent:false,token:""};
         if(delivery.exists && delivery.get("status") !== "retry"){
           if(delivery.get("status")==="sending" && Date.now()-delivery.get("startedAt") < 600000) throw new Error("الإشعار قيد الإرسال");
           return {sent:delivery.get("status")==="sent",token:""};
@@ -110,7 +119,7 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     for (const uid of recipients) {
       const ref = db.doc(stablePath(event.stableId)+"/users/"+uid+"/staffAlerts/"+pushKey("inbox:"+key).slice(0,40));
       await db.runTransaction(async tx => {
-        if ((await tx.get(ref)).exists) return;
+        if ((await tx.get(ref)).exists || !(await stillRecipient(tx,event,uid))) return;
         tx.create(ref,{key:"inbox:"+key,kind,event:event.kind,...storedAlertText(alertTexts(eventText(event,"ar"),eventText(event,"en")),languages.get(uid)),
           page:pushCopy[event.kind][2],entityId:event.entityId || "",userId:uid,
           // صاحب الحجز المذكور اسمه في تنبيه الإدارة: حذف حسابه يزيل التنبيه (account-deletion).
@@ -118,7 +127,8 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
       });
     }
   }
-  async function notify(event:PushEvent,key:string,deadline:number,changeTime?:string) {
+  /** `current`: الحدث ما زال آخر ما جرى لصاحبه؛ يُسأل عنه قبل كل جهاز، فلا يغطي إشعار أقدم ما بعده. */
+  async function notify(event:PushEvent,key:string,deadline:number,changeTime?:string,current:(tx:Transaction)=>Promise<boolean> = async()=>true) {
     const live = deadline > Date.now();
     if (!live && !INBOX_EVENTS[event.kind]) return 0;
     const members = db.collection(stablePath(event.stableId) + "/users");
@@ -156,7 +166,7 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
       });
     }
     let sent=0;
-    for (const uid of recipients) sent += await sendTo(uid,event,key,deadline,languages.get(uid)==="en"?"en":"ar");
+    for (const uid of recipients) sent += await sendTo(uid,event,key,deadline,languages.get(uid)==="en"?"en":"ar",async tx=>await stillRecipient(tx,event,uid) && await current(tx));
     return sent;
   }
   async function sendInvite(email:string,event:PushEvent,key:string,deadline:number) {
@@ -196,10 +206,11 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     const r=event.data?.after.data();
     if(!r) return;
     const kind=paymentTransition(event.data?.before.data(),r);
-    if(!kind || (kind==="payment_recorded" && !paymentIsRecent(r.paidAt,Date.now()))) return;
-    // المشغّل قد يتأخر: دفعة أُلغيت أو صُحّحت بعد تسجيلها لا يصل إشعار تسجيلها.
-    if((await event.data!.after.ref.get()).data()?.status!==r.status) return;
-    await notify(paymentEvent(kind,event.params.sid,event.params.id,r),event.id,Infinity,event.time);
+    if(!kind || (kind==="payment_recorded" && !paymentIsRecent(r,event.time))) return;
+    // المشغّل قد يتأخر، والدفعة قد تُصحّح أو تُلغى أثناء الإرسال: ما لم يعد آخر ما جرى لها لا يُرسل. التصحيح دفعة جديدة وتصير الأولى replaced.
+    const ref=event.data!.after.ref,current=(saved?:Record<string,any>)=>!!saved && activeReceipt(saved as Row)===activeReceipt(r as Row);
+    if(!current((await ref.get()).data())) return;
+    await notify(paymentEvent(kind,event.params.sid,event.params.id,r),event.id,Infinity,event.time,async tx=>current((await tx.get(ref)).data()));
   });
   const requestNames=(row?:Record<string,any>)=>({...(row?.horseName ? {horseName:String(row.horseName)} : {}),...(row?.serviceName ? {serviceName:String(row.serviceName)} : {})});
   const boardingPush=onDocumentCreated({...opt,document:"stables/{sid}/registrationRequests/{id}"},async event=>{

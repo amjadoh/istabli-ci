@@ -30,7 +30,8 @@ test("المخزون: تغذية كل يوم وجرد زائد وناقص وتص
 test("الخدمات المجدولة وعدد المرات (D-142): خروج ورجوع وتأكيد وكميات وتسجيل يدوي وإيقاف وإعادة، وكل أمر يُقبل أو يُرفض بنص القاعدة", async (t) => {
   // البذرة 2 ثابتة: عليها ظهر أن الدفتر السابق كرّر خطأ التطبيق (مراجعة أسترا، 13).
   const reached: Record<string, number> = {}, play = (seed: number) => { const x = playSessions(seed); for (const [k, n] of Object.entries(x.reached)) reached[k] = (reached[k] || 0) + n; return x; };
-  play(2); t.diagnostic(await run(60, play, 60));
+  // والبذرة 193 ثابتة: تصل إلى تسجيل متأخر في شهر مقفل (D-112)، وهو نادر في التسلسلات العشوائية (3 من 251).
+  play(2); play(193); t.diagnostic(await run(60, play, 60));
   t.diagnostic(JSON.stringify(reached)); assert.ok(Math.min(...Object.values(reached)) > 0 || Number(process.env.LEDGER_SEEDS || 60) < 60, JSON.stringify(reached));
 });
 test("المتأخر والمستحق والقادم والمقدّمة بمواعيدها", async (t) => { t.diagnostic(await run(12, (seed) => playDue(seed), 300)); });

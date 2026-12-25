@@ -123,7 +123,7 @@
   html.wide-web .content:is([data-page="horses"], [data-page="income"]) { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
   html.wide-web .content[data-page="horses"] > .horse-card { grid-column: auto; align-self: stretch; }
   /* عناصر البحث والتصفية تصطف شريطًا على أعمدة البطاقات نفسها بدل عمود طويل قبلها. */
-  html.wide-web .content[data-page="horses"] > :is(.search, .actions, .tabs, .period, .field) { grid-column: auto; max-width: none; align-self: end; margin-block: 0 16px; }
+  html.wide-web .content[data-page="horses"] > :is(.search, .actions, .tabs, .period, .field, .horse-filters) { grid-column: auto; max-width: none; align-self: end; margin-block: 0 16px; }
   html.wide-web .content[data-page="income"] > section.card { grid-column: auto; align-self: stretch; }
 
   /* المصروفات: بطاقات كل تبويب في عمودين. */

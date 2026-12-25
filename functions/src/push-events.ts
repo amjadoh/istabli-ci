@@ -2,7 +2,8 @@ import { FINANCE } from "./finance-terms";
 import type { Row } from "./domain";
 import { bookingFollowsHorse, OPEN_BOOKING, slotStart } from "./services";
 import { amountText } from "./amount-text";
-import { dayText } from "./dates";
+import { businessDay, dayText } from "./dates";
+import { activeReceipt } from "./receipt-cash";
 import { pushTopic, topicTag } from "./push-topics";
 
 export const pushCopy = {
@@ -115,18 +116,17 @@ export const offerKey = (requestId: string, after: Record<string, any>, eventId:
   after.status === "awaiting_owner_approval" && after.reviewedAt ? `offer:${requestId}:${Number(after.offerVersion || 1)}` : eventId;
 /** إسطبلي (T-040): ما جرى لدفعة مالك خيل: تسجيل، أو تصحيح (الدفعة الجديدة تحمل correctsReceiptId)، أو إلغاء. أي كتابة أخرى على الدفعة تحديث داخلي بلا إشعار. */
 export function paymentTransition(before: Record<string, any> | undefined, after: Record<string, any>): PushKind | undefined {
-  if (!before) return after.status !== "collected" ? undefined : after.correctsReceiptId ? "payment_corrected" : "payment_recorded";
-  if (before.status === "collected" && after.status === "void") return "payment_voided";
+  if (!before) return !activeReceipt(after as Row) ? undefined : after.correctsReceiptId ? "payment_corrected" : "payment_recorded";
+  if (activeReceipt(before as Row) && after.status === "void") return "payment_voided";
 }
-/** دفعة أقدم من هذا إدخال لدفتر سابق، لا دفعة استُلمت الآن: لا إشعار بتسجيلها. */
+/** يوم استلام الدفعة: `paidAt`، وفي سجل أقدم وقت تحصيلها (نص أو توقيت Firestore) بيوم الرياض. */
+const paymentDay = (r: Record<string, any>) => { const at = r.paidAt || r.collectedAt; return businessDay(typeof at?.toDate === "function" ? at.toDate().toISOString() : at); };
+/** دفعة أقدم من هذا إدخال لدفتر سابق، لا دفعة استُلمت الآن: لا إشعار بتسجيلها. بأيام الرياض من وقت التسجيل (`at`)، فلا تتغير بالساعة ولا بإعادة المشغّل. */
 export const PAYMENT_NOTICE_DAYS = 31;
-export function paymentIsRecent(paidAt: unknown, now: number) {
-  const at = Date.parse(String(paidAt || "") + "T00:00:00+03:00");
-  return Number.isFinite(at) && now - at <= PAYMENT_NOTICE_DAYS * 86400000;
-}
+export const paymentIsRecent = (r: Record<string, any>, at: string) => Date.parse(businessDay(at)) - Date.parse(paymentDay(r)) <= PAYMENT_NOTICE_DAYS * 86400000;
 export function paymentEvent(kind: PushKind, stableId: string, id: string, r: Record<string, any>): PushEvent {
   return { kind, stableId, entityId: id, ownerId: String(r.ownerId || ""), horseName: String(r.horseName || ""),
-    amount: Number(r.amount || 0), bookingDate: String(r.paidAt || "") };
+    amount: Number(r.amount || 0), bookingDate: paymentDay(r) };
 }
 export function pushRecipients(event: PushEvent, members: Row[]) {
   return members.filter(u => {

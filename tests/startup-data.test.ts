@@ -59,6 +59,20 @@ test("missing current month and old open months still require the original serve
   assert.equal(requiresStartupMaintenance(malformed, day), true);
 });
 
+// العطل 102 (جولة السامسونج 11): الخادم يترك الشهر المفتوح للتعديل كما هو، فانتظار إقفاله كان يوقف فتح التطبيق عند مالك الإسطبل ونائبه.
+test("a month reopened for editing never blocks startup, and a rollover leaves it open", () => {
+  const old = applyCommand(emptyState(), admin, { action: "finance.rollover", requestId: "previous_period" }, "2026-09-20T09:00:00.000Z");
+  const closed = applyCommand(old, admin, { action: "finance.rollover", requestId: "close_previous" }, now);
+  const open = applyCommand(closed, admin, { action: "finance.reopen", requestId: "reopen_previous", data: { month: "2026-09", reason: "تصحيح" } }, now);
+  assert.equal(requiresStartupMaintenance(open, day), false);
+  // أول يوم في شهر جديد: الشهر المنقضي يُقفل، والمفتوح للتعديل يبقى، ولا يُطلب ترحيل ثانٍ.
+  const next = "2026-11-01T09:00:00.000Z", nextDay = businessDay(next);
+  assert.equal(requiresStartupMaintenance(open, nextDay), true);
+  const rolled = applyCommand(open, admin, { action: "finance.rollover", requestId: "next_period" }, next);
+  assert.equal(rolled.financialPeriods.find(p => p.id === "2026-09")?.closed, false);
+  assert.equal(requiresStartupMaintenance(rolled, nextDay), false);
+});
+
 test("feeding is required only through yesterday in Riyadh and does not count a future activation", () => {
   const s = prepared();
   s.mealTypes = [{ id: "feed", autoFeedingFrom: "2026-10-01", autoFeedingThrough: "2026-10-20" }];

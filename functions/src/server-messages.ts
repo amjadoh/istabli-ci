@@ -741,6 +741,14 @@ export const serverMessages = {
     "ar": "لا يوجد مالك سابق لهذا الخيل في هذا التاريخ.",
     "en": "This horse had no previous owner on this date."
   },
+  "ownerChoiceNeeded": {
+    "ar": "كان الخيل باسم مالك آخر في هذا التاريخ؛ اختر المالك الذي يتحمل المبلغ ثم احفظ.",
+    "en": "The horse had a different owner on this date. Choose which owner bears the amount, then save."
+  },
+  "countedMonthChanged": {
+    "ar": "تغيّر شهر الاحتساب المعروض في النموذج؛ راجع الشهر ثم احفظ.",
+    "en": "The month this counts in has changed. Review the month, then save."
+  },
   "expenseOwnerTransferFixed": {
     "ar": "حُدّد من يتحمل هذا المصروف عند نقل ملكية الخيل، ولا يمكن تغيير المالك الذي يتحمله.",
     "en": "Who bears this expense was set when the horse's ownership was transferred; the owner who bears it cannot be changed."

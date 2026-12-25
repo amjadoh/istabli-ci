@@ -20,10 +20,10 @@ import {
   supplierBill,
   supplierPaid,
 } from "./finance";
-import { businessDay, purchasePeriod } from "./dates";
+import { businessDay, happenedOn, purchasePeriod } from "./dates";
 import { HIDDEN_CHARGE, hideSalaryNames, horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ownerCopies, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { careLogHorses, refreshCareLogs } from "./care-log";
-import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
+import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_CHOICE_NEEDED, recordHandover, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { keepMonthEdits, monthState, reopenedState, savedMonth } from "./month-state";
 import {
@@ -34,6 +34,7 @@ import {
   assertOpenFrom,
   assertOpenPeriod,
   assertCountedToday,
+  assertShownMonth,
   inClosedMonth,
   basis as periodBasis,
 } from "./periods";
@@ -42,7 +43,7 @@ import { horseStatementChange, priorBoardingPlan, privateConversionProblem, stat
 import { horseFormRevision } from "./horse-revision";
 import { addMonths, feeChangeBasis, feeFromProblem, nextBoardingHistory } from "./fee-change";
 import { accountingStartProblem } from "./accounting-start-shift";
-import { bookingFollowsHorse, isPrivateHorse, OPEN_BOOKING } from "./services";
+import { BOARDING_SERVICE_ID, bookingFollowsHorse, isPrivateHorse, OPEN_BOOKING } from "./services";
 import { archivedTwin, itemKey, listedItem, relist, similarItems } from "./inventory";
 import { accountingStart } from './accounting-boundary';
 import { prepaidExit, applyPrepaidExit, PREPAID_EXIT_CHOICES, PREPAID_EXIT_CHOOSE, PREPAID_EXIT_ADMIN } from "./prepaid-exit";
@@ -654,11 +655,14 @@ export function applyCommand(
     case "stable.setup": {
       // إسطبلي (الجولة ٢٧): «جهّز إسطبلك»: موعد استحقاق رسوم الإيواء، وأساس احتسابها، ومتى تبدأ الحسابات.
       ensure(a.role === "admin", "تجهيز الإسطبل لمالك الإسطبل فقط");
-      ensure(DUE_TIMINGS.includes(d.boardingDueTiming), "حدد موعد استحقاق رسوم الإيواء");
-      ensure((BASES as readonly string[]).includes(d.boardingBasis), "حدد أساس احتساب رسوم الإيواء");
+      // إسطبلي (D-148، أحكام المراجعة، 12): النموذج يرسل ما غيّره المستخدم وحده، وما لم يصل يبقى كما هو الآن. والأسعار في المعاملة نفسها: يُحفظ الكل أو لا شيء.
+      const { boardingDueTiming = stableSetup(s).dueTiming, boardingBasis = stableSetup(s).basis, boardingPrices } = d;
+      ensure(DUE_TIMINGS.includes(boardingDueTiming), "حدد موعد استحقاق رسوم الإيواء");
+      ensure((BASES as readonly string[]).includes(boardingBasis), "حدد أساس احتساب رسوم الإيواء");
       const doc = s.settings.find((x) => x.accountingStartDate) || s.settings.find((x) => x.id === "main") ||
         (s.settings.push({ id: "main" }), s.settings[s.settings.length - 1]);
-      Object.assign(doc, { boardingDueTiming: d.boardingDueTiming as BoardingDueTiming, boardingBasis: d.boardingBasis, setupAt: now, updatedAt: now });
+      Object.assign(doc, { boardingDueTiming: boardingDueTiming as BoardingDueTiming, boardingBasis, setupAt: now, updatedAt: now });
+      if (boardingPrices) applyServiceCommand(s, a, { ...c, action: "service.save", id: BOARDING_SERVICE_ID, data: { kind: "horse", price: boardingPrices.price, breedingPrice: boardingPrices.breedingPrice } }, now, today);
       // إسطبلي (الجولة ٢٩، ق-4): موعد ثابت للإسطبل يُغلق «طلبات تغيير موعد الدفع» المفتوحة بسبب واضح.
       closeTimingRequests(s, now);
       const startMonth = d.accountingStartMonth === undefined || d.accountingStartMonth === "" ? "" : String(d.accountingStartMonth);
@@ -1117,6 +1121,7 @@ export function applyCommand(
       }
       // إسطبلي (الجولة ٢٦، ح-4): لا تبقى «الحالة السابقة» من أرشيف قديم على خيل غير مؤرشف.
       const { previousStatus: _archivedStatus, openingBalance: _oldOpening, ...current } = old || ({} as Row);
+      const handedOver = !!old && String(old.ownerId ?? "") !== String(owner.id ?? "");
       put(s, "horses", {
         ...current,
         ...(formId ? { formId } : {}),
@@ -1141,8 +1146,8 @@ export function applyCommand(
         notes: text(d.notes),
         photoURL: horsePhoto(d.photoURL ?? old?.photoURL ?? "", old?.photoURL),
         createdAt: old?.createdAt ?? now,
-        // إسطبلي (P-090): يوم صار الخيل لمالكه الحالي. نقل بلا مبلغ لا يحفظ فترة، فمنه يُعرف ما سبقه في سجل العلاج.
-        ...(old && String(old.ownerId ?? "") !== String(owner.id ?? "") ? { ownerSince: today } : {}),
+        // إسطبلي (D-148): يوم صار الخيل لمالكه الحالي، لبطاقة خدماته (ownerCharges). ومن سبقه في مجموعة ownerPeriods التي لا يقرؤها.
+        ...(handedOver ? { ownerSince: today } : {}),
         updatedAt: now,
       });
       refreshFeedItemLabels([find(s, "horses", id)], s.mealTypes);
@@ -1176,10 +1181,10 @@ export function applyCommand(
         else delete saved.priorBoarding;
         // إسطبلي (T-091، خصوصية): فترات الملاك السابقين (الاسم والمعرّف والحصص) لا تُحفظ على وثيقة الخيل التي يقرؤها مالكه الجديد،
         // بل في مجموعة ownerPeriods. على الخيل مجموع ما أُخذ من كل بند فقط (priorOwnerShares) ليحسب المالك الحالي كشفه.
-        if (old && (transferPeriod || ownerChanged)) {
-          const all = [...ownerPeriodsOf(s, old), ...(transferPeriod ? [transferPeriod] : [])] as Row[];
-          delete saved.ownerPeriods;
-          if (all.length) s.ownerPeriods = [...(s.ownerPeriods || []).filter((x) => x.id !== id), { id, periods: all, updatedAt: now }];
+        if (handedOver) recordHandover(s, saved, old!, today, now);
+        if (ownerChanged) {
+          const row = s.ownerPeriods.find((x) => x.id === id)!, all = [...row.periods, ...(transferPeriod ? [transferPeriod] : [])] as Row[];
+          row.periods = all;
           const prior = priorOwnerShares(all, String(saved.ownerId ?? ""));
           if (prior) saved.priorOwnerShares = prior; else delete saved.priorOwnerShares;
         } else if (old?.priorOwnerShares) saved.priorOwnerShares = old.priorOwnerShares;
@@ -1689,11 +1694,16 @@ export function applyCommand(
       }
       if (old?.frequency === "once")
         assertOpenPeriod(s, businessDay(old.incurredAt || old.createdAt));
+      const savedDay = old?.frequency === "once" ? businessDay(old.incurredAt || old.createdAt) : "";
       const given = d.frequency === "once" ? date(d.incurredAt || old?.incurredAt || businessDay(old?.createdAt) || today) : "";
       // إسطبلي (T-109، D-112): تاريخ في شهر مقفل يُحتسب اليوم ومعه تاريخه الأصلي. وتعديل لا يغيّر التاريخ يُبقي الاثنين؛ وتاريخ في شهر مفتوح يُحتسب فيه بلا تاريخ أصلي.
+      const unchangedDay = !!given && given === savedDay;
+      // إسطبلي (D-148، أحكام المراجعة، 10): كل مصروف جديد لمرة واحدة، وكل تاريخ يتغيّر، ولو كان شهره مفتوحًا للتعديل: لا كشف يعرض ما قبل البداية. وسجل قديم لم يتغيّر تاريخه يُعدَّل.
+      ensure(!given || unchangedDay || !accountingStart(s) || given >= accountingStart(s), "التاريخ قبل بداية الحسابات");
       const forgotten = !!given && inClosedMonth(s, given);
       if (forgotten) assertCountedToday(s, given, today, d.countedMonth);
-      const incurredAt = forgotten ? today : given, originalDate = forgotten ? given : old?.originalDate && given === old.incurredAt ? String(old.originalDate) : "";
+      const incurredAt = forgotten ? today : given, originalDate = forgotten ? given : old?.originalDate && unchangedDay ? String(old.originalDate) : "";
+      if (given) assertShownMonth(incurredAt, d.countedMonth);
       ensure(
         !old || !expenseHasReceipt(old),
         "لا يمكن تعديل مصروف استُلم جزء منه",
@@ -1766,9 +1776,10 @@ export function applyCommand(
       } else if (a.role === "employee" && old) ensure(chargedTo !== "owner", EXPENSE_OWNER_BILLED_STAFF);
       // إسطبلي (العطل 8، D-032 بنص أمجد ٢١ ديسمبر: «وما يقدر يغيّر مبلغ مسجّل»): مصروف الإسطبل المسجّل كذلك لا يغيّر الموظف مبلغه، ولا ما يغيّر
       // حساب المبلغ على الأشهر (التكرار وشهر البداية والتاريخ). الاسم والتوزيع يعدّلهما كما كان.
+      // إسطبلي (D-148، أحكام المراجعة، 4): التاريخ كما كُتب يُقارن بيوم الوقوع المحفوظ (الأصلي إن وُجد)، قبل تحويله إلى يوم التسجيل.
       if (a.role === "employee" && old && !billedByStaff)
         ensure(Math.round(cost * 100) === Math.round(Number(old.cost || 0) * 100) && d.frequency === old.frequency &&
-          (d.frequency === "once" || startMonth === String(old.startMonth || "")) && (d.frequency !== "once" || incurredAt.slice(0, 7) === businessDay(old.incurredAt || old.createdAt).slice(0, 7)),
+          (d.frequency === "once" || startMonth === String(old.startMonth || "")) && (d.frequency !== "once" || unchangedDay || (given.slice(0, 7) === happenedOn(old).slice(0, 7) && incurredAt.slice(0, 7) === savedDay.slice(0, 7))),
           EXPENSE_AMOUNT_STAFF);
       ensure(
         chargedTo !== "owner" ||
@@ -1802,6 +1813,9 @@ export function applyCommand(
         const incurred = originalDate || incurredAt;
         ensure(finalChargedTo === "owner" && ids.some((i) => ownerOnDate(s, find(s, "horses", i), incurred)), EXPENSE_OWNER_NO_PREVIOUS);
       }
+      // إسطبلي (D-148، أحكام المراجعة، 7): سجل لم يتغيّر تاريخه ولا خيله، وما حُفظت حصته وقت النقل: محسوم من قبل، فلا يُسأل عنه.
+      ensure(finalChargedTo !== "owner" || ownerChoice || (!!old && expenseHasTransferShare(s, id!)) || !ids.some((i) => ownerOnDate(s, find(s, "horses", i), originalDate || incurredAt) &&
+        !(unchangedDay && old && ownerBilledExpense(old) && old.billedOwner !== "previous" && (old.horseIds || []).includes(i))), OWNER_CHOICE_NEEDED);
       put(s, "expenses", {
         id,
         name: required(d.name, "اسم المصروف"),

@@ -183,7 +183,8 @@ test("D-021: خيل ما عليه شي: يتغيّر المالك بدون سؤ�
   const after = applyCommand(s, staff, { action: "horse.save", id: H, requestId: "d021_free", data: form(s, { ownerId: "o2" }) }, at("2026-11-20"));
   assert.equal(horse(after).ownerId, "o2");
   assert.equal(horse(after).ownerPeriods, undefined);
-  assert.deepEqual(after.ownerPeriods, []);
+  // لا فترة مالية، ويوم النقل محفوظ وحده (D-148، أحكام المراجعة، 2).
+  assert.deepEqual(after.ownerPeriods.map((x) => [x.periods, x.owners.map((o: any) => [o.ownerId, o.from, o.to])]), [[[], [["o1", "", "2026-11-19"]]]]);
 });
 
 test("T-036: تنبيه تغيير المالك ينحسب من نفس الاختيار", () => {

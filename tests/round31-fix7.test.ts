@@ -12,6 +12,7 @@ import { horseFormRevision } from "../functions/src/horse-revision";
 import { describeServerMessage, renderServerMessage, serverMessage, serverMessageKey } from "../functions/src/server-messages";
 import { billingPreview, closedMonthsCharge, horseFormCheck, horseOwnerLock } from "../src/billing-start";
 import { canCorrectService } from "../src/service-day";
+import { maxDone } from "../functions/src/service-times";
 
 const admin: Actor = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" };
 const deputy: Actor = { uid: "deputy", role: "admin", displayName: "نائب مالك الإسطبل" };
@@ -106,6 +107,10 @@ test("الحكم ٢ (Cx٥-٣): تصحيح قرار خدمة مسجل من الم
   // الواجهة: لا زر تصحيح للموظف على خدمة حسب عدد المرات بعد القرار الأول؛ والقرار الأول له.
   assert.deepEqual([canCorrectService(s.horses[0], rec(s), "employee"), canCorrectService(s.horses[0], { ...rec(s), pending: true }, "employee"),
     canCorrectService(s.horses[0], rec(s), "admin"), canCorrectService(monthly.s.horses[0], rec(monthly.s), "employee")], [false, true, true, true]);
+  // تمت مرة وهي آخر المتفق عليه (جولة السامسونج 11): كان «تصحيح» يظهر للموظف ولا عدد غيره يُحفظ.
+  const full = structuredClone(s.horses[0]); full.services[0].timesHistory = [{ month: "2026-12", times: 1 }];
+  assert.equal(maxDone(full, rec(s)), 1);
+  assert.deepEqual([canCorrectService(full, rec(s), "employee"), canCorrectService(full, rec(s), "admin"), canCorrectService(full, { ...rec(s), pending: true }, "employee")], [false, true, true]);
 });
 
 test("الحكم ٣ (Cx٥-٥): رسوم تسري من يناير لخيل محسوب في نوفمبر المقفل: معاينة الموظف 0 «أشهر سابقة» = الحفظ", () => {
