@@ -123,6 +123,22 @@ async function amountFaults(page, amount) {
     for (const [el, name] of window.__qaSizes) window.__qaResize(el, name.replace(/\bsj-[lms]\b/, size(el.textContent)));
     const faults = [];
     let seen = 0;
+    // إسطبلي (T-141): المبلغ الكبير هللاته في عنصر أصغر (Amount في src/look-sarj.tsx): جزآه يتبدلان معًا، ويُقاس كله قطعة واحدة.
+    window.__qaBig = [...root.querySelectorAll(".sj-amt")].filter((el) => el.querySelector(".sj-dec")).map((el) => [el.firstChild, el.firstChild.nodeValue, el.querySelector(".sj-dec").firstChild, el.querySelector(".sj-dec").firstChild.nodeValue]);
+    for (const [whole, , dec] of window.__qaBig) { whole.nodeValue = amount.slice(0, -3); dec.nodeValue = amount.slice(-3); }
+    for (const [el] of window.__qaSizes) window.__qaResize(el, el.className.replace(/\bsj-[lms]\b/, size(el.textContent)));
+    for (const [whole] of window.__qaBig) {
+      const el = whole.parentElement, box = el.getBoundingClientRect(), rows = [...el.querySelectorAll("*"), el].map((x) => x.getBoundingClientRect().bottom), where = el.parentElement.className + ": " + el.closest("div,li,p,tr,section")?.textContent.slice(0, 70);
+      if (!box.width) continue;
+      seen++;
+      if (Math.max(...rows) - Math.min(...rows) > parseFloat(getComputedStyle(el).fontSize)) faults.push("انقسم سطرين · " + where);
+      if (box.left < -1 || box.right > innerWidth + 1) faults.push("خرج عن الشاشة · " + where);
+      for (let up = el.parentElement; up && root.contains(up); up = up.parentElement) {
+        const style = getComputedStyle(up), outer = up.getBoundingClientRect();
+        if (/inline$|contents/.test(style.display)) continue;
+        if (box.left < outer.left - 1 || box.right > outer.right + 1) { faults.push(`خرج عن ${up.tagName}.${up.className} · ` + where); break; }
+      }
+    }
     for (const node of nodes) for (let at = node.nodeValue.indexOf(amount); at >= 0; at = node.nodeValue.indexOf(amount, at + 1)) {
       const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + amount.length);
       const rects = [...range.getClientRects()].filter((r) => r.width > 0);
@@ -141,6 +157,6 @@ async function amountFaults(page, amount) {
     return { seen, faults };
   }, amount);
 }
-const restoreAmounts = (page) => page.evaluate(() => { for (const [node, text] of window.__qaAmounts || []) node.nodeValue = text; for (const [el, name] of window.__qaSizes || []) window.__qaResize(el, name); });
+const restoreAmounts = (page) => page.evaluate(() => { for (const [node, text] of window.__qaAmounts || []) node.nodeValue = text; for (const [whole, a, dec, b] of window.__qaBig || []) { whole.nodeValue = a; dec.nodeValue = b; } for (const [el, name] of window.__qaSizes || []) window.__qaResize(el, name); });
 
 module.exports = { chromium, launchBrowser, startVite, textZoom, amountFaults, restoreAmounts };

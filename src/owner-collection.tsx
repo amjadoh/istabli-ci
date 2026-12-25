@@ -1,4 +1,5 @@
-import { Stitch, bigSize } from "./look-sarj";
+import { HorseFace } from "./finance-ui";
+import { Amount, Currency, Stitch, bigSize } from "./look-sarj";
 import { t } from "./i18n";
 import type {State} from "../functions/src/domain";
 import {horseAccount, ownerCharges} from "../functions/src/accounts";
@@ -43,9 +44,9 @@ function Dates({ late, upcoming, dueToday = 0, incurred = 0, month = "" }: Pick<
 function MonthLines({ late, due, month, upcoming }: { late: number; due: number; month: string; upcoming: HorseStatement["upcoming"] }) {
   if (!late && !due && !upcoming.length) return null;
   return <span className="owner-dates">
-    {late > 0 && <span className="value-negative">{FINANCE.late} {rial(late)}</span>}
-    {due > 0 && <span>{dueInMonthLabel(month)} {rial(due)}</span>}
-    {upcoming.length > 0 && <span>{FINANCE.next} {displayUpcoming(upcoming)}</span>}
+    {late > 0 && <span className="value-negative"><span>{FINANCE.late}</span> <b>{displayAmount(late)}<Currency /></b></span>}
+    {due > 0 && <span><span>{dueInMonthLabel(month)}</span> <b>{displayAmount(due)}<Currency /></b></span>}
+    {upcoming.length > 0 && <span><span>{FINANCE.next}</span> <b>{displayUpcoming(upcoming)}</b></span>}
   </span>;
 }
 export function OwnerDueCard({rows, onStatement, day = todayKey()}: {rows: HorseStatement[]; onStatement: () => void; day?: string}) {
@@ -53,7 +54,7 @@ export function OwnerDueCard({rows, onStatement, day = todayKey()}: {rows: Horse
   return <section className="card owner-due sj-patch" aria-label={t("remainingThroughMonthEnd")}><Stitch />
     <details>
       <summary>
-        <span className="spread"><b>{t("remainingThroughMonthEnd")}</b><strong className={bigSize(displayAmount(totals.total))}>{displayAmount(totals.total)}<small>{t("sar2")}</small></strong></span>
+        <span className="spread"><b>{t("remainingThroughMonthEnd")}</b><strong className={bigSize(displayAmount(totals.total))}><Amount value={totals.total} /></strong></span>
         {!totals.total && <span>{t("nothingDueThroughMonthEnd")}</span>}
         <MonthLines late={totals.late} due={totals.due} month={month} upcoming={totals.upcoming}/>
         <span className="owner-disclosure">{t("amountDetails")}</span>
@@ -98,11 +99,11 @@ export function OwnerToday({state,ownerId,day,onServices}:{state:import("../func
   const scheduled=dayServices(state,day).filter(x=>x.horse.ownerId===ownerId);
   // إسطبلي (الجولة ٣٣، م٤-02): المواعيد المجدولة والحجوزات سطر واحد بترتيب الوقت تصاعديًا (كانت 01:00 قبل 00:30).
   const timed=byTime([
-    ...scheduled.map(x=>({key:x.horse.id+x.record.id,time:x.record.time,line:<><bdi dir="auto">{x.horse.name}</bdi> · <bdi dir="auto">{x.record.name}</bdi> · {executionLabel(x.record)}</>})),
-    ...visits.map(b=>({key:b.id,time:b.time,line:<>{b.serviceName} · <bdi dir="auto">{b.horseName}</bdi> · {b.time}</>})),
+    ...scheduled.map(x=>({key:x.horse.id+x.record.id,time:x.record.time,horse:x.horse,line:<><bdi dir="auto">{x.horse.name}</bdi> · <bdi dir="auto">{x.record.name}</bdi> · {executionLabel(x.record)}</>})),
+    ...visits.map(b=>({key:b.id,time:b.time,horse:horses.find(h=>h.id===b.horseId),line:<><strong>{b.serviceName}</strong><span className="visually-hidden"> · </span><small><bdi dir="auto">{b.horseName}</bdi></small><span className="visually-hidden"> · </span></>,at:b.time})),
   ],x=>x.time);
-  return <section className="card"><h2>{t("todaySServices")}</h2>
-    {timed.map(x=><p key={x.key}>{x.line}</p>)}
+  return <section className="card sj-plain"><h2>{t("todaySServices")}</h2>
+    {timed.map(x=><div className="sj-face-row" key={x.key}>{x.horse && <HorseFace horse={x.horse} />}<p>{x.line}</p>{"at" in x && <time><bdi dir="ltr">{x.at}</bdi></time>}</div>)}
     {services.map(c=><p key={c.id}><bdi dir="auto">{c.name}</bdi> {t("done")}</p>)}
     {!visits.length && !services.length && !scheduled.length && <p>{t("noServicesRecordedToday")}</p>}
     <button className="text-link" onClick={onServices}>{t("viewServices")}</button></section>;
@@ -113,7 +114,8 @@ export function OwnerHorseCards({state,ownerId,month,day=todayKey(),onOpen}:{sta
   // إسطبلي (D-139): «إجمالي مستحقات هذا الشهر» من بنود الشهر نفسها التي تُحسب منها «تم السداد هذا الشهر» بجانبها، فلا يبين المدفوع أكثر من المستحق.
   // كانت الأولى إيواء وحده والثانية كل ما سُدّد: 750 و900.
   const due=ownerMonthDue(state,horses,month,ownerId,day), paid=ownerMonthPaid(state,horses,month,ownerId,day);
-  return <section className="card"><h2><button type="button" className="text-link" onClick={onOpen}>{t("myHorses2")} {displayNumber(horses.filter(h=>h.status!=="archived").length)}</button></h2>
+  const stay=horses.filter(h=>h.status!=="archived");
+  return <section className="card sj-plain"><h2 className="sj-with-faces"><button type="button" className="text-link" onClick={onOpen}>{t("myHorses2")} {displayNumber(stay.length)}</button>{stay.length>0 && <span className="sj-faces">{stay.slice(0,3).map(h=><HorseFace key={h.id} horse={h} />)}</span>}</h2>
     <div className="hf-tiles"><div><small>{t("paidThisMonth")}</small><b>{rial(paid)}</b></div><div><small>{t("totalDueThisMonth")}</small><b>{rial(due)}</b><small className="muted">{t("totalDueThisMonthParts")}</small></div></div></section>;
 }
 

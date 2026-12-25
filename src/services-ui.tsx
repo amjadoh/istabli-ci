@@ -614,7 +614,7 @@ export function MyBookings({ state, act, markVisits = false }: { state: State; a
   );
 }
 
-export function StaffBookingRow({ b, state, act, withDate, stableName, role: member }: { stableName: string; b: Row; state: State; act: Act; withDate?: boolean; role?: string }) {
+export function StaffBookingRow({ b, state, act, withDate, underSlot, stableName, role: member }: { /** تحت سطر موعده في الجدول: الوقت مكتوب فوقه، فلا يتكرر. */ underSlot?: boolean; stableName: string; b: Row; state: State; act: Act; withDate?: boolean; role?: string }) {
   // إلغاء الرسوم وإلغاء «حضر» (P-031، P-085) بمفتاحهما: بلا صفة لا زر لهما.
   const can = useAllow(), role = can("bookingFeeWaive") ? member : undefined;
   const [cancel, setCancel] = useState(false);
@@ -637,7 +637,7 @@ export function StaffBookingRow({ b, state, act, withDate, stableName, role: mem
   const who = b.who === "owner" ? message("servicesuiText7", {value1: b.horseName, value2: b.price > 0 ? message("billedToTheHorse") : message("free4")}) : message("visitor2");
   return (
     <div className="svc-bk">
-      <time><bdi dir="ltr">{b.time}</bdi></time>
+      {!underSlot && <time><bdi dir="ltr">{b.time}</bdi></time>}
       <span className="svc-nm">{b.who === "owner" ? b.ownerName : b.visitorName}<small>{withDate ? `${b.serviceName} · ${dayLabel(b.date)} · ` : ""}{who}</small></span>
       <Pill tone={shown ? "" : STATUS_TONE[b.status]}>{shown || BOOKING_STATUS[b.status as BookingStatus] || b.status}</Pill>
       {b.fee > 0 && <p className={`svc-line ${b.feeWaiver ? "muted svc-strike" : "svc-coral"}`}>{message("fees")} {money(b.fee)} {message("currency")}</p>}
@@ -731,7 +731,7 @@ export function ManagerBookings({ state, act, stableName, role }: { stableName: 
                     <div className="spread"><b><bdi dir="ltr">{t}</bdi></b>
                       {slotNote(s, day, t, here.length, taken) && <small className="muted">{message(slotNote(s, day, t, here.length, taken) as "available")}</small>}
                       <Pill tone={taken >= s.capacity ? "coral" : taken ? "gold" : ""}>{taken}/{s.capacity}</Pill></div>
-                    {here.map((b) => <StaffBookingRow stableName={stableName} key={b.id} b={b} state={state} act={act} role={role} />)}
+                    {here.map((b) => <StaffBookingRow underSlot stableName={stableName} key={b.id} b={b} state={state} act={act} role={role} />)}
                   </div>
                 );
               })}

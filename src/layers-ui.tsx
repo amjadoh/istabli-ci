@@ -248,7 +248,7 @@ function Directory({ onReport, onStart, memberships=[], current }: { onReport: (
       <BackLink to="/" label={t("home")} />
       <div className="section-heading"><div>
         <p className="eyebrow"><bdi dir="auto">{BRAND.name}</bdi></p>
-        <h1>{t("stableDirectory")}</h1>
+        <h1 className="is-long">{t("stableDirectory")}</h1>
       </div></div>
       <form ref={formRef} className="directory-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <input type="search" aria-label={t("searchByStableNameOrCity")} placeholder={t("searchByStableNameOrCity")} value={typed} maxLength={40}

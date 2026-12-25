@@ -1,4 +1,6 @@
-import { Stitch, bigSize } from "./look-sarj";
+import { Download } from "lucide-react";
+import { HorsePhoto, horsePicture } from "./finance-ui";
+import { Amount, Currency, Label, Stitch, bigSize } from "./look-sarj";
 import { errorText } from "./error-text";
 import { LeaveAsk } from "./leave-ask";
 import { language, t } from "./i18n";
@@ -8,7 +10,7 @@ import { FINANCE } from "./i18n/finance";
 import {chargedAfterMonth, horseStatement, balanceAfterPayment } from "./owner-statement";
 import { TERMS } from "./terms";
 import { advanceOverLimit, dueInMonthLabel, overduePreset, paymentBlockReason, previewShowsCredit, servicePauseText, statementTotalsLabels } from "./account-labels";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { State, Row } from "../functions/src/domain";
 import {
   horseAccount, incurredExpense, ownerViews,
@@ -124,6 +126,7 @@ export function HorseAccount({
   canPay,
   onPay,
   canModify = false,
+  top,
   onChange, onExport,
   initialView = "statement",
   openReceiptId = null,
@@ -136,6 +139,8 @@ export function HorseAccount({
   horse: Row;
   canPay: boolean;
   onPay: (data: Record<string, any>, requestId: string) => Promise<void>;
+  /** اختيار الخيل، في رأس الكشف فوق اسمه والتبويبين. */
+  top?: ReactNode;
   canModify?: boolean;
   onExport?: (format: "Excel" | "PDF", all: boolean, internal?: boolean) => void;
   /** إسطبلي (D-027 وD-131): لفريق الإسطبل وحده: ملف مستقل بتكلفة التغذية والمستلزمات. */
@@ -378,6 +383,10 @@ export function HorseAccount({
     );
   return (
     <div className="horse-account" data-view={view}>
+      {/* إسطبلي (D-144): رأس الكشف بصورة الخيل المفتوح، ومعه اختيار الخيل والتبويبان. الصورة زخرفة، وخيل بلا صورة: القهوة وحدها. */}
+      <div className="sj-account-top">
+      {horsePicture(horse) && <div className="sj-account-art" aria-hidden="true"><HorsePhoto horse={horse} /></div>}
+      {top}
       <p className="eyebrow">
         <bdi dir="auto">{horse.name}</bdi> · <bdi dir="auto">{viewed ? viewed.name : horse.ownerName}</bdi>{viewed && <> · {t("previousOwner")}</>}
       </p>
@@ -399,6 +408,7 @@ export function HorseAccount({
           {t(editing ? "correctPayment2" : "recordPayment")}
         </button>
       </div>}
+      </div>
       {leaveAsk && <LeaveAsk onDiscard={() => { const leave = leaveAsk; setLeaveAsk(null); leave(); }} onKeep={() => setLeaveAsk(null)} />}
       {view === "statement" && schedule ? (
         <>
@@ -406,7 +416,7 @@ export function HorseAccount({
             <span>{FINANCE.horseBalance}</span>
             <div className={"big-number " + bigSize(money(schedule.due))}>
               {/* إسطبلي (الجولة ٢٧، ح-13 وD29): «المتبقي» = المتأخر + المستحق اليوم؛ القادم تحته ولا يدخل فيه (القاموس). */}
-              {money(schedule.due)} <small>{t("currency")}</small>
+              <Amount value={schedule.due} currency={false} /> <small className="sj-cur">{t("currency")}</small>
             </div>
             {account.credit > 0 && <p>{FINANCE.credit} {money(account.credit)} {t("currency")}</p>}
             <dl className="ledger">
@@ -433,10 +443,10 @@ export function HorseAccount({
             </span>
           </div>
           {onExport && <div className="actions">
-            <label>{t("exportFormat")} <select value={format} onChange={e => setFormat(e.target.value === "PDF" ? "PDF" : "Excel")}><option>Excel</option><option>PDF</option></select></label>
-            <button type="button" className="button outline" onClick={() => onExport(format,false)}>{t("exportThisHorse")}</button>
-            <button type="button" className="button outline" onClick={() => onExport(format,true)}>{exportScope === "owner" ? t("exportAllOwnerHorses") : t("exportAllMyHorses")}</button>
-            {stableExport && !viewed && <button type="button" className="text-link export-stable-only" onClick={() => onExport(format,true,true)}>{t("exportFeedCostStableOnly")}</button>}
+            <div className="sj-format" role="group" aria-label={t("exportFormat")}><span aria-hidden="true">{t("exportFormat")}</span> <span className="svc-seg">{(["Excel", "PDF"] as const).map(kind => <button type="button" key={kind} aria-pressed={format === kind} onClick={() => setFormat(kind)}>{kind}</button>)}</span></div>
+            <button type="button" className="button outline" onClick={() => onExport(format,false)}>{t("exportThisHorse")}<Download size={18} aria-hidden="true" /></button>
+            <button type="button" className="button outline" onClick={() => onExport(format,true)}>{exportScope === "owner" ? t("exportAllOwnerHorses") : t("exportAllMyHorses")}<Download size={18} aria-hidden="true" /></button>
+            {stableExport && !viewed && <button type="button" className="text-link export-stable-only" onClick={() => onExport(format,true,true)}>{t("exportFeedCostStableOnly")}<Download size={18} aria-hidden="true" /></button>}
           </div>}
           {ownerCharges.length>0 && <section><h3>{t("ownerBilledExpenses")}</h3>
             {(["amount","paid","remaining"] as const).map((key,i)=><p key={key}>{[t("due2"),t("paid3"),t("outstanding")][i]} {money(ownerCharges.reduce((n,x)=>n+Math.round(x[key]*100),0)/100)}</p>)}</section>}
@@ -448,7 +458,7 @@ export function HorseAccount({
           <h3>{t("duesAndOwnerPaymentAllocations")}</h3>
           {account.items.length ? (
             account.items.map((x) => (
-              <div className="account-cycle" key={x.id}>
+              <div className={"account-cycle " + (!x.remaining ? "is-paid" : (x.dueDate < today ? "is-late" : "is-next") + (x.paid ? " is-part" : ""))} key={x.id}>
                 <div className="spread">
                   <b>
                     {x.kind === "boarding"
@@ -474,11 +484,13 @@ export function HorseAccount({
                   </span>
                 </div>
                 <p className="small">
-                  {incurredExpense(x, today) ? <>{t("expenseDate")} {displayDate(x.incurredAt!)}</> : <>{t("dueDate")} {displayDate(x.dueDate)}</>} {t("amount")} {money(x.amount)} {t("currency")}
+                  {incurredExpense(x, today) ? <>{t("expenseDate")} {displayDate(x.incurredAt!)}</> : <>{t("dueDate")} {displayDate(x.dueDate)}</>}
                 </p>
                 {x.originalDate && <p className="muted small original-date">{originalDateText(x)}</p>}
-                <p className="small">
-                  {t("paid3")} {money(x.paid)} {t("outstanding3")} {money(x.remaining)} {t("currency")}
+                <p className="sj-three">
+                  <span><small><Label text={t("amount")} /></small> <b>{money(x.amount)} <small className="sj-cur">{t("currency")}</small></b></span>{" "}
+                  <span><small>{t("paid3")}</small> <b>{money(x.paid)}</b></span>{" "}
+                  <span><small><Label text={t("outstanding3")} /></small> <b className={x.remaining > 0 && x.dueDate < today ? "value-negative" : undefined}>{money(x.remaining)} <small className="sj-cur">{t("currency")}</small></b></span>
                 </p>
               </div>
             ))

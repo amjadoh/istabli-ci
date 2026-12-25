@@ -1,14 +1,14 @@
-import { Stitch, bigSize } from "./look-sarj";
+import { Amount, Currency, Label, Stitch, bigSize } from "./look-sarj";
 import { useAllow } from "./member-allow";
 import { language, direction as interfaceDirection } from "./i18n";
 // إسطبلي (الجولة ٢٥، قرار أمجد د٢): الصافي صفر بالهللة يُكتب «توازن» بلا مبلغ.
 import { t } from "./i18n";
-import { netWords } from "./net-status";
+import { netState, netWords } from "./net-status";
 import { unpricedUseText } from "./unpriced-use-ui";
 import {stockAdjustmentLabel,reportCredits,reportTitle} from "./report-data";
 import { MonthSelect } from "./month-select";
 import { FINANCE } from "./i18n/finance";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import type { State } from "./service";
 import { monthMovement } from "../functions/src/finance";
 import { monthlyOverview } from "../functions/src/monthly-overview";
@@ -45,22 +45,22 @@ export function MonthResult({ state, month, report=false, onReports, onUnpriced 
   ];
   const max = Math.max(1,...lines.map(([,v])=>Math.abs(v)));
   const title = t("financialActivityFor") + displayMonthName(month);
-  return <section className="hf-card" aria-label={t("financialActivity")}>
+  return <section className={report ? "hf-card" : "hf-card sj-bare"} aria-label={t("financialActivity")}>
     <h2>{report ? reportTitle(month,today(),state.financialPeriods.some(p=>p.id===month && p.closed)) : onReports ? <button className="text-link" onClick={onReports}>{title}</button> : title}</h2>
-    {!report && lines.filter(([,v])=>v !== 0).map(([label,v])=><div className="movement-line" key={label}>
-      <span>{label}</span><strong>{amount(v)}{t("sar2")}</strong><progress max={max} value={Math.abs(v)} aria-label={label} />
+    {!report && lines.filter(([,v])=>v !== 0).map(([label,v])=><div className={"movement-line" + (label===t("salaries2") || label===t("operations2") ? " sj-out" : "")} key={label}>
+      <span>{label}</span><strong>{amount(v)}<Currency /></strong><progress max={max} value={Math.abs(v)} aria-label={label} />
     </div>)}
     {!recorded ? <p>{t("savedTotalCost")} {amount(f.total)} {t("sarBreakdownUnavailable")}</p> : net===null ? <p className="notice">{unpricedUseText(recorded.unpriced)}{onUnpriced && !!recorded.unpriced?.length && <> <button type="button" className="text-link" onClick={onUnpriced}>{t("setUsedStockPrice")}</button></>}</p> :
-      <p><b>{t("net")} {netWords(net, value => amount(value) + t("sar2"))}</b></p>}
+      <p className={"sj-net " + netState(net)}><b><span>{t("net")} {netWords(net, () => "").trim()}</span>{netState(net) !== "balanced" && <> <Amount value={Math.abs(net)} /></>}</b></p>}
     {report && reportCredits(f.horses).map(([label,value],i)=><p key={i}>{label} {amount(value)}{t("sar2")}</p>)}
     {report && recorded && <p>{t("revenue")} {amount(revenue)} {t("costs")} {amount(cost)}{t("sar2")}</p>}
     {/* إسطبلي (الجولة ٣٠، ق-1): رسوم أشهر مقفلة يُعترف بها في هذا الشهر سطرًا مستقلًا، داخل «الإيرادات» أعلاه. */}
     {report && Number(f.priorBoarding || 0) > 0 && <p className="prior-boarding-line">{t("priorMonthsBoarding")} {amount(f.priorBoarding)}{t("sar2")}</p>}
     {/* إسطبلي (الجولة ٣١، م٤): وخدمات تلك الأشهر سطر مستقل بجانبه. */}
     {report && Number((f as any).priorServices || 0) > 0 && <p className="prior-boarding-line">{t("priorMonthsServices")} {amount((f as any).priorServices)}{t("sar2")}</p>}
-    <details><summary>{t("feedAndSupplies")} {recorded ? amount(recorded.feed+recorded.manual+(recorded.countDifference || 0))+t("sar2") : t("breakdownUnavailable")}</summary>{recorded?.byHorse ? <p>{t("feedForHorses")} {amount(recorded.horseFeed)} {t("horseSupplies")} {amount(recorded.horseSupply)} {t("manualUse2")} {amount(recorded.manual)} · {countDifferenceName(recorded.countDifference)} <Signed text={signed(recorded.countDifference)} /></p>:<p>{t("breakdownUnavailable")}</p>}</details>
+    <details><summary><span><Label text={t("feedAndSupplies")} /></span> <b>{recorded ? <>{amount(recorded.feed+recorded.manual+(recorded.countDifference || 0))}<Currency /></> : t("breakdownUnavailable")}</b></summary>{recorded?.byHorse ? <p>{t("feedForHorses")} {amount(recorded.horseFeed)} {t("horseSupplies")} {amount(recorded.horseSupply)} {t("manualUse2")} {amount(recorded.manual)} · {countDifferenceName(recorded.countDifference)} <Signed text={signed(recorded.countDifference)} /></p>:<p>{t("breakdownUnavailable")}</p>}</details>
     {report && lines.filter(([name])=>name===t("salaries2") || name===t("operations2") || name===t("ownerBilledExpenses")).map(([name,value])=><p key={name}>{name} {amount(value)}{t("sar2")}</p>)}
-    <details><summary>{t("stockPurchasesThisMonth")} {f.invoicePurchases == null ? t("breakdownUnavailable") : amount(f.invoicePurchases)+t("sar2")}</summary>
+    <details><summary><span>{t("stockPurchasesThisMonth")}</span> <b>{f.invoicePurchases == null ? t("breakdownUnavailable") : <>{amount(f.invoicePurchases)}<Currency /></>}</b></summary>
     {recorded && f.stockValue!=null && f.invoicePurchases!=null ? <p>{t("opening2")} {f.openingStockValue==null ? t("breakdownUnavailable") : amount(f.openingStockValue)} {t("bought")} {amount(f.invoicePurchases)} {t("used")} {amount(recorded.feed+recorded.manual)} · {t("countDifference")} <Signed text={countStockText(recorded.countDifference || 0)} />{f.stockAdjustments?.map(row=><span key={row.key}> · {stockAdjustmentLabel(row)} <Signed text={signed(row.value)} /></span>)} {t("inStock2")} {amount(f.stockValue)}</p>:<p>{t("breakdownUnavailable")}</p>}</details>
   </section>;
 }
@@ -84,17 +84,17 @@ export function OwnerCollection({ state }: { state: State }) {
           <dt>{t("due")}</dt><dd><bdi>{amount(r.due)}</bdi></dd>
           <dt>{FINANCE.settled}</dt><dd className="pos"><bdi>{amount(r.collected)}</bdi></dd>
           {r.credit > 0 && <><dt>{FINANCE.credit}</dt><dd><bdi>{amount(r.credit)}</bdi></dd></>}
-          <dt>{t("outstanding2")}</dt><dd className={"sj-sum " + bigSize(amount(r.outstanding)) + (r.outstanding > 0 ? " neg" : "")}><bdi>{amount(r.outstanding)}</bdi></dd>
+          <dt>{t("outstanding2")}</dt><dd className={"sj-sum " + bigSize(amount(r.outstanding)) + (r.outstanding > 0 ? " neg" : "")}><bdi><Amount value={r.outstanding} currency={false} /></bdi></dd>
         </dl>
       </div></div>
       <p className="hf-sub">{t("paymentsIncludeAny")} {language === "en" ? FINANCE.credit.toLowerCase() : FINANCE.credit} {t("appliedToAmountsThatFellDue")}</p>
       <div className="hf-tiles">
-        <div><small>{t("overdue")}</small><b>{amount(r.outstanding-r.dueToday)}</b></div>
+        <div><small>{t("overdue")}</small><b className={r.outstanding-r.dueToday > 0 ? "neg" : undefined}>{amount(r.outstanding-r.dueToday)}</b></div>
         <div><small>{t("dueToday")}</small><b>{amount(r.dueToday)}</b></div>
         <div><small>{t("upcomingThroughMonthEnd")}</small><b>{amount(r.upcoming)}</b></div>
         {/* إسطبلي (الجولة ٢٥): الملاك المتأخرون بعرض البطاقة تحت الخانات، لا داخل خانة «متأخر» الضيقة حيث كانت الأسماء تنكسر كلمة كلمة. */}
         {r.lateOwners.length > 0 && <ul className="hf-late" aria-label={t("overdue")}>
-          {r.lateOwners.map((o,i)=><li key={i}><bdi dir="auto">{o.name}</bdi><bdi className="hf-amt neg">{amount(o.amount)}</bdi></li>)}</ul>}
+          {r.lateOwners.map((o,i)=><li key={i} style={{ "--w": Math.min(100, 100 * o.amount / Math.max(1, r.outstanding - r.dueToday)) + "%" } as CSSProperties}><bdi dir="auto">{o.name}</bdi><bdi className="hf-amt neg">{amount(o.amount)}</bdi></li>)}</ul>}
       </div>
     </section>
   );

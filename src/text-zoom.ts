@@ -12,7 +12,10 @@ export function watchTextZoom() {
   document.body.append(probe);
   const read = () => {
     const zoom = probe.getBoundingClientRect().width / plain;
-    document.documentElement.style.setProperty("--text-zoom", String(zoom > 1 && zoom < 5 ? Math.round(zoom * 100) / 100 : 1));
+    const shown = zoom > 1 && zoom < 5 ? Math.round(zoom * 100) / 100 : 1;
+    document.documentElement.style.setProperty("--text-zoom", String(shown));
+    // خط كبير جدًا: تختفي الزخارف التي تزاحم النص (أيقونات الخلايا، الشريط الثابت أسفل بطاقة الخيل).
+    document.documentElement.toggleAttribute("data-big-text", shown > 1.15);
   };
   read();
   new ResizeObserver(read).observe(probe);

@@ -38,7 +38,7 @@ import { activeHorsesText, countPhrase, displayPhone, displayAmount, displayNumb
 import { prepaidExit } from "../functions/src/prepaid-exit";
 import { OwnerHorsePhoto } from "./owner-horse-photo";
 import { DarkHeader } from "./dark-header";
-import { Stitch, bigSize } from "./look-sarj";
+import { Amount, CalendarIcon, Currency, InboxIcon, PeopleIcon, SackIcon, Stitch, bigSize } from "./look-sarj";
 import { EXIT_REASONS, earliestDue } from "../functions/src/domain";
 import { staffMonthsToLoad, unpaidExpenses } from "../functions/src/unpaid-expenses";
 import { ownerOnDate } from "../functions/src/owner-transfer";
@@ -52,6 +52,7 @@ import { inventoryRunway } from "../functions/src/inventory-runway";
 import { operationalFollowUp, requestsToReview } from "../functions/src/follow-up";
 import { AccountReview, CashForecast, TodayActions, UnpaidExpenses, UnpaidLink } from "./follow-up-ui";
 import {
+  Link2,
   LayoutDashboard,
   Package,
   Wallet,
@@ -1656,7 +1657,7 @@ function AppScreens() {
           {a && <HorseServicesPanel state={s} horse={h} actor={a} act={act} />}
           <p>{h.notes || message("noNotes2")}</p>
           <h3>{message("feedingPlanAndHorseSupplies")}</h3>
-          {h.feeding?.length ? h.feeding.map((f:any,i:number)=>{const meal=(shownFeedItem(h,s.mealTypes,f.mealTypeId) as Row|undefined)||{id:f.mealTypeId,name:message("feedItem")};return <div key={i}><FeedingPlanSummary plan={f} meal={meal} month={month}/>{isStaff && <SkippedMeals horse={h} mealTypeId={meal.id} month={month}/>}{can("stockManage") && isStaff && month === today().slice(0,7) && (skipDates(h,meal).length ? <button className="button outline" onClick={()=>skipFeeding(h,meal)}>{message("skipDate")}</button> : <p className="muted small">{message("noMealToSkip")}</p>)}</div>;}) : <p className="muted">{message("noFeedingPlanSet")}</p>}
+          {h.feeding?.length ? h.feeding.map((f:any,i:number)=>{const meal=(shownFeedItem(h,s.mealTypes,f.mealTypeId) as Row|undefined)||{id:f.mealTypeId,name:message("feedItem")};return <div className="sj-feed" key={i}><FeedingPlanSummary plan={f} meal={meal} month={month}/>{isStaff && <SkippedMeals horse={h} mealTypeId={meal.id} month={month}/>}{can("stockManage") && isStaff && month === today().slice(0,7) && (skipDates(h,meal).length ? <button className="button outline" onClick={()=>skipFeeding(h,meal)}>{message("skipDate")}</button> : <p className="muted small">{message("noMealToSkip")}</p>)}</div>;}) : <p className="muted">{message("noFeedingPlanSet")}</p>}
           {isStaff && h.feeding?.length > 0 && month !== today().slice(0,7) && <p className="muted small">{message("skipCurrentMonthOnly")}</p>}
           <CareLog state={s} horse={h} staff={isStaff} />
           <div className="qr">
@@ -2069,7 +2070,7 @@ function AppScreens() {
     <div className="section-heading">
       <div>
         {subtitle && subtitle !== titles[tab]?.replace(/\.$/, "") && <p className="eyebrow">{subtitle}</p>}
-        <h1>{titles[tab]}</h1>
+        <h1 className={(titles[tab] || "").length > 13 ? "is-long" : undefined}>{titles[tab]}</h1>
       </div>
       {button}
       {flaps}
@@ -2278,10 +2279,10 @@ function AppScreens() {
                 )}
                 {isStaff && followUp && <section className="card silver-feature" aria-label={message("needsActionToday")}>
                   <h2>{message("needsActionToday")}</h2><div className="action-chips">
-                    {can("stockManage") && <button onClick={()=>go("inventory")}><b>{displayNumber(urgentStock.length)}</b><span className="chip-label">{message("urgentInventoryAlerts")}</span></button>}
-                    {can("statementsView") && <button onClick={()=>{setIncomeTab("pending");setLateOnly(true);go("income");}}><b>{displayNumber(new Set(followUp.collections.overdue.map(r=>r.ownerId || s.horses.find(h=>h.id===r.horseId)?.ownerId || r.horseId)).size)}</b><span className="chip-label">{message("ownersOverdue")}</span></button>}
-                    <button onClick={()=>go("requests")}><b>{displayNumber(requestCount)}</b><span className="chip-label">{message("requests")}</span></button>
-                    <button onClick={()=>{go("services");setPushTab("today");}}><b>{displayNumber(pendingServicesThrough(s,inventoryDay).length)}</b><span className="chip-label">{message("servicesToConfirm")}</span></button>
+                    {can("stockManage") && <button onClick={()=>go("inventory")}><b>{displayNumber(urgentStock.length)}</b><span className="chip-label">{message("urgentInventoryAlerts")}</span><SackIcon size={20} /></button>}
+                    {can("statementsView") && <button onClick={()=>{setIncomeTab("pending");setLateOnly(true);go("income");}}><b>{displayNumber(new Set(followUp.collections.overdue.map(r=>r.ownerId || s.horses.find(h=>h.id===r.horseId)?.ownerId || r.horseId)).size)}</b><span className="chip-label">{message("ownersOverdue")}</span><PeopleIcon size={20} /></button>}
+                    <button onClick={()=>go("requests")}><b>{displayNumber(requestCount)}</b><span className="chip-label">{message("requests")}</span><InboxIcon size={20} /></button>
+                    <button onClick={()=>{go("services");setPushTab("today");}}><b>{displayNumber(pendingServicesThrough(s,inventoryDay).length)}</b><span className="chip-label">{message("servicesToConfirm")}</span><CalendarIcon size={20} /></button>
                   </div>
                   {/* الجولة تفتحها: خطوتها تشير إلى بطاقات المهام نفسها. */}
                   <details className="follow-up-group" open={tourOpen || undefined}>
@@ -2413,7 +2414,7 @@ function AppScreens() {
                             <span className="horse-finance-line">
                               <small className="horse-finance-month">{card.heading}</small>
                               <span className="horse-figures">
-                                {card.rows.map(([label, value]) => <span className="horse-figure" key={label}>
+                                {card.rows.map(([label, value]) => <span className={"horse-figure" + (label === message("balanceThroughMonthEnd") ? " is-main" : "")} key={label}>
                                   <span className="horse-figure-label">{label}</span>
                                   <b className="horse-figure-amount">{money(value)}</b>
                                 </span>)}
@@ -2727,7 +2728,7 @@ function AppScreens() {
                   {/* إسطبلي (الجولة ٣٢، A-09): مالك الخيل يقرأ «دفعاتي». */}
                   <span>{isStaff ? message("paymentsReceivedIn") : FINANCE.payments + " ·"} {displayMonth(month)}</span>
                   <strong className={bigSize(money(receipts.total))}>
-                    {money(receipts.total)} <small>{message("currency")}</small>
+                    <Amount value={receipts.total} currency={false} /> <small className="sj-cur">{message("currency")}</small>
                   </strong>
                 </div>
                 {searchBox}
@@ -2812,7 +2813,8 @@ function AppScreens() {
                     {message("expenseMonthClosedAdd", { month: displayMonthName(month) })}
                   </p>
                 )}
-                {expenseSummary && <section className="card expense-total sj-patch"><Stitch /><span>{message("salariesAndOperations")}</span><strong className={bigSize(money(expenseSummary.other))}>{money(expenseSummary.other)} <small>{message("currency")}</small></strong><div className="spread small"><span>{message("salaries")} {money(expenseSummary.salary)} {message("currency")}</span><span>{message("operations")} {money(expenseSummary.other-expenseSummary.salary)} {message("currency")}</span><span>{message("stockPurchases2")} {money(expenseSummary.invoicePurchases)} {message("currency")}</span></div></section>}
+                {expenseSummary && <section className="card expense-total sj-patch"><Stitch /><span>{message("salariesAndOperations")}</span><strong className={bigSize(money(expenseSummary.other))}><Amount value={expenseSummary.other} currency={false} /> <small className="sj-cur">{message("currency")}</small></strong>
+                  <span className="sj-meter sj-split" aria-hidden="true"><i style={{ flexGrow: Math.max(0, expenseSummary.salary) }} /><i style={{ flexGrow: Math.max(0, expenseSummary.other - expenseSummary.salary) }} /></span><div className="spread small"><span><span>{message("salaries")}</span> <b>{money(expenseSummary.salary)} <small className="sj-cur">{message("currency")}</small></b></span><span><span>{message("operations")}</span> <b>{money(expenseSummary.other-expenseSummary.salary)} <small className="sj-cur">{message("currency")}</small></b></span><span><span>{message("stockPurchases2")}</span> <b>{money(expenseSummary.invoicePurchases)} <small className="sj-cur">{message("currency")}</small></b></span></div></section>}
                 <div className="expense-tabs" role="tablist" aria-label={message("expenseTypes")}>
                   <button id="expenses-other" role="tab" aria-selected={expenseTab === "other"} aria-controls="expenses-other-panel" onClick={()=>setExpenseTab("other")}>{message("otherExpenses")}</button>
                   <button id="expenses-stock" role="tab" aria-selected={expenseTab === "stock"} aria-controls="expenses-stock-panel" onClick={()=>setExpenseTab("stock")}>{message("stockPurchases")}</button>
@@ -2865,7 +2867,7 @@ function AppScreens() {
                     <div className="spread">
                       <h2><bdi dir="auto">{savedName(e.name, e)}</bdi></h2>
                       {direct ? <b className="expense-month-cost">{message("ownerPaidDirectly")}</b>
-                        : <b className="expense-month-cost">{money(plan)}{message("sar2")}</b>}
+                        : <b className="expense-month-cost">{money(plan)}<Currency /></b>}
                     </div>
                     {direct ? <p className="muted small">{message("infoOnlyNoCharge")}</p> : <p className="muted small">
                       {isFeedPurchase(expenseState, e)
@@ -2901,32 +2903,36 @@ function AppScreens() {
                       <span>
                         {message("paid")}: {money(paidNow)}{message("sar2")}
                       </span>
-                      {plan<=0&&paidNow<=0?<b>{message("noCostThisMonth")}</b>:plan<=paidNow?<b>{message("paidInFullExpense")}</b>:
-                      <span className="expense-unpaid">
-                        <b>{message("unpaidAmount", { amount: money(Math.max(0, plan - paidNow)) })}</b>
-                        {!coveredFeedPlan(expenseState, e, month) && (
-                          <Button kind="outline" onClick={() => payExpense(e)}>
-                            {message("recordExpensePayment")}
-                          </Button>
-                        )}
-                      </span>}
+                      {plan<=0&&paidNow<=0?<b>{message("noCostThisMonth")}</b>:plan<=paidNow?<b className="value-positive">{message("paidInFullExpense")}</b>:
+                      <b className="value-negative">{message("unpaidAmount", { amount: money(Math.max(0, plan - paidNow)) })}</b>}
+                      {plan > 0 && <span className="sj-thin" aria-hidden="true"><i style={{ inlineSize: Math.min(100, 100 * paidNow / plan) + "%" }} /></span>}
                     </div>}
                     {coveredFeedPlan(expenseState, e, month) && (
                       <p className="notice small">
                         {message("aRecordedStockPurchaseCoversThisPlanned")}
                       </p>
                     )}
-                    {can("expensesAmend") && live && e.frequency !== "once" && (expenseStartLocked(s, e) ? <p className="muted small">{message("accrualStartPaid")}</p> : <ExpenseStartButton
+                    {/* إسطبلي (T-141): السداد وبداية الاحتساب في صف واحد، بترتيبهما السابق وشروطهما. */}
+                    {(() => {
+                      const pay = !direct && !(plan <= 0 && paidNow <= 0) && plan > paidNow && !coveredFeedPlan(expenseState, e, month), start = can("expensesAmend") && live && e.frequency !== "once", locked = start && expenseStartLocked(s, e);
+                      return <>
+                        {(pay || (start && !locked)) && <div className="actions sj-acts">
+                          {pay && <button type="button" className="button sj-tone" onClick={() => payExpense(e)}>{message("recordExpensePayment")}</button>}
+                          {start && !locked && <ExpenseStartButton
                       expense={s.expenses.find(row => row.id === e.id)!}
                       defaultMonth={accountingStart(s).slice(0, 7) || today().slice(0, 7)}
                       openForm={setForm} execute={execute}
-                    />)}
+                    />}
+                        </div>}
+                        {locked && <p className="muted small">{message("accrualStartPaid")}</p>}
+                      </>;
+                    })()}
                     {expenseMonthClosed || !live ||
                     expenseHasReceipt(e) ||
                     s.expensePayments.some((p) => p.expenseId === e.id) ? (<>
-                      <p className="notice">
+                      <p className="sj-hint"><Link2 size={16} aria-hidden="true" /><span>
                         {message(live && !expenseMonthClosed && expenseHasReceipt(e) ? "expenseHasOwnerPayment" : "linkedToFinancialRecordsOriginalCostsAnd")}
-                      </p>
+                      </span></p>
                       {/* إسطبلي (D-132): أُلغي سداده كله: يُلغى المصروف نفسه (P-045)، ويبقى أثره في السجل. */}
                       {can("expensesAmend") && live && !expenseMonthClosed && !expenseHasReceipt(e) && !expenseCancelProblem(s, e) && <div className="actions">
                         <Button kind="danger" onClick={() => confirm(message("cancelExpense"), message("cancelExpenseAsk", { name: savedName(e.name, e) }),
@@ -3520,11 +3526,11 @@ function AppScreens() {
           }} />}
           {error && <p ref={windowErrorRef} className="notice error" role="alert">{error}</p>}
           {/* إسطبلي (الجولة ٣٢، A-17): المنتقي لكل من يفتح الكشف، بخيل مالك الخيل المفتوح وحده. */}
-          {siblings.length > 1 &&
+          <HorseAccount
+            top={siblings.length > 1 &&
             <label className="field">{message("horses")} <select value={accountHorseId} disabled={busy} onChange={e => accountDirty ? setAccountLeave(e.target.value) : setAccountHorseId(e.target.value)}>
               {siblings.map(h => <option dir="auto" key={h.id} value={h.id}>{h.name}</option>)}
             </select></label>}
-          <HorseAccount
             // إسطبلي (الجولة ٣٢، B-21): التصدير لمالك الخيل، ولمالك الإسطبل ونائبه بمالك الخيل المفتوح والموظف (D-128، P-038).
             onExport={exportOwner ? (format, all, internal) => runExport(() => exportStatement(s,exportOwner,today(),format,all ? undefined : accountHorseId,internal,card?.logo)) : undefined}
             stableExport={isStaff}

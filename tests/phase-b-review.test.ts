@@ -128,7 +128,7 @@ test("8: متكرر له شهر محفوظ: لا يصير راتبًا ولا ل
 });
 test("5 إلى 8 في الشاشة: زر البداية والخانتان بشرط الخادم", () => {
   const app = readFileSync("src/App.tsx", "utf8");
-  assert.match(app, /expenseStartLocked\(s, e\) \? <p className="muted small">\{message\("accrualStartPaid"\)\}<\/p> : <ExpenseStartButton/);
+  assert.match(app, /locked = start && expenseStartLocked\(s, e\);[\s\S]*\{start && !locked && <ExpenseStartButton[\s\S]*\{locked && <p className="muted small">\{message\("accrualStartPaid"\)\}<\/p>\}/);
   assert.match(app, /hintFor: stockPurchaseHint,\s*\.\.\.fixedKind\(e\)/); assert.match(app, /name: "frequency"[^\n]*\.\.\.fixedKind\(e\)/);
 });
 

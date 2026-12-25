@@ -64,7 +64,7 @@ test("A-21 (الصف 60): صافي الخيل «فائض / عجز {المبلغ}
   assert.match(plain(horseNetText(250)), /^فائض 250\.00\s?ر\.س$/u);
   assert.match(plain(horseNetText(-300)), /^عجز 300\.00\s?ر\.س$/u);
   const panel = readFileSync("src/finance-ui.tsx", "utf8");
-  assert.match(panel, /<b>\{horseNetText\(result\)\}<\/b>/);
+  assert.match(panel, /<b>\{netWords\(result, \(\) => ""\)\.trim\(\)\}\{netState\(result\) !== "balanced" && <> <Amount value=\{Math\.abs\(result\)\} \/><\/>\}<\/b>/);
   assert.match(app, /`\$\{FINANCE\.result\} \$\{horseNetText\(f\.margin\)\}`/);
   assert.doesNotMatch(app, /message\("AppText13"/);
 });

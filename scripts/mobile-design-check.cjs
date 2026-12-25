@@ -330,7 +330,7 @@ module.exports = async function checkMobileDesign(browser, base) {
         await book.xlsx.readFile(await excel.path());
         assert.deepEqual([...new Set(book.worksheets[0].getColumn(1).values.slice(6))],["نجمة"]); // إسطبلي (العطل 29، D-131): فوق الجدول العنوان والإسطبل ومالك الخيل والتاريخ.
         assert.match(excel.suggestedFilename(),/^Stably-.+\.xlsx$/);
-        await statement.getByLabel("صيغة التصدير").selectOption("PDF");
+        await statement.getByRole("button",{name:"PDF",exact:true}).click();
         const [pdf] = await Promise.all([page.waitForEvent("download"),statement.getByRole("button",{name:"تصدير جميع خيلي"}).click()]);
         assert.equal(require("node:fs").readFileSync(await pdf.path()).subarray(0,5).toString(),"%PDF-");
       }
@@ -577,7 +577,8 @@ module.exports = async function checkMobileDesign(browser, base) {
           const oneLine = new Function("return " + oneLineSource)();
           return list.filter(card => card.querySelector(".horse-figures")).map(card => {
             const box = card.getBoundingClientRect();
-            const figures = [...card.querySelectorAll(".horse-figure")].map(fig => {
+            // إسطبلي (D-144): «المتبقي حتى نهاية الشهر» سطر وحده تحت فاصل، فلا يُحسب من العمودين.
+            const figures = [...card.querySelectorAll(".horse-figure:not(.is-main)")].map(fig => {
               const label = fig.querySelector(".horse-figure-label"), amount = fig.querySelector(".horse-figure-amount");
               const l = label.getBoundingClientRect(), a = amount.getBoundingClientRect();
               return { label: label.textContent, amountOneLine: oneLine(amount), inside: a.left >= box.left - 1 && a.right <= box.right + 1,

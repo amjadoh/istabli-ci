@@ -31,7 +31,7 @@ test("A-23: مالك بلا خيل: بطاقة واحدة «لا خيل بعد»
   const html = plain(renderToStaticMarkup(createElement(OwnerNoHorses, { onRequest: () => {} })));
   assert.match(html, /^<section [^>]*><p>لا خيل بعد<\/p><button type="button" class="button">طلب إيواء<\/button><\/section>$/);
   // كان: «المتبقي حتى نهاية الشهر 0.00».
-  assert.match(plain(renderToStaticMarkup(createElement(OwnerDueCard, { rows: [], onStatement: () => {}, day: DAY }))), /0\.00<small>\sر\.س<\/small>/);
+  assert.match(plain(renderToStaticMarkup(createElement(OwnerDueCard, { rows: [], onStatement: () => {}, day: DAY }))), />0<span class="sj-dec">\.00<\/span><small class="sj-cur">\sر\.س<\/small>/);
   const home = between('{a.dataReady !== false && tab === "dashboard" && (', '{tab === "horses" && (');
   assert.match(home, /\{ownerId && noHorses && <OwnerNoHorses onRequest=\{\(\) => newRequest\(\)\}\/>\}/);
   for (const card of ["OwnerDueCard", "OwnerToday", "OwnerHorseCards"]) assert.match(home, new RegExp(`&& !noHorses && <${card} `), card);
@@ -70,7 +70,7 @@ test("A-28: «طلباتك» فوق «خيلي» يعدّ المفتوح وحد�
 test("A-33: كشف مالك الخيل بلا شريط تبويبات (كان زرًا وحيدًا باسم النافذة)، ومن يسجّل الدفعات يرى التبويبين", () => {
   const s = owned(), show = (canPay: boolean) => renderToStaticMarkup(createElement(HorseAccount, { state: s, horse: s.horses[0], canPay, onPay: async () => {} }));
   assert.doesNotMatch(show(false), /class="tabs"/);
-  assert.match(show(false), /<p class="eyebrow">.*<\/p><div class="account-balance sj-patch">/, "الكشف نفسه أول النافذة");
+  assert.match(show(false), /<p class="eyebrow">.*<\/p><\/div><div class="account-balance sj-patch">/, "الكشف نفسه أول النافذة");
   const tabs = show(true).match(/<div class="tabs">(.*?)<\/div>/)![1];
   assert.deepEqual([...tabs.matchAll(/<button class="(\w*)">([^<]+)<\/button>/g)].map((m) => [m[1], m[2]]), [["selected", "كشف الحساب والدفعات"], ["", "تسجيل دفعة"]]);
 });

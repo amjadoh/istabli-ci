@@ -1,3 +1,4 @@
+import { HorseFace } from "./finance-ui";
 import { useAllow } from "./member-allow";
 import { language, t } from "./i18n";
 import { DateInput } from "./date-input";
@@ -106,7 +107,7 @@ export function ServiceOccurrence({horse,record:r,act,role,busy,books={financial
   const quantity=times??String(r.quantity||1),perUse=r.billing==="per_use",explained=edit==="done"||edit==="skip",decision=edit==="skip"?"skip":"done";
   const noSave=explained||edit==="times"?performanceProblem(books,role,horse,r,decision,decision==="skip"?0:Number(quantity)):"";
   const reasonText=(text:string)=>renderServerMessage(describeServerMessage(text),language)||text;
-  return <section className="card"><h3><bdi dir="auto">{r.name}</bdi> · <bdi dir="auto">{horse.name}</bdi></h3><p>{r.time} · {done||<>{executionLabel(r)}{r.reason && " · "+r.reason}</>}</p>
+  return <section className="card sj-plain sj-occurrence"><div className="sj-face-row"><HorseFace horse={horse} /><div><h3><bdi dir="auto">{r.name}</bdi> · <bdi dir="auto">{horse.name}</bdi></h3><p>{r.time} · {done||<>{executionLabel(r)}{r.reason && " · "+r.reason}</>}</p></div></div>
     {!done && noDone && noSkip && <p className="muted small staff-limit">{reasonText(noDone)}</p>}
     {!done && can("servicesRecord") && !(noDone && noSkip) && <form onSubmit={async e=>{e.preventDefault();if(busy)return;
       if(await act("service.performance",horse.id,{chargeId:r.id,version:r.version,decision,quantity:Number(quantity),reason:explained?reason:""})){

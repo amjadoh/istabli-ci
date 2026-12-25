@@ -1,22 +1,13 @@
 import { t } from "./i18n";
-import { CalendarDays, ClipboardList, Compass, Home, LogIn, Package, User, Wallet } from "lucide-react";
-export const HorseIcon = ({ size = 22 }: { size?: number }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.6"
-  >
-    <path d="m5 20 2-7-3-2 6-7 3 2 4-3v5c4 4 4 8 2 12M7 13h5l-2 7M10 8h.1" />
-  </svg>
-);
+import { ClipboardList, Compass, Home, LogIn, User, Wallet } from "lucide-react";
+import { CalendarIcon, HorseHeadIcon, SackIcon } from "./look-sarj";
+/** أيقونة «الخيل» في الشريط وقائمة الحساب. */
+export const HorseIcon = HorseHeadIcon;
 
 const pages = {
- dashboard: [t("home"),Home], horses:[t("horses"),HorseIcon], inventory:[t("inventory"),Package],
- services:[t("servicesBookings2"),CalendarDays], expenses:[t("finance"),Wallet], stables:[t("stableDirectory"),Compass],
- more:[t("myAccount"),User], bookings:[t("myBookings"),CalendarDays], requests:[t("myRequests"),ClipboardList],
+ dashboard: [t("home"),Home], horses:[t("horses"),HorseIcon], inventory:[t("inventory"),SackIcon],
+ services:[t("servicesBookings2"),CalendarIcon], expenses:[t("finance"),Wallet], stables:[t("stableDirectory"),Compass],
+ more:[t("myAccount"),User], bookings:[t("myBookings"),CalendarIcon], requests:[t("myRequests"),ClipboardList],
  income:[t("paymentsReceived"),Wallet], welcome:[t("welcome"),Home], directory:[t("stableDirectory"),Compass], login:[t("signIn"),LogIn]
 } as const;
 type Page = keyof typeof pages;

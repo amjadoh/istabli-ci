@@ -1,4 +1,4 @@
-import { Stitch } from "./look-sarj";
+import { Amount, Stitch } from "./look-sarj";
 import { savedName } from "./item-names";
 import { Unit } from "./display-unit";
 import { ar as domainLabels } from "./i18n/ar";
@@ -6,7 +6,7 @@ import { t,costReason } from "./i18n";
 import { horseMonthBalance, horseStatement } from "./owner-statement";
 import { FINANCE } from "./i18n/finance";
 import { dueInMonthLabel, incomeParts } from "./account-labels";
-import { netWords } from "./net-status";
+import { netState, netWords } from "./net-status";
 import { useEffect, useState } from "react";
 import { drawnLetter, monogram } from "./layer-links";
 import type { Row, State } from "./service";
@@ -32,6 +32,16 @@ export function FeedCostDetails({item}:{item:any}) {
     {item.batchPortions?.map((p:any,i:number)=><span key={i}> · {displayQuantity(p.quantity)} <Unit value={item.purchaseUnit||t("purchaseUnit2")} /> {t("fromItsBatch")} {p.unvalued?t("unpriced"):t("AppText11", {value1: amount(p.valueCents/100)})}</span>)}</span>;
   return <span><bdi dir="auto">{item.name}</bdi>: {displayQuantity(item.quantity)} <Unit value={item.unit} />{(item.frequency==='monthly'||item.frequency==='weekly')?t("use"):t("day2")} × {displayPrice(item.rate)} × {countPhrase(item.count, item.frequency === "monthly" || item.frequency === "weekly" ? "time" : "day")} = {amount(item.amount)} {t("currency")}</span>;
 }
+/** رابط صورة الخيل إن كانت آمنة العرض، أو فارغ. */
+export const horsePicture = (horse: Row): string => {
+  const source = typeof horse.photoURL === "string" ? horse.photoURL : horse.imageUrl || horse.imageURL || "";
+  return /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(source) ? source : "";
+};
+/** وجه الخيل الصغير بجانب اسمه (D-144): صورته، أو أول حرف منه. زخرفة: الاسم مكتوب بجانبه. */
+export function HorseFace({ horse }: { horse: Row }) {
+  const source = horsePicture(horse), [failed, setFailed] = useState("");
+  return <span className="sj-face" aria-hidden="true">{source && failed !== source ? <img src={source} alt="" onError={() => setFailed(source)} /> : <b>{drawnLetter(monogram(String(horse.name || "")))}</b>}</span>;
+}
 /** إسطبلي (D-137، D-144): خيل بلا صورة: أول حرف من اسمه ومعه «لا توجد صورة»، بلا رسمة خيل من عندنا. */
 export function HorsePhoto({
   horse,
@@ -40,17 +50,13 @@ export function HorsePhoto({
   horse: Row;
   large?: boolean;
 }) {
-  const source =
-    typeof horse.photoURL === "string"
-      ? horse.photoURL
-      : horse.imageUrl || horse.imageURL || "";
+  const source = horsePicture(horse);
   const [failed, setFailed] = useState(false);
   const letter = drawnLetter(monogram(String(horse.name || "")));
   useEffect(() => setFailed(false), [source]);
-  const safe = /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(source);
   return (
     <div className={`horse-photo ${large ? "large" : ""}`}>
-      {safe && !failed ? (
+      {source && !failed ? (
         <img
           src={source}
           alt={t("financeuiText7", {value1: horse.name})}
@@ -191,7 +197,7 @@ export function HorseFinancialPanel({
           <div className={`hc-tile hc-result ${result < 0 ? "negative" : ""}`} data-figure="result">
             <small>{FINANCE.result}</small>
             {/* إسطبلي (الجولة ٣٢، A-21، الصف 60): «فائض / عجز {المبلغ}» و«توازن» بلا مبلغ، لا رقم خام. */}
-            <b>{horseNetText(result)}</b>
+            <b>{netWords(result, () => "").trim()}{netState(result) !== "balanced" && <> <Amount value={Math.abs(result)} /></>}</b>
           </div>
         )}
       </div>

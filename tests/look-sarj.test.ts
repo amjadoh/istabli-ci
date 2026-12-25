@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { bigSize, Stitch } from "../src/look-sarj";
+import { Amount, bigSize, Label, Stitch } from "../src/look-sarj";
+import { displayAmount } from "../src/format";
+import { t } from "../src/i18n";
 const css = readFileSync("src/look-sarj.css", "utf8"), app = readFileSync("src/App.tsx", "utf8");
 const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
@@ -41,7 +43,7 @@ test("سرج: ألسنة المالية بترتيبها، والتقارير ل
 test("سرج: الدليل وحسابي تبويبان، فلهما رأس الصفحات بصورة وعنوان (D-144)", () => {
   const layers = readFileSync("src/layers-ui.tsx", "utf8");
   assert.match(layers, /page=\{route\.name === "stables" \? "directory" : undefined\}/);
-  assert.match(layers, /<div className="section-heading"><div>\s*<p className="eyebrow">[^\n]*\s*<h1>\{t\("stableDirectory"\)\}<\/h1>/);
+  assert.match(layers, /<div className="section-heading"><div>\s*<p className="eyebrow">[^\n]*\s*<h1 className="is-long">\{t\("stableDirectory"\)\}<\/h1>/);
   for (const page of ["directory", "more"]) assert.match(css, new RegExp(`\\.content\\[data-page="${page}"\\]\\{--sj-photo:url`));
 });
 test("سرج: يوم «بلا تسجيل حضور» يتميز بأكثر من اللون وينطقه القارئ، وأول الشهر تحت اسم يومه", () => {
@@ -55,4 +57,16 @@ test("سرج: الأحجام الكبيرة وأسماء الشريط تقف ع�
   assert.match(css, /--sj-cap:max\(1,var\(--text-zoom,1\)\/1\.3\)/);
   for (const name of [".sj-l", ".sj-m", ".sj-s", ".sj-name h2", ".bottom-nav > button span"]) assert.match(css, new RegExp(name.replace(/[.]/g, "\\.") + "\\{font-size:calc\\([^}]*var\\(--(?:sj-cap|text-zoom)"), name);
   assert.match(readFileSync("src/main.tsx", "utf8"), /^watchTextZoom\(\);$/m);
+});
+test("سرج: المبلغ الكبير يُقرأ بنصه نفسه: الهللات و«ر.س» أصغر في الشكل وحده", () => {
+  const words = (html: string) => html.replace(/<[^>]*>/g, "");
+  for (const value of [0, 4370, -1234567.89, 0.1]) assert.equal(words(renderToStaticMarkup(createElement(Amount, { value }))), displayAmount(value) + t("sar2"), String(value));
+  assert.match(renderToStaticMarkup(createElement(Amount, { value: 4370, currency: false })), />\u20664,370<span class="sj-dec">\.00\u2069<\/span><\/span>$/);
+});
+test("سرج: فاصل التسمية «·» يبقى للقارئ ولا يُرسم", () => {
+  const words = (text: string) => renderToStaticMarkup(createElement(Label, { text })).replace(/<[^>]*>/g, "");
+  for (const text of ["· القيمة", "التغذية والمستلزمات ·", "تم السداد"]) assert.equal(words(text), text);
+});
+test("سرج: أيقونة التقويم بلا قوس يشبه الحذوة (D-137)", () => {
+  assert.doesNotMatch(readFileSync("src/look-sarj.tsx", "utf8"), /17\.6c-1\.2-2\.2/);
 });
