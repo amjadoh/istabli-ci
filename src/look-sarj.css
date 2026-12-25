@@ -489,3 +489,6 @@ html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dd:last-of
 /* مفتاح اللغة في رأس الموقع: على القهوة بلا تعبئة، وداخل قائمة ☰ على ورقتها */
 html[data-look="sarj"][data-theme] .app.clear-light > header .button.outline{background:transparent;border-color:rgba(244,236,227,.34)}
 html[data-look="sarj"][data-theme] .app.clear-light > header .site-menu .button.outline{background:var(--surface);border-color:var(--line)}
+/* رأس الموقع قبل الدخول: قهوة في الفاتح أيضًا (كان تدرّجًا كريميًا من landing-wide.css وsite-mobile.css يغلبه فيختفي نصه) */
+html:is(.wide-web,.mobile-site)[data-look="sarj"][data-theme] .app.clear-light > header{background:var(--sj-nav)}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="directory"] > .section-heading::after{background:var(--site-ivory,var(--paper))}

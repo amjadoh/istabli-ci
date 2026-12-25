@@ -1217,7 +1217,8 @@ async function constructionStrip(page, label, width) {
       // وشريط «الموقع تحت الإنشاء» المؤقت (من التطبيق، يُزال عند الإطلاق)،
       // ثم تُقرأ الشاشة في أربعة مواضع من الصفحة. أغمق ٠٫٥٪ من البكسلات (عدا الخطوط الفاصلة الرفيعة) لا يغمق عن ورق التطبيق.
       const lighterThanPaper = async (name) => {
-        const hide = await page.addStyleTag({ content: ".app > .construction-banner, .app > header > *, .app > main * { visibility: hidden !important; transition: none !important; } .app > main :is(.landing-wide, .landing-wide > :not(.lw-closing), .site-footer) { visibility: visible !important; }" });
+        // إسطبلي (T-141، سرج): ورأس الموقع قهوة مقصودة في المظهرين، فيُخفى كالشريط الختامي.
+        const hide = await page.addStyleTag({ content: ".app > .construction-banner, .app > header, .app > header > *, .app > main * { visibility: hidden !important; transition: none !important; } .app > main :is(.landing-wide, .landing-wide > :not(.lw-closing), .site-footer) { visibility: visible !important; }" });
         const scroller = page.locator(".app > main"), floor = luminance(PAPER.light);
         try {
           for (const at of [0, 0.3, 0.6, 1]) {
