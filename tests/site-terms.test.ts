@@ -87,6 +87,6 @@ test("أسماء القائمة ☰ تطابق عناوين الأقسام وا�
   const source = readFileSync("src/landing-wide.tsx", "utf8") + readFileSync("src/landing-explorer.tsx", "utf8");
   for (const [section, key] of Object.entries(SECTION_TITLES))
     assert.match(source, new RegExp(`id="lw-${section}-title">\\{t\\(SECTION_TITLES\\.${section}\\b`), `${section} → ${key}`);
-  assert.match(readFileSync("src/layers-ui.tsx", "utf8"), new RegExp(`<h1>\\{t\\("${PAGE_TITLES["/stables"]}"\\)\\}</h1>`));
+  assert.match(readFileSync("src/layers-ui.tsx", "utf8"), new RegExp(`<h1 className="is-long">\\{t\\("${PAGE_TITLES["/stables"]}"\\)\\}</h1>`));
   assert.match(readFileSync("src/knowledge.tsx", "utf8"), new RegExp(`<h1>\\{t\\("${PAGE_TITLES["/knowledge"]}"\\)\\}</h1>`));
 });

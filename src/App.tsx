@@ -3528,7 +3528,12 @@ function AppScreens() {
           {/* إسطبلي (الجولة ٣٢، A-17): المنتقي لكل من يفتح الكشف، بخيل مالك الخيل المفتوح وحده. */}
           <HorseAccount
             top={siblings.length > 1 &&
-            <label className="field">{message("horses")} <select value={accountHorseId} disabled={busy} onChange={e => accountDirty ? setAccountLeave(e.target.value) : setAccountHorseId(e.target.value)}>
+            <label className="field">{message("horses")} <select value={accountHorseId} disabled={busy} onChange={e => {
+              if (accountDirty) return setAccountLeave(e.target.value);
+              setAccountHorseId(e.target.value);
+              // الكشف يُرسم من جديد لخيل آخر، فيبقى التركيز على الاختيار نفسه.
+              requestAnimationFrame(() => document.querySelector<HTMLSelectElement>(".sj-account-top select")?.focus({ preventScroll: true }));
+            }}>
               {siblings.map(h => <option dir="auto" key={h.id} value={h.id}>{h.name}</option>)}
             </select></label>}
             // إسطبلي (الجولة ٣٢، B-21): التصدير لمالك الخيل، ولمالك الإسطبل ونائبه بمالك الخيل المفتوح والموظف (D-128، P-038).

@@ -129,11 +129,11 @@ test("E-25 وA-04: الرسالة والخطأ ومؤشر التنفيذ في ا
 
 test("B-01 وB-39 (الصف 59): بطاقة المصروف «دُفع:» و«غير مسدد {المبلغ} ر.س» و«دُفع بالكامل»، والرقم البارز تكلفة الشهر", () => {
   const card = app.slice(app.indexOf("const plan = expensePlan(ms, e, month)"), app.indexOf('<h2>{message("expensePayments")}'));
-  assert.match(card, /<b className="expense-month-cost">\{money\(plan\)\}\{message\("sar2"\)\}<\/b>/);
+  assert.match(card, /<b className="expense-month-cost">\{money\(plan\)\}<Currency \/><\/b>/);
   assert.match(card, /\{!direct && <>: \{money\(e\.cost\)\}\{message\("sar2"\)\}<\/>\}/, "التكلفة الأساسية سطر ثانوي");
   assert.match(card, /\{message\("paid"\)\}: \{money\(paidNow\)\}/);
-  assert.match(card, /<b>\{message\("paidInFullExpense"\)\}<\/b>/);
-  assert.match(card, /<b>\{message\("unpaidAmount", \{ amount: money\(Math\.max\(0, plan - paidNow\)\) \}\)\}<\/b>\s*\{!coveredFeedPlan\(expenseState, e, month\) && \(\s*<Button kind="outline" onClick=\{\(\) => payExpense\(e\)\}>/);
+  assert.match(card, /<b className="value-positive">\{message\("paidInFullExpense"\)\}<\/b>/);
+  assert.match(card, /<b className="value-negative">\{message\("unpaidAmount", \{ amount: money\(Math\.max\(0, plan - paidNow\)\) \}\)\}<\/b>[\s\S]*const pay = !direct && [^;]*plan > paidNow && !coveredFeedPlan\(expenseState, e, month\)[\s\S]*\{pay && <button type="button" className="button sj-tone" onClick=\{\(\) => payExpense\(e\)\}>/);
   for (const old of ['message("paid2")', 'message("outstanding")', 'message("paidInFull")', '<Button kind="gold" onClick={() => payExpense(e)}>'])
     assert.ok(!card.includes(old), old);
 });

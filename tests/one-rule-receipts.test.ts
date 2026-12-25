@@ -54,7 +54,7 @@ test("البند 4: سجل قديم بلا مبلغ لا يفسد مجموع ا�
 });
 test("البند 4: عنوان الصفحة وقائمتاها من الدالة نفسها", () => {
   const app = readFileSync("src/App.tsx", "utf8");
-  for (const part of ["{money(receipts.total)}", "{receipts.visitors.map(", "const received = receipts.owners;"]) assert.ok(app.includes(part), part);
+  for (const part of ["<Amount value={receipts.total} currency={false} />", "{receipts.visitors.map(", "const received = receipts.owners;"]) assert.ok(app.includes(part), part);
 });
 test("البند 4: ورقة «الدفعات المستلمة» في ملف كل شهر مجموعها كل دفعات ملخصه، الملاك والزوار: نوفمبر 500 + 200 وديسمبر −500 − 200", async () => {
   const kept = (["window", "localStorage", "document"] as const).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const), makeUrl = URL.createObjectURL;

@@ -9,7 +9,7 @@ import { OwnerDueCard } from "../src/owner-collection";
 import { collectionStatements, ownerTotals } from "../src/owner-statement";
 import { HorseNetReport } from "../src/horse-net-report";
 
-const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[⁦-⁩]/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const plain = (html: string) => html.replace(/<span class="sj-dec">(.*?)<\/span>/g, "$1").replace(/<[^>]+>/g, " ").replace(/[⁦-⁩]/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 function ownerState(day: string) {
   const s = emptyState();

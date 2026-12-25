@@ -43,7 +43,7 @@ react.useState = (first: unknown) => {
 
 const entities: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };
 /** النص كما يُقرأ: بلا وسوم ولا علامات العزل الاتجاهي. */
-export const readable = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&(?:amp|lt|gt|quot|#x27);/g, (x) => entities[x]).replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
+export const readable = (html: string) => html.replace(/<span class="sj-dec">(.*?)<\/span>/g, "$1").replace(/<[^>]*>/g, " ").replace(/&(?:amp|lt|gt|quot|#x27);/g, (x) => entities[x]).replace(/[\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim();
 type Name = string | RegExp;
 const matches = (name: Name, text: string) => typeof name === "string" ? text === name : name.test(text);
 

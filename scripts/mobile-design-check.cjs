@@ -484,7 +484,7 @@ module.exports = async function checkMobileDesign(browser, base) {
         await page.setViewportSize({width,height:844});
         const chips = await page.locator(".action-chips").first().evaluate(el => {
           const list = [...el.children], rows = new Set(list.map(b => Math.round(b.getBoundingClientRect().top)));
-          return { count: list.length, rows: rows.size, over: list.filter(b => b.scrollWidth > b.clientWidth + 1 || [...b.querySelectorAll("*")].some(c => c.getBoundingClientRect().right > b.getBoundingClientRect().right + 1 || c.getBoundingClientRect().left < b.getBoundingClientRect().left - 1)).map(b => b.innerText.replace(/\n/g, " ")) };
+          return { count: list.length, rows: rows.size, over: list.filter(b => b.scrollWidth > b.clientWidth + 1 || [...b.querySelectorAll("*")].filter(c => c.getBoundingClientRect().width > 0).some(c => c.getBoundingClientRect().right > b.getBoundingClientRect().right + 1 || c.getBoundingClientRect().left < b.getBoundingClientRect().left - 1)).map(b => b.innerText.replace(/\n/g, " ")) };
         });
         assert.deepEqual(chips, { count: 4, rows: 2, over: [] }, `${theme} ${language} «يحتاج إجراء اليوم» عند ${width}`);
       }
@@ -507,8 +507,10 @@ module.exports = async function checkMobileDesign(browser, base) {
       }
       // إسطبلي (الجولة ٢٩): «المتبقي على الملاك» كان ينكسر على سطرين بجانب الحلقة (٣٢٠ و٣٧٥) وأخواته بسطر واحد.
       // كل اسم ومبلغه في سطر واحد داخل البطاقة، بلا تمرير أفقي.
+      // إسطبلي (D-144): الهللات أصغر من الريالات في السطر نفسه، فيُقاس آخر كل قطعة: السطر الثاني أنزل من الأول بحجم الخط على الأقل.
       const oneLine = el => { const range = document.createRange(); range.selectNodeContents(el);
-        return new Set([...range.getClientRects()].filter(r => r.width > 0.5).map(r => Math.round(r.top))).size <= 1; };
+        const ends = [...range.getClientRects()].filter(r => r.width > 0.5).map(r => r.bottom);
+        return !ends.length || Math.max(...ends) - Math.min(...ends) < parseFloat(getComputedStyle(el).fontSize) * 0.9; };
       for (const width of [320,340,360,375,390,430]) {
         await page.setViewportSize({width,height:844});
         const ring = await page.locator(".hf-ring").first().evaluate((el, oneLineSource) => {

@@ -102,7 +102,7 @@ test("ح-13 (D29): يوم ١٥ نوفمبر وموعد «آخر كل شهر»: �
   assert.ok(rows.some((r) => r[1] === FINANCE.horseBalance && r[3] === 0));
   assert.ok(rows.some((r) => r[1] === FINANCE.next && r[2] === "2026-11-30" && r[3] === 1000.5));
   const source = readFileSync(new URL("../src/account-ui.tsx", import.meta.url), "utf8");
-  assert.ok(source.includes("{money(schedule.due)} <small>"));
+  assert.ok(source.includes("<Amount value={schedule.due} currency={false} />"));
   // يوم ٣٠ نوفمبر يحل الموعد فيدخل المتبقي.
   assert.equal(horseStatement(next, h, "2026-11-30").due, 1000.5);
 });

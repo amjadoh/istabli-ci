@@ -86,8 +86,8 @@ test("م٤-02: «خدمات اليوم» بترتيب الوقت تصاعديً�
     { id: "b1", ownerId: "o1", date: today, time: "01:00", status: "confirmed", serviceName: "Arena", horseName: "نجمة" },
     { id: "b2", ownerId: "o1", date: today, time: "00:30", status: "attended", serviceName: "Arena", horseName: "نجمة" },
   ];
-  const owner = plain(renderToStaticMarkup(createElement(OwnerToday, { state: s, ownerId: "o1", day: today, onServices: () => {} })));
-  const order = ["Arena · <bdi dir=\"auto\">نجمة</bdi> · 00:30", "مشاية", "سباحة", "Arena · <bdi dir=\"auto\">نجمة</bdi> · 01:00"].map((x) => owner.indexOf(x));
+  const html = renderToStaticMarkup(createElement(OwnerToday, { state: s, ownerId: "o1", day: today, onServices: () => {} })), owner = html.replace(/<[^>]*>/g, "").replace(/[\u2066-\u2069]/g, "");
+  const order = ["Arena · نجمة · 00:30", "مشاية", "سباحة", "Arena · نجمة · 01:00"].map((x) => owner.indexOf(x));
   assert.ok(order.every((x) => x >= 0), owner);
   assert.deepEqual([...order].sort((a, b) => a - b), order, owner);
 });

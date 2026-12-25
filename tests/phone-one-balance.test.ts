@@ -18,7 +18,7 @@ import { displayAmount, displayMonthName } from "../src/format";
 
 const TODAY = "2026-12-22", MONTH = "2026-12";
 const admin: Actor = { uid: "boss", role: "admin", displayName: "المدير" };
-const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[⁦-⁩]/g, "").replace(/\s+/g, " ");
+const plain = (html: string) => html.replace(/<span class="sj-dec">(.*?)<\/span>/g, "$1").replace(/<[^>]+>/g, " ").replace(/[⁦-⁩]/g, "").replace(/\s+/g, " ");
 function barq(): State {
   const s = emptyState();
   s.owners = [{ id: "fahad", displayName: "فهد" }];

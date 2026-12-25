@@ -654,3 +654,9 @@ html[data-look="sarj"][data-theme] .app.clear-light .sj-face-row > p small{--tex
 html[data-look="sarj"][data-theme] .app.clear-light .sj-face-row > time{flex:none;font-size:calc(26px/var(--sj-cap));font-weight:600}
 html[data-look="sarj"]{--sj-body-end:max(25px,var(--inset-bottom,0px))}
 html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body > .horse-photo.large:first-child) > .modal-body{max-height:min(92dvh,100dvh - var(--inset-top) - 8px)}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > details > summary{position:relative;flex-wrap:wrap;gap:0 12px;padding-inline-end:30px}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > details > summary::after{position:absolute;inset-inline-end:0;top:calc(50% - 10px)}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > details > summary > b{font-size:calc(15px/var(--sj-cap));white-space:nowrap}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-format{flex-wrap:wrap}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-format .svc-seg{grid-auto-columns:minmax(max-content,1fr)}
+html[data-look="sarj"][dir="ltr"]:not(.wide-web) .app.clear-light .action-chips{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(8.2em,50% - 1px)),1fr))}

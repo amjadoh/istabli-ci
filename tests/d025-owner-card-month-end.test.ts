@@ -8,7 +8,7 @@ import { emptyState } from "../functions/src/domain";
 import { OwnerDueCard } from "../src/owner-collection";
 import { collectionStatements, ownerMonthTotals, ownerTotals } from "../src/owner-statement";
 
-const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[⁦-⁩]/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const plain = (html: string) => html.replace(/<span class="sj-dec">(.*?)<\/span>/g, "$1").replace(/<[^>]+>/g, " ").replace(/[⁦-⁩]/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const day = "2026-12-21";
 function state() {
   const s = emptyState();

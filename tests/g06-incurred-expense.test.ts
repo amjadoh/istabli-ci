@@ -13,7 +13,7 @@ import { collectionStatements, horseStatement, ownerMonthTotals, ownerTotals } f
 import { statementRows } from "../src/statement-export";
 import { accountToDateText } from "../src/account-labels";
 
-const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/[⁦-⁩]/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const plain = (html: string) => html.replace(/<span class="sj-dec">(.*?)<\/span>/g, "$1").replace(/<[^>]+>/g, " ").replace(/[⁦-⁩]/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const admin: Actor = { uid: "admin", role: "admin", displayName: "سعد" };
 function stable(timing: "start" | "end" = "start"): State {
   let s = emptyState();

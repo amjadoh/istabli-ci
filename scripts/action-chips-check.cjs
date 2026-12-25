@@ -39,7 +39,7 @@ fs.mkdirSync(output, { recursive: true });
           // لا خط ملوّن: لا عنصر زائف، ولا حد علوي غير حد الخانة نفسه، ولا تدرج أو ظل على الرقم أو الخانة.
           pseudo, topBorder: style.borderTopColor === style.borderBottomColor && style.borderTopWidth === style.borderBottomWidth,
           numberDecor: [n.borderTopStyle, n.borderBottomStyle, n.backgroundImage, n.boxShadow, style.backgroundImage],
-          children: button.children.length,
+          children: button.children.length, iconHidden: button.lastElementChild.matches("svg[aria-hidden=true]"),
           // الاسم داخل الخانة: لا يتجاوز حدودها ولا يُقص، ويلتف ولا يبقى سطرًا واحدًا عريضًا.
           inside: lb.left >= box.left - 0.5 && lb.right <= box.right + 0.5 && lb.bottom <= box.bottom + 0.5 && nb.top >= box.top - 0.5,
           overflow: button.scrollWidth > button.clientWidth + 1 || label.scrollWidth > label.clientWidth + 1,
@@ -52,7 +52,8 @@ fs.mkdirSync(output, { recursive: true });
         assert.deepEqual(tile.pseudo, ["none", "none"], where);
         assert.ok(tile.topBorder, where);
         assert.deepEqual(tile.numberDecor, ["none", "none", "none", "none", "none"], where);
-        assert.equal(tile.children, 2, where);
+        assert.equal(tile.children, 3, where); // إسطبلي (D-144): الرقم والاسم، ثم أيقونة زخرفية كالنموذج المعتمد.
+        assert.ok(tile.iconHidden, where + ": أيقونة يقرؤها القارئ");
         assert.ok(tile.inside && !tile.overflow, where);
         assert.equal(tile.wrap, "normal", where);
         assert.equal(tile.align, "start", where);
