@@ -6,6 +6,7 @@ import { type Firestore, type DocumentReference, type Transaction, FieldValue, T
 import { HttpsError } from "./localized-error";
 import { onCall } from "firebase-functions/v2/https";
 import { activeReceipt } from "./receipt-cash";
+import { loadSwitches } from "./switches-server";
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { resolveAccess } from "./access";
 import type { Row } from "./domain";
@@ -237,7 +238,10 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     const kind = (row?.inquiry && row.kind === "feedback_resolved" ? "feedback_answered" : row?.inquiry && row.kind === "app_feedback" ? "inquiry_new" : row?.attendance && row.kind === "employee_waiver" ? "employee_attendance" : row?.kind) as PushKind;
     if (!row || row.userId !== event.params.uid || !STORED_ALERTS.has(kind)) return;
     await notify({kind,...(["page_rejected","page_hidden","stable_suspended"].includes(row.kind) && row.reason ? {reason:String(row.reason)} : {}),stableId:event.params.sid,recipientId:event.params.uid,entityId:event.params.id},
-      event.id,Infinity,event.time);
+      event.id,Infinity,event.time,kind==="app_feedback"||kind==="inquiry_new" ? async tx=>{
+        const member=(await tx.get(db.doc(memberPath(event.params.sid,event.params.uid)))).data();
+        return !!member && (await loadSwitches(tx,db,event.params.sid,member)).on.messages;
+      } : undefined);
   });
   const inviteAcceptedPush=onDocumentUpdated({...opt,document:"invites/{id}"},async event=>{
     const after=event.data?.after.data();

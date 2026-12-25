@@ -370,15 +370,15 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       const p = await tx.get(db.doc(memberPath(stableId, request.auth!.uid)));
       resolveAccess(identity, p.exists ? p.data() : undefined);
       ensure(p.exists, "الحساب غير متاح");
-      // إسطبلي (D-130): المفاتيح تُقرأ مع كل أمر داخل معاملته، فالإيقاف يسري على الجهاز المفتوح من أول أمر بعده.
-      const actor: Actor = { ...(p.data() as Actor), uid: p.id, switches: (await loadSwitches(tx, db, stableId, p.data())).on };
-      // إسطبلي: صفة العضو تُفحص قبل قراءة أي مجموعة؛ أمر للإدارة من زائر أو مالك يُرفض بلا قراءة.
-      assertActionAllowed(actor, c.action);
+      // إسطبلي (D-143): إعادة أمر حُفظ وضاع رده تنجح لصاحبه، ولو أُوقف مفتاحه بعد الحفظ. لا يُكتب شيء ولا يُقرأ غير الإيصال.
       const receipt = await tx.get(db.doc(`${base}/activities/${c.requestId}`));
-      if (receipt.exists) {
-        ensure(receipt.data()?.performedBy === actor.uid, "معرف عملية مستخدم");
-        return { ok: true };
-      }
+      if (receipt.exists && receipt.data()?.performedBy === p.id) return { ok: true };
+      // إسطبلي (D-130): المفاتيح تُقرأ مع كل أمر داخل معاملته، فالإيقاف يسري على الجهاز المفتوح من أول أمر بعده.
+      const { on, openers } = await loadSwitches(tx, db, stableId, p.data());
+      const actor: Actor = { ...(p.data() as Actor), uid: p.id, switches: on, switchOpeners: openers };
+      // إسطبلي: صفة العضو تُفحص قبل قراءة أي مجموعة؛ أمر للإدارة من زائر أو مالك يُرفض بلا قراءة.
+      assertActionAllowed(actor, c.action, c.data);
+      ensure(!receipt.exists, "معرف عملية مستخدم");
       // إسطبلي: طلب الإيواء وحجز الزائر يشترطان الموافقة على شروط الإسطبل الحالية؛ سجل الموافقة يُكتب مع الأمر نفسه.
       const recordTerms = await termsGate(tx, db, stableId, termsKindFor(c.action, String(actor.role)), (c.data as any)?.termsVersion,
         { uid: actor.uid, name: actor.displayName, email: p.data()?.email, phone: p.data()?.phoneNumber }, { action: c.action, requestId: c.requestId });
@@ -648,7 +648,12 @@ export const manageMember = onCall(options, async (request) => {
       await db.collection(`${base}/activities`).add({ action: "member.leave", performedBy: caller, ownerId: caller, createdAt: new Date().toISOString() });
       return { ok: true };
     }
-    await db.runTransaction(async (tx) => assertManager(tx, await tx.get(callerRef), "إدارة الأعضاء لمالك الإسطبل فقط"));
+    // مفتاح الإدارة يُفحص داخل معاملة الأمر نفسه؛ هنا العضوية، ومفتاح الموظف (متوقف افتراضيًا) قبل أي ردّ آخر.
+    await db.runTransaction(async (tx) => {
+      const me = await tx.get(callerRef);
+      if (me.data()?.role === "admin") assertAdmin(me, "إدارة الأعضاء لمالك الإسطبل فقط");
+      else await assertManager(tx, me, "إدارة الأعضاء لمالك الإسطبل فقط");
+    });
     ensure(
       ["create", "update", "disable", "enable", "delete"].includes(
         action,
@@ -685,6 +690,7 @@ export const manageMember = onCall(options, async (request) => {
         await requireActiveAccount(db, tx, u.uid);
         const callerMember = await tx.get(callerRef);
         assertAdmin(callerMember, "هذا الإجراء لمالك الإسطبل ونائبه");
+        await assertManager(tx, callerMember, "هذا الإجراء لمالك الإسطبل ونائبه");
         ensure(canManageMembership(callerMember.data()!, undefined, data.role), "إدارة النواب لمالك الإسطبل فقط");
         const stable = await tx.get(db.doc(base));
         const ref = db.doc(memberPath(stableId, u.uid)),

@@ -22,6 +22,8 @@ export async function permissionServer(t: Mock) {
   process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: "demo-stables" });
   process.env.PLATFORM_ADMIN_EMAILS = "chief@example.test";
   const api = await import("../functions/src/index");
+  /** مسارات ما قُرئ داخل المعاملات، بالترتيب (tests/layers.test.ts وswitches-review.test.ts). */
+  const reads: string[] = [];
   const rows = new Map<string, Data>(), db = getFirestore();
   const plain = (v: any): any => v && typeof v.toDate === "function" ? v.toDate().toISOString() : Buffer.isBuffer(v) ? v : Array.isArray(v) ? v.map(plain)
     : v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v;
@@ -50,7 +52,7 @@ export async function permissionServer(t: Mock) {
   t.mock.method(db, "runTransaction", async (fn: any) => {
     const writes: (() => void)[] = [], created = new Set<string>();
     const result = await fn({
-      get: async (r: any) => { assert.equal(writes.length, 0, "القراءة قبل الكتابة في المعاملة"); return r.path ? snap(r.path) : list(r.base, r.filters); },
+      get: async (r: any) => { assert.equal(writes.length, 0, "القراءة قبل الكتابة في المعاملة"); reads.push(r.path || r.base); return r.path ? snap(r.path) : list(r.base, r.filters); },
       set: (r: any, v: Data, o?: Data) => void writes.push(() => rows.set(r.path, o?.merge ? merged(r.path, v) : v)),
       create: (r: any, v: Data) => { assert.ok(!rows.has(r.path) && !created.has(r.path), "الوثيقة موجودة: " + r.path); created.add(r.path); writes.push(() => rows.set(r.path, v)); },
       update: (r: any, v: Data) => { assert.ok(rows.has(r.path), "تحديث وثيقة غير موجودة: " + r.path); writes.push(() => rows.set(r.path, merged(r.path, v))); },
@@ -81,11 +83,11 @@ export async function permissionServer(t: Mock) {
   let n = 0;
   const operate = (who: string, action: string, data: Data = {}, id?: string, at = "2026-12-10T09:00:00.000Z", requestId = `perm_${++n}_req`) =>
     api.operateRequest({ auth: auth(who), data: { stableId: SID, action, id, data, requestId } } as any, at);
-  const call = (who: string, fn: "stableInvites" | "inviteAccept" | "stableImage" | "stablePage" | "stableTerms" | "manageMember" | "platformAdmin" | "sendManagementMessage" | "createStable" | "appFeedback" | "sampleData" | "ensureProfile" | "memberSwitches", data: Data = {}) =>
+  const call = (who: string, fn: "stableInvites" | "inviteAccept" | "stableImage" | "stablePage" | "stableTerms" | "manageMember" | "platformAdmin" | "sendManagementMessage" | "createStable" | "appFeedback" | "sampleData" | "ensureProfile" | "memberSwitches" | "reportProblem", data: Data = {}) =>
     (api[fn] as any).run({ auth: auth(who), data: { stableId: SID, ...data } });
   const dump = () => JSON.stringify([...rows].map(([k, v]) => [k, plain(v)]).sort());
   const alerts = (who: string, sid = SID) => list(`stables/${sid}/users/${who}/staffAlerts`, []).docs.map((d) => ({ id: d.id, ...d.data()! }) as Data);
-  return { rows, load, read, operate, call, dump, alerts, api };
+  return { rows, reads, load, read, operate, call, dump, alerts, api };
 }
 /** PNG صغير صالح (ترويسة PNG)، لصور الإسطبل. */
 export const png = (mark = 0) => "data:image/png;base64," + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, mark]).toString("base64");

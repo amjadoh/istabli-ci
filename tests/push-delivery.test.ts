@@ -208,6 +208,16 @@ test("a report notification reaches its addressed manager and rechecks membershi
   await f.services.staffAlertPush.run({...event,id:"other-stable",params:{...event.params,sid:"other-stable"}});
   assert.equal(f.sent.length,1);
 });
+test("إشعار بلاغ محفوظ لموظف فُتحت له «الإشعارات والبلاغات»: يصل جهازه، ولا يصل من أُوقفت عنه قبل الإرسال (D-143)", async () => {
+  const f = fixture(), member = f.records.get(f.base+"/users/"+f.uid), switches = f.base + "/switches/main";
+  await f.update(f.uid,{deviceId,token:"synthetic-report-device"});
+  f.records.set(f.base+"/users/"+f.uid+"/staffAlerts/report-1",{kind:"app_feedback",userId:f.uid});
+  const send = async (id: string) => f.services.staffAlertPush.run({id,time:new Date().toISOString(),params:{sid:f.sid,uid:f.uid,id:"report-1"},data:await f.db.doc(f.base+"/users/"+f.uid+"/staffAlerts/report-1").get()} as any);
+  member.role = "employee"; await send("a"); assert.equal(f.sent.length, 0, "الافتراضي");
+  f.records.set(switches,{version:1,values:{employee:{messages:true}}}); await send("b"); assert.equal(f.sent.length, 1);
+  member.role = "admin"; f.records.set(switches,{version:2,values:{deputy:{messages:false}}}); await send("c"); assert.equal(f.sent.length, 1);
+  f.records.delete(switches); await send("d"); assert.equal(f.sent.length, 2);
+});
 test("دفعة المالك: تسجيل ثم تصحيح ثم إلغاء = ثلاثة إشعارات بالضبط على جهازه وفي صندوقه، ولا إشعار لأي كتابة غيرها",async()=>{
   const f=fixture(),path=(id:string)=>f.base+"/incomes/"+id,today=new Date(Date.now()+3*3600000).toISOString().slice(0,10),time=new Date().toISOString();
   f.records.set(f.base+"/users/khalid",{role:"owner",uid:"khalid",email:"khalid@example.test",membershipApproved:true,disabled:false});

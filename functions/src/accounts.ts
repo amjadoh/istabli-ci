@@ -284,6 +284,8 @@ export function horseAccount(
   asOf: string,
   horizon = endOfMonth(asOf),
   owner?: string,
+  /** شهر البطاقة: ما بعده ليس من بنودها ولا يأخذ من الدفعات. بلا قيمة: كل ما حتى `horizon`. */
+  within = "",
 ) {
   s=accountingView(s); h=s.horses.find(x=>x.id===h.id)||h;
   // إسطبلي (D-134، الحكم 1): الكشف كما كان يوم `asOf`: دفعة أُلغيت بعد إقفال شهرها قائمة قبل يوم إلغائها.
@@ -436,6 +438,8 @@ export function horseAccount(
   const lines = [...items.values()];
   items.clear();
   for (const item of lines) {
+    // كشف المالك السابق يُقرأ إلى آخر بنوده (أعلاه)، فكان بند ديسمبر يُنقص مقدّمته في بطاقة نوفمبر المفتوح للتعديل: 3,259.59 والصحيح 3,319.59.
+    if (within && (item.month || item.dueDate).slice(0, 7) > within) continue;
     const mine = pieces ? pieces.get(item.id) : [{ start: 0, cents: cents(item.amount), dueFrom: "" }];
     if (!mine) continue;
     const parts = cents(item.amount) > 0 ? dueParts(item, schedules.get(item.id) || [{ cents: cents(item.amount), dueDate: item.dueDate, fields: {} }], mine) : [item];

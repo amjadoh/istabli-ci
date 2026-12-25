@@ -16,7 +16,7 @@ export const monthView = (s: State, month: string) => monthOwnership(monthState(
 /** `view` حالة الشهر (monthView)، و`today` اليوم، ولا يتجاوز القياس آخر الشهر. خيل سُجّل بعد إقفال الشهر ليس في لقطته، فلا متبقي له فيه، كصفّه الصفري في التقرير. */
 export function monthBalance(view: State, h: Row, month: string, today: string, owner?: string) {
   const end = endOfMonth(month + "-01"), day = [today, end].sort()[0];
-  const account = isPrivateHorse(h) || !view.horses.some((x) => x.id === h.id) ? undefined : horseAccount(view, h, day, end, owner), items = account?.items || [];
+  const account = isPrivateHorse(h) || !view.horses.some((x) => x.id === h.id) ? undefined : horseAccount(view, h, day, end, owner, month), items = account?.items || [];
   const inside = items.filter((x) => dueInMonth(x, end, day)), after = items.filter((x) => x.remaining > 0 && !inside.includes(x));
   const of = (kind: AccountItem["kind"]) => remaining(inside.filter((x) => x.kind === kind));
   return { total: remaining(inside), late: remaining(inside.filter((x) => x.dueDate < day)), due: remaining(inside.filter((x) => x.dueDate >= day)),

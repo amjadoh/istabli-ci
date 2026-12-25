@@ -14,8 +14,8 @@ import { onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { ensure } from "./domain";
 import { termsGate } from "./terms";
 import { activeMember, canInvite, resolveAccess, type AccountIdentity } from "./access";
-import { ensureSwitch, platformSwitches } from "./switches-server";
-import type { SwitchKey } from "./switches";
+import { ensureSwitch, inboxMembers, loadSwitches, platformSwitches } from "./switches-server";
+import { why, type SwitchKey } from "./switches";
 import {
   stableIdOf, stablePath, suspensionPath, memberPath, membershipPath, membershipIndex, filePath, pagePath, publicPath, termsPath,
   publicImagePath, reviewPath, reviewImagePath, invitePath, inboxPath, isSuspended,
@@ -79,8 +79,9 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
     return member;
   }
   /** مفتاح الدعوة حسب نوعها: الموظف من «إدارة الأعضاء والموظفين»، ومالك الخيل ووكيله من «دعوة مالك خيل أو وكيل»، والنائب (P-060) بلا مفتاح: لمالك الإسطبل وحده. */
+  const inviteSwitch = (role: string): SwitchKey => role === "employee" ? "membersManage" : "invites";
   const ensureInvite = async (tx: Transaction, stableId: string, sender: Record<string, any>, role: string) => {
-    if (role !== "admin") await ensureSwitch(tx, db, stableId, sender, role === "employee" ? "membersManage" : "invites", INVITES_TEAM);
+    if (role !== "admin") await ensureSwitch(tx, db, stableId, sender, inviteSwitch(role), INVITES_TEAM);
   };
   /** مالك الإسطبل ونائبه الفعّالون، لتنبيهات تُكتب مع العملية نفسها. */
   const activeManagers = async (tx: Transaction, stableId: string) =>
@@ -226,11 +227,17 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
         });
       }
       if (action === "list") {
-        const viewer = await db.runTransaction((tx) => requireSwitch(tx, who, stableId, "invites", INVITES_TEAM));
+        // إسطبلي (D-143، 8): كل صف بمفتاح نوعه، كإنشائه وإلغائه. من أُوقف عنه النوعان ولا يدعو نائبًا (P-060) لا قائمة له.
+        const { viewer, shows } = await db.runTransaction(async (tx) => {
+          const viewer = await requireTeam(tx, who, stableId, INVITES_TEAM), { on, openers } = await loadSwitches(tx, db, stableId, viewer);
+          const shows = (role: string) => role === "admin" || on[inviteSwitch(role)];
+          ensure(on.invites || on.membersManage || canInvite(viewer, "admin"), why({ role: String(viewer.role), primary: viewer.primary, switches: on, switchOpeners: openers }, "invites", INVITES_TEAM));
+          return { viewer, shows };
+        });
         const snapshot = await db.collection("invites").where("stableId", "==", stableId).where("status", "in", ["open", "used"]).limit(200).get();
         const now = Date.now();
         // إسطبلي (D-128): الموظف يرى دعوات مالك الخيل ووكيله وحدها. ومالك الإسطبل ونائبه القائمة كما كانت.
-        const allowed = viewer.role === "employee" ? snapshot.docs.filter((d) => canInvite(viewer, String(d.data().role))) : snapshot.docs;
+        const allowed = snapshot.docs.filter((d) => shows(String(d.data().role)) && (viewer.role !== "employee" || canInvite(viewer, String(d.data().role))));
         // إسطبلي (العطل 32): دعوة أوقف منشئها أو أُزيل أو تغيّرت عضويته لا يقبلها الخادم، فلا تظهر «صالحة حتى …».
         const creators = [...new Set(allowed.filter((d) => d.data().status === "open" && d.data().createdBy).map((d) => String(d.data().createdBy)))];
         const senders = new Map(await Promise.all(creators.map(async (uid) => [uid, (await db.doc(memberPath(stableId, uid)).get()).data()] as const)));
@@ -894,7 +901,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           ensure(used < max, message);
           return { ref, count: used + 1 };
         }));
-        const managers = destination === "stable" ? await tx.get(db.collection(stablePath(sid) + "/users").where("role", "==", "admin")) : null;
+        const managers = destination === "stable" ? await inboxMembers(tx, db, sid) : null;
         const createdAt = new Date(now).toISOString();
         for (const {ref, count} of counts) tx.set(ref, {count});
         if (managers) {
@@ -907,9 +914,8 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           const authorName = safeName(member?.deleted ? undefined : member?.displayName, safeName(who.u.displayName, ""));
           tx.create(ref, { destination, kind, ...(inquiry ? { inquiry:true } : {}), text, tracking, status: "new", createdAt, syncState: "queued", files,
             createdBy: uid, createdByName: authorName || "زائر", ...(authorName ? {} : {visitorNameFallback: true}), title: text.slice(0, 80) });
-          for (const manager of managers.docs) {
+          for (const manager of managers) {
             const u = manager.data();
-            if (u.disabled || u.deleted || u.membershipApproved !== true) continue;
             tx.create(manager.ref.collection("staffAlerts").doc("report_" + id), { kind: "app_feedback", key: "report_" + id,
               userId: manager.id, page: "feedback", feedbackId: id,
               // إسطبلي (الجولة ٢٩، D64): النصان معًا، فيُقرأ التنبيه بلغة القارئ الحالية.

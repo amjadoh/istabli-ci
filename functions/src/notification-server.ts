@@ -242,20 +242,18 @@ export function notificationFunctions(
         return {id:doc.id,body:String(row.body||""),createdAt:String(row.createdAt||""),recipientCount:Number(row.recipientCount||0)};
       })};
     });
-    const input = validateManagementMessage(request.data, membership.data(), ["admin", "employee"].includes(String(membership.data()?.role))),
-      now = new Date().toISOString(),
-      eventId = digest(`management_${senderId}_${input.requestId}`),
-      eventRef = db.doc(`${base}/staffAlertEvents/${eventId}`);
+    const now = new Date().toISOString(), only = "إرسال رسائل الإدارة متاح لمالك الإسطبل ونائبه فقط";
     return db.runTransaction(async (tx) => {
-      const [sender, existing, ...recipients] = await Promise.all([
-        tx.get(senderRef),
+      const sender = await tx.get(senderRef), team = ["admin", "employee"].includes(resolveAccess(identity, sender.exists ? sender.data() : undefined));
+      // إسطبلي (D-130، P-069): العضوية والمفتاح قبل فحص النص، وكلها قبل أي كتابة.
+      if (team) await ensureSwitch(tx, db, stableId, sender.data()!, "messages", only);
+      const input = validateManagementMessage(request.data, sender.data(), team),
+        eventId = digest(`management_${senderId}_${input.requestId}`),
+        eventRef = db.doc(`${base}/staffAlertEvents/${eventId}`);
+      const [existing, ...recipients] = await Promise.all([
         tx.get(eventRef),
         ...input.recipientIds.map((id) => tx.get(db.doc(memberPath(stableId, id)))),
       ]);
-      resolveAccess(identity, sender.exists ? sender.data() : undefined);
-      // إسطبلي (D-130، P-069): العضوية من جديد والمفتاح، قبل أي كتابة.
-      validateManagementMessage(request.data, sender.data(), ["admin", "employee"].includes(String(sender.data()?.role)));
-      await ensureSwitch(tx, db, stableId, sender.data()!, "messages", "إرسال رسائل الإدارة متاح لمالك الإسطبل ونائبه فقط");
       if (existing.exists)
         return {
           ok: true,

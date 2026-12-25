@@ -8,6 +8,7 @@ export const serverMessages = {
   // إسطبلي (D-130): مفاتيح «التحكم بالأعضاء» (functions/src/switches.ts وswitches-server.ts).
   switchesStables: { ar: "تغيّر عدد الإسطبلات بعد فتح هذه الشاشة. راجع التنبيه، ثم أوقف المفتاح.", en: "The number of stables changed after you opened this screen. Review the notice, then turn the switch off." },
   controlStoppedStable: { ar: "هذا الإجراء متوقف لك الآن. راجع مالك الإسطبل.", en: "This action is turned off for you right now. Check with the stable owner." },
+  controlStoppedManagers: { ar: "هذا الإجراء متوقف لك الآن. راجع مالك الإسطبل أو نائبه.", en: "This action is turned off for you right now. Check with the stable owner or deputy." },
   controlStoppedPlatform: { ar: "هذا الإجراء متوقف الآن من إدارة المنصة.", en: "The platform has turned this action off for now." },
   controlsManagers: { ar: "التحكم بالأعضاء لمالك الإسطبل ونائبه فقط", en: "Only the stable owner and deputy can manage member controls." },
   controlsChanged: { ar: "تغيّرت المفاتيح من جهاز آخر؛ راجعها ثم احفظ", en: "These switches were changed on another device. Review them, then save." },

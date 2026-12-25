@@ -68,15 +68,15 @@ test("ما توقف عن مالك الإسطبل يتوقف عمّن تحته، 
 });
 test("الرفض: ما أوقفه أحد يُرفض قبل القراءة، والمتوقف افتراضيًا لرسالته القديمة، والحق الثابت يمر", () => {
   const me = (group: SwitchGroup, general: SwitchValues = {}, stable: SwitchValues = {}) => ({ ...MEMBER[group], switches: memberSwitches(MEMBER[group], doc(general), doc(stable)) });
-  assert.equal(stopped(me("employee"), "income.void"), false);
-  assert.equal(stopped(me("employee", {}, one("employee", "paymentsRecord", false)), "income.pay"), true);
-  assert.equal(stopped(me("visitor", one("visitor", "visitBooking", false)), "booking.create"), true);
-  assert.equal(stopped(me("visitor", one("visitor", "visitBooking", false)), "booking.move"), true);
-  assert.equal(stopped(me("visitor", one("visitor", "visitBooking", false)), "booking.cancel"), false, "الإلغاء يبقى");
-  assert.equal(stopped(me("primary", one("visitor", "visitBooking", false)), "booking.create"), false);
-  assert.equal(stopped(me("owner", {}, one("owner", "serviceRequest", false)), "request.withdraw"), false, "السحب يبقى");
-  assert.equal(stopped(me("owner", one("primary", "requestsReview", false)), "service.add.request"), true, "لا أحد يراجع الطلب");
-  assert.equal(stopped(me("employee", {}, one("employee", "horsesEdit", false)), "profile.save"), false);
+  assert.equal(!!stopped(me("employee"), "income.void"), false);
+  assert.equal(!!stopped(me("employee", {}, one("employee", "paymentsRecord", false)), "income.pay"), true);
+  assert.equal(!!stopped(me("visitor", one("visitor", "visitBooking", false)), "booking.create"), true);
+  assert.equal(!!stopped(me("visitor", one("visitor", "visitBooking", false)), "booking.move"), true);
+  assert.equal(!!stopped(me("visitor", one("visitor", "visitBooking", false)), "booking.cancel"), false, "الإلغاء يبقى");
+  assert.equal(!!stopped(me("primary", one("visitor", "visitBooking", false)), "booking.create"), false);
+  assert.equal(!!stopped(me("owner", {}, one("owner", "serviceRequest", false)), "request.withdraw"), false, "السحب يبقى");
+  assert.equal(!!stopped(me("owner", one("primary", "requestsReview", false)), "service.add.request"), true, "لا أحد يراجع الطلب");
+  assert.equal(!!stopped(me("employee", {}, one("employee", "horsesEdit", false)), "profile.save"), false);
 });
 test("المحفوظ فرق عن الافتراضي وحده، والرجوع للافتراضي يمسحه", () => {
   const values = withChanges({}, [{ group: "employee", key: "paymentsRecord", on: false }, { group: "employee", key: "paymentsCorrect", on: true }]);
@@ -101,7 +101,7 @@ test("الافتراضي لا يغيّر شيئًا: كل أمر × كل فئة 
     const was = BEFORE[action].split(" ").includes(group), loaded = { ...MEMBER[group], switches: memberSwitches(MEMBER[group]) };
     assert.equal(passes(MEMBER[group], action), was, `${action} ${group}`);
     assert.equal(passes(loaded, action), was, `${action} ${group}: ومفاتيحه محمّلة`);
-    assert.equal(stopped(loaded, action), false, `${action} ${group}: لم يوقفه أحد`);
+    assert.equal(!!stopped(loaded, action), false, `${action} ${group}: لم يوقفه أحد`);
   }
 });
 test("كل أمر × كل فئة بمفتاحه: إيقافه يرفض قبل القراءة برسالة الإيقاف، ولا يوقف غيره", () => {
@@ -110,7 +110,7 @@ test("كل أمر × كل فئة بمفتاحه: إيقافه يرفض قبل ا
     if (!key || !switchDefault(key, group) || !BEFORE[action].split(" ").includes(group)) continue;
     const map = doc(one(group, key, false)), general = switchOwner(key, group) === "platform";
     const me = { ...MEMBER[group], switches: general ? memberSwitches(MEMBER[group], map) : memberSwitches(MEMBER[group], undefined, map) };
-    assert.throws(() => assertActionAllowed(me as Parameters<typeof assertActionAllowed>[0], action), (e: Error) => e.message === stoppedText(group), `${action} ${group}`);
-    for (const other of Object.keys(needs)) if (actionSwitch(other, group) !== key) assert.equal(stopped(me, other), false, `${key} أوقف ${other} عن ${group}`);
+    assert.throws(() => assertActionAllowed(me as Parameters<typeof assertActionAllowed>[0], action), (e: Error) => e.message === stoppedText(MEMBER[group], key), `${action} ${group}`);
+    for (const other of Object.keys(needs)) if (actionSwitch(other, group) !== key) assert.equal(!!stopped(me, other), false, `${key} أوقف ${other} عن ${group}`);
   }
 });

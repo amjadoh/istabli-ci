@@ -57,7 +57,7 @@ import { LAYER_LIMITS, recordPhone, cleanWhatsapp, cleanText, safeName, safePhon
 import { amountText } from "./amount-text";
 import { changedService, changedServiceText, firstAmountChanged } from "./boarding-offer";
 import { STAFF_STATEMENT_ACTIONS, STABLE_DETAIL_FIELDS, SETTINGS_STAFF_FIELDS, fixedItems, fixedItemsChange, staffOwnerBilledProblem, staffPurchaseProblem } from "./staff-rules";
-import { can, stopped, stoppedText, switchGroup, why } from "./switches";
+import { can, stopped, stoppedText, why, type SwitchOpener } from "./switches";
 export type Role = "admin" | "employee" | "owner" | "viewer" | "visitor";
 export type Row = { id: string; [key: string]: any };
 export const collections = [
@@ -94,6 +94,8 @@ export type Actor = {
   primary?: boolean;
   /** إسطبلي (D-130): مفاتيحه بوضعها الفعلي، يحمّلها الخادم مع كل أمر. الغائب = الافتراضي (switches.ts). */
   switches?: Readonly<Record<string, boolean>>;
+  /** ومن يقدر يفتح كل مفتاح منها، لرسالة الإيقاف. */
+  switchOpeners?: Readonly<Record<string, SwitchOpener>>;
   dataReady?: boolean;
   /** Last app tour version this member finished or skipped (stored on their profile). */
   tourVersion?: number;
@@ -552,9 +554,10 @@ const noSalary = (a: Actor, ...records: (Row | Record<string, any> | null | unde
 const ledgerFor = (a: Actor, s: State): State => can(a, "financeReports") ? s : { ...s, ...employeeLedger(s) };
 /** إسطبلي: الأوامر المتاحة لغير الإدارة (مالك، مشاهد، زائر). يُفحص في الخادم قبل قراءة أي مجموعة. */
 const MEMBER_ACTIONS = ["request.create", "request.accept", "profile.save"];
-export function assertActionAllowed(a: Pick<Actor, "role" | "primary" | "switches">, action: string) {
+export function assertActionAllowed(a: Pick<Actor, "role" | "primary" | "switches" | "switchOpeners">, action: string, data?: Record<string, any>) {
   // إسطبلي (D-130): أمر أُوقف بمفتاح يُرفض قبل قراءة أي مجموعة. المتوقف افتراضيًا يُرفض في موضعه برسالته.
-  ensure(!stopped(a, action), stoppedText(switchGroup(a)));
+  const off = stopped(a, action, data);
+  if (off) ensure(false, stoppedText(a, off));
   // إسطبلي (D-127، D-147): صاحب الطلب يسحبه وهو بانتظار المراجعة: مالك الخيل ووكيله، والزائر لطلب إيوائه.
   if (action === "request.withdraw") {
     ensure(!staff(a as Actor), "سحب الطلب لصاحبه؛ يمكنك رفضه من «الطلبات»");
@@ -616,7 +619,7 @@ export function applyCommand(
   // The activity document is also the idempotency receipt, created in the same transaction.
   if (s.activities.some((x) => x.id === c.requestId && x.performedBy === a.uid))
     return s;
-  assertActionAllowed(a, c.action);
+  assertActionAllowed(a, c.action, d);
   // إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٦ / Cx٥-١، مبدأ الحكم D): كل إنشاء بمعرّف العملية (خيل، ومصروف، ومالك، وصنف، وطلب، وحجز،
   // ودفعة، وحركة مخزون…) لا يقع على وثيقة قائمة في أي مجموعة؛ كان `put` يستبدلها (مصروف شراء يصير «بيطري» على المالك، 0 ← 300).
   // والمعرّفات المشتقة (`_purchase` و`_payment` و`_adjustment` و`request_`) محروسة في أوامرها من قبل.
@@ -653,6 +656,7 @@ export function applyCommand(
       settings.accountingConfiguredAt=now;
       if(d.accrualPaymentId){
         const p=find(s,'expensePayments',d.accrualPaymentId),e=find(s,'expenses',p.expenseId);
+        noSalary(a,e,{...p,expenseCategory:p.cashCategory}); // قبل أي مقارنة: ردّ المبلغ الغلط لا يدل على الراتب (D-143، 7)
         ensure(cashCategory(e)==='salary' && p.paidAt===d.expectedPaymentDate && p.amount===d.expectedPaymentAmount,'سجل بداية الراتب تغير');
         ensure(!p.status || p.status==='paid' || p.classification==='accrual_start','السداد سبق تعديله');
         if(p.classification!=='accrual_start'){
@@ -666,13 +670,15 @@ export function applyCommand(
     case "stable.setup": {
       // إسطبلي (الجولة ٢٧): «جهّز إسطبلك»: موعد استحقاق رسوم الإيواء، وأساس احتسابها، ومتى تبدأ الحسابات.
       ensure(can(a, "stableSetup"), "تجهيز الإسطبل لمالك الإسطبل فقط");
-      // إسطبلي (D-148، أحكام المراجعة، 12): النموذج يرسل ما غيّره المستخدم وحده، وما لم يصل يبقى كما هو الآن. والأسعار في المعاملة نفسها: يُحفظ الكل أو لا شيء، وبمفتاح التجهيز وحده (D-143).
+      // إسطبلي (D-148، أحكام المراجعة، 12): النموذج يرسل ما غيّره المستخدم وحده، وما لم يصل يبقى كما هو الآن. والأسعار في المعاملة نفسها: يُحفظ الكل أو لا شيء.
       const { boardingDueTiming = stableSetup(s).dueTiming, boardingBasis = stableSetup(s).basis, boardingPrices } = d;
       ensure(DUE_TIMINGS.includes(boardingDueTiming), "حدد موعد استحقاق رسوم الإيواء");
       ensure((BASES as readonly string[]).includes(boardingBasis), "حدد أساس احتساب رسوم الإيواء");
       const doc = s.settings.find((x) => x.accountingStartDate) || s.settings.find((x) => x.id === "main") ||
         (s.settings.push({ id: "main" }), s.settings[s.settings.length - 1]);
       Object.assign(doc, { boardingDueTiming: boardingDueTiming as BoardingDueTiming, boardingBasis, setupAt: now, updatedAt: now });
+      // إسطبلي (D-143، 9): السعر بمفتاح «إضافة الخدمات وتحديد أسعارها» من أي شاشة حُفظ.
+      if (boardingPrices) ensure(can(a, "servicesEdit"), stoppedText(a, "servicesEdit"));
       if (boardingPrices) applyServiceCommand(s, a, { ...c, action: "service.save", id: BOARDING_SERVICE_ID, data: { kind: "horse", price: boardingPrices.price, breedingPrice: boardingPrices.breedingPrice } }, now, today);
       // إسطبلي (الجولة ٢٩، ق-4): موعد ثابت للإسطبل يُغلق «طلبات تغيير موعد الدفع» المفتوحة بسبب واضح.
       closeTimingRequests(s, now);
@@ -927,7 +933,7 @@ export function applyCommand(
         ensure(typeof d.newOwner === "object" && d.newOwner.id === d.ownerId && typeof d.ownerId === "string" && /^[a-zA-Z0-9_-]{6,100}$/.test(d.ownerId), "بيانات المالك الجديد غير صحيحة");
         ensure(![...s.owners, ...s.users].some((x) => x.id === d.ownerId), HORSE_FORM_SAVED);
         // إسطبلي (D-130، P-012): مالك جديد من نموذج الخيل بمفتاح «إضافة ملاك الخيل وتعديل بياناتهم» نفسه.
-        ensure(can(a, "ownersEdit"), stoppedText(switchGroup(a)));
+        ensure(can(a, "ownersEdit"), stoppedText(a, "ownersEdit"));
         saveOwner(s, d.ownerId, d.newOwner, null, now);
       }
       // إسطبلي (الجولة ٣١، الإصلاح الرابع، D): الإنشاء (بلا معرّف خيل) لا يقع على معرّف قائم في الإسطبل، أيًّا كان الفاعل؛ كان `put`
@@ -1120,11 +1126,11 @@ export function applyCommand(
         // إسطبلي (الجولة ٣١، م٧): تغيير أساس الاحتساب وحده يخضع لقيد ق-3 نفسه (لا يسري على شهر حلّ موعده أو سُدّد منه شيء).
         const changed = Math.round(boardingFee * 100) !== Math.round(Number(old.boardingFee || 0) * 100) ||
           billingPolicy !== (old.billingPolicy || "full_month");
-        // إسطبلي (D-130، P-004): مفتاح «تغيير رسوم الإيواء». رسوم خيل جديد من «إضافة الخيل».
-        if (changed) ensure(can(a, "boardingFees"), stoppedText(switchGroup(a)));
         // إسطبلي (مراجعة الجولة ٣٠، ن-3): خيل حُسبت رسومه ثم صار «ملك الإسطبل» يحفظ بدايته (previousBillingStart)، فإرجاعه إيواءً
         // تنطبق عليه قاعدة ق-3 نفسها، ويُحكم على الشهر الحالي بدوراته المحسوبة من بدايته؛ لا التفاف بحفظتين.
         const basis = feeChangeBasis(s, old, d.status, billingStart), wasBilled = basis.billed;
+        // إسطبلي (D-130، P-004): مفتاح «تغيير رسوم الإيواء». رسوم خيل جديد من «إضافة الخيل»، ومثله أول رسوم لخيل كان «ملك الإسطبل» ولم تُحسب عليه رسوم (D-143).
+        if (changed && (old.status !== "private" || wasBilled)) ensure(can(a, "boardingFees"), stoppedText(a, "boardingFees"));
         const asked = d.feeFromMonth === undefined || d.feeFromMonth === null || d.feeFromMonth === "" ? undefined : d.feeFromMonth;
         const from = !changed || !wasBilled ? month : asked ?? addMonths(month, 1);
         if (changed && wasBilled) {
@@ -1790,9 +1796,9 @@ export function applyCommand(
       if (billedByStaff) {
         ensure(chargedTo === "owner" && d.paidBy !== "owner_direct", why(a, "expensesAmend", EXPENSE_OWNER_BILLED_STAFF));
         const problem = staffOwnerBilledProblem(s, a, old!, now);
-        ensure(!problem, problem);
+        ensure(!problem, why(a, "expensesAmend", problem));
         // تصفير المبلغ حذف باسم آخر، والحذف لمالك الإسطبل ونائبه (P-045).
-        ensure(cost > 0 || Number(old!.cost || 0) === 0, "حذف المصروف لمالك الإسطبل فقط");
+        ensure(cost > 0 || Number(old!.cost || 0) === 0, why(a, "expensesAmend", "حذف المصروف لمالك الإسطبل فقط"));
       } else if (limited && old) ensure(chargedTo !== "owner", why(a, "expensesAmend", EXPENSE_OWNER_BILLED_STAFF));
       // إسطبلي (العطل 8، D-032 بنص أمجد ٢١ ديسمبر: «وما يقدر يغيّر مبلغ مسجّل»): مصروف الإسطبل المسجّل كذلك لا يغيّر الموظف مبلغه، ولا ما يغيّر
       // حساب المبلغ على الأشهر (التكرار وشهر البداية والتاريخ). الاسم والتوزيع يعدّلهما كما كان.

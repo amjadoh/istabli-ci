@@ -8,12 +8,14 @@ export type SwitchGroup = "primary" | "deputy" | "employee" | "owner" | "viewer"
 export type SwitchSection = "horses" | "requests" | "bookings" | "payments" | "expenses" | "stock" | "members" | "general";
 /** 1 يبدأ شغّالًا، 0 يبدأ متوقفًا ويشغّله من يتحكم فيه، "L" مقفل دائمًا. الغائب: لا يخص الفئة. */
 export type SwitchStart = 1 | 0 | "L";
-export type SwitchDef = { section: SwitchSection; groups: Partial<Record<SwitchGroup, SwitchStart>>; permissions: readonly number[]; needs?: "requestsReview" };
+/** مفتاح من يراجع الطلب: بلا مراجع لا يُقبل طلب جديد. */
+type SwitchNeed = "requestsReview" | "bookingsManage";
+export type SwitchDef = { section: SwitchSection; groups: Partial<Record<SwitchGroup, SwitchStart>>; permissions: readonly number[]; needs?: SwitchNeed };
 export const SWITCH_GROUPS: readonly SwitchGroup[] = ["primary", "deputy", "employee", "owner", "viewer", "visitor"];
 const TEAM = { primary: 1, deputy: 1, employee: 1 } as const, MANAGERS = { primary: 1, deputy: 1, employee: 0 } as const;
 const MANAGERS_ONLY = { primary: 1, deputy: 1, employee: "L" } as const, OWNER_SIDE = { owner: 1, viewer: 1 } as const;
-const row = (section: SwitchSection, groups: SwitchDef["groups"], permissions: readonly number[], needs?: "requestsReview"): SwitchDef => ({ section, groups, permissions, ...(needs ? { needs } : {}) });
-// ٣٤ مفتاحًا: ٣٣ في النموذج المعتمد، وhorsePhoto من خطة 04 (P-086). needs: يتوقف مع مفتاح مالك الإسطبل (طلب مالك الخيل بلا من يراجعه).
+const row = (section: SwitchSection, groups: SwitchDef["groups"], permissions: readonly number[], needs?: SwitchNeed): SwitchDef => ({ section, groups, permissions, ...(needs ? { needs } : {}) });
+// ٣٤ مفتاحًا: ٣٣ في النموذج المعتمد، وhorsePhoto من خطة 04 (P-086). needs: يتوقف مع مفتاح مالك الإسطبل (طلب مالك الخيل أو الزائر بلا من يراجعه).
 // الحقوق الثابتة الأربعة (كشفه P-033، بلاغه P-071، مغادرته P-063، حسابه P-073 وP-074) ليست مفاتيح: لا يوقفها أحد.
 const TABLE = {
   horsesEdit: row("horses", TEAM, [2, 3, 7]), boardingFees: row("horses", TEAM, [4]), horsesExit: row("horses", TEAM, [9, 11]),
@@ -21,7 +23,7 @@ const TABLE = {
   requestsReview: row("requests", TEAM, [14, 17, 20]), servicesEdit: row("requests", TEAM, [21, 22]), servicesRecord: row("requests", TEAM, [23, 24, 25]),
   boardingRequest: row("requests", OWNER_SIDE, [13, 15], "requestsReview"), serviceRequest: row("requests", OWNER_SIDE, [16, 18], "requestsReview"), timingRequest: row("requests", OWNER_SIDE, [19], "requestsReview"),
   bookingsManage: row("bookings", TEAM, [26, 27, 28, 29, 30]), bookingFeeWaive: row("bookings", TEAM, [31, 85]),
-  visitBooking: row("bookings", { visitor: 1 }, [26, 28, 29]), visitBoarding: row("bookings", { visitor: 1 }, [13, 15]),
+  visitBooking: row("bookings", { visitor: 1 }, [26, 28, 29], "bookingsManage"), visitBoarding: row("bookings", { visitor: 1 }, [13, 15], "requestsReview"),
   paymentsRecord: row("payments", TEAM, [34, 36]), paymentsCorrect: row("payments", MANAGERS, [35, 37]), statementsView: row("payments", TEAM, [8, 32, 39]),
   statementsExport: row("payments", { ...TEAM, ...OWNER_SIDE }, [38]),
   expensesRecord: row("expenses", TEAM, [40, 41, 42, 44, 46]), expensesAmend: row("expenses", MANAGERS, [43, 45]),
@@ -52,9 +54,9 @@ const chosen = (key: SwitchKey, group: SwitchGroup, doc?: SwitchDoc) => { const 
 export function switchOn(key: SwitchKey, group: SwitchGroup, general?: SwitchDoc, stable?: SwitchDoc): boolean {
   const owner = switchOwner(key, group), needs = SWITCHES[key].needs;
   if (!owner) return false;
+  if (needs && !chosen(needs, "primary", general)) return false;
   if (owner === "platform") return chosen(key, group, general);
   if (switchCell(key, "primary") && !chosen(key, "primary", general)) return false;
-  if (needs && !chosen(needs, "primary", general)) return false;
   if (group === "viewer" && !chosen(key, "owner", stable)) return false;
   return chosen(key, group, stable);
 }
@@ -67,14 +69,26 @@ export const switchGroup = (member: Member): SwitchGroup => member.role === "adm
 /** كل مفاتيح العضو بوضعها الفعلي، تُحمَّل على صاحب الأمر (Actor.switches). */
 export const memberSwitches = (member: Member, general?: SwitchDoc, stable?: SwitchDoc) =>
   Object.fromEntries(SWITCH_KEYS.map((key) => [key, switchOn(key, switchGroup(member), general, stable)])) as Record<SwitchKey, boolean>;
-type Subject = Member & { switches?: Readonly<Record<string, boolean>> };
+/** من يقدر يفتح المفتاح الآن لو كان متوقفًا: إدارة المنصة، أو مالك الإسطبل وحده، أو هو ونائبه. */
+export type SwitchOpener = "platform" | "primary" | "managers";
+export function switchOpener(key: SwitchKey, group: SwitchGroup, general?: SwitchDoc, stable?: SwitchDoc): SwitchOpener {
+  const needs = SWITCHES[key].needs;
+  if (switchOwner(key, group) !== "stable" || (switchCell(key, "primary") && !chosen(key, "primary", general)) || (needs && !chosen(needs, "primary", general))) return "platform";
+  const deputy = (k: SwitchKey) => switchOn(k, "deputy", general, stable);
+  return group !== "deputy" && deputy("membersManage") && (!switchCell(key, "deputy") || deputy(key)) ? "managers" : "primary";
+}
+export const memberOpeners = (member: Member, general?: SwitchDoc, stable?: SwitchDoc) =>
+  Object.fromEntries(SWITCH_KEYS.map((key) => [key, switchOpener(key, switchGroup(member), general, stable)])) as Record<SwitchKey, SwitchOpener>;
+type Subject = Member & { switches?: Readonly<Record<string, boolean>>; switchOpeners?: Readonly<Record<string, SwitchOpener>> };
 /** هل يقدر؟ بلا مفاتيح محمّلة (المهام المجدولة، ومعاينات النماذج، والاختبارات): الجداول الافتراضية لفئته. */
 export const can = (a: Subject, key: SwitchKey) => a.switches ? a.switches[key] === true : switchDefault(key, switchGroup(a));
 export const STOPPED_STABLE = "هذا الإجراء متوقف لك الآن. راجع مالك الإسطبل.";
 export const STOPPED_PLATFORM = "هذا الإجراء متوقف الآن من إدارة المنصة.";
-export const stoppedText = (group: SwitchGroup) => group === "primary" || group === "visitor" ? STOPPED_PLATFORM : STOPPED_STABLE;
+export const STOPPED_MANAGERS = "هذا الإجراء متوقف لك الآن. راجع مالك الإسطبل أو نائبه.";
+/** رسالة الإيقاف تدل على من يفتحه. switchOpeners يحمّلها الخادم مع المفاتيح؛ بلا تحميلها: من فئته. */
+export const stoppedText = (a: Subject, key: SwitchKey) => ({ platform: STOPPED_PLATFORM, primary: STOPPED_STABLE, managers: STOPPED_MANAGERS })[a.switchOpeners?.[key] ?? switchOpener(key, switchGroup(a))];
 /** سبب الرفض: من يبدأ شغّالًا له ثم أُوقف يعرف أنه أُوقف، وغيره رسالته المعتادة. */
-export const why = (a: Subject, key: SwitchKey, message: string) => switchDefault(key, switchGroup(a)) ? stoppedText(switchGroup(a)) : message;
+export const why = (a: Subject, key: SwitchKey, message: string) => switchDefault(key, switchGroup(a)) ? stoppedText(a, key) : message;
 
 /** بلا مفتاح: حق ثابت (P-073)، وصيانة الفتح التلقائية، وسحب صاحب الطلب لطلبه (لا يضر أحدًا، ولا يبقى معلّقًا بعد إيقاف مفتاحه). */
 export const FREE_ACTIONS: readonly string[] = ["profile.save", "finance.rollover", "request.withdraw", "timing.change.cancel"];
@@ -103,16 +117,19 @@ export const BY_BOOKER: Record<string, Partial<Record<SwitchGroup, SwitchKey>>> 
   "request.accept": { visitor: "visitBoarding", owner: "boardingRequest", viewer: "boardingRequest" },
 };
 export const actionSwitch = (action: string, group: SwitchGroup): SwitchKey | undefined => action in BY_BOOKER ? BY_BOOKER[action][group] : ACTION_SWITCHES[action];
-/** هل أوقف أحد هذا الأمر عن صاحبه؟ المتوقف افتراضيًا ليس من هنا: يُرفض في موضعه برسالته المعتادة. */
-export function stopped(a: Subject, action: string) {
+/** رفض صاحب الطلب لعرض وصله بلا مفتاح: لا يضر أحدًا، ولا يُسحب الطلب بعد مراجعته، فيبقى بدونه معلّقًا (D-143، 4). */
+const declines = (action: string, data?: Record<string, any>) => (action === "request.accept" && data?.decision === "decline") || (action === "service.add.respond" && data?.decision === "reject");
+/** المفتاح الذي أوقفه أحد عن صاحب هذا الأمر، أو undefined. المتوقف افتراضيًا ليس من هنا: يُرفض في موضعه برسالته المعتادة. */
+export function stopped(a: Subject, action: string, data?: Record<string, any>): SwitchKey | undefined {
   const group = switchGroup(a), key = actionSwitch(action, group);
-  return !!a.switches && !!key && !can(a, key) && switchDefault(key, group);
+  return a.switches && key && !can(a, key) && switchDefault(key, group) && !declines(action, data) ? key : undefined;
 }
 /** يطبّق التغييرات ويحفظ الفرق عن الافتراضي وحده. فئة رجعت كلها للافتراضي تُحذف. */
 export function withChanges(values: SwitchValues | undefined, changes: readonly SwitchChange[]): SwitchValues {
-  const next: SwitchValues = { ...values };
+  const plain = <T extends object>(x: T | undefined) => (x && typeof x === "object" && !Array.isArray(x) ? { ...x } : {}) as T; // وثيقة تالفة: من الافتراضي.
+  const next = plain<SwitchValues>(values);
   for (const { group, key, on } of changes) {
-    const rows = { ...next[group] };
+    const rows = plain<NonNullable<SwitchValues[SwitchGroup]>>(next[group]);
     if (on === switchDefault(key, group)) delete rows[key]; else rows[key] = on;
     if (Object.keys(rows).length) next[group] = rows; else delete next[group];
   }

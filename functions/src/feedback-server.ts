@@ -8,7 +8,7 @@ import { feedbackResolvedAlert, alertTexts, storedAlertText } from "./alerts";
 import { resolveAccess } from "./access";
 import { stableIdOf, stablePath, memberPath } from "./stables";
 import { trackingCode } from "./layer-rules";
-import { ensureSwitch } from "./switches-server";
+import { ensureSwitch, inboxMembers } from "./switches-server";
 // إسطبلي: يعالج مالك الإسطبل ونائبه بلاغاته. يصل صاحب البلاغ تنبيه عند حلّه أول مرة.
 const digest = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
 const validId = (id: any) => typeof id === "string" && /^[a-zA-Z0-9_-]{6,100}$/.test(id);
@@ -48,8 +48,9 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
     }
     const { action, id, stableId: _stable, ...data } = request.data || {};
     // بلاغ الإدارة لمدير المنصة (create وupload وsubmit) حق ثابت (P-071)؛ والرد وتنزيل المرفق من الصندوق.
-    if (action === "status" || action === "download") await db.runTransaction(async tx => requireInbox(tx, (await tx.get(member)).data()));
-    else requireManager(user.data());
+    // «الحالة» تُفحص داخل معاملتها أول شيء.
+    if (action === "download") await db.runTransaction(async tx => requireInbox(tx, (await tx.get(member)).data()));
+    else if (action !== "status") requireManager(user.data());
     check(validId(id), "معرف الملاحظة غير صحيح");
     const ref = notes.doc(id), now = new Date().toISOString();
     if (action === "create") {
@@ -83,6 +84,34 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
       });
       return { ok: true, syncState: (await ref.get()).data()?.syncState };
     }
+    if (action === "status") {
+      const resolution=String(data.resolution||"").trim().slice(0,2000);
+      await db.runTransaction(async tx=>{
+        await requireInbox(tx, (await tx.get(member)).data());
+        const current=await tx.get(ref);check(current.exists,"الملاحظة غير موجودة");const old=current.data()!;
+        check(["new", "discussion", "resolved"].includes(data.status), "حالة الملاحظة غير صحيحة");
+        check(data.status!=="resolved"||resolution,old.inquiry?"اكتب الرد على السؤال":"اكتب ملاحظة الحل");
+        const changed=old.status!==data.status || (old.resolution||'')!==resolution;
+        // Tell the reporter once, the first time the report becomes resolved.
+        // إسطبلي (D-127): وتعديل الرد على سؤال يحدّث نصه عند صاحبه ويعيده غير مقروء.
+        const reanswered=!!old.inquiry&&data.status==="resolved"&&changed&&!!old.resolvedNotifiedAt;
+        const notify=reanswered||data.status==="resolved"&&old.status!=="resolved"&&!old.resolvedNotifiedAt&&validId(String(old.createdBy||""));
+        const reporter=notify?await tx.get(db.doc(memberPath(stableId,old.createdBy))):null;
+        const alertRef=reporter?.exists?reporter.ref.collection("staffAlerts").doc(digest("feedback_resolved_"+id).slice(0,40)):null;
+        const existingAlert=alertRef?await tx.get(alertRef):null;
+        const alert=feedbackResolvedAlert({id,title:old.title,text:old.text,createdBy:old.createdBy,inquiry:old.inquiry===true,resolution},now,reporter?.get("language")==="en"?"en":"ar");
+        if(alertRef&&!existingAlert?.exists)tx.create(alertRef,alert);
+        else if(alertRef&&reanswered)tx.update(alertRef,{title:alert.title,body:alert.body,texts:alert.texts,answer:resolution,read:false,createdAt:now});
+        if(notify)tx.update(ref,{resolvedNotifiedAt:now});
+        // تكرار الطلب نفسه (إعادة محاولة بعد انقطاع) لا يضيف شيئاً إلى سجل الحالة.
+        if(!changed)return;
+        const history=old.statusHistory||[];
+        check(history.length<500,'سجل الحالة ممتلئ؛ يحتاج أرشفة قبل تغييره');
+        tx.update(ref,{status:data.status,resolution,updatedAt:now,updatedBy:request.auth!.uid,
+          statusHistory:[...history,{from:old.status,to:data.status,resolution,at:now,by:request.auth!.uid}]});
+      });
+      return { ok: true };
+    }
     const snap = await ref.get(); check(snap.exists, "الملاحظة غير موجودة"); const note = snap.data()!;
     if (action === "upload") {
       check(note.createdBy === request.auth!.uid && note.syncState === "draft", "لا يمكن تغيير مرفقات الملاحظة المرسلة");
@@ -104,9 +133,8 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
       check(note.createdBy === request.auth!.uid, "لا يمكن إرسال مسودة حساب آخر");
       if (note.syncState !== "draft") return { ok: true, queued: true };
       for (const file of note.files || []) await fileBytes(base, id, file);
-      const managers=await db.collection(base+"/users").where("role","==","admin").get();
       await db.runTransaction(async tx => {
-        const current = await tx.get(ref);
+        const current = await tx.get(ref), inbox = await inboxMembers(tx, db, stableId);
         if (current.data()?.syncState === "draft") {
           tx.update(ref, { syncState: "queued", submittedAt: now });
           // إسطبلي (قرار أمجد 2026-11-19): البلاغ التقني يصل أيضاً لمشرف المنصة في «البلاغات» برقم متابعة.
@@ -118,39 +146,11 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
             path: "/", tracking, status: "new", createdAt: now, stableId, feedbackId: id,
           });
           tx.set(db.doc("platformInbox/report_" + reportId), { type: "report", tracking, read: false, createdAt: now });
-          for(const admin of managers.docs)if(admin.data().role==="admin"&&!admin.data().disabled&&admin.data().membershipApproved===true)
+          for(const admin of inbox)
             tx.create(admin.ref.collection("staffAlerts").doc(digest("feedback_"+id).slice(0,40)),{key:"feedback_"+id,kind:"app_feedback",...storedAlertText(alertTexts({title:"بلاغ جديد على التطبيق",body:note.createdByName+" · "+(note.title||String(note.text||"").slice(0,100))},{title:"New app report",body:note.createdByName+" · "+(note.title||String(note.text||"").slice(0,100))}),admin.get("language")),page:"feedback",feedbackId:id,userId:admin.id,read:false,createdAt:now,deliveryState:"pending"});
         }
       });
       return { ok: true, queued: true };
-    }
-    if (action === "status") {
-      check(["new", "discussion", "resolved"].includes(data.status), "حالة الملاحظة غير صحيحة");
-      const resolution=String(data.resolution||"").trim().slice(0,2000);
-      check(data.status!=="resolved"||resolution,note.inquiry?"اكتب الرد على السؤال":"اكتب ملاحظة الحل");
-      await db.runTransaction(async tx=>{
-        await requireInbox(tx, (await tx.get(member)).data());
-        const current=await tx.get(ref);check(current.exists,"الملاحظة غير موجودة");const old=current.data()!;
-        const changed=old.status!==data.status || (old.resolution||'')!==resolution;
-        // Tell the reporter once, the first time the report becomes resolved.
-        // إسطبلي (D-127): وتعديل الرد على سؤال يحدّث نصه عند صاحبه ويعيده غير مقروء.
-        const reanswered=!!old.inquiry&&data.status==="resolved"&&changed&&!!old.resolvedNotifiedAt;
-        const notify=reanswered||data.status==="resolved"&&old.status!=="resolved"&&!old.resolvedNotifiedAt&&validId(String(old.createdBy||""));
-        const reporter=notify?await tx.get(db.doc(memberPath(stableId,old.createdBy))):null;
-        const alertRef=reporter?.exists?reporter.ref.collection("staffAlerts").doc(digest("feedback_resolved_"+id).slice(0,40)):null;
-        const existingAlert=alertRef?await tx.get(alertRef):null;
-        const alert=feedbackResolvedAlert({id,title:old.title,text:old.text,createdBy:old.createdBy,inquiry:old.inquiry===true,resolution},now,reporter?.get("language")==="en"?"en":"ar");
-        if(alertRef&&!existingAlert?.exists)tx.create(alertRef,alert);
-        else if(alertRef&&reanswered)tx.update(alertRef,{title:alert.title,body:alert.body,texts:alert.texts,answer:resolution,read:false,createdAt:now});
-        if(notify)tx.update(ref,{resolvedNotifiedAt:now});
-        // تكرار الطلب نفسه (إعادة محاولة بعد انقطاع) لا يضيف شيئاً إلى سجل الحالة.
-        if(!changed)return;
-        const history=old.statusHistory||[];
-        check(history.length<500,'سجل الحالة ممتلئ؛ يحتاج أرشفة قبل تغييره');
-        tx.update(ref,{status:data.status,resolution,updatedAt:now,updatedBy:request.auth!.uid,
-          statusHistory:[...history,{from:old.status,to:data.status,resolution,at:now,by:request.auth!.uid}]});
-      });
-      return { ok: true };
     }
     if (action === "download") {
       const file = note.files?.[data.file]; check(Number.isSafeInteger(data.file) && file, "المرفق غير موجود");

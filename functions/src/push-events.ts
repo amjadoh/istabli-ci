@@ -137,7 +137,9 @@ export function pushRecipients(event: PushEvent, members: Row[]) {
     if (event.ownerId && ["booking_moved","booking_confirmed","booking_rejected","booking_cancelled","fee_waived","attendance_undone","appointment","arrears","boarding_offer","boarding_approved","boarding_rejected","payment_recorded","payment_corrected","payment_voided"].includes(event.kind) && ["owner","viewer"].includes(u.role)) return (u.ownerRecordId || u.id) === event.ownerId;
     if (event.recipientId && u.id !== event.recipientId) return false;
     if (["stock_empty","stock_low","collection_due"].includes(event.kind)) return !!event.recipientId && ["admin","employee"].includes(u.role);
-    if (["app_feedback","inquiry_new","month_reclose","page_approved","page_rejected","page_hidden","stable_suspended","employee_invite","employee_waiver","employee_attendance"].includes(event.kind)) return !!event.recipientId && u.role === "admin";
+    // إسطبلي (D-143، P-070): البلاغ والسؤال لمن له صندوقهما، ومنهم موظف فُتح له؛ المفتاح نفسه يُفحص عند الكتابة (inboxMembers) وقبل كل جهاز (staffAlertPush).
+    if (["app_feedback","inquiry_new"].includes(event.kind)) return !!event.recipientId && ["admin","employee"].includes(u.role);
+    if (["month_reclose","page_approved","page_rejected","page_hidden","stable_suspended","employee_invite","employee_waiver","employee_attendance"].includes(event.kind)) return !!event.recipientId && u.role === "admin";
     if (["management_message","feedback_answered","feedback_resolved"].includes(event.kind)) return !!event.recipientId && ["admin","employee","owner","viewer","visitor"].includes(u.role);
     if (["boarding_offer","boarding_rejected","boarding_approved"].includes(event.kind))
       return ["owner","viewer","visitor"].includes(u.role) && (u.ownerRecordId || u.id) === event.ownerId &&

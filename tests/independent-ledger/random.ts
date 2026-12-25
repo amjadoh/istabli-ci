@@ -40,11 +40,8 @@ export async function playRandom(seed: number, { days = 130, heavy = false, move
   const original = (row: any, at: string, f: { late: boolean; on: string }) => { const on = String(row.incurredAt || row.date).slice(0, 10); compared++; if (row.originalDate !== (f.late ? at : undefined) || on !== f.on) throw new Mismatch(`بذرة ${seed} يوم ${day}: «${row.name}» وقع ${at}: التطبيق ${on} وأصلي ${row.originalDate}، الدفتر ${f.on}`); };
   /** متبقي البنود التي تخص الشهر أو ما قبله ناقص المقدّمة، لمالك واحد، من حالة الشهر التي تعرضها البطاقة. */
   function appNet(m: string, id: string, o: string) {
-    if (!MB.monthView) { const c = OS.horseMonthBalance(k.s, k.h(id), m, day, o); return cents(c.total) + cents(c.later || 0) - cents(c.credit); }
-    const view = MB.monthView(k.s, m), h = view.horses.find((x: any) => x.id === id); if (!h) return 0;
-    const a = A.horseAccount(view, h, [day, lastDay(m)].sort()[0], lastDay(m), o);
-    // كشف مالك سابق يُقرأ إلى ما بعد نهاية الشهر، و«رصيد سابق» بلا شهر: يُعدّ من شهر تاريخه.
-    return a.items.filter((i: any) => i.month ? i.month <= m : i.dueDate <= lastDay(m) || i.kind !== "opening").reduce((n: number, i: any) => n + cents(i.remaining), 0) - cents(a.credit);
+    const c = OS.horseMonthBalance(k.s, k.h(id), m, day, o);
+    return cents(c.total) + cents(c.later) - cents(c.credit);
   }
   // ---------- المقارنة
   function check(action: string) {

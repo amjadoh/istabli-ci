@@ -3,7 +3,7 @@ import { screen } from "./screen";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { applyCommand, emptyState, visibleState, type Actor, type State } from "../functions/src/domain";
-import { horseAccount, ownerViews } from "../functions/src/accounts";
+import { accountRevision, horseAccount, ownerViews } from "../functions/src/accounts";
 import { careEntries } from "../functions/src/care-log";
 import { financialSummary } from "../functions/src/finance";
 import { expenseHasTransferShare, ownerOnDate } from "../functions/src/owner-transfer";
@@ -12,6 +12,7 @@ const TODAY = "2026-12-24";
 mock.timers.enable({ apis: ["Date"], now: new Date(TODAY + "T09:00:00.000Z") });
 const { HorseServicesPanel } = await import("../src/services-ui");
 const { OwnerToday } = await import("../src/owner-collection");
+const { horseMonthBalance } = await import("../src/owner-statement");
 const admin: Actor = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" }, staff: Actor = { uid: "groom", role: "employee", displayName: "موظف" };
 const eye = (ownerRecordId: string, role: "owner" | "viewer" = "owner"): Actor => ({ uid: "u_" + ownerRecordId, role, displayName: ownerRecordId, ownerRecordId });
 const H = "najma_horse", DEC = { countedMonth: "2026-12" };
@@ -141,4 +142,18 @@ test("19: آخر ستين زيارة بتاريخها ثم وقت تسجيلها
   const s: any = { ownerPeriods: [], expenses: [...Array.from({ length: 60 }, (_, i) => visit("z" + String(i).padStart(2, "0"), `2026-12-10T09:${String(i).padStart(2, "0")}:00.000Z`)), visit("a_last", "2026-12-10T12:00:00.000Z")] };
   const seen = careEntries(s, { id: "h", ownerId: "fahd" }, true);
   assert.deepEqual([seen.length, seen[0].id, seen.some((x) => x.id === "z00")], [60, "a_last", false]); assert.deepEqual(Object.keys(seen[0]).sort(), ["by", "date", "id", "name"]);
+});
+test("مقدّمة المالك السابق في بطاقة الشهر حتى نهايته: 2,200 − 2,000 = 200 في نوفمبر المعاد فتحه، و140 بعد علاج ديسمبر", () => {
+  const books = { ...emptyState(), owners: ["fahd:فهد", "saad:سعد"].map((x) => ({ id: x.split(":")[0], displayName: x.split(":")[1] })) as any,
+    settings: [{ id: "main", accountingStartDate: "2026-10-01", inventoryPurchasesFromExpenses: true }] as any } as State;
+  let s = applyCommand(books, admin, { action: "horse.save", requestId: H, data: horse() } as any, "2026-10-05T09:00:00.000Z");
+  s = run(s, "finance.rollover", {}, undefined, admin, "2026-11-01");
+  s = run(s, "income.pay", { paymentType: "partial", periods: [], amount: 2200, paidAt: "2026-11-10", method: "cash", expectedRevision: accountRevision(s, s.horses[0]) }, H, admin, "2026-11-10");
+  s = move(s, "saad", "2026-11-20", { ownerTransfer: "keep", dueDate: s.horses[0].dueDate });
+  s = run(s, "finance.rollover", {}, undefined, admin, "2026-12-01");
+  s = run(s, "expense.save", vet({ ...DEC, cost: 60, billedOwner: "previous" }));
+  const credit = (x: State, month: string) => { const c = horseMonthBalance(x, x.horses[0], month, TODAY, "fahd"); return [c.total, c.later, c.credit]; };
+  const closed = credit(s, "2026-11"), open = run(s, "finance.reopen", { month: "2026-11", reason: "تصحيح" });
+  assert.deepEqual([closed, credit(open, "2026-11"), credit(open, "2026-12")], [[0, 0, 200], [0, 0, 200], [0, 0, 140]]);
+  assert.equal(horseAccount(open, open.horses[0], TODAY, undefined, "fahd").credit, 140, "وكشفه كله حتى اليوم");
 });

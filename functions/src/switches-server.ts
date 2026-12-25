@@ -3,10 +3,10 @@ import { Timestamp, type Firestore, type Transaction } from "firebase-admin/fire
 import { onCall } from "firebase-functions/v2/https";
 import { HttpsError } from "./localized-error";
 import { ensure } from "./domain";
-import { resolveAccess, type AccountIdentity } from "./access";
+import { activeMember, resolveAccess, type AccountIdentity } from "./access";
 import { memberPath, stableIdOf, stablePath } from "./stables";
 import { safeName } from "./layer-text";
-import { STOPPED_PLATFORM, SWITCH_GROUPS, SWITCH_KEYS, can, memberSwitches, switchCell, switchGroup, switchOn, switchOwner, why, withChanges, type SwitchChange, type SwitchDoc, type SwitchGroup, type SwitchKey, type SwitchValues } from "./switches";
+import { STOPPED_PLATFORM, SWITCH_GROUPS, SWITCH_KEYS, can, memberOpeners, memberSwitches, switchCell, switchGroup, switchOn, switchOwner, why, withChanges, type SwitchChange, type SwitchDoc, type SwitchGroup, type SwitchKey, type SwitchValues } from "./switches";
 
 export const PLATFORM_SWITCHES = "platformPublic/switches";
 export const switchesPath = (stableId: string) => `${stablePath(stableId)}/switches/main`;
@@ -18,18 +18,25 @@ export const SWITCH_INVALID = "المفتاح المطلوب غير معروف";
 const REQUEST_ID = /^[a-zA-Z0-9_-]{6,100}$/;
 type Row = Record<string, any>;
 export const SWITCHES_STABLES = "تغيّر عدد الإسطبلات بعد فتح هذه الشاشة. راجع التنبيه، ثم أوقف المفتاح.";
-const saved = (data: Row | undefined): Required<SwitchDoc> => ({ version: Number(data?.version || 0), values: (data?.values || {}) as SwitchValues });
+const saved = (data: Row | undefined): Required<SwitchDoc> => ({ version: Number(data?.version) || 0, values: (data?.values || {}) as SwitchValues });
 const read = async (tx: Transaction, db: Firestore, path: string) => { const snap = await tx.get(db.doc(path)); return saved(snap.exists ? snap.data() : undefined); };
 
 /** المفاتيح داخل معاملة الأمر نفسه: وثيقتان، والغائبة = الافتراضي. تُستدعى قبل أي كتابة. */
 export async function loadSwitches(tx: Transaction, db: Firestore, stableId: string, member: Row | undefined) {
   const general = await read(tx, db, PLATFORM_SWITCHES), stable = await read(tx, db, switchesPath(stableId));
-  return { general, stable, on: memberSwitches({ role: String(member?.role || ""), primary: member?.primary }, general, stable) };
+  const who = { role: String(member?.role || ""), primary: member?.primary };
+  return { general, stable, on: memberSwitches(who, general, stable), openers: memberOpeners(who, general, stable) };
 }
 /** عضو يريد أمرًا خارج operate. المتوقف افتراضيًا يُرفض برسالته المعتادة، والذي أوقفه أحد برسالة الإيقاف. */
 export async function ensureSwitch(tx: Transaction, db: Firestore, stableId: string, member: Row, key: SwitchKey, message: string) {
-  const me = { role: String(member.role), primary: member.primary, switches: (await loadSwitches(tx, db, stableId, member)).on };
+  const { on, openers } = await loadSwitches(tx, db, stableId, member), me = { role: String(member.role), primary: member.primary, switches: on, switchOpeners: openers };
   ensure(can(me, key), why(me, key, message));
+}
+/** من له صندوق البلاغات الآن (P-070): إدارة الإسطبل، وموظف فُتح له «إرسال الإشعارات والرد على البلاغات». لهم وحدهم تنبيه البلاغ. تُقرأ قبل أي كتابة. */
+export async function inboxMembers(tx: Transaction, db: Firestore, stableId: string) {
+  const users = db.collection(`${stablePath(stableId)}/users`), team = (await Promise.all(["admin", "employee"].map((role) => tx.get(users.where("role", "==", role))))).flatMap((group) => group.docs);
+  const { general, stable } = await loadSwitches(tx, db, stableId, undefined);
+  return team.filter((m) => activeMember(m.data()) && switchOn("messages", switchGroup(m.data() as { role: string }), general, stable));
 }
 /** «إنشاء إسطبل خاص به» (P-075): حساب بلا عضوية يتبع مالك الإسطبل، ومن له أكثر من عضوية تكفيه واحدة مفتوحة. */
 export async function ensureStableCreate(tx: Transaction, db: Firestore, uid: string) {
@@ -64,9 +71,9 @@ export function memberSwitchFunctions(db: Firestore, options: Record<string, any
         resolveAccess(identity, me.exists ? me.data() : undefined);
         const caller = me.data()!, mine = switchGroup(caller as { role: string });
         ensure(caller.role === "admin", SWITCHES_MANAGERS);
-        const { stable, on } = await loadSwitches(tx, db, stableId, caller);
+        const { stable, on, openers } = await loadSwitches(tx, db, stableId, caller);
         // إسطبلي (D-143): الشاشة داخل «الأعضاء». من توقفت عنه «إدارة الأعضاء والموظفين» لا يغيّر مفتاحًا، ولو نادى الخادم مباشرة.
-        ensure(on.membersManage, why({ role: String(caller.role), primary: caller.primary, switches: on }, "membersManage", SWITCHES_MANAGERS));
+        ensure(on.membersManage, why({ role: String(caller.role), primary: caller.primary, switches: on, switchOpeners: openers }, "membersManage", SWITCHES_MANAGERS));
         const log = await tx.get(db.doc(`${stablePath(stableId)}/switchLog/${requestId}`));
         if (log.exists) return { ok: true, version: stable.version, values: stable.values };
         ensure(Number(expectedVersion) === stable.version, SWITCHES_CHANGED);

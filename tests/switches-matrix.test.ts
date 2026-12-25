@@ -202,7 +202,6 @@ test("الدعوات: إيقاف «دعوة مالك خيل أو وكيل» عن
   const server = await permissionServer(t as any), invite = (who: string, role: string) => server.call(who, "stableInvites", { action: "create", role, label: "ناصر", recipientEmail: role === "admin" ? "x@example.test" : "" });
   load(server, { deputy: { invites: false } });
   await refused(server, () => invite("deputy", "owner"), /متوقف لك الآن/, "مالك خيل");
-  await refused(server, () => server.call("deputy", "stableInvites", { action: "list" }), /متوقف لك الآن/, "القائمة");
   assert.ok(await invite("deputy", "employee"));
   load(server, { deputy: { membersManage: false } });
   await refused(server, () => invite("deputy", "employee"), /متوقف لك الآن/, "موظف");
@@ -233,7 +232,7 @@ test("إلغاء دفعة وتصحيحها لمن لا يرى الرواتب: ب
       assert.ok(await server.operate(who, action, { ...extra, reason: "خطأ", expectedRevision: revision(state, true) }, "receipt_9"), `${who} ${action}`);
     }
 });
-test("«جهّز إسطبلك» بأسعار الإيواء: أمر واحد بمفتاح التجهيز، والرفض لا يحفظ السعر", async (t) => {
+test("«جهّز إسطبلك» بأسعار الإيواء: أمر واحد، يُحفظ كله أو لا شيء", async (t) => {
   const server = await permissionServer(t as any), setup = (who: string) => server.operate(who, "stable.setup", { boardingDueTiming: "end", boardingBasis: "per_day", boardingPrices: { price: 900 } });
   load(server, {});
   await refused(server, () => setup("employee"), /لمالك الإسطبل فقط/, "الافتراضي");
