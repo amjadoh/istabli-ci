@@ -648,7 +648,7 @@ if (ready) {
         assert.doesNotMatch(flat(await balance.innerText()), /متأخر 0\.00/);
       }
       assert.equal(openedOn, dueToDate[0] || expected[0].name, "الكشف يُفتح على أول خيل عليه متبقٍّ حتى اليوم");
-      assert.ok(expected.some(row => row.dates.some(text => /^القادم /.test(text))));
+      assert.ok(expected.some(row => row.dates.map(flat).some(text => /^القادم /.test(text))));
       await statement.getByRole("button",{name:"تصدير هذا الخيل"}).waitFor();
       await statement.getByRole("button",{name:/^(إغلاق|رجوع)$/}).click();
       await statement.waitFor({ state: "hidden" });
@@ -1076,7 +1076,8 @@ if (ready) {
       const visit = page.locator(".svc-gap", { has: page.locator("h3", { hasText: "زيارة الإسطبل" }) });
       const row = visit.locator(".svc-bk", { hasText: "نورة الزائرة" });
       await row.locator(".svc-pill", { hasText: "مؤكد" }).waitFor();
-      assert.equal(await row.locator("time").innerText(), slot.time);
+      // إسطبلي (D-144): وقت الحجز في سطر موعده فوقه، لا يتكرر في صفه.
+      assert.equal((await visit.locator(".svc-slotline").filter({ has: page.locator(".svc-bk", { hasText: "نورة الزائرة" }) }).locator(".spread b").first().innerText()).trim(), slot.time);
       assert.equal(await attendanceButtons(page), 0);
       if (slot.dayIndex) note("staff: لا موعد باقٍ اليوم لزيارة الإسطبل؛ حُجز أول موعد غداً (فحص الحضور على يوم الغد)");
       await row.scrollIntoViewIfNeeded();

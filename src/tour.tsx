@@ -105,7 +105,9 @@ export function ProductTour({ steps, name, prepare, onClose }: {
         if (el) {
           // إسطبلي (العطل 93): بطاقة طويلة لا يسعها ما فوق العنصر ولا ما تحته وهو في الوسط (شرح المخزون على جوال أقصر): يُرفع العنصر
           // حتى تأتي البطاقة تحته كاملة. كانت تُرسى أسفل الشاشة فوق العنصر نفسه، فيظهر نصف مربعه واسمه مغطى.
-          const page = el.closest("main")?.getBoundingClientRect() || { top: 0, bottom: innerHeight }, middle = (page.top + page.bottom) / 2;
+          const main = el.closest("main")?.getBoundingClientRect() || { top: 0, bottom: innerHeight };
+          // إسطبلي (T-141): الصفحة تبدأ من خلف الرأس، فالظاهر منها ما تحته.
+          const page = { top: Math.max(main.top, document.querySelector(".app > header")?.getBoundingClientRect().bottom || 0), bottom: main.bottom }, middle = (page.top + page.bottom) / 2;
           const half = el.offsetHeight / 2 + PAD, need = (card.current?.offsetHeight || 300) + GAP, fits = innerHeight - middle - half >= need || middle - half >= need;
           el.style.scrollMarginBottom = fits ? "" : need + PAD - (innerHeight - page.bottom) + "px";
           el.scrollIntoView({ block: fits ? "center" : "end", behavior: reducedMotion() ? "auto" : "smooth" });
