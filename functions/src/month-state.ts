@@ -52,14 +52,19 @@ export function reopenedState(s: State, month: string): State {
   const mealTypes = s.mealTypes.map((m) => { const was = meals.get(m.id); meals.delete(m.id); return was ? priced(withTerms(m, was, PRICE_TERMS)) : m; });
   return { ...s, horses, expenses: [...expenses, ...plans.values()], mealTypes: [...mealTypes, ...[...meals.values()].map(priced)] };
 }
-/** لقطة الشهر ومعها سجل خدمات كل خيل من وثيقته الحية، حتى `through`. شهر مقفل لا يُضاف إليه ولا يُعدَّل فيه، وما أُلغي بعده له reversalDate، فالحي هو ما كان وقت الإقفال. */
+/** لقطة الشهر ومعها سجل خدمات كل خيل من وثيقته الحية، حتى `through`. وخيل مُسحت وثيقته مع البيانات التجريبية: سجله محفوظ في اللقطة وقت المسح (keepRemovedRecords). شهر مقفل لا يُضاف إليه ولا يُعدَّل فيه، وما أُلغي بعده له reversalDate، فالحي هو ما كان وقت الإقفال. */
 export function withServiceRecords(s: Pick<State, "horses">, basis: Row | undefined, through = "9999-12"): Row | undefined {
   if (!basis?.horses) return basis;
   const live = byId(s.horses);
   return { ...basis, horses: (basis.horses as Row[]).map((h) => {
-    const { serviceCharges: _, ...row } = h, all = (live.get(h.id)?.serviceCharges || []) as Row[], mine = all.filter((c) => String(c.date || "").slice(0, 7) <= through);
+    const { serviceCharges: own, ...row } = h, all = ((live.has(h.id) ? live.get(h.id)!.serviceCharges : own) || []) as Row[], mine = all.filter((c) => String(c.date || "").slice(0, 7) <= through);
     return mine.length ? { ...row, serviceCharges: mine.length === all.length ? all : mine } : row;
   }) };
+}
+/** قبل حذف وثائق خيل: لقطة تبقى وفيها أحدها تحفظ سجل خدماته، وإلا تغيّر رقم شهر مقفل. تعيد undefined إن لم يتغير شيء. */
+export function keepRemovedRecords(basis: Row | undefined, removed: Map<string, Row>): Row | undefined {
+  if (!(basis?.horses as Row[] | undefined)?.some((h) => removed.get(h.id)?.serviceCharges?.length)) return undefined;
+  return { ...basis!, horses: (basis!.horses as Row[]).map((h) => removed.get(h.id)?.serviceCharges?.length ? { ...h, serviceCharges: removed.get(h.id)!.serviceCharges } : h) };
 }
 export function monthState(input: State, month: string): State {
   const s = accountingView(input), basis = withServiceRecords(s, s.financialPeriods?.find((p) => p.id === month && p.closed)?.basis, month);

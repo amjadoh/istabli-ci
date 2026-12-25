@@ -2,6 +2,7 @@ import { migrateOwnerPeriods } from "./owner-transfer";
 import { createHash } from "node:crypto";
 import {
   FieldPath,
+  FieldValue,
   Timestamp,
   type Firestore,
   type QueryDocumentSnapshot,
@@ -17,7 +18,7 @@ import { needs } from "./operate-needs";
 import { applyCommand, collections, ensure, MONTHLY_SCHEDULER, reportIsInterim, type State, type Collection } from "./domain";
 import { expiredReopened, reopenDeadline } from "./periods";
 import { storageCollection } from "./records";
-import { storedRow } from "./stored-pack";
+import { storedRow, withoutSamePhotos } from "./stored-pack";
 import { readSynchronizationState } from "./synchronization-state";
 import { consumeScheduledFeeding, hasPendingFeeding } from "./feeding-stock";
 import { refreshScheduledServices } from "./scheduled-period";
@@ -72,7 +73,9 @@ export function notificationFunctions(
           for (const k of ["createdAt", "updatedAt"])
             if (typeof data[k] === "string")
               data[k] = Timestamp.fromDate(new Date(data[k]));
-          tx.set(db.doc(`${base}/${storageCollection(name)}/${id}`), storedRow(name, data));
+          const ref = db.doc(`${base}/${storageCollection(name)}/${id}`), stored = storedRow(name, data), part = withoutSamePhotos(name, before[name].find((x) => x.id === id), stored);
+          if (part) tx.update(ref, { ...part.fields, ...Object.fromEntries(part.removed.map((k) => [k, FieldValue.delete()])) });
+          else tx.set(ref, stored);
         }
     }
     ensure(count <= 450, "حجم المزامنة يحتاج تقسيمًا؛ لم تُحفظ حركة جزئية");

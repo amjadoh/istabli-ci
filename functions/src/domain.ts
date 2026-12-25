@@ -4,7 +4,8 @@ import { feedingMeasure, feedAvailable, expenseFeedMeal, validateFeedingSchedule
   previousFeedingDay, stockPrecision, feedingAtDate, feedingOnDate,
   feedingSkipped, horsePresentOn, refreshFeedItemLabels } from "./feeding";
 import { consumeScheduledFeeding, hasPendingFeeding, reverseFeedingPortions } from "./feeding-stock";
-import { dropSessionsAfterExit, recordDueServices, returnSessions } from "./service-schedule";
+import { serviceHistoryFull } from "./service-history";
+import { dropSessionsAfterExit, missedSession, recordDueServices, returnSessions } from "./service-schedule";
 import { priceUnpricedUse, unpricedUse } from "./unpriced-use";
 import { correctedPurchaseStock, foldSettlements, latestBill } from "./purchase-correction";
 import { monthlyExpense } from "./estimates";
@@ -890,6 +891,8 @@ export function applyCommand(
         } else ensure(asked === undefined || asked === null || asked === "" || OWNER_TRANSFER_CHOICES.includes(asked), OWNER_TRANSFER_INVALID);
         // بدون مبلغ ولا حجز برسوم ولا دفع مقدّم: الاختياران نفس النتيجة (اللي دفعه القديم يبقى له)، فيمشي «move».
         transferChoice = OWNER_TRANSFER_CHOICES.includes(asked) ? asked : "move";
+        // موعد حلّ ولم يُسجَّل لاكتمال السجل: يُسجَّل بعد النقل على المالك الجديد وهو على القديم.
+        ensure(!missedSession(old!, now), serviceHistoryFull(old!.name));
         transferPeriod = ownerTransferPeriod(s, old!, transferChoice!, today, now, a, c.requestId, !need.needed && !OWNER_TRANSFER_CHOICES.includes(asked));
       }
       // إسطبلي (الجولة ٢٩، ح-15): تاريخ الدخول يُحفظ في سجل الخيل ولا يغيّر حساب شهر مقفل (r26-items.md:10)، فخيل جديد

@@ -6,7 +6,7 @@ import {horsePresentOn} from "./feeding";
 import {addDays,DAY_NAMES,MAX_SERVICE_CHARGES,slotStart,subscriptionPrice,validTime,weekday} from "./services";
 import {pausedOn} from "./service-pause";
 import {settledMonth} from "./periods";
-import {fitsStored} from "./stored-pack";
+import {jsonBytes,packStored} from "./stored-pack";
 
 export type Schedule={mode:"auto"|"confirm";days:number[];time:string};
 export function readSchedule(input:any):Schedule|null {
@@ -50,16 +50,19 @@ const manualRecord=(horse:Row,serviceId:string,day:string)=>((horse.serviceCharg
 export const coveredQuantity=(horse:Row,record:Row)=>record.coveredBy ? Number(((horse.serviceCharges||[]) as Row[]).find(c=>c.id===record.coveredBy && !c.cancelled)?.quantity||0) : 0;
 
 /** تُستدعى داخل معاملة الإسطبل. لكل خيل وخدمة ويوم سجل واحد، ويبقى تاريخ التنفيذ مستقلًا عن تاريخ القيد. */
-/** سجل خيل لا يتسع لبند آخر: عدده، أو حجم وثيقته (يُقاس كل 50 بندًا بعد الألف). */
-export const historyFull=(horse:Row)=>{const n=(horse.serviceCharges||[]).length;return n>=MAX_SERVICE_CHARGES || (n>=1000 && n%50===0 && !fitsStored("horses",horse));};
+/** سجل خيل لا يتسع لبند آخر: عدده، أو حجم وثيقته. والحد دون حد الحفظ بما يسع خمسين بندًا، فلا تُرفض مزامنة الإسطبل كله بسببه. */
+const HORSE_ROOM=900_000;
+export const historyFull=(horse:Row)=>{const n=(horse.serviceCharges||[]).length;return n>=MAX_SERVICE_CHARGES || (n>=1000 && jsonBytes(packStored("horses",horse))>=HORSE_ROOM);};
 /** موعد حلّ ولم يُسجَّل لأن السجل اكتمل: تعديل الخدمة الآن يمحوه بلا أثر. بعد recordDueServices في الأمر نفسه. */
 export const missedSession=(horse:Row,now:string)=>historyFull(horse) && ((horse.services||[]) as Row[]).some(x=>x.schedule && x.nextServiceDay && slotStart(x.nextServiceDay,x.schedule.time)<=Date.parse(now));
+/** خيل له موعد قبل `start` لم يُسجَّل لاكتمال سجله: تقديم بداية الحسابات يتجاوزه فيضيع. */
+export const missedBefore=(horses:Row[],start:string,today:string)=>horses.find(h=>((h.services||[]) as Row[]).some(x=>x.schedule && x.nextServiceDay && x.nextServiceDay<start && x.nextServiceDay<=today) && historyFull(h));
 export function recordDueServices(s:State,instant:string){
   const today=businessDay(instant),start=accountingStart(s),now=Date.parse(instant);
   for(const horse of s.horses){
     // خيل خارج الإسطبل: المتابعة تقف عند يوم خروجه (مراجعة المحاسب، 9). فلو تبيّن أن خروجه خطأ ورجع بتاريخه سُجّلت مواعيد ما بينهما؛ كانت تضيع بصمت.
     const left=horse.status==="archived" && horse.exitDate ? businessDay(horse.exitDate) : today,through=left<today ? left : today;
-    let charged=false;
+    let charged=false,measured=1000;
     for(const sub of horse.services||[]){
       const plan:Schedule|undefined=sub.schedule;
       if(!plan || !sub.nextServiceDay)continue;
@@ -80,7 +83,8 @@ export function recordDueServices(s:State,instant:string){
         const id="schedule_"+sub.serviceId+"_"+day;
         if(records.some(c=>c.id===id))continue;
         // إسطبلي (T-147): خيل اكتمل سجله يقف وحده ولا يوقف أوامر باقي الإسطبل. ويوم المتابعة يبقى مكانه، فلا يضيع موعد.
-        if(historyFull(horse))break;
+        if(records.length>=MAX_SERVICE_CHARGES)break;
+        if(records.length>=measured){if(historyFull(horse))break;measured=records.length+50;}
         const pending=plan.mode==="confirm",perUse=sub.billing==="per_use";
         const closed=settledMonth(s,day.slice(0,7));
         // إسطبلي (مراجعة الجولة السادسة، حكم محمد): جلسة سُجّلت يدويًا للخيل والخدمة واليوم قبل ربط الجدول تغطي موعده: منفّذ بالتسجيل الموجود ولا يُحتسب مرتين.

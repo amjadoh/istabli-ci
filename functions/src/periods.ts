@@ -42,7 +42,8 @@ export const financialActions = new Set([
   "booking.attendance",
   "booking.fee.waive",
 ]);
-const sources = [
+/** ما تحفظه لقطة الشهر. يقرؤه فحص الفترة الفارغة ومسح البيانات التجريبية (sample-data.ts). */
+export const PERIOD_SOURCES = [
   "horses",
   "mealTypes",
   "expenses",
@@ -58,7 +59,7 @@ export function basis(s: State) {
   return structuredClone(
     Object.fromEntries([
       ["accountingStart", accountingStart(s)],
-      ...sources.map((name) => [
+      ...PERIOD_SOURCES.map((name) => [
         name,
         s[name].map((row) => {
           const copy = { ...row };

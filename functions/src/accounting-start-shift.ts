@@ -12,6 +12,8 @@ import { businessDay } from "./dates";
 import { receiptCash } from "./receipt-cash";
 import { savedMonth } from "./month-state";
 import { supplierDues } from "./finance";
+import { missedBefore } from "./service-schedule";
+import { serviceHistoryFull } from "./service-history";
 
 export const ACCOUNTING_START_AFTER_PAYMENT =
   "سُجّلت دفعات قبل هذا الشهر؛ لا تبدأ الحسابات بعد أول دفعة مسجلة، وإلا خرجت الدفعة من الحساب كأنها لم تُستلم";
@@ -80,6 +82,8 @@ export function accountingStartProblem(s: State, startMonth: string, today: stri
     const lost = dropped();
     return { problem: lost ? accountingStartClosedDrops(lost.horse, lost.amount) : ACCOUNTING_START_AFTER_CLOSED, firstPayment: "" };
   }
+  const missed = missedBefore(s.horses, start, today);
+  if (missed) return { problem: serviceHistoryFull(missed.name), firstPayment: "" };
   const lost = dropped();
   if (lost) return { problem: accountingStartDropsCharge(lost.horse, lost.amount), firstPayment: "" };
   // إسطبلي (الجولة ٢٧، إصلاح البند ١): تقديم البداية يُسقط من الكشف أشهر إيواء محسوبة على الخيل (ولو مسددة).

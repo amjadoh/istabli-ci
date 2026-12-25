@@ -1943,7 +1943,7 @@ if (ready) {
       await button(page, "النشطة").click();
       await horseCard.locator(".pill", { hasText: exact("إيواء وتشبيه") }).waitFor();
       const restored = await docData(`horses/${ids.najmah}`);
-      assert.deepEqual([restored.status, restored.exitDate, restored.stayPeriods], [before.status, null, [...archived.stayPeriods, { entryDate: date }]]);
+      assert.deepEqual([restored.status, restored.exitDate, restored.stayPeriods], [before.status, null, [...archived.stayPeriods.slice(0, -1), { ...archived.stayPeriods.at(-1), exitReason: archived.exitReason, ...(archived.exitNote ? { exitNote: archived.exitNote } : {}) }, { entryDate: date }]]);
     });
     await step("admin: edits an inventory item, values opening stock, issues it and deletes the empty item", s, async () => {
       await tab(page, "المخزون");

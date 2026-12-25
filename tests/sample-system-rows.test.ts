@@ -2,6 +2,8 @@
 // تفتحها صيانة فتح التطبيق finance.rollover، وسند تلك الصيانة). التعبئة التجريبية كانت ترفضه برسالة
 // «توجد سجلات سابقة تتداخل مع فترة العرض»، لأنها تكتب فوق فترة الشهر الجاري. هنا: التعبئة تنجح بمرحلتيها
 // وتطابق تعبئة إسطبل جديد تماماً، والمسح يعيد سجلات النظام كما كانت حرفياً ولا يحذف شيئاً منها.
+import { monthState } from "../functions/src/month-state";
+import { horseAccount } from "../functions/src/accounts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
@@ -219,7 +221,11 @@ test("إسطبلي: فترة غيّرها أمر من المستخدم بعد ا
   const path = base + "financialPeriods/2026-11", touched = copy(db.rows.get(path));
   const cleared = await call("clear");
   assert.ok(cleared.kept > 1, JSON.stringify(cleared));
-  assert.deepStrictEqual(db.rows.get(path), touched);
+  // وسجل خدمات الخيل الممسوح ينتقل إلى اللقطة الباقية (D-140)؛ وما عداه كما هو.
+  const after = copy(db.rows.get(path));
+  assert.ok(after.basis.horses.some((h: { serviceCharges?: unknown[] }) => h.serviceCharges?.length));
+  for (const h of after.basis.horses) delete h.serviceCharges;
+  assert.deepStrictEqual(after, touched);
   assert.equal(db.rows.get(base + "horses/" + horse.id)!.name, "غيث الحقيقي");
   assert.deepEqual([...db.rows.keys()].filter((key) => key.startsWith(base + "horses/")), [base + "horses/" + horse.id]);
 });
@@ -238,4 +244,21 @@ test("إسطبلي: فترة فيها سجل للمستخدم ليست سجل ن
   // والحارس القديم باقٍ: إسطبل فيه خيل لا يُعبأ.
   db.rows.set(base + "horses/real", { name: "حقيقي" });
   await assert.rejects(call("prepare"), /في الإسطبل خيل مسجلة/);
+});
+
+test("إسطبلي (D-140): مصروف حقيقي في شهر أُقفل على البيانات التجريبية، ثم المسح: أرقام الشهر المقفل كما كانت", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(now) });
+  const { db, call } = uiStable(now, [now]), ready = await call("prepare");
+  await call("finish", ready.generation);
+  const daily = (from: number, to: number) => { for (let d = from; d <= to; d++) operate(db, "finance.rollover", "startup-day-" + d, {}, `2026-12-${String(d).padStart(2, "0")}T09:00:00Z`); };
+  daily(1, 5);
+  operate(db, "expense.save", "real-expense-0001", { name: "كهرباء", cost: 50, frequency: "once", allocationScope: "all_active", horseIds: [], expenseKind: "operating", chargedTo: "stable", incurredAt: "2026-12-05" }, "2026-12-05T09:00:00Z");
+  daily(6, 31);
+  operate(db, "finance.rollover", "startup-january", {}, "2027-01-01T09:00:00Z");
+  const december = () => { const s = stateOf(db), m = monthState(s, "2026-12"); return m.horses.map((h) => [h.id, (h.serviceCharges || []).length, horseAccount(m, h, "2026-12-31").outstanding]); };
+  const before = december();
+  assert.ok(before.some(([, n]) => Number(n) > 0), "في الشهر المقفل خيل تجريبي بسجل خدمات");
+  await call("clear");
+  assert.equal(stateOf(db).horses.length, 0);
+  assert.deepEqual(december(), before);
 });

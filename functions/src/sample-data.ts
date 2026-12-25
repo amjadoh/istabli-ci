@@ -12,6 +12,8 @@ import { onCall } from "firebase-functions/v2/https";
 import { collections, emptyState, ensure, type Actor, type Collection, type Row, type State } from "./domain";
 import { storageCollection, normalizeRecord } from "./records";
 import { storedRow, unpackStored } from "./stored-pack";
+import { PERIOD_SOURCES } from "./periods";
+import { keepRemovedRecords } from "./month-state";
 import { VISITOR_SERVICES } from "./visitor-services";
 import { resolveAccess, type AccountIdentity } from "./access";
 import { stableIdOf, stablePath, memberPath } from "./stables";
@@ -37,13 +39,12 @@ type Tracked = { c: Collection; id: string };
 /** سجل نظام كتبت التعبئة فوقه: أصله المخزَّن كما قُرئ، ليعيده المسح. */
 type Replaced = Tracked & { data: DocumentData };
 const key = (t: Tracked) => `${t.c}/${t.id}`;
-const BASIS = ["horses", "mealTypes", "expenses", "income", "expensePayments"];
 /**
  * إسطبلي: فترة مالية أساسها فارغ كله (لا خيل ولا تغذية ولا مصروفات ولا دخل ولا دفعات): تفتحها صيانة فتح التطبيق
  * في إسطبل بلا سجلات، فليست سجلاً أدخله المستخدم. أي فترة فيها سجل واحد تبقى سجل مستخدم وتمنع التعبئة فوقها.
  */
 export const blankPeriod = (row: Row) =>
-  !!row.basis && BASIS.every((name) => Array.isArray(row.basis[name]) && row.basis[name].length === 0);
+  !!row.basis && PERIOD_SOURCES.every((name) => Array.isArray(row.basis[name]) && row.basis[name].length === 0);
 /** الحالة كما يقرؤها الخادم: كل مجموعات الإسطبل (بحد 4000 وثيقة لكل مجموعة)، ومعها الفترات المالية كما هي مخزَّنة. */
 async function readState(db: Firestore, tx: Transaction, base: string) {
   const state = emptyState(), periods = new Map<string, DocumentData>();
@@ -213,20 +214,29 @@ export function sampleDataFunction(db: Firestore, options: Record<string, unknow
           // إغلاق الشهر المجدول) ليست في قائمة ما أنشأته التعبئة. ما بُني منها على سجلات تجريبية تُمسح الآن وحدها يُمسح معها؛
           // وما فيه سجل باقٍ (حقيقي أو تجريبي عدّله المستخدم) لا يُمس.
           const gone = new Set(removing.map(({ t }) => key(t))), tracked = new Set(created.map(key));
-          const derived = (await tx.get(db.collection(`${base}/financialPeriods`).limit(500))).docs.filter((d) => {
+          const periodDocs = (await tx.get(db.collection(`${base}/financialPeriods`).limit(500))).docs;
+          const derived = periodDocs.filter((d) => {
             const { basis } = normalizeRecord("financialPeriods", d.id, d.data());
-            if (tracked.has(`financialPeriods/${d.id}`) || !basis || !BASIS.every((name) => Array.isArray(basis[name]))) return false;
-            const rows = BASIS.flatMap((name) => (basis[name] as Row[]).map((row) => `${name}/${row.id}`));
+            if (tracked.has(`financialPeriods/${d.id}`) || !basis || !PERIOD_SOURCES.every((name) => Array.isArray(basis[name]))) return false;
+            const rows = PERIOD_SOURCES.flatMap((name) => (basis[name] as Row[]).map((row) => `${name}/${row.id}`));
             return rows.length > 0 && rows.every((k) => gone.has(k));
           }).concat((await tx.get(db.collection(`${base}/financialReports`).limit(500))).docs.filter((d) => {
             const horses = d.data().summary?.horses;
             return !tracked.has(`financialReports/${d.id}`) && d.data().createdBy === MONTHLY_SCHEDULER
               && Array.isArray(horses) && horses.length > 0 && horses.every((h: Row) => gone.has(`horses/${h.id}`));
           }));
+          // إسطبلي (D-140): فترة تبقى وفيها خيل تجريبي يُمسح الآن (شهر فيه سجل حقيقي): سجل خدماته ينتقل إلى لقطتها، فلا يتغير رقمها.
+          const goneHorses = new Map(removing.filter(({ t }) => t.c === "horses").map(({ t }) => [t.id, normalizeRecord("horses", t.id, docsByKey.get(key(t))!)]));
+          const leaving = new Set(derived.map((d) => d.ref.path)), periodFixes = periodDocs.flatMap((d) => {
+            if (gone.has(`financialPeriods/${d.id}`) || leaving.has(d.ref.path)) return [];
+            const basis = keepRemovedRecords(normalizeRecord("financialPeriods", d.id, d.data()).basis, goneHorses);
+            return basis ? [{ ref: d.ref, row: storedRow("financialPeriods", { ...unpackStored("financialPeriods", d.data()), basis }) }] : [];
+          });
           // إسطبلي (س5): نسخة الزائر من خدمة تجريبية (visitorServices) تُمسح معها، فلا يرى الزائر خدمة لم تعد موجودة.
           const copies = direct.filter(({ t }) => t.c === "services" && !originals.has(key(t))).map(({ t }) => db.doc(`${base}/${VISITOR_SERVICES}/${t.id}`));
-          ensure(direct.length + derived.length + slotDocs.length + copies.length + 3 <= 350, "البيانات التجريبية أكبر من حد العملية الواحدة");
+          ensure(direct.length + derived.length + periodFixes.length + slotDocs.length + copies.length + 3 <= 350, "البيانات التجريبية أكبر من حد العملية الواحدة");
           for (const d of derived) tx.delete(d.ref);
+          for (const { ref, row } of periodFixes) tx.set(ref, row);
           for (const ref of copies) tx.delete(ref);
           for (const { t, ref } of direct) {
             const original = originals.get(key(t));

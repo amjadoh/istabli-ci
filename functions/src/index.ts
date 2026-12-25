@@ -16,7 +16,7 @@ import { EXIT_CANCELS_BOOKING, HORSE_SAVE_BOOKING_STATUSES } from "./services";
 import { visitorLeaveProblem } from "./visitor-leave";
 import { VISITOR_SERVICES, visitorServiceChanges } from "./visitor-services";
 import { storageCollection, normalizeRecord } from "./records";
-import { storedRow } from "./stored-pack";
+import { storedRow, withoutSamePhotos } from "./stored-pack";
 import { assertSession, sessionRevoked } from "./session-policy";
 import { ledgerMarker } from "./ledger-refresh";
 import { pushFunctions } from "./push-server";
@@ -478,7 +478,9 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
               value.dueDate = Timestamp.fromDate(new Date(value.dueDate));
               value.status = row.status || "collected";
             }
-            tx.set(db.doc(`${base}/${storageCollection(name)}/${id}`), storedRow(name, value));
+            const ref = db.doc(`${base}/${storageCollection(name)}/${id}`), stored = storedRow(name, value), part = withoutSamePhotos(name, before.get(id), stored);
+            if (part) tx.update(ref, { ...part.fields, ...Object.fromEntries(part.removed.map((k) => [k, FieldValue.delete()])) });
+            else tx.set(ref, stored);
             changedKeys.push(`${name}/${id}`);
           }
           before.delete(row.id);
