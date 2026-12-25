@@ -330,5 +330,5 @@ test("V-10: «لم تتم» بشكل زر الخطر، و«تأكيد التنف
   const day = readFileSync("src/service-day.tsx", "utf8");
   assert.match(day, /<button className=\{waiting\(r\)\?"button":"button outline"\}[\s\S]{0,120}?>\{waiting\(r\)\?t\("confirmServiceDone"\):t\("correct"\)\}<\/button>/);
   // إسطبلي (C-18): الزران داخل نموذج التأكيد نفسه، فـ«لم تتم» لا يرسله.
-  assert.match(day, /<button type="button" className="button danger" disabled=\{busy\} onClick=\{\(\)=>setEdit\("skip"\)\}>\{t\("notDone"\)\}<\/button>/);
+  assert.match(day, /<button type="button" className="button danger" disabled=\{busy\} onClick=\{\(\)=>\{setTimes\(null\);setEdit\("skip"\);\}\}>\{t\("notDone"\)\}<\/button>/);
 });
