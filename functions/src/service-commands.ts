@@ -492,7 +492,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(!pauseMonths(pause.from, pause.to).some((m) => closed.has(m) &&
         pauseInMonth(entry, h, m).deducted !== pauseInMonth({ ...entry!, pauses: next } as Row, h, m).deducted), PAUSE_RESUME_CLOSED);
       entry!.pauses = next;
-      for (const m of pauseMonths(pause.from, pause.to)) raiseKept(h, entry!, m);
+      if (pause.feeRule === "deduct") for (const m of pauseMonths(pause.from, pause.to)) raiseKept(h, entry!, m);
       h.updatedAt = now;
       if (h.accountVersion) refreshAccountBalance(s, h, today, now);
       return h.ownerId;
