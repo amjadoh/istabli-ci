@@ -1,0 +1,161 @@
+import { countPhrase } from "./format";
+import { t } from "./i18n";
+import type { AccountItem } from "../functions/src/accounts";
+import { endOfMonth, horseAccount, incurredExpense, ownerViews } from "../functions/src/accounts";
+import { dueInMonth, monthBalance, monthView } from "../functions/src/month-balance";
+import { transferredAccounts } from "../functions/src/owner-transfer";
+import { money, nextMonth, type Row, type State } from "../functions/src/domain";
+import { countUnit, isPrivateHorse } from "../functions/src/services";
+import { groupDues, upcomingDues } from "../functions/src/upcoming-dues";
+import { openingItemName, savedName } from "./item-names";
+
+/** `through`: آخر يوم تنحسب بنوده في المكوّنات و`monthDue` (D-025: بطاقة مالك الخيل لين نهاية الشهر). الافتراضي اليوم (الكشف ولوحة الإدارة). */
+export function splitStatement(items: AccountItem[], horse: Row, day: string, through = day, monthCard = through !== day) {
+  let late = 0, dueToday = 0, monthDue = 0, incurred = 0;
+  type Part = {name: string; amount: number; count: number; quantity: string};
+  const parts = {
+    boarding: new Map<string, Part>(), service: new Map<string, Part>(),
+    expense: new Map<string, Part>(), fee: new Map<string, Part>(),
+    // إسطبلي (الجولة ٢٧): «رصيد سابق» مكوّن مستقل في المستحق (لا يُدمج بالإيواء).
+    opening: new Map<string, Part>(),
+  };
+  const charges = new Map<string, Row>((horse.serviceCharges || []).map((c: Row) => ["service_charge_" + c.id, c]));
+  for (const item of items) {
+    if (!item.remaining) continue;
+    const cents = Math.round(item.remaining * 100);
+    // إسطبلي (G-06، قرار أمجد ٢١ ديسمبر): مصروف على المالك وقع فعلًا يدخل «مستحق {الشهر}» من يوم وقوعه ولو كان موعد دفع شهره بعد المدى
+    // (خيل يدفع أول كل شهر: بيطري 15 نوفمبر موعده 1 ديسمبر). في الكشف «حتى اليوم» يُعرض رقمًا مستقلًا (`incurred`) خارج «المتبقي».
+    if (item.dueDate > through) {
+      if (!dueInMonth(item, through, day)) continue;
+      incurred += cents;
+      // `monthCard`: بطاقة «حتى نهاية الشهر» تضمّه إلى «مستحق {الشهر}» حتى في آخر يوم من الشهر (المدى = اليوم)، والكشف «حتى اليوم» لا.
+      if (!monthCard) continue;
+    }
+    if (item.dueDate < day) late += cents;
+    else monthDue += cents;
+    if (item.dueDate === day) dueToday += cents;
+    const charge = charges.get(item.id);
+    // إسطبلي (الجولة ٣٢، A-20): سطر المبلغ «رسوم الإيواء» (القاموس)، لا «إيواء» اسم نوع الخيل.
+    const name = item.kind === "boarding" ? t("boardingFees") : item.kind === "opening" ? openingItemName(item) : charge ? savedName(charge.name) :
+      (item.kind === "service" ? item.name.replace(/ \d{4}-\d{2}$/, "") : item.name);
+    const fee = charge && /^booking_(no_show|late_cancel)_/.test(charge.id);
+    const components = parts[fee ? "fee" : item.kind];
+    const count = charge && !fee ? Number(charge.quantity || 1) : 0;
+    const noun = countUnit(charge?.unit);
+    const key = JSON.stringify([item.kind, item.serviceId, !!charge, name, !!count, noun]);
+    const part = components.get(key) || {name, amount: 0, count: 0, quantity: ""};
+    part.amount = money(part.amount + item.remaining);
+    part.count += count;
+    // إسطبلي (D-127): «3 جلسات»، «11 مرة»، «يومان».
+    part.quantity = part.count > 1 ? countPhrase(part.count, noun) : "";
+    components.set(key, part);
+  }
+  return {
+    late: late / 100, dueToday: dueToday / 100, due: (late + dueToday) / 100,
+    monthDue: monthDue / 100, incurred: incurred / 100,
+    upcoming: upcomingDues(items, day), components: Object.values(parts).flatMap(group => [...group.values()]),
+  };
+}
+
+/** `owner`: مالك سابق بقي عليه مبلغ من الخيل (D-021)، وبدونه المالك الحالي. */
+export function horseStatement(state: State, horse: Row, day: string, account?: ReturnType<typeof horseAccount>, owner?: string) {
+  account ??= horseAccount(state, horse, day, undefined, owner);
+  const split = splitStatement(account.items, horse, day);
+  let upcoming = split.upcoming;
+  // حساب اليوم يبقى على أفق الكشف. نمد أفق القراءة فقط لمعرفة أول موعد قادم بكامل بنوده.
+  if (!upcoming.length || upcoming[0].date > endOfMonth(day)) {
+    const start = new Date(day.slice(0,7) + "-01T12:00:00Z");
+    for (let months = 1; months <= 1200; months = Math.min(months * 2, 1200)) {
+      const horizon = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + months + 1, 0)).toISOString().slice(0,10);
+      const projected = horseAccount(state, horse, day, horizon, owner);
+      const projectedDues = upcomingDues(projected.items, day);
+      const next = projectedDues[0];
+      // نكمل بنود أول موعد فقط، ونحتفظ بباقي المواعيد المسجلة في الكشف الأصلي.
+      upcoming = next ? [next, ...split.upcoming.filter(due => due.date > next.date)] : [];
+      if ((next && next.date <= horizon) || horse.status === "archived" || months === 1200) break;
+      if (!next && !projected.items.some(x => x.dueDate > day && x.amount > 0 && !incurredExpense(x, day)) && (!horse.dueDate || horse.dueDate <= horizon) &&
+          !horse.services?.some((s: Row) => s.history?.some((p: Row) => p.month > horizon.slice(0,7)))) break;
+    }
+  }
+  // إسطبلي (D-025، قرار أمجد ٢١ ديسمبر): بطاقة مالك الخيل «المتبقي حتى نهاية الشهر» = «متأخر» + «مستحق {الشهر}» (موعده من اليوم لين آخر
+  // الشهر). مبلغ موعده الشهر الجاي ما يدخل (D2).
+  const toMonthEnd = splitStatement(account.items, horse, day, endOfMonth(day), true);
+  const monthCard = { late: toMonthEnd.late, due: toMonthEnd.monthDue, total: money(toMonthEnd.late + toMonthEnd.monthDue), components: toMonthEnd.components,
+    upcoming: duesNextMonth(state, horse, day, owner) };
+  return { horse, ownerName: String(horse.ownerName || ""), previous: false, ...split, upcoming, balance: account.outstanding, credit: account.credit, monthCard };
+}
+
+/**
+ * إسطبلي (العطل 59، حكم محمد في D-131): «القادم» في بطاقة مالك الخيل = كل ما موعده في الشهر التالي كاملًا: إيواؤه وخدماته الشهرية (أوله أو آخره)، وخدمات
+ * هذا الشهر التي موعدها أول الشهر التالي. كان أول موعد مسجل وحده، فرسوم 22.58 موعدها 1/1 تُسقط إيواء 31/1 من المجموع. وما قبله داخل «مستحق {الشهر}» (D-025).
+ */
+function duesNextMonth(state: State, horse: Row, day: string, owner?: string) {
+  const monthEnd = endOfMonth(day), nextEnd = endOfMonth(nextMonth(day.slice(0, 7) + "-01"));
+  // الوقوع بتاريخ اليوم: فاتورة 28/12 مسجلة يوم 23/12 لم تقع بعد، فليست في «مستحق ديسمبر» ومكانها هنا بموعدها 1/1. كانت تختفي من الاثنين.
+  return upcomingDues(horseAccount(state, horse, day, nextEnd, owner).items, day).filter((due) => due.date > monthEnd && due.date <= nextEnd);
+}
+
+/** `ownerKey`: صاحب الصف حين يكون مالكًا سابقًا، فيُفتح كشفه هو ويُصدَّر. */
+export type HorseStatement = ReturnType<typeof horseStatement> & { ownerKey?: string };
+/** إسطبلي (الجولة ٢٧، إصلاح البند ٣): «المتبقي على الخيل» في قائمة الملاك = المتأخر + المستحق اليوم على خيل المالك، كالكشف و«المتبقي على الملاك». القادم لا يدخل.
+ *  إسطبلي (الجولة الخامسة، البند 14، D-021): ومعه ما بقي عليه من خيل انتقلت إلى غيره («يبقى على المالك القديم»). */
+export function ownerOutstanding(state: State, ownerId: string, day: string) {
+  let due = 0, late = 0;
+  for (const h of state.horses) for (const view of ownerViews(state, h)) {
+    if (!ownerId || view.id !== ownerId) continue;
+    const split = splitStatement(horseAccount(state, h, day, undefined, view.key).items, h, day);
+    due += Math.round(split.due * 100); late += Math.round(split.late * 100);
+  }
+  return { due: due / 100, late: late / 100 };
+}
+export function collectionStatements(state: State, day: string) {
+  // إسطبلي (الجولة الخامسة، البند 14): وكشف كل مالك سابق بقي له أو عليه مبلغ من الخيل، سطر باسمه («مستحقات الملاك المتأخرة» في الدفعات المستلمة).
+  return state.horses.filter(h => !isPrivateHorse(h)).flatMap(h => ownerViews(state, h).map((view): HorseStatement => view.key
+    ? { ...horseStatement(state, h, day, undefined, view.key), ownerName: view.name, previous: true, ownerKey: view.key } : horseStatement(state, h, day)))
+    .filter(row => (!row.previous && row.horse.status !== "archived") || row.balance > 0 || row.credit > 0);
+}
+/** إسطبلي (الجولة الخامسة، البند 14): ما بقي على المالك السابق من خيله المنتقلة، من كشفه المحفوظ في سجل نشاطه (لا يقرأ وثيقة الخيل)، لبطاقة رئيسيته
+ *  و«المستحقات». خيل رجع إليه لا يدخل: كشفه في الخيل نفسه (transferredAccounts)، فلا يُحسب مرتين. */
+export function transferredStatements(state: State, ownerId: string, day: string): HorseStatement[] {
+  return transferredAccounts(state, ownerId).filter((x) => Number(x.outstanding) > 0 || Number(x.credit) > 0).map((x) => {
+    const items = (x.items || []) as AccountItem[], horse = { id: String(x.id), name: x.horseName } as unknown as Row;
+    const split = splitStatement(items, horse, day), month = splitStatement(items, horse, day, endOfMonth(day), true);
+    return { horse, ownerName: "", previous: true, ...split, balance: Number(x.outstanding || 0), credit: Number(x.credit || 0),
+      monthCard: { late: month.late, due: month.monthDue, total: money(month.late + month.monthDue), components: month.components, upcoming: split.upcoming.filter((due) => due.date > endOfMonth(day) && due.date.slice(0, 7) === nextMonth(day.slice(0, 7) + "-01").slice(0, 7)) } };
+  });
+}
+/** إسطبلي (D-025): مجموع بطاقة مالك الخيل لين نهاية الشهر، والقادم كل ما موعده في الشهر التالي (D-131). */
+export function ownerMonthTotals(rows: HorseStatement[], day: string) {
+  return { total: money(rows.reduce((n, r) => n + r.monthCard.total, 0)), late: money(rows.reduce((n, r) => n + r.monthCard.late, 0)),
+    due: money(rows.reduce((n, r) => n + r.monthCard.due, 0)),
+    upcoming: groupDues(rows.flatMap((row) => row.monthCard.upcoming)) };
+}
+export function ownerTotals(rows: HorseStatement[]) {
+  // إسطبلي (الجولة ٢٩): «مستحق اليوم» في مجموع بطاقة مالك الخيل، كما في بطاقة كل خيل.
+  return { due: money(rows.reduce((n,r) => n+r.due,0)), late: money(rows.reduce((n,r) => n+r.late,0)),
+    dueToday: money(rows.reduce((n,r) => n+r.dueToday,0)), incurred: money(rows.reduce((n,r) => n+r.incurred,0)), upcoming: groupDues(rows.flatMap(row => row.upcoming)) };
+}
+
+/** إسطبلي (العطل 9 وT-121، ٢٢ ديسمبر): «المتبقي على هذا الخيل حتى نهاية {الشهر}»: رقم واحد لبطاقة الخيل وقائمة الخيل ومعاينة الدفعة وورقة Excel،
+ *  من الدالة نفسها التي تحسب رئيسية مالك الخيل (splitStatement، D-025 وD-117): المتأخر + مستحق الشهر، ومنه «مصروفات على المالك» التي وقعت.
+ *  كانت البطاقة تضيف خدمات الشهر التي موعدها أول الشهر التالي (2,420 لبرق والرئيسية 1,920). `later`: هذه الخدمات، تُذكر بجانب الرقم ولا تدخل فيه.
+ *  شهر مقفل: من بياناته المحفوظة وقت إقفاله، كبقية أرقام البطاقة. */
+export function horseMonthBalance(state: State, horse: Row, month: string, today: string, owner?: string) {
+  const view = monthView(state, month);
+  return monthBalance(view, view.horses.find((h) => h.id === horse.id) || horse, month, today, owner);
+}
+/** المتبقي حتى نهاية الشهر على كل مالك سابق للخيل، باسمه، من المصدر نفسه (شهر مقفل: من لقطته وصاحب الخيل وقتها، ولو حُفظ تقريره قبل حصص الملاك). */
+export function previousMonthBalances(state: State, horse: Row, month: string, today: string) {
+  const view = monthView(state, month), then = view.horses.find((h) => h.id === horse.id) || horse;
+  return ownerViews(view, then).filter((x) => x.key !== undefined)
+    .map((x) => ({ ownerName: x.name, outstanding: monthBalance(view, then, month, today, x.key).total })).filter((x) => x.outstanding > 0);
+}
+/** أرقام البطاقة والورقة: `outstanding` منها هو «المتبقي حتى نهاية الشهر» أعلاه. */
+export const withMonthBalance = <T extends { outstanding: number }>(f: T, state: State, horse: Row, month: string, today: string): T =>
+  ({ ...f, outstanding: horseMonthBalance(state, horse, month, today).total });
+/** «المتبقي حتى نهاية الشهر» بعد دفعة لم تُحفظ: الكشف نفسه ومعه السند كما سيُحفظ. `payer`: المالك السابق حين يكون هو الدافع. */
+export function balanceAfterPayment(state: State, horse: Row, payment: { amount: number; allocations: Row[] | Record<string, unknown>[]; paidAt: string }, today: string, payer?: string) {
+  const receipt = { id: "payment-preview", horseId: horse.id, ownerId: payer ?? horse.ownerId, accountVersion: 1, status: "collected", amount: payment.amount,
+    allocations: payment.allocations, collectedAt: payment.paidAt } as unknown as Row;
+  return horseMonthBalance({ ...state, income: [...state.income, receipt], financialPeriods: [] }, horse, today.slice(0, 7), today, payer).total;
+}
