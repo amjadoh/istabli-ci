@@ -104,7 +104,7 @@ test("E-24 (الجدول، الصف 12): رسالة النجاح باسم الإ
     assert.match(app, new RegExp(`action: "${action.replace(".", "\\.")}",?[^]{0,240}?\\{ danger: true, done: message\\("${done}"\\) \\}`), action);
   assert.match(app, /member\("delete", u\.id\),\s*\{ danger: true, done: message\("doneMemberRemoved"\) \},/);
   assert.match(app, /selectStable\(null\); \},\s*\{ danger: true, done: message\("doneLeftStable"\) \},/);
-  assert.match(app, /decision:"decline"\}\}\),\{danger:true,done:message\("doneOfferDeclined"\)\}\)/);
+  assert.match(app, /decision:"decline",expectedOffer:offerVersion\(r\)\}\}\),\{danger:true,done:message\("doneOfferDeclined"\)\}\)/);
   assert.match(app, /\{ done: message\("doneHorseRegistered"\) \},/);
 });
 

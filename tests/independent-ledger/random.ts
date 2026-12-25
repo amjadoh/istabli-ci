@@ -123,8 +123,8 @@ export async function playRandom(seed: number, { days = 130, heavy = false, move
   /** تعديل متكرر لم يُسدد. الداخل في شهر مفتوح للتعديل أولًا: عنده وحده يُختار «هذا الشهر وحده» أو «من الآن». */
   const edit = () => { const edits = expList().filter((x) => free(x) && !x.owner && x.freq !== "once"), inOpen = edits.filter((x) => [...b.reopened].some((m) => (x.saved.get(m) || 0) > 0)), e = r.pick(inOpen.length ? inOpen : edits); if (!e) return; const src = k.s.expenses.find((x: any) => x.id === e.id), cost = r.pick([450, 900]); const open = [...b.reopened].filter((m) => (e.saved.get(m) || 0) > 0), scope = open.length ? r.pick(["", "now", "month", "month"]) : "", m = r.pick(open);
       if (scope === "month") { run("expense.save", { monthScope: "month", month: m, cost }, e.id, () => b.onlyIn(e, m, cents(cost)));
-        // ثم تعديل من صفحة شهر آخر بلا اختيار: لا يكتب فوقه.
-        if (r.chance(0.5)) { const next = r.pick([510, 610]); run("expense.save", { ...src, cost: next }, e.id, () => exp(e.id, { ...src, cost: next })); }
+        // ثم تعديل من صفحة شهر آخر بلا اختيار: لا يكتب فوقه. والحفظ بالمبلغ نفسه ليس تعديلًا، فلا يدخل شهرًا لم يكن فيه.
+        if (r.chance(0.5)) { const next = r.pick([510, 610].filter((c) => c !== src.cost)); run("expense.save", { ...src, cost: next }, e.id, () => exp(e.id, { ...src, cost: next })); }
         return; }
       if (cost === src.cost) return; run("expense.save", { ...src, cost, ...(scope ? { monthScope: scope } : {}) }, e.id, () => exp(e.id, { ...src, cost }, scope === "now")); };
   /** كل أمر: وزنه، ووزنه حين نُكثر فتح الأشهر والإقامات والنقل (`heavy`)، ومعه أثره في الدفتر إن قبله التطبيق. */

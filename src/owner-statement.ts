@@ -159,3 +159,6 @@ export function balanceAfterPayment(state: State, horse: Row, payment: { amount:
     allocations: payment.allocations, collectedAt: payment.paidAt } as unknown as Row;
   return horseMonthBalance({ ...state, income: [...state.income, receipt], financialPeriods: [] }, horse, today.slice(0, 7), today, payer).total;
 }
+/** من مجموع الكشف «حتى نهاية الشهر»: ما موعده بعدها وليس في «المتبقي حتى نهاية الشهر». ومصروف وقع هذا الشهر فيه، ولو كان موعد دفعه بعدها (D-117). */
+export const chargedAfterMonth = (items: AccountItem[], day: string) =>
+  items.reduce((n, i) => n + (i.dueDate.slice(0, 7) > day.slice(0, 7) && !incurredExpense(i, day) ? Math.round(i.amount * 100) : 0), 0) / 100;

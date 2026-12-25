@@ -1,3 +1,4 @@
+import { chargedAfterMonth } from "../src/owner-statement";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
@@ -99,4 +100,10 @@ test("يرفض صاحب الطلب عرض الإيواء دون تسجيل ال�
   assert.equal(s.horses.length,0);assert.equal(s.income.length,0);
   assert.equal(act(s,owner,"request.accept",{},id).horses.length,0);
   assert.throws(()=>applyCommand(s,owner,{action:"request.accept",id,requestId:"after_declining",data:{}},day+"T13:00:00Z"),/بانتظار موافقتك/);
+});
+
+test("الكشف: «منها … تُستحق بعد نهاية الشهر» بلا علاج وقع في الشهر نفسه (عطل 101)", () => {
+  const items = [{ kind: "boarding", dueDate: "2026-12-01", amount: 1800 }, { kind: "service", dueDate: "2027-01-01", amount: 500 },
+    { kind: "expense", dueDate: "2027-01-01", incurredAt: "2026-12-10", amount: 300 }, { kind: "expense", dueDate: "2027-01-01", incurredAt: "2026-12-28", amount: 400 }] as any[];
+  assert.equal(chargedAfterMonth(items, "2026-12-25"), 900);
 });

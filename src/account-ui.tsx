@@ -4,7 +4,7 @@ import { language, t } from "./i18n";
 import { DateInput } from "./date-input";
 import { DecimalInput } from "./decimal-input";
 import { FINANCE } from "./i18n/finance";
-import {horseStatement, balanceAfterPayment } from "./owner-statement";
+import {chargedAfterMonth, horseStatement, balanceAfterPayment } from "./owner-statement";
 import { TERMS } from "./terms";
 import { advanceOverLimit, dueInMonthLabel, overduePreset, paymentBlockReason, previewShowsCredit, servicePauseText, statementTotalsLabels } from "./account-labels";
 import { useEffect, useRef, useState } from "react";
@@ -200,7 +200,7 @@ export function HorseAccount({
     month = paidAt.slice(0, 7),
     validDate = /^\d{4}-\d{2}-\d{2}$/.test(paidAt);
   const schedule = view === "statement" ? horseStatement(state,horse,today,account,viewed?.key) : undefined;
-  const chargedLater=account.items.reduce((n,i)=>n+(i.dueDate.slice(0,7)>today.slice(0,7) ? Math.round(i.amount*100) : 0),0)/100;
+  const chargedLater=chargedAfterMonth(account.items,today);
   // Older unpaid months must be settled first: monthly is locked and arrears takes over.
   const ownerCharges=account.items.filter(i=>i.kind==="expense" && (i.dueDate<=today || incurredExpense(i,today)));
   const overdue = (before: string) => account.items.filter((x) => x.remaining > 0 && x.dueDate.slice(0, 7) < before);
