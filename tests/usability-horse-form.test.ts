@@ -18,7 +18,7 @@ registerHooks({ load: (url, context, next) => {
 const DAY = "2026-12-24", NOW = DAY + "T09:00:00Z";
 mock.timers.enable({ apis: ["Date"], now: new Date(NOW) });
 const { FormView } = await import("../src/App");
-const { newOwnerAsk, newOwnerFields, saveNewOwner, withNewOwner } = await import("../src/new-owner");
+const { newOwnerAsk, newOwnerData, newOwnerFields, withNewOwner } = await import("../src/new-owner");
 const { horseFormCheck, horseFormPayload, horseOwnerOptions, ownerChangeWarning, ownerTransferInfo } = await import("../src/billing-start");
 const { revealFeedingError } = await import("../src/feeding-editor");
 const { ar } = await import("../src/i18n/ar");
@@ -30,35 +30,34 @@ const admin: Actor = { uid: "admin", role: "admin", displayName: "مالك ال�
 const VALUES = { name: "نجمة", ownerId: NEW, newOwnerName: " فهد العتيبي ", newOwnerPhone: "0551234567", newOwnerEmail: " fahd@example.com ", status: "boarding", boardingFee: "1500", billingPolicy: "full_month",
   paymentTiming: "end", entryDate: DAY, dueDate: DAY, billingMonth: "2026-12", openingAmount: "", feeding: [] };
 
-/** الخادم والحالة الحية: كل أمر يمر بقواعده، ومعرّف طلب نُفّذ لا يُنفَّذ ثانية (كـoperateRequest). `break`: تعذّر واحد قبل التنفيذ أو بعده (ضاع الرد). */
+/** الخادم والحالة الحية: كل أمر يمر بقواعده. `fail`: تعذّر واحد قبل التنفيذ («horse») أو بعده («lost»، ضاع الرد). إعادة الطلب نفسه بمعرّفه، والمعدّل بمعرّف جديد (كـpendingCommands). */
 function stable(state: State, actor = admin) {
-  const at = { state, live: state, sent: [] as Command[], fail: "" as "" | "horse" | "lost-owner" };
-  let seq = 0;
-  const send = async (c: Omit<Command, "requestId"> & { requestId?: string }) => {
-    const command = { ...c, requestId: c.requestId || "request_" + ++seq };
-    at.sent.push(command);
-    if (at.fail === "horse" && c.action === "horse.save") { at.fail = ""; throw new Error("تعذر الحفظ"); }
+  const at = { state, live: state, sent: [] as Command[], fail: "" as "" | "horse" | "lost" };
+  const pending = new Map<string, string>();
+  const send = async (c: Omit<Command, "requestId">) => {
+    const key = JSON.stringify(c), command = { ...c, requestId: pending.get(key) || "request_" + (at.sent.length + 1) };
+    pending.set(key, command.requestId); at.sent.push(command);
+    if (at.fail === "horse") { at.fail = ""; throw new Error("تعذر الحفظ"); }
     at.state = applyCommand(at.state, actor, command, NOW);
-    if (at.fail === "lost-owner" && c.action === "owner.save") { at.fail = ""; throw new Error("انقطع الاتصال"); }
-    at.live = at.state;
+    at.state.activities.push({ id: command.requestId, performedBy: actor.uid } as any);
+    if (at.fail === "lost") { at.fail = ""; throw new Error("انقطع الاتصال"); }
+    pending.delete(key); at.live = at.state;
   };
-  /** زر «حفظ» في النموذج: `before` ثم `submit` (كما في App.tsx، والنص يُفحص أدناه). */
-  const save = async (v: Record<string, any> = VALUES, id?: string) => {
-    await saveNewOwner(send, at.live, NEW, v, DAY, actor.role);
-    await send({ action: "horse.save", id, data: horseFormPayload(at.live, id ? at.live.horses.find((h) => h.id === id) : undefined, v, DAY, actor.role) });
-  };
-  return Object.assign(at, { save, actions: () => at.sent.map((c) => c.action + (c.id ? ":" + (c.id === NEW ? "same" : "horse") : "")) });
+  /** زر «حفظ» في النموذج (كما في App.tsx، والنص يُفحص أدناه). */
+  const save = (v: Record<string, any> = VALUES, id?: string) =>
+    send({ action: "horse.save", id, data: { ...horseFormPayload(withNewOwner(at.live, NEW, v), id ? at.live.horses.find((h) => h.id === id) : undefined, v, DAY, actor.role), ...newOwnerData(NEW, v) } });
+  return Object.assign(at, { save, actions: () => at.sent.map((c) => c.action) });
 }
 const people = (s: State) => s.owners.map((o) => [o.id, o.displayName, o.phoneNumber, o.email]);
 
-test("A-11: إسطبل بلا أي مالك: يُكتب المالك في نموذج الخيل ويُحفظ قبله بالأوامر الموجودة، لمالك الإسطبل ونائبه والموظف", async () => {
+test("A-11: إسطبل بلا أي مالك: يُكتب المالك في نموذج الخيل ويُحفظ معه في أمر واحد، لمالك الإسطبل ونائبه والموظف", async () => {
   for (const actor of [admin, staff]) {
     const at = stable(emptyState(), actor);
     await at.save();
-    assert.deepEqual(at.actions(), ["owner.save", "horse.save"], actor.role);
+    assert.deepEqual(at.actions(), ["horse.save"], actor.role);
     assert.deepEqual(people(at.state), [[NEW, "فهد العتيبي", "0551234567", "fahd@example.com"]]);
     assert.deepEqual([at.state.horses.length, at.state.horses[0].ownerId, at.state.horses[0].ownerName], [1, NEW, "فهد العتيبي"]);
-    assert.deepEqual(Object.keys(at.sent[1].data!).filter((k) => /^newOwner/.test(k)), [], "اسم المالك وجواله لا يُرسلان مع الخيل");
+    assert.deepEqual(Object.keys(at.sent[0].data!).filter((k) => /^newOwner/.test(k)), ["newOwner"], "اسم المالك وجواله لا يُرسلان مع الخيل");
   }
   // P-002 وP-012 لنفس الفئات: من لا يضيف خيلًا لا يضيف مالكًا، والرفض من الخادم.
   for (const role of ["owner", "viewer", "visitor"] as const) {
@@ -68,31 +67,26 @@ test("A-11: إسطبل بلا أي مالك: يُكتب المالك في نمو
   }
 });
 
-test("A-11: تعذّر حفظ الخيل بعد حفظ المالك: إعادة الحفظ لا تضيفه مرتين، وما عُدّل من اسمه يُحدَّث", async () => {
+test("A-11: رُفض الخيل: لا يبقى مالك بلا خيل، وإعادة الحفظ بعد التصحيح تضيف واحدًا من كل منهما", async () => {
   const at = stable(emptyState());
-  at.fail = "horse";
-  await assert.rejects(at.save(), /تعذر الحفظ/);
-  assert.deepEqual([at.state.owners.length, at.state.horses.length], [1, 0]);
+  await assert.rejects(at.save({ ...VALUES, name: "   " }), /اسم الخيل/);
+  assert.deepEqual([at.state.owners.length, at.state.horses.length], [0, 0]);
+  await assert.rejects(at.save({ ...VALUES, newOwnerEmail: "غير صحيح" }), /البريد غير صحيح/);
+  at.fail = "horse"; await assert.rejects(at.save(), /تعذر الحفظ/);
+  await at.save({ ...VALUES, newOwnerName: "فهد المطيري" });
+  assert.deepEqual([people(at.state).map((x) => x[1]), at.state.horses.length, at.state.horses[0].ownerName], [["فهد المطيري"], 1, "فهد المطيري"]);
+});
+test("A-11: حُفظا وضاع الرد: الإعادة نفسها لا تكرر، والإعادة بعد تعديل تُرفض بسببها ولا تضيف خيلًا ثانيًا", async () => {
+  const at = stable(emptyState());
+  at.fail = "lost"; await assert.rejects(at.save(), /انقطع الاتصال/);
+  for (const change of [{ newOwnerName: "بدر" }, { boardingFee: "1600" }]) await assert.rejects(at.save({ ...VALUES, ...change }), /حُفظ الخيل ومالكه في محاولة سابقة/);
   await at.save();
-  assert.deepEqual([people(at.state).length, at.state.horses.length, at.actions()], [1, 1, ["owner.save", "horse.save", "horse.save"]]);
-
-  for (const [change, name, phone, email] of [[{ newOwnerName: "فهد المطيري" }, "فهد المطيري", "0551234567", "fahd@example.com"], [{ newOwnerPhone: "" }, "فهد العتيبي", "", "fahd@example.com"],
-    [{ newOwnerEmail: "f@example.com" }, "فهد العتيبي", "0551234567", "f@example.com"]] as const) {
-    const edited = stable(emptyState());
-    edited.fail = "horse";
-    await assert.rejects(edited.save(), /تعذر الحفظ/);
-    await edited.save({ ...VALUES, ...change });
-    assert.deepEqual([people(edited.state), edited.state.horses[0].ownerName], [[[NEW, name, phone, email]], name]);
-    assert.deepEqual(edited.actions(), ["owner.save", "horse.save", "owner.save:same", "horse.save"]);
-  }
-
-  // حُفظ المالك وضاع الرد قبل وصول سجله إلى الشاشة: الطلب بمعرّفه نفسه، فلا مالك ثانٍ.
-  const lost = stable(emptyState());
-  lost.fail = "lost-owner";
-  await assert.rejects(lost.save(), /انقطع الاتصال/);
-  assert.equal(lost.live.owners.length, 0, "لم يصل بعد");
-  await lost.save();
-  assert.deepEqual([lost.state.owners.length, lost.state.horses.length, lost.sent.filter((c) => c.action === "owner.save").map((c) => c.requestId)], [1, 1, [NEW, NEW]]);
+  assert.deepEqual([at.state.owners.length, at.state.horses.length, at.state.horses[0].ownerName], [1, 1, "فهد العتيبي"]);
+});
+test("A-11: الخادم لا يقبل مالكًا جديدًا بمعرّف غير مالك الخيل، ولا بمعرّف عضو قائم", () => {
+  const send = (state: State, newOwner: object) => applyCommand(state, admin, { action: "horse.save", requestId: "request_x1", data: { ...VALUES, newOwner } }, NOW);
+  assert.throws(() => send(emptyState(), { id: "other_owner", displayName: "سعد" }), /بيانات المالك الجديد/);
+  assert.throws(() => send({ ...emptyState(), users: [{ id: NEW, role: "owner", displayName: "سعد" }] } as State, { id: NEW, displayName: "سعد" }), /محاولة سابقة/);
 });
 
 test("A-11: خيل «ملك الإسطبل» لا يضيف مالكًا، ومالك مختار من القائمة كما كان", async () => {
@@ -131,8 +125,7 @@ test("A-11 وD-139: النموذج: «مالك مسجّل» من القائمة 
   assert.match(horseForm, /const newOwnerId = crypto\.randomUUID\(\);/);
   assert.match(horseForm, /ownerId: horseOwnerOptions\(s, String\)\.length \? "" : newOwnerId,/);
   assert.deepEqual([horseOwnerOptions(emptyState(), String).length, horseOwnerOptions({ ...emptyState(), owners: [{ id: "a", displayName: "سعد" }] } as State, String).length], [0, 1]);
-  assert.match(horseForm, /newOwnerId,\s*before: \(d\) => saveNewOwner\(execute, liveState\.current, newOwnerId, d, today\(\), a\?\.role\),/);
-  assert.match(app, /void run\(async \(\) => \{ await form\.before\?\.\(d\); await form\.submit\(d\); \}, true,/);
+  assert.match(horseForm, /submit: \(d\) => execute\(\{ action: "horse\.save", id: h\?\.id, data: \{ \.\.\.horseFormPayload\(withNewOwner\(liveState\.current, newOwnerId, d\), h, d, today\(\), a\?\.role\), \.\.\.newOwnerData\(newOwnerId, d\) \} \}\),/);
 });
 
 test("A-11: اسم مالك مسجّل يُسأل عنه قبل الحفظ كنموذج المالك (D-132)، ومالك حُفظ من محاولة سابقة لا يُسأل عن نفسه", () => {
@@ -156,7 +149,7 @@ test("A-11: نقل خيل عليه مبلغ إلى مالك يُكتب في ال
   const at = stable(s);
   // بلا جواب «ينتقل أو يبقى»: السبب نفسه الذي يرد به الخادم، قبل أن يُضاف مالك بلا خيل.
   await assert.rejects(at.save({ ...v, ownerTransfer: "" }, H), new RegExp(OWNER_TRANSFER_REQUIRED));
-  assert.deepEqual([at.sent, at.state.owners.length], [[], 1]);
+  assert.equal(at.state.owners.length, 1);
   await at.save(v, H);
   const horse = at.state.horses[0];
   assert.deepEqual([horse.ownerId, horse.ownerName, horseAccount(at.state, horse, DAY).outstanding, at.state.owners.length], [NEW, "فهد العتيبي", 1500, 2]);

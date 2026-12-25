@@ -1932,7 +1932,7 @@ export const ar = {
   "seeMonthlyRevenueAndCostsTheOwner": "إيرادات الشهر وتكاليفه، ونسبة سداد مستحقات ملاك الخيل، والمخزون حاليًا، وقائمة الدخل لأي فترة.",
   "financialOverview": "صورتك المالية",
   "ariaLabelOwnerCollections": "[aria-label=\"مستحقات ملاك الخيل\"]",
-  "startWithOverdueAmountsDuesTodayAnd": "أول ما تراه: المتأخر على الملاك، واستحقاق اليوم، والمخزون الذي يحتاج إلى توفير. اضغط أي مهمة لتفتحها.",
+  "startWithOverdueAmountsDuesTodayAnd": "ابدأ بالمستحقات المتأخرة، واستحقاقات اليوم، والمخزون الذي يحتاج إلى توفير. اضغط على المهمة لفتحها.",
   "ariaLabelTodaySTasks": "[aria-label=\"مهام اليوم\"]",
   "useTheBottomBarForHomeHorses": "من شريط التنقل تنتقل بين الرئيسية والخيل والمخزون والخدمات والحجوزات والمالية.",
   "findEachSection": "كل الأقسام في متناول يدك",

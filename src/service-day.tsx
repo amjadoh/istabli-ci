@@ -86,6 +86,8 @@ function ServiceOccurrence({horse,record:r,act,role,busy}:{horse:Row;record:Row;
   const [edit,setEdit]=useState<"times"|"done"|"skip"|null>(null),[reason,setReason]=useState(""),[times,setTimes]=useState<string|null>(null);
   // ما حُفظ ولم تصل بياناته بعد (ثوانٍ): نتيجته تظهر فورًا بلا أزرار كالحجوزات (useDone)، فلا تُرسل ضغطة ثانية يرفضها الخادم.
   const [saved,setSaved]=useState<{version:unknown;label:string}|null>(null),done=saved && saved.version===r.version?saved.label:"";
+  // «رجوع» يترك المحفوظ كما هو: ما كُتب ولم يُحفظ لا يعود مع الفتح الثاني.
+  const cancelEdit=()=>{setEdit(null);setTimes(null);setReason("");};
   const quantity=times??String(r.quantity||1),perUse=r.billing==="per_use",explained=edit==="done"||edit==="skip",decision=edit==="skip"?"skip":"done";
   return <section className="card"><h3><bdi dir="auto">{r.name}</bdi> · <bdi dir="auto">{horse.name}</bdi></h3><p>{r.time} · {done||<>{executionLabel(r)}{r.reason && " · "+r.reason}</>}</p>
     {!done && canCorrectService(r,role) && <form onSubmit={async e=>{e.preventDefault();if(busy)return;
@@ -96,11 +98,12 @@ function ServiceOccurrence({horse,record:r,act,role,busy}:{horse:Row;record:Row;
       {perUse && (edit==="times"||edit==="done") && <label className="field">{t("numberOfTimes")}<input type="number" required min={1} max={100} step={1} value={quantity} onChange={e=>setTimes(e.target.value)}/></label>}
       {explained ? <>
         <label className="field">{t("reasonForChange2")}<input required value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
-        <button className="button" disabled={busy}>{t("saveServiceRecord")}</button><button type="button" className="button outline" disabled={busy} onClick={()=>setEdit(null)}>{t("back2")}</button>
+        <button className="button" disabled={busy}>{t("saveServiceRecord")}</button><button type="button" className="button outline" disabled={busy} onClick={cancelEdit}>{t("back2")}</button>
       </>:<div className="actions">
         {/* إسطبلي (الجولة ٣٢، V-10): «تأكيد التنفيذ» الفعل الرئيسي، و«لم تتم» بشكل زر الخطر، فلا يتشابهان. */}
         <button className={waiting(r)?"button":"button outline"} type={waiting(r)?"submit":"button"} disabled={busy} onClick={waiting(r)?undefined:()=>setEdit("done")}>{waiting(r)?t("confirmServiceDone"):t("correct")}</button>
-        {!r.cancelled && <button type="button" className="button danger" disabled={busy} onClick={()=>setEdit("skip")}>{t("notDone")}</button>}
+        {!r.cancelled && <button type="button" className="button danger" disabled={busy} onClick={()=>{setTimes(null);setEdit("skip");}}>{t("notDone")}</button>}
+        {edit==="times" && <button type="button" className="button outline" disabled={busy} onClick={cancelEdit}>{t("back2")}</button>}
       </div>}
     </form>}
   </section>;

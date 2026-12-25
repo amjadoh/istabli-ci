@@ -12,6 +12,27 @@ export function navigate(path: string, replace = false) {
   listeners.forEach((fn) => fn());
   window.scrollTo(0, 0);
 }
+/** إسطبلي (E-34): رجوع المتصفح من صفحات التطبيق إلى صفحة عامة (الدليل، صفحة إسطبل) وفي الصفحة كتابة لم تُحفظ: العنوان يعود، ثم يُسأل.
+ *  «تجاهل» يكمل الرجوع نفسه، و«متابعة الكتابة» تترك كل شيء كما هو. منطق خالص يُختبر بسجل مصنوع. */
+export type LeaveGuard = { typed: () => boolean; ask: (leave: () => void) => void };
+export function publicLeave(where: () => string, history: { readonly state: any; pushState(state: unknown, unused: string, url: string): void; back(): void }) {
+  let guard: LeaveGuard | null = null, app = "", passing = false;
+  const inApp = (path: string) => parseRoute(path.split("?")[0]).name === "home";
+  return {
+    set: (next: LeaveGuard | null) => { guard = next; app = inApp(where()) ? where() : ""; },
+    /** قبل أن يقرأ أحد العنوان الجديد. */
+    pop() {
+      if (inApp(where())) { app = where(); return; }
+      if (passing || !guard || !app || !guard.typed()) { passing = false; app = ""; return; }
+      history.pushState({ stablesDepth: (Number(history.state?.stablesDepth) || 0) + 1 }, "", app);
+      guard.ask(() => { passing = true; history.back(); });
+    },
+  };
+}
+const leaving = typeof window === "undefined" ? null : publicLeave(() => location.pathname + location.search, window.history);
+// أول مستمع في الصفحة: يعيد العنوان قبل أن يبدّل useRoute الشاشة فتضيع الكتابة.
+if (leaving) window.addEventListener("popstate", leaving.pop);
+export const guardPublicLeave = (guard: LeaveGuard | null) => leaving?.set(guard);
 export function useRoute(): Route {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {

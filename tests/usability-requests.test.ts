@@ -50,8 +50,9 @@ test("C-24: مع «رفض الطلب» تختفي الرسوم والموعد و
   const form = review();
   await form.fill("القرار", "rejected");
   await form.fill("ملاحظات الإدارة للمالك", "الإسطبل ممتلئ");
-  assert.doesNotMatch(form.text(), /رسوم الإيواء الشهرية|من أي تاريخ|جري|حدوة/);
-  assert.deepEqual(form.buttons(), ["رفض الطلب"]);
+  // مخفية لا مُزالة: حارس المكتوب يعرف ما كُتب فيها بعد الرجوع إلى العرض. وبعدها مباشرة ملاحظات الإدارة ظاهرة.
+  assert.match(form.html(), /<div style="display:none"><label class="field"><span>رسوم الإيواء الشهرية[\s\S]*<\/div><label class="field"><span>ملاحظات الإدارة للمالك/);
+  assert.deepEqual(form.buttons().filter((x) => x !== "ⓘ"), ["رفض الطلب"], "وزر الشرح داخل المخفي");
   await form.press("رفض الطلب");
   assert.equal(form.at.sent.length, 0, "الضغطة الأولى تسأل ولا ترسل");
   assert.match(form.text(), /رفض الطلب · مهرة سيُغلق الطلب دون تسجيل الخيل أو إضافة رسوم\. تراجع رفض الطلب$/);

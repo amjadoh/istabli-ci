@@ -62,6 +62,8 @@ test("سحب الطلب: لا يسحب طلب غيره، ولا بعد المر�
   assert.throws(() => run(s, admin, "request.withdraw", id, {}), /سحب الطلب لصاحبه/);
   // D-147: الزائر يسحب طلب إيوائه هو (في permissions-matrix)، ولا يصل إلى طلب غيره.
   assert.throws(() => run(s, { ...fahd, uid: "visitor_x", ownerRecordId: undefined, role: "visitor" as const }, "request.withdraw", id, {}), /غير موجود ضمن طلباتك/);
+  // خرج وعاد زائرًا بالحساب نفسه: طلب خدمته السابق ليس طلب إيواء، فلا يسحبه.
+  assert.throws(() => run(s, { ...fahd, uid: s.registrationRequests.find((r) => r.id === id)!.ownerId, ownerRecordId: undefined, role: "visitor" as const }, "request.withdraw", id, {}), /طلب الإيواء الذي أرسلته فقط/);
   const offered = run(s, admin, "service.add.review", id, { decision: "offer", price: 300 });
   assert.throws(() => run(offered, fahd, "request.withdraw", id, {}), /بعد مراجعته/);
   const timing = structuredClone(s); last(timing).requestType = "timing_change";

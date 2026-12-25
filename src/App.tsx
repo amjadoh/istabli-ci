@@ -36,6 +36,7 @@ import { TERMS } from "./terms";
 import { NotificationsPanel,useStaffNotifications } from "./notifications";
 import { activeHorsesText, countPhrase, displayPhone, displayAmount, displayNumber, displayQuantity, displayPrice, displayDate, displayMonth, displayDateTime, displayIdentifier, displayMonthName } from "./format";
 import { prepaidExit } from "../functions/src/prepaid-exit";
+import { unpaidExpenses } from "../functions/src/monthly-overview";
 import { ownerOnDate } from "../functions/src/owner-transfer";
 import { FeedingEditor, FeedingFormError, FeedingPlanSummary, feedingFormError } from "./feeding-editor";
 import { horsePresentOn, feedingSkipped, feedingAtDate, feedingOnDate, feedingMeasure, feedingUnitPrice, expenseFeedMeal, feedAvailable, shownFeedItem } from "../functions/src/feeding";
@@ -112,7 +113,7 @@ import { StableGate } from "./stable-gate";
 import { alertTextFor } from "../functions/src/alerts";
 import { pushDestination, showsForegroundPush } from "./push-navigation";
 import { androidPush, clearTray, finishDetach, pendingPush, consumePush, openPush, trayTopics, watchPushOpen, watchPushReceived } from "./native-push";
-import { useRoute, navigate, routeDepth, startIntent, afterEnter } from "./router";
+import { guardPublicLeave, useRoute, navigate, routeDepth, startIntent, afterEnter } from "./router";
 import { afterWindows, closeTopWindow, countsAsTyped, keepWindow, openWindowCount, pageTyped, watchWindows, windowsSaved } from "./open-windows";
 import { browserBack, type BackApp } from "./browser-back";
 import { backStep } from "./back-step";
@@ -132,7 +133,7 @@ import { InvitesPanel, PagePanel, SampleDataControl, StableLogoControl } from ".
 import { TermsEditor } from "./terms-ui";
 import { leaveStable, stableCard, type StableCard } from "./layer-service";
 import { FeeFromQuestion, feeFromValue, termsChanged } from "./fee-from";
-import { newOwnerAsk, newOwnerFields, saveNewOwner, withNewOwner } from "./new-owner";
+import { newOwnerAsk, newOwnerFields, newOwnerData, withNewOwner } from "./new-owner";
 import { OwnerChoice } from "./owner-choice";
 import { scheduledFee } from "../functions/src/fee-change";
 import { boardingTerms, billingStartDay, earliestExit } from "../functions/src/boarding";
@@ -239,8 +240,6 @@ type Form = {
   fields: Field[];
   values: Record<string, any>;
   submit: (d: Record<string, any>) => Promise<void>;
-  /** إسطبلي (A-11): ما يُحفظ قبل النموذج نفسه (المالك المضاف من نموذج الخيل). إن تعذّر لا يُرسل النموذج. */
-  before?: (d: Record<string, any>) => Promise<void>;
   /** معرّف المالك الذي يُسجَّل من نموذج الخيل، وهو قيمة «تسجيل مالك جديد». */
   newOwnerId?: string;
   feeding?: boolean;
@@ -685,8 +684,11 @@ function AppScreens() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+  // الرجوع من نموذج في الصفحة إلى الدليل أو صفحة عامة يسأل عن المكتوب كالرجوع بين صفحات التطبيق.
+  useEffect(() => { guardPublicLeave(Capacitor.isNativePlatform() ? null : { typed: () => pageTyped.dirty(), ask: (leave) => { browserStep.current?.note(); leavePage(leave); } }); });
   const stockNeeds = useMemo(() => inventoryNeeds(s, inventoryDay), [s, inventoryDay]);
   const followUp = useMemo(() => a?.dataReady && staff(a) ? operationalFollowUp(s, inventoryDay, a.role) : undefined, [s, inventoryDay, a?.dataReady, a?.role]);
+  const unpaid = useMemo(() => a?.dataReady && staff(a) ? unpaidExpenses(s, inventoryDay.slice(0, 7)) : [], [s, inventoryDay, a?.dataReady, a?.role]);
   const reportForecast = month === inventoryDay.slice(0, 7) ? followUp?.forecast : undefined;
   const stockRunway = useMemo(() => a?.dataReady && staff(a) ? inventoryRunway(s, inventoryDay) : undefined, [s, inventoryDay, a?.dataReady, a?.role]);
   const urgentStock = s.mealTypes.filter(item => !item.archived && (item.currentStock <= item.minThreshold ||
@@ -1036,13 +1038,12 @@ function AppScreens() {
           boardsWithoutFee(d, h) ? message("noBoardingFeeAsk") : ""].filter(Boolean).join(" ");
       },
       newOwnerId,
-      before: (d) => saveNewOwner(execute, liveState.current, newOwnerId, d, today(), a?.role),
       // إسطبلي (الجولة ٣٠، ق-3): شهر السريان المعروض هو المرسل (الافتراضي الشهر القادم كالخادم).
       // إسطبلي (الجولة ٣١): شهر السريان يُرسل حين تتغير الرسوم أو أساس احتسابها (م٧)، و«رصيد سابق» لا يُرسل بعد أي سند قائم (م٨)
       // ولا من الموظف (م٩)، فيبقى المحفوظ.
       // إسطبلي (الجولة ٣١، الإصلاح الثالث): الطلب من horseFormPayload، وهو نفسه الذي يفحصه النموذج قبل الحفظ (horseFormCheck).
       // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-٥): الطلب من الحالة الحية عند الإرسال، كما تعاين المعاينة؛ وبصمة الفتح (formRevision) في القيم كما هي.
-      submit: (d) => execute({ action: "horse.save", id: h?.id, data: horseFormPayload(liveState.current, h, d, today(), a?.role) }),
+      submit: (d) => execute({ action: "horse.save", id: h?.id, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), a?.role), ...newOwnerData(newOwnerId, d) } }),
     });
   };
   // إسطبلي (العطل 38، D-043): «جهّز إسطبلك» قبل أول خيل، ثم يفتح نموذج الخيل بإعداداته حين تصل.
@@ -2142,7 +2143,7 @@ function AppScreens() {
                       onInventory={id => { go("inventory"); setStockItem(id); }}
                       onRequests={() => go("requests")} />
                   </details>
-                  <UnpaidLink rows={followUp.forecast.payables.rows} admin={isAdmin} onOpen={() => { go("expenses"); setUnpaidOnly(true); }} />
+                  <UnpaidLink rows={unpaid} admin={isAdmin} onOpen={() => { go("expenses"); setUnpaidOnly(true); }} />
                   <AccountReview followUp={followUp} onObservation={item => {
                     if (item.entity === "horse") {
                       const horse = s.horses.find(row => row.id === item.id);
@@ -2627,7 +2628,7 @@ function AppScreens() {
             {tab === "expenses" && isStaff && unpaidOnly && followUp && (
               <>
                 {heading(message("recordOperatingExpenses"))}
-                <UnpaidExpenses rows={followUp.forecast.payables.rows} total={followUp.forecast.payables.total} admin={isAdmin} onAll={() => setUnpaidOnly(false)}
+                <UnpaidExpenses rows={unpaid} admin={isAdmin} onAll={() => setUnpaidOnly(false)}
                   onPay={(row) => payExpense(s.expenses.find((e) => e.id === row.expenseId) || { id: row.expenseId, name: row.name }, row.period)} />
               </>
             )}
@@ -3329,7 +3330,7 @@ function AppScreens() {
               state={s}
               busy={busy}
               onDirty={setFormIsDirty}
-              onSubmit={(d) => void run(async () => { await form.before?.(d); await form.submit(d); }, true, form.values?.itemKind && d.itemKind !== form.values.itemKind && form.values.id ? message("categoryChangedNewUseFollowsTheUpdated") : undefined)}
+              onSubmit={(d) => void run(() => form.submit(d), true, form.values?.itemKind && d.itemKind !== form.values.itemKind && form.values.id ? message("categoryChangedNewUseFollowsTheUpdated") : undefined)}
             />
           </>
         </Modal>

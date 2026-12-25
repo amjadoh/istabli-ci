@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyCommand, emptyState, visibleState, type Actor, type State } from "../functions/src/domain";
-import { operationalFollowUp } from "../functions/src/follow-up";
+import { unpaidExpenses } from "../functions/src/monthly-overview";
 
 const DAY = "2026-12-24";
 mock.timers.enable({ apis: ["Date"], now: new Date(DAY + "T09:00:00Z") });
@@ -22,7 +22,7 @@ function stable() {
   const power = s.expenses.find((e) => e.name === "كهرباء")!;
   return run(s, admin, "expense.pay", { amount: 400, paidAt: DAY, period: "2026-12", expectedRemaining: 640 }, power.id);
 }
-const payables = (s: State, a: Actor) => operationalFollowUp(visibleState(s, a), DAY, a.role).forecast.payables;
+const payables = (s: State, a: Actor) => { const rows = unpaidExpenses(visibleState(s, a), "2026-12"); return { rows, total: rows.reduce((n, x) => n + x.remaining, 0) }; };
 const items = (s: State, a: Actor) => payables(s, a).rows.map((row) => [row.name, row.period, row.remaining]);
 
 test("مالك الإسطبل يرى ما لم يُسدَّد مع الرواتب، والموظف بلا رواتب (P-047)", () => {
@@ -43,26 +43,37 @@ test("سطر الرئيسية: العدد، واسمه بحسب من يراه، 
   assert.deepEqual([payables(paid, admin).rows, row(paid, admin).html()], [[], ""]);
 });
 test("صفحته: كل بند باسمه وشهره والباقي عليه، ويُسدَّد من مكانه، و«الكل» يعيد المصروفات", async () => {
-  const s = stable(), { rows, total } = payables(s, admin), asked: unknown[][] = [];
-  const page = screen(UnpaidExpenses, { rows, total, admin: true, onPay: (row: { name: string; period: string; remaining: number }) => { asked.push([row.name, row.period, row.remaining]); }, onAll: () => { asked.push(["الكل"]); } });
+  const s = stable(), { rows } = payables(s, admin), asked: unknown[][] = [];
+  const page = screen(UnpaidExpenses, { rows, admin: true, onPay: (row: { name: string; period: string; remaining: number }) => { asked.push([row.name, row.period, row.remaining]); }, onAll: () => { asked.push(["الكل"]); } });
   assert.match(page.text(), /غير مسدد 3,490\.00 ر\.س/);
   assert.match(page.text(), /كهرباء 240\.00 ر\.س ديسمبر 2026 · دُفع: 400\.00 ر\.س/);
   assert.match(page.text(), /راتب السائس 3,000\.00 ر\.س ديسمبر 2026 تسجيل سداد مصروف/, "بلا «دُفع» لما لم يُدفع منه شيء");
   for (const nth of [0, 1, 2]) await page.press("تسجيل سداد مصروف", nth);
   await page.press("الكل");
   assert.deepEqual(asked, [...rows.map((row) => [row.name, row.period, row.remaining]), ["الكل"]]);
-  assert.match(screen(UnpaidExpenses, { rows: [], total: 0, admin: true, onPay: () => {}, onAll: () => {} }).text(), /لا توجد مبالغ غير مسددة\.$/);
+  assert.match(screen(UnpaidExpenses, { rows: [], admin: true, onPay: () => {}, onAll: () => {} }).text(), /لا توجد مبالغ غير مسددة\.$/);
 });
 test("شهر سابق لم يُسدَّد يبقى ظاهرًا باسمه مع الحالي", () => {
   let s = run(emptyState(), admin, "expense.save", cost("صيانة سياج", 180, { frequency: "once", incurredAt: "2026-11-12" }), undefined, "2026-11-12T09:00:00Z");
   s = run(s, admin, "expense.save", cost("كهرباء", 640));
   assert.deepEqual(items(s, admin).filter(([name]) => name === "صيانة سياج"), [["صيانة سياج", "2026-11", 180]]);
 });
+test("مصروف شهري بدأ من أكتوبر: كل شهر لم يُسدَّد يظهر للموظف كمالك الإسطبل، بعد إقفال أشهره وبلا أشهر محفوظة", () => {
+  // كهرباء 640 من أكتوبر وراتب 3,000. سُدّد من الكهرباء نوفمبر وديسمبر: يبقى أكتوبر 640 والرواتب 9,000.
+  let s = run(emptyState(), admin, "expense.save", cost("كهرباء", 640, { startMonth: "2026-10" }));
+  s = run(s, admin, "expense.save", cost("راتب السائس", 3000, { expenseCategory: "salary", startMonth: "2026-10" }));
+  assert.deepEqual([items(s, staff), payables(s, admin).total], [[["كهرباء", "2026-10", 640], ["كهرباء", "2026-11", 640], ["كهرباء", "2026-12", 640]], 10920]);
+  const power = s.expenses.find((e) => e.name === "كهرباء")!.id;
+  for (const period of ["2026-11", "2026-12"]) s = run(s, admin, "expense.pay", { amount: 640, paidAt: DAY, period, expectedRemaining: 640 }, power);
+  assert.deepEqual([items(s, staff), payables(s, admin).total], [[["كهرباء", "2026-10", 640]], 9640]);
+  s = run(s, staff, "expense.pay", { amount: 640, paidAt: DAY, period: "2026-10", expectedRemaining: 640 }, power);
+  assert.deepEqual([items(s, staff), payables(s, admin).total], [[], 9000]);
+});
 test("المربع للملاك وحدهم باسمه الجديد، والضغطة على السطر تفتح ما لم يُسدَّد وحده، وأي تنقل يعيد المصروفات بشهرها", () => {
   assert.equal(ar.ownersOverdue, "مستحقات الملاك المتأخرة");
   const app = readFileSync("src/App.tsx", "utf8");
   assert.match(app, /setIncomeTab\("pending"\);setLateOnly\(true\);go\("income"\);[^\n]*message\("ownersOverdue"\)/);
-  assert.match(app, /<UnpaidLink rows=\{followUp\.forecast\.payables\.rows\} admin=\{isAdmin\} onOpen=\{\(\) => \{ go\("expenses"\); setUnpaidOnly\(true\); \}\} \/>/);
+  assert.match(app, /<UnpaidLink rows=\{unpaid\} admin=\{isAdmin\} onOpen=\{\(\) => \{ go\("expenses"\); setUnpaidOnly\(true\); \}\} \/>/);
   assert.match(app, /const go = \(page: string, fresh = false\) => \{[\s\S]{0,300}setUnpaidOnly\(false\);/);
   assert.match(app, /const showPage = \(page: string\) => \{[^}]*setUnpaidOnly\(false\);/);
   assert.match(app, /\{tab === "expenses" && isStaff && unpaidOnly && followUp && \([\s\S]{0,700}payExpense\(s\.expenses\.find\(\(e\) => e\.id === row\.expenseId\) \|\| \{ id: row\.expenseId, name: row\.name \}, row\.period\)/);

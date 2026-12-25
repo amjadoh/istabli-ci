@@ -1,9 +1,11 @@
+import { useId } from "react";
 import { direction as interfaceDirection } from "./i18n";
 import { language, t,systemLabel,costReason } from "./i18n";
 import { displayUpcoming } from "./format";
 import { FINANCE } from "./i18n/finance";
 import { CheckCircle2, ChevronLeft } from "lucide-react";
 import { requestsTaskKey, type FollowUpObservation, type OperationalFollowUp } from "../functions/src/follow-up";
+import type { UnpaidExpense } from "../functions/src/monthly-overview";
 import { countPhrase, displayAmount, displayDate, displayMonth, displayMonthName, displayNumber } from "./format";
 import { TERMS } from "./terms";
 import { dueInMonthLabel } from "./account-labels";
@@ -11,8 +13,8 @@ import "./follow-up-ui.css";
 
 export type TodayStockItem = {id:string;name:string;message:string};
 
-type Payable = OperationalFollowUp["forecast"]["payables"]["rows"][number];
-/** إسطبلي (D-139، قرار أمجد ٢٥ ديسمبر): ما على الإسطبل سداده، منفصلًا عن مستحقاته عند الملاك. بنوده هي بنود «مصروفات غير مسددة» في التقارير نفسها،
+type Payable = UnpaidExpense;
+/** إسطبلي (D-139، قرار أمجد ٢٥ ديسمبر): ما على الإسطبل سداده، منفصلًا عن مستحقاته عند الملاك. بنوده من حسابات الشهر (unpaidExpenses)،
  *  ومنها الأشهر السابقة. الموظف لا تصله الرواتب (P-047)، فاسم السطر عنده «مصروفات» وحدها. لا يظهر إن سُدّد كل شيء. */
 export const unpaidTitle = (admin: boolean) => t(admin ? "unpaidSalariesAndExpenses" : "unpaidExpensesOnly");
 export function UnpaidLink({ rows, admin, onOpen }: { rows: Payable[]; admin: boolean; onOpen: () => void }) {
@@ -20,17 +22,18 @@ export function UnpaidLink({ rows, admin, onOpen }: { rows: Payable[]; admin: bo
   return <button type="button" className="follow-up-link" onClick={onOpen}><span>{unpaidTitle(admin)}</span><b className="follow-up-count">{displayNumber(rows.length)}</b><ChevronLeft size={16} aria-hidden="true"/></button>;
 }
 /** صفحته: كل بند باسمه وشهره والباقي عليه، ويُسدَّد من مكانه (P-046). «الكل» تعيد المصروفات بشهرها. */
-export function UnpaidExpenses({ rows, total, admin, onPay, onAll }: { rows: Payable[]; total: number; admin: boolean; onPay: (row: Payable) => void; onAll: () => void }) {
+export function UnpaidExpenses({ rows, admin, onPay, onAll }: { rows: Payable[]; admin: boolean; onPay: (row: Payable) => void; onAll: () => void }) {
+  const id = useId();
   return <>
     <div className="tabs late-filter" role="group" aria-label={unpaidTitle(admin)}>
       <button type="button" className="selected" aria-pressed="true">{unpaidTitle(admin)}</button>
       <button type="button" aria-pressed="false" onClick={onAll}>{t("all")}</button>
     </div>
-    {rows.length ? <p className="unpaid-total"><b>{t("unpaidAmount", { amount: displayAmount(total) })}</b></p> : <section className="card"><p>{t("everyExpensePaid")}</p></section>}
-    {rows.map((row) => <section className="card" key={row.period + ":" + row.expenseId}>
-      <div className="spread"><h2><bdi dir="auto">{row.name}</bdi></h2><b className="expense-month-cost">{displayAmount(row.remaining)}{t("sar2")}</b></div>
-      <p className="muted small">{displayMonthName(row.period)}{row.paid > 0 && <> · {t("paid")}: {displayAmount(row.paid)}{t("sar2")}</>}</p>
-      <button type="button" className="button outline" onClick={() => onPay(row)}>{t("recordExpensePayment")}</button>
+    {rows.length ? <p className="unpaid-total"><b>{t("unpaidAmount", { amount: displayAmount(rows.reduce((n, x) => n + Math.round(x.remaining * 100), 0) / 100) })}</b></p> : <section className="card"><p>{t("everyExpensePaid")}</p></section>}
+    {rows.map((row, n) => <section className="card" key={row.period + ":" + row.expenseId}>
+      <div className="spread"><h2 id={`${id}${n}h`}><bdi dir="auto">{row.name}</bdi></h2><b className="expense-month-cost" id={`${id}${n}c`}>{displayAmount(row.remaining)}{t("sar2")}</b></div>
+      <p className="muted small"><span id={`${id}${n}m`}>{displayMonthName(row.period)}</span>{row.paid > 0 && <> · {t("paid")}: {displayAmount(row.paid)}{t("sar2")}</>}</p>
+      <button type="button" className="button outline" id={`${id}${n}b`} aria-labelledby={["b", "h", "m", "c"].map((x) => `${id}${n}${x}`).join(" ")} onClick={() => onPay(row)}>{t("recordExpensePayment")}</button>
     </section>)}
   </>;
 }

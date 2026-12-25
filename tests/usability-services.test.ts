@@ -89,6 +89,14 @@ test("C-18: سبب كُتب لـ«لم تتم» ثم «رجوع» لا يُرس�
   assert.deepEqual([day.sent[0].decision, day.sent[0].reason], ["done", ""]);
 });
 
+test("C-18: «رجوع» من التصحيح أو من عدد المرات يعيد المحفوظ، ولا يبقى رقم أو سبب لم يُحفظ", async () => {
+  const day = serviceDay(pendingWalk(), admin);
+  await day.press("عدد المرات: 1"); await day.fill("عدد المرات", ""); await day.press("رجوع");
+  await day.press("تأكيد التنفيذ"); assert.equal(day.record().amount, 50);
+  await day.press("تصحيح"); await day.fill("عدد المرات", "3"); await day.fill("سبب التعديل", "خطأ"); await day.press("رجوع"); await day.press("تصحيح");
+  assert.deepEqual([day.field("عدد المرات").value, day.field("سبب التعديل").value], ["1", ""]);
+});
+
 test("C-18: أثناء الحفظ تنتظر أزرار كل البطاقات، وبعده تظهر النتيجة فورًا بلا أزرار حتى تصل البيانات", async () => {
   const one = pendingWalk(), s = { ...one, horses: [one.horses[0], { ...structuredClone(one.horses[0]), id: "barq", name: "برق" }] } as State;
   let finish: (ok: boolean) => void = () => {}, sent = 0;
@@ -98,7 +106,7 @@ test("C-18: أثناء الحفظ تنتظر أزرار كل البطاقات، 
   finish(false);
   await day.settle();
   await day.press("عدد المرات: 1", 1);
-  assert.deepEqual(day.buttons(), ["عدد المرات: 1", "تأكيد التنفيذ", "لم تتم", "تأكيد التنفيذ", "لم تتم"], "رُفض: البطاقة كما كانت وأزرارها تعمل");
+  assert.deepEqual(day.buttons(), ["عدد المرات: 1", "تأكيد التنفيذ", "لم تتم", "تأكيد التنفيذ", "لم تتم", "رجوع"], "رُفض: البطاقة كما كانت وأزرارها تعمل");
   await day.press("تأكيد التنفيذ", 0);
   finish(true);
   await day.settle();

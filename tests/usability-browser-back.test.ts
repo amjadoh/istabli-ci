@@ -148,3 +148,17 @@ test("E-34 وE-27: App في المتصفح وحده يستعمل browser-back، 
   assert.match(app, /NativeApp\.addListener\("backButton", \(\) => goBack\.current\(\)\)/);
   assert.match(readFileSync("src/router.ts", "utf8"), /replace \|\| history\.state\?\.stablesOverlay \? "replaceState" : "pushState"/);
 });
+
+test("الرجوع من نموذج في الصفحة إلى الدليل: يسأل، و«متابعة الكتابة» تبقى، و«تجاهل» يكمل الرجوع", async () => {
+  const { publicLeave } = await import("../src/router");
+  const at = { list: [{ url: "/stables", state: { stablesDepth: 0 } as any }, { url: "/", state: { stablesDepth: 1 } as any }], i: 1 };
+  const history = { get state() { return at.list[at.i].state; }, pushState(state: unknown, _: string, url: string) { at.list = [...at.list.slice(0, at.i + 1), { url, state }]; at.i++; }, back() { at.i--; leave.pop(); } };
+  const leave = publicLeave(() => at.list[at.i].url, history);
+  let typed = true; const asked: (() => void)[] = [];
+  leave.set({ typed: () => typed, ask: (go) => { asked.push(go); } });
+  history.back();
+  assert.deepEqual([at.list[at.i].url, asked.length], ["/", 1], "بقي النموذج وسُئل");
+  history.back(); assert.deepEqual([at.list[at.i].url, asked.length], ["/", 2], "متابعة الكتابة ثم رجوع ثانٍ: يُسأل من جديد");
+  typed = false; asked[1](); assert.equal(at.list[at.i].url, "/stables");
+  const free = publicLeave(() => at.list[at.i].url, history); at.i = 1; free.set({ typed: () => false, ask: () => assert.fail("بلا كتابة") }); at.i = 0; free.pop(); assert.equal(at.list[at.i].url, "/stables");
+});

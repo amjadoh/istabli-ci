@@ -165,6 +165,7 @@ export const monthFigures = (f: Record<string, any> | undefined, movement: Recor
 export const RETURN_DATE_REQUIRED = "حدد تاريخ رجوع الخيل إلى الإسطبل";
 export const RETURN_DATE_RANGE = "تاريخ الرجوع يجب أن يكون بين تاريخ الخروج واليوم";
 export const EXIT_BEFORE_RETURN = "رجع الخيل إلى الإسطبل بعد هذا التاريخ. اختر تاريخ خروج في يوم رجوعه أو بعده";
+export const NEW_OWNER_ALREADY_SAVED = "حُفظ الخيل ومالكه في محاولة سابقة؛ أغلق النموذج وراجع قائمة الخيل قبل أي تعديل";
 export const HORSE_ID_EXISTS = "يوجد خيل بهذا المعرّف؛ افتح الخيل وعدّله بدل إضافته من جديد";
 /** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٦): معرّف عملية يساوي معرّف وثيقة قائمة (الرسالة القائمة actionIdAlreadyUsed). */
 export const REQUEST_ID_IN_USE = "معرف عملية مستخدم";
@@ -374,6 +375,13 @@ function find(s: State, c: Collection, id?: string) {
   const r = s[c].find((x) => x.id === id);
   ensure(r, "السجل غير موجود");
   return r;
+}
+/** سجل مالك: من نموذجه (owner.save)، أو مع الخيل في الأمر نفسه (horse.save). */
+function saveOwner(s: State, id: string, d: Row | Record<string, any>, old: Row | null, now: string) {
+  const email = text(d.email, 200).toLowerCase();
+  ensure(!email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), "البريد غير صحيح");
+  put(s, "owners", { ...old, id, displayName: required(d.displayName, "اسم المالك").slice(0, 100), phoneNumber: recordPhone(d.phoneNumber, old?.phoneNumber), email,
+    notes: text(d.notes), createdAt: old?.createdAt ?? now, updatedAt: now });
 }
 function put(s: State, c: Collection, row: Row) {
   const n = s[c].findIndex((x) => x.id === row.id);
@@ -658,22 +666,7 @@ export function applyCommand(
       for (const e of s.expenses) syncOwnerCharge(s, e.id);
       break;
     case "owner.save": {
-      const old = c.id ? find(s, "owners", id) : null;
-      const email = text(d.email, 200).toLowerCase();
-      ensure(
-        !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
-        "البريد غير صحيح",
-      );
-      put(s, "owners", {
-        ...old,
-        id,
-        displayName: required(d.displayName, "اسم المالك").slice(0, 100),
-        phoneNumber: recordPhone(d.phoneNumber, old?.phoneNumber),
-        email,
-        notes: text(d.notes),
-        createdAt: old?.createdAt ?? now,
-        updatedAt: now,
-      });
+      saveOwner(s, id, d, c.id ? find(s, "owners", id) : null, now);
       // Keep current horse labels in sync; collected receipts retain their historical name.
       for (const h of s.horses.filter((h) => h.ownerId === id)) {
         h.ownerName = s.owners.find((o) => o.id === id)!.displayName;
@@ -762,6 +755,8 @@ export function applyCommand(
     case "request.withdraw": {
       const r = s.registrationRequests.find((x) => x.id === id && x.ownerId === (a.ownerRecordId || a.uid));
       ensure(r, "الطلب غير موجود ضمن طلباتك");
+      // D-147، P-018: الزائر يسحب طلب الإيواء الذي أرسله هو؛ لا طلب خدمة، ولا طلبًا أرسله وكيله حين كان مالك خيل.
+      if (a.role === "visitor") ensure(["boarding", "boarding_breeding"].includes(r.requestType) && r.applicantId === a.uid, "يمكنك سحب طلب الإيواء الذي أرسلته فقط");
       // «تغيير موعد الدفع» له إلغاؤه (timing.change.cancel). وما راجعه الإسطبل أو أرسل عرضه يُرد عليه ولا يُسحب.
       ensure(r.requestType !== TIMING_REQUEST, "افتح طلب تغيير موعد الدفع لإلغائه");
       ensure(r.status === "pending", "لا يمكن سحب الطلب بعد مراجعته. راجع آخر تحديث");
@@ -834,6 +829,12 @@ export function applyCommand(
     }
     case "horse.save": {
       const old = c.id ? find(s, "horses", id) : null;
+      // إسطبلي (A-11، D-139): «تسجيل مالك جديد» من نموذج الخيل: السجلان معًا أو لا شيء. محاولة سابقة حُفظت وضاع ردها، ثم عُدّل النموذج: لا خيل ثانٍ ولا تعديل يضيع بصمت.
+      if (d.newOwner) {
+        ensure(typeof d.newOwner === "object" && d.newOwner.id === d.ownerId && typeof d.ownerId === "string" && /^[a-zA-Z0-9_-]{6,100}$/.test(d.ownerId), "بيانات المالك الجديد غير صحيحة");
+        ensure(![...s.owners, ...s.users].some((x) => x.id === d.ownerId), NEW_OWNER_ALREADY_SAVED);
+        saveOwner(s, d.ownerId, d.newOwner, null, now);
+      }
       // إسطبلي (الجولة ٣١، الإصلاح الرابع، D): الإنشاء (بلا معرّف خيل) لا يقع على معرّف قائم في الإسطبل، أيًّا كان الفاعل؛ كان `put`
       // بمعرّف العملية يستبدل الخيل القائم (الاسم والرسوم، والمستحق 600 ← 0). والتعديل يمر بقواعد التعديل كلها.
       ensure(!!old || !s.horses.some((x) => x.id === id), HORSE_ID_EXISTS);

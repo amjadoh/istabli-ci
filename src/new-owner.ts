@@ -1,13 +1,10 @@
 // إسطبلي (A-11، D-139، P-002 وP-012: الفئات نفسها): «تسجيل مالك جديد» داخل نموذج الخيل، بحقول نموذج المالك. كان الحقل إلزاميًا وقائمته فارغة في إسطبل جديد، فلا
 // يُحفظ أول خيل إلا بترك النموذج وإضافة المالك من «سجل الملاك». قواعد خالصة تستعملها App.tsx، فتُختبر مباشرة.
 import { t } from "./i18n";
-import type { Command, Row, State } from "../functions/src/domain";
-import { OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_REQUIRED } from "../functions/src/owner-transfer";
+import type { Row, State } from "../functions/src/domain";
 import { sameNamedOwner, sameOwnerText, stableOwnedHorse } from "./app-rules";
-import { ownerTransferInfo } from "./billing-start";
 
 type Values = Record<string, any>;
-type Send = (command: Omit<Command, "requestId"> & { requestId?: string }) => Promise<void>;
 
 /** حقول المالك الجديد تحت الاختيار، كنموذج المالك. `id`: معرّفه من لحظة فتح النموذج، وهو قيمة الخيار نفسه، فطلب الخيل ومعايناته تحمله كأي مالك في القائمة. */
 export const newOwnerFields = (id: string) => [
@@ -29,14 +26,6 @@ export function withNewOwner(state: State, id: string | undefined, v: Values): S
   return { ...state, owners: [...state.owners, { id, displayName: String(v.newOwnerName || "").trim() || "…" }] };
 }
 
-/** يحفظ المالك الجديد قبل الخيل. معرّفه واحد في كل محاولة: إن حُفظ ثم رُفض حفظ الخيل (أو انقطع الاتصال) فإعادة الحفظ لا تضيفه مرة ثانية، وما عُدّل من اسمه
- *  أو جواله بين المحاولتين يُحدَّث في سجله. ونقل خيل عليه مبلغ بلا جواب «ينتقل أو يبقى» سيُرفض، فيُقال السبب قبل إضافة المالك. `state`: الحالة الحية لحظة الحفظ. */
-export async function saveNewOwner(send: Send, state: State, id: string, v: Values, today: string, role?: string) {
-  if (!adding(id, v)) return;
-  if (ownerTransferInfo(withNewOwner(state, id, v), v, today, role) && !OWNER_TRANSFER_CHOICES.includes(v.ownerTransfer)) throw new Error(OWNER_TRANSFER_REQUIRED);
-  const data = { displayName: String(v.newOwnerName || "").trim(), phoneNumber: String(v.newOwnerPhone || "").trim(), email: String(v.newOwnerEmail || "").trim().toLowerCase() };
-  const saved = state.owners.find((o) => o.id === id);
-  if (!saved) return send({ action: "owner.save", requestId: id, data });
-  if (data.displayName !== saved.displayName || data.phoneNumber !== String(saved.phoneNumber || "") || data.email !== String(saved.email || ""))
-    return send({ action: "owner.save", id, data: { ...saved, ...data } });
-}
+/** بيانات المالك الجديد مع طلب الخيل نفسه: يحفظ الخادم السجلين معًا أو لا شيء، فلا يبقى مالك بلا خيل إن رُفض الخيل. */
+export const newOwnerData = (id: string, v: Values) => !adding(id, v) ? {} : { newOwner: { id, displayName: String(v.newOwnerName || "").trim(),
+  phoneNumber: String(v.newOwnerPhone || "").trim(), email: String(v.newOwnerEmail || "").trim().toLowerCase() } };

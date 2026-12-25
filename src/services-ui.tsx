@@ -1028,7 +1028,7 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
   // إسطبلي (D-132): عرض إيواء برسوم 0 يُسأل عنه كنموذج الخيل.
   const [askFree, setAskFree] = useState(false);
   // إسطبلي (C-24): والرفض يُسأل عنه قبل إرساله؛ كان «حفظ المراجعة» ينفّذه بضغطة.
-  const [askReject, setAskReject] = useState(false);
+  const [askReject, setAskReject] = useState(false), [backToReject, setBackToReject] = useState(false);
   // إسطبلي (الجولة ٢٦): بداية احتساب رسوم الإيواء في العرض. الخيل يدخل يوم قبول العرض، فالافتراضي شهر الدخول.
   const today = todayKey();
   const [billing, setBilling] = useState<Record<string, any>>(() => {
@@ -1062,7 +1062,8 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
         <select value={decision} onChange={(e) => { setDecision(e.target.value); setMissing(""); setAskFree(false); setAskReject(false); }}>
           <option value="awaiting_owner_approval">{message("sendOfferToOwner")}</option><option value="rejected">{message("declineRequest")}</option>
         </select></label>
-      {!rejecting && <>
+      {/* مع الرفض تُخفى ولا تُزال: ما كُتب فيها يبقى، وحارس المكتوب يعرفه بعد الرجوع إلى العرض. */}
+      <div style={{ display: rejecting ? "none" : "contents" }}>
       <label className="field"><span>{message("monthlyBoardingFees")}</span><DecimalInput min={0} value={fee} onChange={(e) => { setFee(e.target.value); setAskFree(false); }} /></label>
       {/* إسطبلي (الجولة ٢٧): العرض يثبّت موعد الطلب (أو موعد الإسطبل لطلب قديم) وأساس الاحتساب من «جهّز إسطبلك». */}
       {!chooseTiming && offerTiming && <p className="muted small">{message("offerDueTiming", { timing: message(offerTiming === "start" ? "boardingFeeDueStart" : "boardingFeeDueEnd") })}</p>}
@@ -1089,19 +1090,19 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
           </div>
         ))}
       </>}
-      </>}
+      </div>
       <label className="field"><span>{message("stableNotesToTheOwner")}</span><textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       {missing && <p className="notice error" role="alert">{missing}</p>}
       {askFree && <p className="notice warning save-ask" role="status">{message("noBoardingFeeAsk")}</p>}
-      {askReject ? <div className="svc-confirm" role="group" aria-label={message("declineRequest")}>
-        <b>{message("declineRequest")} · <Bidi text={request.horseName} /></b>
-        <p>{message("thisClosesTheRequestWithoutRegisteringThe")}</p>
+      {askReject ? <div className="svc-confirm" role="alertdialog" aria-labelledby="reject-ask" aria-describedby="reject-what">
+        <b id="reject-ask">{message("declineRequest")} · <Bidi text={request.horseName} /></b>
+        <p id="reject-what">{message("thisClosesTheRequestWithoutRegisteringThe")}</p>
         <div className="svc-acts">
-          <button type="button" className="button outline svc-small" onClick={() => setAskReject(false)}>{message("goBack")}</button>
+          <button type="button" autoFocus className="button outline svc-small" onClick={() => { setAskReject(false); setBackToReject(true); }}>{message("goBack")}</button>
           {/* رسوم وأسعار لم يرها من يرفض لا تُرسل؛ وخدمات الطلب تبقى كما طلبها المالك. */}
           <button type="button" className="button danger svc-small" onClick={() => void send({ boardingFee: "", billingStartMonth: "" })}>{message("declineRequest")}</button>
         </div></div>
-        : <button type="button" className={`button ${rejecting ? "danger" : "gold"}`} onClick={rejecting ? () => setAskReject(true) : sendOffer}>{message(rejecting ? "declineRequest" : askFree ? "saveAnyway" : "sendOfferToOwner")}</button>}
+        : <button type="button" autoFocus={backToReject} className={`button ${rejecting ? "danger" : "gold"}`} onClick={rejecting ? () => setAskReject(true) : sendOffer}>{message(rejecting ? "declineRequest" : askFree ? "saveAnyway" : "sendOfferToOwner")}</button>}
     </div>
   );
 }
