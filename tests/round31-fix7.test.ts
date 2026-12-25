@@ -63,7 +63,7 @@ test("الحكم ١ (Cx٥-٢): الموظف لا يغيّر مالك خيل له
   // الواجهة: الحقل للقراءة وسببه تحته.
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   // إسطبلي (الجولة ٣٢، N-05): القفل نفسه (horseOwnerLock) يُحسب من الحالة الحية عند كل عرض للنموذج، لا لحظة فتحه؛ الحقل للقراءة وسببه تحته.
-  assert.ok(app.includes("lock: (live: State) => horseOwnerLock(live, live.horses.find((x) => x.id === h.id) || h, today(), a?.role)"));
+  assert.ok(app.includes("lock: (live: State) => horseOwnerLock(live, live.horses.find((x) => x.id === h.id) || h, today(), horseRole)"));
   assert.ok(app.includes("{f.options && (f.readOnly || locks[f.name]) ? ("));
   // إسطبلي (الجولة ٣٢، A-18): سطر الحقل قد يتبع القيم الحالية (hintFor)؛ سبب القفل يبقى أولًا.
   assert.ok(app.includes("{(locks[f.name] || f.hintFor?.(v) || f.hint) && <small className=\"field-hint\">{locks[f.name] || f.hintFor?.(v) || f.hint}</small>}"));

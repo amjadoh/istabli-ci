@@ -188,7 +188,7 @@ test("٤ (Cx٧-٥): النموذج يرسل من الحالة الحية عند 
   assert.match(result(() => applyCommand(live, admin, { action: "horse.save", id: H, requestId: rid("stale"), data: payload }, at("2026-12-03"))), /تغيّرت بيانات هذا الخيل بعد فتح النموذج/);
   const app = readFileSync("src/App.tsx", "utf8");
   assert.ok(app.includes("const liveState = useRef(s);") && app.includes("liveState.current = s;"));
-  assert.ok(app.includes(`data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), a?.role)`));
+  assert.ok(app.includes(`data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), horseRole)`));
   assert.ok(!/horseFormPayload\((withNewOwner\()?s,/.test(app), "لا إرسال بحالة الفتح");
 });
 

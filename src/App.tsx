@@ -758,6 +758,8 @@ function AppScreens() {
     isPrimaryAdmin = !!a?.dataReady && s.users.some(user => user.id === a.uid && user.primary === true),
     /** المتاح لهذا الحساب الآن (D-130). الخادم يرفض ما ليس متاحًا مهما ظهر هنا. */
     can = (key: SwitchKey) => !!a && !!switchCell(key, switchGroup(a)) && switchAllows(a, key),
+    /** حد نموذج الخيل: من شُغّل له «نقل خيل عليه مبلغ» يعامله النموذج كمالك الإسطبل، ومن توقف عنه كالموظف، كما يعاملهما الخادم. */
+    horseRole = !isStaff ? a?.role : can("horsesWithBalance") ? "admin" : "employee",
     /** القائمة تبقى للإدارة ولو توقفت إدارتها (D-143، 13)، وتُفتح لموظف شُغّلت له. */
     seesMembers = isAdmin || can("membersManage"),
     // عضوية العضو في الإسطبل المفتوح، في الرأس وقائمة الحساب و«حسابي». قبل اكتمال البيانات لا يُعرف مالك الإسطبل من نائبه، فلا تُكتب.
@@ -1015,7 +1017,7 @@ function AppScreens() {
           hidden: stableOwnedHorse,
           // إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ١): الموظف لا يغيّر مالك خيل له بنود في كشفه؛ يراه للقراءة وتحته السبب.
           // إسطبلي (الجولة ٣٢، N-05): القفل يُحسب من الحالة الحية عند كل عرض (FormView)، لا لحظة فتح النموذج.
-          ...(h ? { lock: (live: State) => horseOwnerLock(live, live.horses.find((x) => x.id === h.id) || h, today(), a?.role) } : {}),
+          ...(h ? { lock: (live: State) => horseOwnerLock(live, live.horses.find((x) => x.id === h.id) || h, today(), horseRole) } : {}),
           // إسطبلي (الجولة ٣٢، A-10): لا مالك الإسطبل ولا نائبه ولا الموظف ولا وكيل المالك في القائمة.
           options: [
             ["", message("chooseOwner")],
@@ -1103,7 +1105,7 @@ function AppScreens() {
       // إسطبلي (الجولة ٣١، م٩): الموظف لا ينشئ «رصيد سابق» ولا يعدّله؛ يرى المبلغ المحفوظ للقراءة، ولا يُرسل الحقل.
       openingReadOnly: !can("horsesWithBalance"),
       // إسطبلي (الجولة ٣٢، N-02): تنبيه انتقال الكشف قبل حفظ تغيير المالك (مالك الإسطبل ونائبه).
-      ownerChangeRole: a?.role,
+      ownerChangeRole: horseRole,
       note: message("horseFormNote"),
       noteInfo: message("horseFormNoteInfo"),
       // إسطبلي (D-131): خيل آخر بالاسم نفسه للمالك نفسه: تنبيه يمكن تجاوزه. (D-132): وإيواء برسوم 0 يُسأل عنه كذلك.
@@ -1119,7 +1121,7 @@ function AppScreens() {
       // ولا من الموظف (م٩)، فيبقى المحفوظ.
       // إسطبلي (الجولة ٣١، الإصلاح الثالث): الطلب من horseFormPayload، وهو نفسه الذي يفحصه النموذج قبل الحفظ (horseFormCheck).
       // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-٥): الطلب من الحالة الحية عند الإرسال، كما تعاين المعاينة؛ وبصمة الفتح (formRevision) في القيم كما هي.
-      submit: (d) => execute({ action: "horse.save", id: h?.id, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), a?.role), ...newOwnerData(newOwnerId, d), ...(h ? {} : { formId: newOwnerId }) } }),
+      submit: (d) => execute({ action: "horse.save", id: h?.id, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), horseRole), ...newOwnerData(newOwnerId, d), ...(h ? {} : { formId: newOwnerId }) } }),
     });
   };
   // إسطبلي (العطل 38، D-043): «جهّز إسطبلك» قبل أول خيل، ثم يفتح نموذج الخيل بإعداداته حين تصل.
@@ -1480,7 +1482,7 @@ function AppScreens() {
           },
       horses: true,
       note: message("theAmountAppliesToTheSelectedFrequency"),
-      lateEntry: { role: a?.role, day: (v) => v.frequency === "once" && v.incurredAt !== e?.incurredAt ? v.incurredAt : "", reopen: can("monthReopen") ? act : undefined },
+      lateEntry: { role: staffLedger ? "employee" : a?.role, day: (v) => v.frequency === "once" && v.incurredAt !== e?.incurredAt ? v.incurredAt : "", reopen: can("monthReopen") ? act : undefined },
       submit: ({ beforeOwnerCharge: _before, countedAt, ...d }) =>
         execute({
           action: "expense.save",
@@ -1677,7 +1679,7 @@ function AppScreens() {
                       // إسطبلي (G-10): مصروف بتاريخ قبل نقل ملكية الخيل: يُسأل على أي مالك يُسجَّل.
                       fields: horseExpenseFields(h, previousOwnerOf(h), () => String(liveHorse(h).ownerName || "")).map((f) => f.name === "paidBy" ? { ...f, choice: true } : f),
                       values: horseExpenseValues(today()),
-                      lateEntry: { role: a?.role, day: (v) => v.incurredAt, free: (v) => v.paidBy === "owner_direct", reopen: can("monthReopen") ? act : undefined },
+                      lateEntry: { role: staffLedger ? "employee" : a?.role, day: (v) => v.incurredAt, free: (v) => v.paidBy === "owner_direct", reopen: can("monthReopen") ? act : undefined },
                       submit: (d) =>
                         execute({ action: "expense.save", data: horseExpensePayload(h.id, d, previousOwnerOf(h)) }),
                     });
@@ -2313,7 +2315,7 @@ function AppScreens() {
                 {/* إسطبلي (D-021): خيل انتقل لمالك جديد وبقي على المالك القديم مبلغ منه. */}
                 {ownerId && <TransferredHorses state={s} ownerId={ownerId}/>}
                 {ownerId && <div className="actions owner-actions">
-                  <Button disabled={!can(a?.role === "visitor" ? "visitBoarding" : "boardingRequest")} onClick={()=>newRequest()}><Plus aria-hidden="true" /> {message("registerHorse")}</Button>
+                  {can("boardingRequest") && <Button onClick={()=>newRequest()}><Plus aria-hidden="true" /> {message("registerHorse")}</Button>}
                   <Button kind="outline" onClick={()=>go("requests")}>{message("myRequests")}</Button>
                   <Button kind="outline" onClick={openOwnerStatement}>{FINANCE.ownerStatement}</Button>
                 </div>}

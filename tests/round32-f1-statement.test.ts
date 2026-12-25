@@ -162,7 +162,7 @@ test("N-05: قفل حقل المالك يُحسب من الحالة الحية �
   const later = structuredClone(s);
   later.bookings = [{ id: "b1", horseId: "a", who: "owner", status: "confirmed", price: 75 }];
   assert.notEqual(horseOwnerLock(later, later.horses[0], today, "employee"), "", "بعد الفتح: حجز برسوم");
-  assert.match(app, /lock: \(live: State\) => horseOwnerLock\(live, live\.horses\.find\(\(x\) => x\.id === h\.id\) \|\| h, today\(\), a\?\.role\)/);
+  assert.match(app, /lock: \(live: State\) => horseOwnerLock\(live, live\.horses\.find\(\(x\) => x\.id === h\.id\) \|\| h, today\(\), horseRole\)/);
   assert.match(app, /const locks = Object\.fromEntries\(form\.fields\.filter\(\(f\) => f\.lock\)\.map\(\(f\) => \[f\.name, f\.lock!\(state\)\]\)\);/);
   assert.match(app, /onSubmit\(\{ \.\.\.v, \.\.\.lockedValues, \.\.\.\(late \? \{ countedMonth: late\.counted \} : \{\}\) \}\)/);
   assert.doesNotMatch(app, /readOnly: true, hint: horseOwnerLock/);

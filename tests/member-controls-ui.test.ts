@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { ar } from "../src/i18n/ar";
 import { en } from "../src/i18n/en";
-import { SWITCHES, SWITCH_GROUPS, SWITCH_KEYS, switchCell, switchDefault, switchOwner, type SwitchKey, type SwitchValues } from "../functions/src/switches";
+import { SWITCHES, SWITCH_GROUPS, SWITCH_KEYS, can, memberSwitches, switchCell, switchDefault, switchOwner, type SwitchKey, type SwitchValues } from "../functions/src/switches";
 import {
   GROUPS, GROUP_TEXT, FIXED_TEXT, SECTION_TEXT, titleOf, noteOf, controlsOf, cell, isEdited, resetList, fallout, pageControl, pageInstead,
   type ControlsData,
 } from "../src/member-controls-view";
+import { readsStaffLedger } from "../src/member-scope";
 
 const data = (general: SwitchValues = {}, stable: SwitchValues = {}): ControlsData => ({ general: { version: 1, values: general }, stable: { version: 1, values: stable }, stables: 12 });
 const def = (key: SwitchKey) => ({ key, section: SWITCHES[key].section });
@@ -87,4 +88,23 @@ test("كل مفتاح يحكم زرًا أو صفحة في الشاشات", () =
   // «stableCreate» يحكمه رد الخادم: الشاشة قبل اختيار إسطبل.
   assert.deepEqual(SWITCH_KEYS.filter((key) => key !== "stableCreate" && !pages.includes(key) && !source.includes(`can("${key}")`)), []);
   assert.ok(SWITCH_KEYS.every((key) => SWITCH_GROUPS.some((group) => switchCell(key, group))));
+});
+test("بلا مفتاح محفوظ: كل زر لمن كان له قبل المفاتيح بالضبط (شرط main: مالك الإسطبل ونائبه، أو الفريق، أو مالك الخيل ووكيله، أو الزائر)", () => {
+  const managers: SwitchKey[] = ["horsesWithBalance", "paymentsCorrect", "expensesAmend", "financeReports", "monthReopen", "stockValue", "membersManage", "stableSetup", "publicPage", "messages"];
+  const ownerSide: SwitchKey[] = ["horsePhoto", "boardingRequest", "serviceRequest", "timingRequest"], visitor: SwitchKey[] = ["visitBooking", "visitBoarding"], alsoOwner: SwitchKey[] = ["statementsExport", "activityLog"];
+  const before = (key: SwitchKey, role: string) => {
+    const admin = role === "admin", team = admin || role === "employee", owner = role === "owner" || role === "viewer";
+    return key === "stableCreate" || (managers.includes(key) ? admin : ownerSide.includes(key) ? owner : visitor.includes(key) ? role === "visitor" : team || (owner && alsoOwner.includes(key)));
+  };
+  for (const member of [{ role: "admin", primary: true }, { role: "admin" }, { role: "employee" }, { role: "owner" }, { role: "viewer" }, { role: "visitor" }]) for (const key of SWITCH_KEYS) {
+    const label = `${member.role}${member.primary ? " (مالك الإسطبل)" : ""} ${key}`;
+    assert.equal(can({ ...member, switches: memberSwitches(member) }, key), before(key, member.role), label);
+    assert.equal(can(member, key), before(key, member.role), label + " بلا تحميل");
+  }
+});
+test("كشف التشغيل من الخادم للموظف، وللإدارة حين تتوقف عنها الرواتب وحدها", () => {
+  assert.deepEqual([{ role: "admin" }, { role: "admin", switches: { financeReports: true } }, { role: "admin", switches: { financeReports: false } }, { role: "employee", switches: { financeReports: false } }, { role: "owner", switches: { financeReports: false } }].map(readsStaffLedger), [false, false, true, true, false]);
+});
+test("قائمة الأعضاء تبقى للنائب ولو توقفت إدارتها، وشاشة المفاتيح لا (D-143، 13)", () => {
+  assert.deepEqual([pageControl("members", true, true), pageControl("members", true), pageControl("controls", true, true)], [undefined, "membersManage", "membersManage"]);
 });

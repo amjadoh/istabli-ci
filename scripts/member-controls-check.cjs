@@ -22,6 +22,7 @@ const TITLE = "التحكم بالأعضاء";
       }, [require("../package.json").version, theme, language]);
       const page = await context.newPage(), errors = [];
       page.on("pageerror", (e) => errors.push(e.message)); page.setDefaultTimeout(20000);
+      await page.clock.setFixedTime(new Date("2026-12-24T09:00:00Z")); // يوم بيانات العرض، فلا يتغير الفحص مع الأيام.
       await page.goto(`${base}/tests/ui/app.html?scenario=demo&${query}`, { timeout: 180000 });
       await page.locator(".app").first().waitFor();
       const main = page.locator("main"), dialog = page.locator("dialog[open]").last();
@@ -120,6 +121,48 @@ const TITLE = "التحكم بالأعضاء";
     x = await open("role=admin&deputy=1"); await x.set("stable", [{ group: "deputy", key: "financeReports", on: false }]);
     await x.nav("المالية"); assert.equal(await x.main.getByRole("button", { name: "التقارير", exact: true }).count(), 0);
     assert.doesNotMatch(await x.text(x.main), /الرواتب/); await x.nav("الخيل"); assert.doesNotMatch(await x.text(x.main), /صافي/); await x.done();
+
+    // كل مفتاح والصفحة مفتوحة: زره يظهر، ثم يختفي حين يتوقف، ثم يرجع. [القسم، الفئة، المفتاح، من يفتح، مكانه، زره]
+    const at = {
+      nav: (name) => (x) => x.nav(name), menu: (name) => async (x) => { await x.page.locator(".account-menu-toggle").click(); if (name) await x.page.getByRole("button", { name, exact: true }).first().click(); },
+      horse: (name) => async (x) => { await x.nav(/خيلي|الخيل/); await x.main.getByText(name, { exact: true }).first().click(); await x.dialog.waitFor(); },
+      inside: (nav, tab) => async (x) => { await x.nav(nav); await x.main.getByRole("button", { name: tab, exact: true }).click(); },
+    };
+    const SERVICES = "الخدمات والحجوزات";
+    const table = [
+      ["stable", "employee", "horsesEdit", "role=employee", at.nav("الخيل"), "إضافة خيل"], ["stable", "employee", "horsesEdit", "role=employee", at.horse("شامخ"), "تعديل"],
+      ["stable", "employee", "horsesExit", "role=employee", at.horse("شامخ"), "إخراج الخيل"], ["stable", "employee", "expensesRecord", "role=employee", at.horse("شامخ"), "إضافة مصروف"],
+      ["stable", "employee", "servicesEdit", "role=employee", at.horse("شامخ"), "تعديل الخدمات والأسعار"], ["stable", "employee", "ownersEdit", "role=employee", at.nav("الخيل"), "إضافة مالك"],
+      ["stable", "employee", "bookingsManage", "role=employee", at.inside(SERVICES, "الحجوزات"), "تغيير الموعد"], ["stable", "employee", "bookingsManage", "role=employee", at.nav(SERVICES), "حجز جديد"],
+      ["stable", "employee", "servicesRecord", "role=employee", at.nav(SERVICES), "تأكيد التنفيذ"], ["stable", "employee", "servicesEdit", "role=employee", at.inside(SERVICES, "الخدمات"), "تعديل"],
+      ["stable", "employee", "requestsReview", "role=employee", at.menu("الطلبات"), "مراجعة وتحديد الرسوم"], ["stable", "employee", "statementsView", "role=employee", at.nav("المالية"), "الدفعات المستلمة"],
+      ["stable", "employee", "stockManage", "role=employee", async (y) => { await y.nav("المالية"); await y.main.getByRole("tab", { name: "مشتريات المخزون", exact: true }).click(); }, "شراء شعير"], ["stable", "employee", "invites", "role=employee", at.menu("سجل الملاك"), "إنشاء رابط دعوة"],
+      ["stable", "employee", "activityLog", "role=employee", at.menu(""), "سجل العمليات"], ["stable", "employee", "stableDetails", "role=employee", at.menu("حسابي"), "بيانات الإسطبل"],
+      ["stable", "deputy", "expensesAmend", "role=admin&deputy=1", at.nav("المالية"), "حذف"], ["stable", "deputy", "financeReports", "role=admin&deputy=1", at.nav("المالية"), "التقارير"],
+      ["stable", "deputy", "stableSetup", "role=admin&deputy=1", at.menu("حسابي"), "جهّز إسطبلك"], ["stable", "deputy", "publicPage", "role=admin&deputy=1", at.menu("حسابي"), "الصفحة العامة"],
+      ["stable", "deputy", "messages", "role=admin&deputy=1", at.menu(""), "إرسال إشعار للأعضاء"], ["stable", "deputy", "membersManage", "role=admin&deputy=1", at.menu("الأعضاء"), TITLE],
+      ["general", "primary", "messages", "role=admin", at.menu(""), "صندوق البلاغات"], ["general", "primary", "horsesExit", "role=employee", at.horse("شامخ"), "إخراج الخيل"],
+      ["stable", "owner", "horsePhoto", "role=owner", at.horse("شامخ"), "إزالة صورة الخيل"], ["stable", "owner", "boardingRequest", "role=viewer", at.nav("خيلي"), "طلب إيواء"], ["stable", "owner", "serviceRequest", "role=owner", at.nav(SERVICES), "طلب إضافة خدمة"],
+      ["stable", "owner", "activityLog", "role=viewer", at.menu("حسابي"), "سجل العمليات"], ["general", "visitor", "visitBoarding", "role=visitor", at.nav(SERVICES), "طلب إيواء"], ["general", "visitor", "visitBooking", "role=visitor", at.nav(SERVICES), "احجز موعدًا"],
+    ];
+    const wrong = [];
+    for (const [part, group, key, query, go, name] of table) try {
+      x = await open(query); await go(x);
+      const button = x.page.getByRole("button", typeof name === "string" ? { name, exact: true } : { name }), label = `${group}.${key} «${name}»`, count = () => button.count(), start = await count();
+      assert.ok(start > 0, label + ": ليس ظاهرًا أصلًا");
+      const wait = async (expected) => { for (let i = 0; i < 40 && (await count()) !== expected; i++) await x.page.waitForTimeout(50); assert.equal(await count(), expected, label); };
+      await x.set(part, [{ group, key, on: false }]); await wait(0);
+      await x.set(part, [{ group, key, on: true }]); await wait(start); await x.done();
+    } catch (e) { wrong.push(String(e.message).split("\n")[0]); }
+    assert.deepEqual(wrong, []);
+    // موظف شُغّل له ما يبدأ متوقفًا: الزر يظهر له.
+    x = await open("role=employee"); await x.set("stable", ["membersManage", "messages", "stableSetup", "publicPage", "expensesAmend"].map((key) => ({ group: "employee", key, on: true })));
+    await x.page.locator(".account-menu-toggle").click();
+    for (const name of ["الأعضاء", "إرسال إشعار للأعضاء", "صندوق البلاغات"]) await x.page.getByRole("button", { name, exact: true }).first().waitFor();
+    await x.page.getByRole("button", { name: "صندوق البلاغات", exact: true }).click(); await x.dialog.locator(".feedback-panel").waitFor(); await x.page.keyboard.press("Escape");
+    await x.page.locator(".account-menu-toggle").click(); await x.page.getByRole("button", { name: "الأعضاء", exact: true }).first().click();
+    await x.main.getByRole("button", { name: "تغيير نوع العضوية" }).first().waitFor(); assert.equal(await x.main.getByRole("button", { name: TITLE }).count(), 0, "الشاشة لمالك الإسطبل ونائبه");
+    assert.equal(await x.main.getByRole("button", { name: "إنشاء رابط دعوة" }).count(), 0, "الموظف لا يدعو موظفًا (D-143، 8)"); await x.done();
 
     // المقاس: لا قص ولا خروج، ومساحة اللمس 44.
     const looks = [["platform", "role=admin&platform=admin", platform], ["owner", "role=admin", controls], ["deputy", "role=admin&deputy=1", controls]];

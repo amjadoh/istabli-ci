@@ -98,10 +98,10 @@ test("فحوص الواجهة ولقطات التطبيق تعمل بوضع ال
   assert.match(harness, /browser\.newPage = async/);
   assert.match(harness, /addInitScript\(\(key\) => \{ try \{ sessionStorage\.setItem\(key, "app"\); \}/);
   assert.match(harness, /^\/\/ إسطبلي: المتصفح صار يعرض قبل تسجيل الدخول «الموقع»/m);
-  // من يطلب الموقع: فحص نسخة المتصفح وسكربت اللقطات (الذي يعيد وضع التطبيق لجلسات الجوال)، ولا أحد غيرهما.
+  // من يطلب الموقع: فحص نسخة المتصفح، وسكربت اللقطات (الذي يعيد وضع التطبيق لجلسات الجوال)، و«التحكم بالأعضاء» على عرض الحاسب (D-130)، ولا أحد غيرها.
   const asksSite = readdirSync("scripts", { recursive: true, encoding: "utf8" }).map((name) => name.replace(/\\/g, "/"))
     .filter((name) => /\.(?:cjs|mjs|ts)$/.test(name) && /launchBrowser\(\{ view: "site" \}\)/.test(readFileSync("scripts/" + name, "utf8"))).sort();
-  assert.deepEqual(asksSite, ["tour-shots.mjs", "wide-web-check.cjs"]);
+  assert.deepEqual(asksSite, ["member-controls-check.cjs", "tour-shots.mjs", "wide-web-check.cjs"]);
   const shots = readFileSync("scripts/tour-shots.mjs", "utf8");
   assert.match(shots, /if \(screen\.mobile\) await ctx\.addInitScript\(\(\) => \{ try \{ sessionStorage\.setItem\("stables\.view", "app"\); \}/);
   // وفحص الموقع يغطي موقع الجوال ووضع التطبيق.

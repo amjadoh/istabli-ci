@@ -175,7 +175,7 @@ test("تسجيل الخدمة من بطاقة الخيل: التنبيه، وس�
 });
 test("النماذج والملفات: كل نموذج مصروف يعرض التنبيه، والقوائم والملفات تكتب التاريخ الأصلي", () => {
   const app = readFileSync("src/App.tsx", "utf8");
-  assert.equal(app.match(/lateEntry: \{ role: a\?\.role, day: \(v\) =>/g)?.length, 2, "مصروف جديد، ومصروف على الخيل");
+  assert.equal(app.match(/lateEntry: \{ role: staffLedger \? "employee" : a\?\.role, day: \(v\) =>/g)?.length, 2, "مصروف جديد، ومصروف على الخيل");
   assert.equal(app.match(/reopen: can\("monthReopen"\) \? act : undefined/g)?.length, 2);
   assert.match(app, /onSubmit\(\{ \.\.\.v, \.\.\.lockedValues, \.\.\.\(late \? \{ countedMonth: late\.counted \} : \{\}\) \}\)/);
   assert.match(app, /\{e\.originalDate && <p className="muted small original-date">\{originalDateText\(e\)\}<\/p>\}/);

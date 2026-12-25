@@ -126,7 +126,7 @@ test("A-11 وD-139: النموذج: «مالك مسجّل» من القائمة 
   assert.match(horseForm, /const newOwnerId = crypto\.randomUUID\(\);/);
   assert.match(horseForm, /ownerId: horseOwnerOptions\(s, String\)\.length \? "" : newOwnerId,/);
   assert.deepEqual([horseOwnerOptions(emptyState(), String).length, horseOwnerOptions({ ...emptyState(), owners: [{ id: "a", displayName: "سعد" }] } as State, String).length], [0, 1]);
-  assert.match(horseForm, /submit: \(d\) => execute\(\{ action: "horse\.save", id: h\?\.id, data: \{ \.\.\.horseFormPayload\(withNewOwner\(liveState\.current, newOwnerId, d\), h, d, today\(\), a\?\.role\), \.\.\.newOwnerData\(newOwnerId, d\), \.\.\.\(h \? \{\} : \{ formId: newOwnerId \}\) \} \}\),/);
+  assert.match(horseForm, /submit: \(d\) => execute\(\{ action: "horse\.save", id: h\?\.id, data: \{ \.\.\.horseFormPayload\(withNewOwner\(liveState\.current, newOwnerId, d\), h, d, today\(\), horseRole\), \.\.\.newOwnerData\(newOwnerId, d\), \.\.\.\(h \? \{\} : \{ formId: newOwnerId \}\) \} \}\),/);
 });
 
 test("A-11: اسم مالك مسجّل يُسأل عنه قبل الحفظ كنموذج المالك (D-132)، ومالك حُفظ من محاولة سابقة لا يُسأل عن نفسه", () => {

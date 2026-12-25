@@ -3,6 +3,7 @@ import { direction as interfaceDirection } from "./i18n";
 import { t } from "./i18n";
 import { ReportKindSelect, ReportRecipientFilter, reportKindLabel, reportRecipientLabel, shownReports, type ReportRecipient } from "./report-kind";
 import { type ReportKind } from "../functions/src/layer-text";
+import { can } from "../functions/src/switches";
 import { useEffect, useRef, useState } from "react";
 import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
 import { MessageSquareText, Plus, ImagePlus, Paperclip, X, FileText, Send, Copy, ArrowRight } from "lucide-react";
@@ -47,11 +48,13 @@ export function FeedbackPanel({ actor, onBusy }: { actor: Actor; onBusy: (value:
   const visibleNotes = shownReports(notes, kindFilter, recipientFilter);
   const imageInput=useRef<HTMLInputElement>(null),fileInput=useRef<HTMLInputElement>(null),lock=useRef(false),request=useRef({id:"",fingerprint:""});
   const services=getNotificationServices();
+  // إسطبلي (D-130، P-070): الصندوق لمن له «إرسال الإشعارات والرد على البلاغات»، ومنهم موظف شُغّل له.
+  const inbox=can(actor,"messages");
   // مشاركة المرفقات نفسها تحتاج تطبيق الجوال؛ في المتصفح يُنسخ نص البلاغ وتُنزَّل المرفقات من البلاغ.
   const native=Capacitor.isNativePlatform();
   useEffect(()=>{
     setNotes([]);
-    if(actor.role!=="admin" || !actor.dataReady || !services)return;
+    if(!inbox || !actor.dataReady || !services)return;
     return onSnapshot(query(collection(services.db,...services.path("appFeedback")),orderBy("createdAt","desc"),limit(100)),snap=>{
       setNotes(snap.docs.map(d => {
         const note = {id:d.id, ...d.data()} as Note;
@@ -62,7 +65,7 @@ export function FeedbackPanel({ actor, onBusy }: { actor: Actor; onBusy: (value:
         return note;
       }).filter(n=>n.syncState!=="draft"));
     },()=>setError(t("unableToLoadReportsCheckYourConnection")));
-  },[actor.uid,actor.role,actor.dataReady,services?.db,services?.stableId]);
+  },[actor.uid,actor.role,inbox,actor.dataReady,services?.db,services?.stableId]);
   function select(list: FileList | null) {
     try { const next=[...files,...Array.from(list||[])]; fileValidation(next);setFiles(next);setError(""); }
     catch(e){setError(errorText(e));}
@@ -125,7 +128,7 @@ export function FeedbackPanel({ actor, onBusy }: { actor: Actor; onBusy: (value:
     }else{if(selected.length)throw new Error(t("downloadAttachmentsFromTheReportToShare"));await navigator.clipboard.writeText(value);}
     setNotice(native?t("selectedReportReadyToShare"):t("selectedReportCopiedForSharing"));setSharing("");
   });}
-  if (actor.role !== "admin" || actor.disabled || !actor.dataReady) return null;
+  if (!inbox || actor.disabled || !actor.dataReady) return null;
   return <div className="feedback-panel" dir={interfaceDirection}>
     {notice&&<p className="notice" role="status">{notice}</p>}
     {error&&<p className="notice error" role="alert">{error}</p>}
