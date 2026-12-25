@@ -164,7 +164,7 @@ test("30: انقطاع قصير يبقي الشاشة ونماذجها للحس�
     assert.equal(errorText(commandFailure(lost)), "الاتصال مقطوع أو ضعيف، ولم يتأكد إرسال العملية. تحقق من الإنترنت ثم أعد المحاولة.");
   const refused = Object.assign(new Error("المبلغ أكبر من المتبقي"), { code: "functions/failed-precondition" });
   assert.equal(commandFailure(refused), refused);
-  assert.match(app, /try \{ await settled\(\); return await send\(\); \} catch \(e\) \{ throw commandFailure\(e\); \}/);
+  assert.match(app, /try \{\s*await settled\(\);\s*const result = await send\(\);[\s\S]{0,160}return result;\s*\} catch \(e\) \{ throw commandFailure\(e\); \}/);
 });
 
 test("40: الخطأ يزول مع نموذجه، أو حين يبدأ العمل في نموذج آخر، ويبقى أثناء تصحيحه", () => {
