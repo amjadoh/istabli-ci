@@ -1,4 +1,4 @@
-import { Stitch } from "./look-sarj";
+import { Stitch, bigSize } from "./look-sarj";
 import { t } from "./i18n";
 import type {State} from "../functions/src/domain";
 import {horseAccount, ownerCharges} from "../functions/src/accounts";
@@ -53,7 +53,7 @@ export function OwnerDueCard({rows, onStatement, day = todayKey()}: {rows: Horse
   return <section className="card owner-due sj-patch" aria-label={t("remainingThroughMonthEnd")}><Stitch />
     <details>
       <summary>
-        <span className="spread"><b>{t("remainingThroughMonthEnd")}</b><strong>{rial(totals.total)}</strong></span>
+        <span className="spread"><b>{t("remainingThroughMonthEnd")}</b><strong className={bigSize(displayAmount(totals.total))}>{displayAmount(totals.total)}<small>{t("sar2")}</small></strong></span>
         {!totals.total && <span>{t("nothingDueThroughMonthEnd")}</span>}
         <MonthLines late={totals.late} due={totals.due} month={month} upcoming={totals.upcoming}/>
         <span className="owner-disclosure">{t("amountDetails")}</span>

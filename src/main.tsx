@@ -11,11 +11,13 @@ import "@fontsource/markazi-text/600.css";
 import "./style.css";
 import "./horse-card.css";
 import { applyTheme, readTheme } from "./theme";
+import { watchTextZoom } from "./text-zoom";
 applyTheme(readTheme());
 import { installFormMessages } from "./form-messages";
 import { watchKeyboard } from "./keyboard";
 import { Capacitor } from "@capacitor/core";
 installFormMessages(document);
+watchTextZoom();
 watchKeyboard(window);
 // إسطبلي (العطل 36): هوامش شريط الجوال السفلي لصفحات التطبيق المثبّت وحده (style.css)، والموقع كما هو.
 if (Capacitor.isNativePlatform()) document.documentElement.classList.add("native-app");

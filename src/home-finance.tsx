@@ -1,4 +1,4 @@
-import { Stitch } from "./look-sarj";
+import { Stitch, bigSize } from "./look-sarj";
 import { useAllow } from "./member-allow";
 import { language, direction as interfaceDirection } from "./i18n";
 // إسطبلي (الجولة ٢٥، قرار أمجد د٢): الصافي صفر بالهللة يُكتب «توازن» بلا مبلغ.
@@ -71,12 +71,12 @@ export function OwnerCollection({ state }: { state: State }) {
   const r = useMemo(() => ownerReceivablesToDate(state, day), [state, day]);
   const rate = r.rate ?? 0;
   return (
-    <section className="hf-card sj-patch" aria-label={t("ownerCollections")}><Stitch />
+    <section className="hf-card sj-bare" aria-label={t("ownerCollections")}>
       <h2>{t("ownerCollections")}</h2>
       <p className="hf-sub">{t("cumulativeThrough")} <bdi>{displayDate(day)}</bdi>{t("includingOverdueAmounts")}</p>
-      <div className="hf-ring">
+      <div className="sj-patch"><Stitch /><div className="hf-ring">
         <div className="sj-rate" role="img" aria-label={r.rate === null ? t("collectionRateUnavailable") : t("homefinanceText1", {value1: displayNumber(rate)})}>
-          <b className="hf-ring-text">{r.rate === null ? "—" : percent(rate)}</b>
+          <b className="hf-ring-text" dir="ltr">{r.rate === null ? "—" : percent(rate)}</b>
           <span className="hf-ring-label">{t("collectionRate")}</span>
           <span className="sj-meter"><i style={{ inlineSize: Math.min(100, Math.max(0, rate)) + "%" }} /></span>
         </div>
@@ -84,9 +84,9 @@ export function OwnerCollection({ state }: { state: State }) {
           <dt>{t("due")}</dt><dd><bdi>{amount(r.due)}</bdi></dd>
           <dt>{FINANCE.settled}</dt><dd className="pos"><bdi>{amount(r.collected)}</bdi></dd>
           {r.credit > 0 && <><dt>{FINANCE.credit}</dt><dd><bdi>{amount(r.credit)}</bdi></dd></>}
-          <dt>{t("outstanding2")}</dt><dd className={r.outstanding > 0 ? "neg" : ""}><bdi>{amount(r.outstanding)}</bdi></dd>
+          <dt>{t("outstanding2")}</dt><dd className={"sj-sum " + bigSize(amount(r.outstanding)) + (r.outstanding > 0 ? " neg" : "")}><bdi>{amount(r.outstanding)}</bdi></dd>
         </dl>
-      </div>
+      </div></div>
       <p className="hf-sub">{t("paymentsIncludeAny")} {language === "en" ? FINANCE.credit.toLowerCase() : FINANCE.credit} {t("appliedToAmountsThatFellDue")}</p>
       <div className="hf-tiles">
         <div><small>{t("overdue")}</small><b>{amount(r.outstanding-r.dueToday)}</b></div>

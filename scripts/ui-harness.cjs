@@ -91,9 +91,12 @@ async function launchBrowser({ view = "app" } = {}) {
 
 /** إسطبلي (الجولة السابعة): خط الجوال المكبّر كما يفعله WebView أندرويد: كل حجم خط محسوب يُضرب في العامل، والمقاسات بالبكسل كما هي. 1 يعيده. */
 async function textZoom(page, factor) {
-  await page.evaluate((factor) => {
-    const all = [...document.querySelectorAll("body *")].filter((el) => el.style);
+  await page.evaluate(async (factor) => {
+    const all = [...document.querySelectorAll("body *")].filter((el) => el.style && el.dataset.textProbe === undefined);
     for (const el of all) if (el.dataset.qaZoom) { el.style.removeProperty("font-size"); delete el.dataset.qaZoom; }
+    // إسطبلي (T-141): الجوال يكبّر عينة القياس مع كل النص، فيُحسب ‎--text-zoom‎ قبل أن تُقرأ الأحجام (src/text-zoom.ts).
+    const probe = document.querySelector("[data-text-probe]");
+    if (probe) { if (factor !== 1) { probe.style.setProperty("font-size", 20 * factor + "px"); } else probe.style.setProperty("font-size", "20px"); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30)))); }
     if (factor === 1) return;
     const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
     all.forEach((el, i) => { el.style.setProperty("font-size", sizes[i] * factor + "px", "important"); el.dataset.qaZoom = "1"; });

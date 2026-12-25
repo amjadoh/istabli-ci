@@ -1252,7 +1252,8 @@ async function constructionStrip(page, label, width) {
         // mark-*.webp. صار الرأس والتذييل علامة الموقع (site-mark) والتعريف الشعار الكامل (site-logo)، وكلها بمظهر الصفحة نفسه.
         // إسطبلي (الجولة ٣٠، طلب أمجد «في الويب الشعار مقصوص»): كان التوقع site-logo وsite-mark معًا؛ علامة الموقع (الحذوة يقطعها
         // خط تحت الحصان) حُذفت، فالرأس والتعريف والتذييل كلها الشعار الكامل بمظهر الصفحة نفسه.
-        assert.deepEqual([...new Set(marks)].sort(), [`/brand/site-logo-${expected}.webp`], `${label} ${name}: شعار المظهر`);
+        // إسطبلي (T-141): الرأس قهوة في المظهرين، فشعاره الداكن دائمًا.
+        assert.deepEqual([...new Set(marks)].sort(), [...new Set(["/brand/site-logo-dark.webp", `/brand/site-logo-${expected}.webp`])].sort(), `${label} ${name}: شعار المظهر`);
         // الشعار كامل في كل موضع: محمّل، بلا قص (object-fit: contain، بلا زوايا مستديرة ولا إطار ولا خلفية)، وبنسبته الطولية
         // (عرضه نحو ٠٫٧٩ من ارتفاعه)، وبارتفاع يُقرأ فيه الاسم: الرأس ٦٦ على الحاسب و٥٦ على الجوال، والتذييل ٩٦ و٨٤.
         const logos = await page.locator("img[data-brand]").evaluateAll((list) => list.map((img) => {

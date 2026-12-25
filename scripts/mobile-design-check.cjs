@@ -225,19 +225,10 @@ module.exports = async function checkMobileDesign(browser, base) {
       await page.locator(".task-list button").first().waitFor();
       await checkTaskWidths(page);
       const ratios = [];
-      ratios.push(await checkContrast(page.locator(".section-heading h1"), ink));
-      ratios.push(await checkContrast(page.locator(".bottom-nav button.active"), ink));
-      // إسطبلي (الجولة ٢٨، المراجعة): حد التبويب المختار بلون edge، وتباينه ٣:١ فأكثر على خلفية الشريط (مؤشر الحالة، WCAG 1.4.11).
-      const navEdge = await page.locator(".bottom-nav button.active").evaluate(el => {
-        const style = getComputedStyle(el);
-        return [style.borderTopColor, style.borderTopStyle, style.backgroundColor];
-      });
-      assert.deepEqual(navEdge.slice(0, 2), ["rgb(" + edge.slice(1).match(/../g).map(d => parseInt(d, 16)).join(", ") + ")", "solid"]);
-      {
-        const rgb = css => css.match(/\d+/g).slice(0, 3).map(Number);
-        const [a, b] = [luminance(rgb(navEdge[0])), luminance(rgb(navEdge[2]))].sort((x, y) => y - x);
-        assert.ok((a + 0.05) / (b + 0.05) >= 3, theme + " nav edge " + ((a + 0.05) / (b + 0.05)).toFixed(2));
-      }
+      ratios.push(await checkContrast(page.locator(".section-heading h1"), "#F4ECE3"));
+      ratios.push(await checkContrast(page.locator(".bottom-nav button.active"), "#D2A55A"));
+      // إسطبلي (T-141، سرج): التبويب المختار نحاسي وبخط أثقل بلا حد حوله.
+      assert.equal(await page.locator(".bottom-nav button.active span").first().evaluate(el => getComputedStyle(el).fontWeight), "600");
       // إسطبلي (قرار أمجد 2026-11-27): النص أبيض، لكن الحالة المالية تحتفظ بلونها: المتأخر والسالب أحمر، والمسدد والموجب أخضر.
       const tones = await page.evaluate(() => {
         const app = document.querySelector(".app"), out = {};
@@ -302,8 +293,9 @@ module.exports = async function checkMobileDesign(browser, base) {
       await homeSections.nth(1).getByRole("heading",{name:"خدمات اليوم",exact:true}).waitFor();
       await homeSections.nth(2).getByRole("heading",{name:/^خيلي · /}).waitFor();
       const action = due.getByRole("button",{name:"كشف الحساب والدفعات"});
-      ratios.push(await checkContrast(action, ink));
-      assert.equal(await action.evaluate(el => getComputedStyle(el).borderTopColor), rgbOf(edge));
+      // إسطبلي (T-141، سرج): زر الكشف في بطاقة الخياطة نحاسي بنص قهوة، كالنموذج المعتمد.
+      ratios.push(await checkContrast(action, "#2A1A10"));
+      assert.equal(await action.evaluate(el => getComputedStyle(el).borderTopColor), rgbOf("#D2A55A"));
       await due.getByText("تفصيل المبلغ").click();
       const paid = due.locator(".owner-breakdown").filter({hasText:"خيل مسدد"});
       // إسطبلي (الجولة ٢٥): الخيل الذي لا متبقي عليه يقول «لا متبقي»؛ «تم السداد» صار لما دفعه المالك فعلًا.
@@ -609,12 +601,9 @@ module.exports = async function checkMobileDesign(browser, base) {
           assert.match(card.month, /20\d\d/, `${theme} ${language} اسم الشهر فوق أرقام «${card.name}»`);
           assert.deepEqual(card.figures.filter(f => !f.amountOneLine || !f.inside).map(f => f.label), [], `${theme} ${language} مبلغ منكسر أو خارج البطاقة «${card.name}» عند ${width}`);
           assert.equal(card.statusSplit, false, `${theme} ${language} المبلغ وعملته في سطر الحالة «${card.name}» عند ${width}`);
-          if (width === 320) {
-            assert.equal(card.columns, 1, `${theme} ${language} عمود واحد عند 320 «${card.name}»`);
-            assert.deepEqual(card.figures.filter(f => !f.sameRow).map(f => f.label), [], `${theme} ${language} مبلغ وحده في سطر عند 320 «${card.name}»`);
-          } else if (card.figures.length > 1) {
-            assert.equal(card.columns, 2, `${theme} ${language} عمودان عند 390 «${card.name}»`);
-            assert.deepEqual(card.figures.filter(f => !f.below).map(f => f.label), [], `${theme} ${language} المبلغ تحت تسميته عند 390 «${card.name}»`);
+          if (card.figures.length > 1) {
+            assert.equal(card.columns, 2, `${theme} ${language} عمودان عند ${width} «${card.name}»`);
+            assert.deepEqual(card.figures.filter(f => !f.below).map(f => f.label), [], `${theme} ${language} المبلغ تحت تسميته عند ${width} «${card.name}»`);
           }
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${theme} ${language} قائمة الخيل بلا تمرير أفقي عند ${width}`);

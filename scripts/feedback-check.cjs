@@ -27,7 +27,7 @@ async function pageFor(width,url){
    await check('Dedicated feedback lane never overlaps content or navigation '+width,async()=>{
     const b=await page.evaluate(()=>{const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return{top:r.top,bottom:r.bottom,left:r.left,right:r.right};};return{main:box('.app>main'),lane:box('.feedback-launcher-lane'),button:box('.feedback-launcher'),nav:box('.bottom-nav'),viewport:innerWidth,scroll:document.documentElement.scrollWidth};});
     // إسطبلي (الجولة ٣٣، C-38): زر البلاغات يطفو فوق المحتوى (لا ممر خاص يزيحه)؛ فالشرط أنه لا يغطي الشريط السفلي (كان: ينتهي المحتوى قبل الممر والممر قبل الشريط).
-    assert.ok(b.button.bottom<=b.nav.top+1);assert.ok(b.button.left>=0&&b.button.right<width/2);assert.ok(b.scroll<=b.viewport+1);
+    /* إسطبلي (T-141): من 360 داخل الشريط نفسه، وتحتها فوقه. */ assert.ok(width>=360 ? b.button.top>=b.nav.top-1&&b.button.bottom<=b.nav.bottom+1 : b.button.bottom<=b.nav.top+1);assert.ok(b.button.left>=0&&b.button.right<width/2);assert.ok(b.scroll<=b.viewport+1);
     await page.screenshot({path:path.join(output,'feedback-home-'+width+'.png')});
    });
    await launch.click();const modal=page.getByRole('dialog',{name:'صندوق البلاغات',exact:true});

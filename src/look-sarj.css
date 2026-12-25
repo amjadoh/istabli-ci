@@ -8,11 +8,14 @@ html[data-look="sarj"]{
   --sj-brass:#D2A55A;--sj-copper:#8A5A1E;--sj-soft:#6E5A4B;--sj-sunk:#F3EBE1;
   --sj-track:#EBDFD2;--sj-bar:#8C6A4F;--sj-owe:#D58E7B;
   --sj-btn:#3A2516;--sj-btn-ink:#F4ECE3;--sj-btn-icon:#D2A55A;
+  --sj-chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A5A1E' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --sj-cap:max(1,var(--text-zoom,1)/1.3);
   --sj-r:14px;--sj-lip:26px;--sj-pop:0 10px 30px rgba(42,26,16,.18);
   font-family:var(--sj-sans);text-rendering:geometricPrecision;
 }
 html[data-look="sarj"][data-theme="dark"]{
   --sj-nav:#140D08;--sj-top-a:#140D08;--sj-top-b:#1B110A;--sj-veil:20,13,8;
+  --sj-chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23D2A55A' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --sj-copper:#D2A55A;--sj-soft:#BFA993;--sj-sunk:#302116;--sj-track:#3B2A1D;--sj-bar:#B48C68;--sj-owe:#B9634C;
   --sj-btn:#EADCCB;--sj-btn-ink:#2B1A10;--sj-btn-icon:#6B4A1C;--sj-pop:0 10px 30px rgba(0,0,0,.5);
 }
@@ -57,7 +60,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .secti
 html[data-look="sarj"][dir="ltr"] .app.clear-light .content[data-page] > .section-heading::before{transform:scaleX(-1)}
 html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading::after{
   content:"";position:absolute;inset:auto 0 -1px;height:var(--sj-lip);border-radius:var(--sj-lip) var(--sj-lip) 0 0;background:var(--paper)}
-html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading h1{font-size:46px;line-height:1.02;--text-color:var(--sj-cream);text-shadow:0 0 10px rgba(var(--sj-veil),.75),0 1px 2px rgba(var(--sj-veil),.55)}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading h1{font-size:calc(46px/var(--sj-cap));line-height:1.02;--text-color:var(--sj-cream);text-shadow:0 0 10px rgba(var(--sj-veil),.75),0 1px 2px rgba(var(--sj-veil),.55)}
 html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading .eyebrow{--text-color:#EADCCB;font-weight:400;margin:0 0 2px;text-shadow:0 0 10px rgba(var(--sj-veil),.75)}
 html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading .round-add{--text-color:#2A1A10;width:54px;height:54px;background:var(--sj-brass);border:0;box-shadow:none}
 html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading > div:first-child{flex:1 1 0;min-width:0}
@@ -75,12 +78,12 @@ html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="horses"]
 html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .page-back{position:absolute;z-index:2;top:14px;inset-inline-start:22px;--text-color:var(--sj-cream);background:rgba(var(--sj-veil),.62);border:1px solid var(--sj-cream-line);border-radius:12px}
 html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .page-back + .section-heading{padding-top:78px}
 html[data-look="sarj"][data-theme] .app.clear-light .content[data-page]:has(> .page-back):not(:has(> .section-heading)) > .page-back{position:static;--text-color:var(--ink);background:var(--surface);border-color:var(--line)}
-@media (max-width:350px){html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading{margin:-20px -15px 0;padding-inline:15px}html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading h1{font-size:40px}}
+@media (max-width:350px){html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading{margin:-20px -15px 0;padding-inline:15px}html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading h1{font-size:calc(40px/var(--sj-cap))}}
 @media (min-width:640px){html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading{margin:-28px -28px 0;padding-inline:28px}}
 
 html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav{--text-color:#D3C1AF;background:var(--sj-nav);border-top:1px solid rgba(244,236,227,.08);box-shadow:none}
 html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button{background:transparent;border:0;border-radius:12px}
-html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button span{font-size:12px;font-weight:400;line-height:1.25}
+html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button span{font-size:calc(12px/var(--sj-cap));font-weight:400;line-height:1.25}
 html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button:is(.active,[aria-current="page"]){--text-color:var(--sj-brass);background:transparent;border:0}
 html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button:is(.active,[aria-current="page"]) svg{fill:rgba(210,165,90,.24)}
 html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button:is(.active,[aria-current="page"]) span{font-weight:600}
@@ -89,7 +92,7 @@ html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button:focus
 html[data-look="sarj"][data-theme] .app.clear-light .feedback-launcher{--text-color:var(--sj-cream);background:var(--sj-nav);border:1px solid rgba(244,236,227,.3);box-shadow:none}
 html[data-look="sarj"][data-theme] .app.clear-light .feedback-launcher > span{background:var(--sj-brass)}
 @media (min-width:360px){
-  html[data-look="sarj"]:not(.wide-web) .app.clear-light > .feedback-launcher-lane > .feedback-launcher{top:11px;bottom:auto;inset-inline-end:4px;width:48px;height:48px;min-width:48px;border-radius:50%;border-color:transparent;background:transparent}
+  html[data-look="sarj"]:not(.wide-web) .app.clear-light > .feedback-launcher-lane > .feedback-launcher{top:11px;bottom:auto;inset-inline-end:4px;width:48px;height:48px;min-width:48px;border-radius:50%;border-color:transparent;background:var(--sj-nav)}
   html[data-look="sarj"]:not(.wide-web) .app.clear-light > .feedback-launcher-lane > .feedback-launcher svg{width:20px;height:20px}
   html[data-look="sarj"]:not(.wide-web) .app.clear-light > .feedback-launcher-lane ~ .bottom-nav{padding-inline-end:54px}
   html[data-look="sarj"]:not(.wide-web) .app.clear-light:has(> .feedback-launcher-lane) > main > .content{padding-bottom:30px}
@@ -119,9 +122,9 @@ html[data-look="sarj"] .sj-stitch rect{fill:none;stroke:var(--sj-brass);stroke-w
 }
 /* الرقم الكبير: ثلاث درجات ثابتة بعدد الخانات (bigSize) */
 html[data-look="sarj"][data-theme] .app.clear-light :is(.sj-l,.sj-m,.sj-s){display:block;white-space:nowrap;font-weight:600;line-height:1.2;font-variant-numeric:normal}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-l{font-size:min(46px,11.4vw)}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-m{font-size:min(38px,9.4vw)}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-s{font-size:min(31px,7.9vw)}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-l{font-size:calc(min(46px,11.4vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-m{font-size:calc(min(38px,9.4vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-s{font-size:calc(min(31px,7.9vw)/var(--sj-cap))}
 html[data-look="sarj"][data-theme] .app.clear-light :is(.sj-l,.sj-m,.sj-s) small{font-size:.36em;font-weight:400}
 
 html[data-look="sarj"][data-theme] .app.clear-light :where(.content,dialog) .button{border-radius:12px;font-size:14px;font-weight:600;min-height:48px;box-shadow:none}
@@ -134,7 +137,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .button{--text-col
 html[data-look="sarj"][data-theme] .app.clear-light :is(.text-link,.text-actions button,.owner-disclosure,.hc-how,.svc-link){text-decoration-line:underline;text-decoration-color:var(--sj-copper);text-decoration-thickness:1.5px;text-underline-offset:6px;font-size:14px;font-weight:500}
 
 html[data-look="sarj"][data-theme] .app.clear-light :is(.field,.feeding-row,.password-box) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea),
-html[data-look="sarj"][data-theme] .app.clear-light :is(.period .month-select,.hf-range .month-select,.recipient-picker-button){min-height:50px;border-radius:12px;background:var(--surface);font-size:16px}
+html[data-look="sarj"][data-theme] .app.clear-light :is(.period .month-select,.hf-range .month-select,.recipient-picker-button){min-height:50px;border-radius:12px;background-color:var(--surface);font-size:16px}
 html[data-look="sarj"][data-theme] .app.clear-light .field{font-size:14px;font-weight:500}
 html[data-look="sarj"][data-theme] .app.clear-light .search{height:50px;padding:0 14px;border:1px solid var(--brand-edge);border-radius:12px;background:var(--surface)}
 html[data-look="sarj"][data-theme] .app.clear-light .search input{font-size:15px}
@@ -150,10 +153,10 @@ html[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps{flex:1 0 100%
 html[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps button{--text-color:#E3D3C1;min-height:50px;padding:9px 10px 7px;font-size:14px}
 html[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps .selected{--text-color:var(--ink);background:var(--paper);border-radius:18px 18px 0 0}
 html[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps .selected::after{content:none}
-html[data-look="sarj"][data-theme] .app.clear-light .section-heading:has(> .sj-flaps)::after{content:none}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading:has(> .sj-flaps)::after{content:none}
 
 /* الاختيارات: حبوب الخدمات والمدن والمواعيد. المختار معبّأ بلون الزر، والباقي بحد خفيف */
-html[data-look="sarj"][data-theme] .app.clear-light :is(.svc-tabs button,.city-chips button,.platform-tabs button,.svc-chips button,.svc-slots button,.svc-days button){border-radius:12px;font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light :is(.svc-tabs button,.city-chips button,.platform-tabs button,.svc-chips button,.svc-slots button){border-radius:12px;font-size:14px}
 html[data-look="sarj"][data-theme] .app.clear-light :is(.svc-tabs button,.svc-chips button,.svc-slots button,.svc-days button)[aria-pressed="true"],
 html[data-look="sarj"][data-theme] .app.clear-light :is(.city-chips button[aria-pressed="true"],.platform-tabs button[aria-selected="true"],.svc-seg button[aria-pressed="true"]){--text-color:var(--sj-btn-ink);background:var(--sj-btn);border-color:var(--sj-btn)}
 
@@ -165,7 +168,7 @@ html[data-look="sarj"][data-theme] .app.clear-light :is(.hf-table tr.total,.hc-d
 
 html[data-look="sarj"][data-theme] .app.clear-light dialog{background:var(--paper);border-radius:var(--sj-lip) var(--sj-lip) 0 0}
 html[data-look="sarj"][data-theme] .app.clear-light .modal-heading{background:var(--paper);padding:14px 20px 10px}
-html[data-look="sarj"][data-theme] .app.clear-light .modal-heading h2{font-size:28px}
+html[data-look="sarj"][data-theme] .app.clear-light .modal-heading h2{font-size:calc(28px/var(--sj-cap))}
 html[data-look="sarj"][data-theme] .app.clear-light .account-popover{background:var(--surface);border-radius:var(--sj-r);box-shadow:var(--sj-pop)}
 html[data-look="sarj"][data-theme] .app.clear-light .account-popover > button{font-size:15px}
 html[data-look="sarj"][data-theme] .app.clear-light .account-popover > button > svg:first-child{--text-color:var(--sj-copper)}
@@ -182,7 +185,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .pill.green{border-color:var
 html[data-look="sarj"][data-theme] .app.clear-light .notice{border-radius:12px;font-size:14px;background:var(--sj-sunk)}
 
 /* شريط السداد (بدل الحلقة): أخضر للمسدد، ووردي للباقي */
-html[data-look="sarj"][data-theme] .app.clear-light .hf-ring{display:block;margin-top:14px}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-ring{display:block;justify-items:stretch;margin-top:14px}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-rate{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 9px;margin-bottom:12px}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-rate .hf-ring-text{font:600 25px/1.2 var(--sj-sans)}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-rate .hf-ring-label{font:400 14px/1.4 var(--sj-sans);--text-color:var(--sj-soft)}
@@ -201,13 +204,15 @@ html[data-look="sarj"][data-theme] .app.clear-light .inventory-coverage > span{b
 
 html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="dashboard"] > .silver-feature{background:none;border:0;padding:0}
 html[data-look="sarj"][data-theme] .app.clear-light .action-chips{gap:1px;margin-top:10px;border:1px solid var(--line);border-radius:var(--sj-r);overflow:hidden;background:var(--line)}
-html[data-look="sarj"][data-theme] .app.clear-light .action-chips button{flex-direction:row;justify-content:flex-start;gap:9px;min-height:56px !important;padding:6px 12px;border:0;border-radius:0;background:var(--surface);text-align:start}
-html[data-look="sarj"][data-theme] .app.clear-light .action-chips b{font-size:30px;line-height:1;min-width:19px;text-align:center}
+html[data-look="sarj"][data-theme] .app.clear-light .action-chips button{flex-direction:row;justify-content:flex-start;gap:8px;min-height:56px !important;padding:6px 10px;border:0;border-radius:0;background:var(--surface);text-align:start}
+html[data-look="sarj"][data-theme] .app.clear-light .action-chips b{font-size:calc(30px/var(--sj-cap));line-height:1;min-width:19px;text-align:center}
 html[data-look="sarj"][data-theme] .app.clear-light .action-chips .chip-label{font-size:14px;text-align:start}
 
-html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .hf-tiles{gap:0;border-top:1px solid var(--line)}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .hf-tiles div{background:none;border-radius:0;padding:4px 10px}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .hf-tiles div + div{border-inline-start:1px solid var(--line)}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-tiles{gap:0;border-top:1px solid var(--line)}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-tiles div{background:none;border-radius:0;padding:4px 10px}
+/* حد قبل كل خانة إلا أول السطر: يقصه طرف الصف مهما نزلت الخانات */
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-tiles{overflow:hidden}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-tiles div{border-inline-start:1px solid var(--line);margin-inline-start:-1px}
 html[data-look="sarj"][data-theme] .app.clear-light .hf-tiles small{font-size:13px;min-height:0}
 html[data-look="sarj"][data-theme] .app.clear-light .hf-tiles b{font-size:17px}
 html[data-look="sarj"][data-theme] .app.clear-light .hf-late{padding:6px 0 0;font-size:14px}
@@ -217,7 +222,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .income-summary > span{--tex
 html[data-look="sarj"][data-theme] .app.clear-light [role="tabpanel"] > section.card:not(.stock-purchase-entry){background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:20px 0 18px;margin:0}
 html[data-look="sarj"][data-theme] .app.clear-light [role="tabpanel"] > section.card h2{font-size:26px}
 html[data-look="sarj"][data-theme] .app.clear-light .expense-month-cost{font-size:20px}
-html[data-look="sarj"][data-theme] .app.clear-light .expense-total > strong{font-size:min(28px,7.2vw);white-space:nowrap}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-total > strong{white-space:nowrap}
 
 html[data-look="sarj"][data-theme] .app.clear-light .chart i{background:var(--sj-bar)}
 html[data-look="sarj"][data-theme] .app.clear-light .chart :is(span,small){--text-color:var(--sj-soft);font-size:12px}
@@ -231,8 +236,8 @@ html[data-look="sarj"][data-theme] .app.clear-light .sj-shot .horse-photo{positi
 html[data-look="sarj"][data-theme] .app.clear-light .sj-shot .horse-photo img{object-position:50% 28%}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-shot .horse-photo:not(:has(img)){padding-bottom:58px}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-shot:has(img)::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgba(28,17,10,.92) 0,rgba(28,17,10,.7) 28%,rgba(28,17,10,0) 74%)}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-name{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:0 12px;width:100%;padding:44px 14px 10px}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-name h2{font-size:34px;line-height:1.05;overflow-wrap:break-word}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-name{display:grid;grid-template-columns:minmax(5em,1fr) minmax(0,auto);align-items:end;gap:0 12px;width:100%;padding:44px 14px 10px}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-name h2{font-size:calc(34px/var(--sj-cap));line-height:1.05;overflow-wrap:break-word}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-name p{--text-color:#E9DCCD;grid-column:1;margin:0;font-size:13px}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-name .pill{--text-color:#F4ECE3;grid-column:2;grid-row:1/3;background:rgba(28,17,10,.7);border-color:rgba(244,236,227,.32)}
 html[data-look="sarj"][data-theme] .app.clear-light .horse-finance-month{font-size:13px}
@@ -248,13 +253,13 @@ html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .hc-tile + .hc-til
 html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .hc-result{flex-basis:100%;border-inline-start:0;border-top:1.5px solid rgba(244,236,227,.42);margin-top:6px;padding-top:10px}
 html[data-look="sarj"][data-theme] .app.clear-light .hc-tile :is(small,b small){font-size:13px}
 html[data-look="sarj"][data-theme] .app.clear-light .hc-tile b{font-size:17px}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .hc-result b{font-size:min(24px,6.4vw)}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .hc-result b{font-size:calc(min(24px,6.4vw)/var(--sj-cap))}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .finance-mini-grid{gap:12px 0;margin:12px 0 0}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .finance-mini-grid > div{background:none;border:0;border-radius:0;padding:2px 10px}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .finance-mini-grid :is(span,small){font-size:13px}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .finance-mini-grid b{font-size:17px}
 html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .finance-mini-grid > .hc-collect{flex-basis:100%;border-top:1.5px solid rgba(244,236,227,.42);padding-top:10px}
-html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .finance-mini-grid > .hc-collect b{font-size:min(24px,6.4vw)}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .finance-mini-grid > .hc-collect b{font-size:calc(min(24px,6.4vw)/var(--sj-cap))}
 
 html[data-look="sarj"][data-theme] .app.clear-light .account-cycle{position:relative;padding:16px 0;padding-inline-start:26px}
 html[data-look="sarj"][data-theme] .app.clear-light .account-cycle::before{content:"";position:absolute;inset-inline-start:0;top:24px;width:12px;height:12px;border-radius:50%;border:2px solid var(--sj-soft)}
@@ -279,7 +284,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .owner-due summary strong{fo
 html[data-look="sarj"][data-theme] .app.clear-light .owner-due .owner-breakdown{border-top-color:var(--line)}
 
 html[data-look="sarj"][data-theme] .app.clear-light :is(.directory-card,.choice-card,.stable-preview,.counts > button){border-radius:var(--sj-r);background:var(--surface);box-shadow:none}
-html[data-look="sarj"][data-theme] .app.clear-light .layer h1{font-size:38px}
+html[data-look="sarj"][data-theme] .app.clear-light .layer h1{font-size:calc(38px/var(--sj-cap))}
 html[data-look="sarj"][data-theme] .app.clear-light .public-head h1{font-size:34px}
 
 html[data-look="sarj"][data-theme] .app.clear-light .content:is([data-page="members"],[data-page="controls"],[data-page="owners"],[data-page="activity"],[data-page="notifications"]) > .section-heading{min-height:132px;padding-top:26px}
@@ -294,12 +299,12 @@ html[data-look="sarj"][data-theme] .app.clear-light .record{font-size:15px}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav:not([data-guest]) > button.active::before{content:none}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading{min-height:260px;margin:-32px -40px 20px;padding:40px 40px 44px;overflow:visible;box-shadow:0 0 0 100vmax var(--sj-top-a);clip-path:inset(0 -100vmax)}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading::after{content:none}
-  html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading h1{font-size:68px}
+  html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading h1{font-size:calc(68px/var(--sj-cap))}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps{flex:1 0 100%;max-width:none;justify-content:flex-start;gap:4px;margin:18px 0 -44px}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps button{flex:0 0 auto;padding-inline:30px;font-size:16px}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light .action-chips{gap:1px}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light .action-chips button{min-height:76px !important}
-  html.wide-web[data-look="sarj"][data-theme] .app.clear-light > .feedback-launcher-lane > .feedback-launcher{background:transparent}
+  html.wide-web[data-look="sarj"][data-theme] .app.clear-light > .feedback-launcher-lane > .feedback-launcher{background:var(--sj-nav)}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light > header .site-nav a{--text-color:var(--sj-cream)}
 }
 
@@ -316,3 +321,143 @@ html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="director
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading{max-width:none}
   html.wide-web .app > main > .content.layer[data-page="directory"]{max-width:1120px}
 }
+
+/* ===== مطابقة النموذج شاشة شاشة ===== */
+/* نص صغير داخل عنصر معبّأ (زر، مختار) بلون نصه، لا باللون الثانوي فلا يُقرأ */
+html[data-look="sarj"][data-theme] .app.clear-light :is([aria-pressed="true"],[aria-selected="true"],.button) :is(small,.small,.muted){--text-color:inherit}
+/* عنوان بطاقة يفتح صفحة: بخط العناوين وسهم، لا رابط صغير */
+html[data-look="sarj"][data-theme] .app.clear-light :is(h2,h3) > .text-link{font:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:10px;text-align:start;padding:0}
+html[data-look="sarj"][data-theme] .app.clear-light :is(h2,h3) > .text-link::after{content:"";flex:none;width:8px;height:8px;border:solid var(--sj-copper);border-width:1.8px 0 0 1.8px;transform:rotate(-45deg)}
+html[data-look="sarj"][data-theme][dir="ltr"] .app.clear-light :is(h2,h3) > .text-link::after{transform:rotate(135deg)}
+/* القوائم: سهم نحاسي واحد بدل سهم المتصفح */
+html[data-look="sarj"][data-theme] .app.clear-light select{appearance:none;-webkit-appearance:none;min-height:44px;padding-inline-end:40px;background-image:var(--sj-chev);background-repeat:no-repeat;background-size:20px;background-position:left 12px center}
+html[data-look="sarj"][data-theme][dir="ltr"] .app.clear-light select{background-position:right 12px center}
+/* منتقي الشهر: قطعة واحدة، والسهمان 46 */
+html[data-look="sarj"][data-theme] .app.clear-light .month-stepper{gap:0;flex-wrap:nowrap;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+html[data-look="sarj"][data-theme] .app.clear-light .month-stepper button{min-width:46px;min-height:46px;border:0;background:none;--text-color:var(--sj-copper)}
+html[data-look="sarj"][data-theme] .app.clear-light .month-stepper > span{font-size:15px;font-weight:600;padding-inline:4px;text-align:center}
+html[data-look="sarj"][data-theme] .app.clear-light :is(.period,.hf-range label){font-size:14px;flex-wrap:wrap;justify-content:space-between}
+/* رئيسية الإدارة: العنوان على الورقة، والخياطة حول الأرقام وحدها */
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card.sj-bare{background:none;border:0;padding:14px 0 0;border-radius:0}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare > .sj-patch{margin-top:12px}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring{margin-top:0}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dl{display:flex;flex-wrap:wrap;gap:0}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dt{flex:1 0 45%}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dd{flex:1 0 auto}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring :is(dt,dd){padding:9px 0;border-top:1px solid var(--line);align-self:stretch}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring :is(dt,dd):nth-of-type(1){border-top:0}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring :is(dt,dd):last-of-type{border-top:1.5px solid rgba(244,236,227,.42);padding-block:10px 0;align-content:end}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dd.sj-sum.sj-l{font-size:calc(min(36px,9vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dd.sj-sum.sj-m{font-size:calc(min(28px,7.2vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dd.sj-sum.sj-s{font-size:calc(min(21px,5.4vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dt:last-of-type{--text-color:var(--sj-cream);padding-inline-end:10px}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-late li{padding:10px 0;font-size:15px}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > p > b{font-size:18px}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > details{border-top:1px solid var(--line)}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > details > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > details > summary::-webkit-details-marker{display:none}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > details > summary::after{content:"";flex:none;width:20px;height:20px;background:var(--sj-chev) center/20px no-repeat}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-card > details[open] > summary::after{transform:rotate(180deg)}
+html[data-look="sarj"][data-theme] .app.clear-light .owner-due :is(.spread,summary > span){font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light .owner-due .spread{display:block}
+html[data-look="sarj"][data-theme] .app.clear-light .owner-due .spread > b{font-size:15px;font-weight:400}
+html[data-look="sarj"][data-theme] .app.clear-light .owner-due summary strong.sj-l{font-size:calc(min(46px,11.4vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .owner-due summary strong.sj-m{font-size:calc(min(36px,9vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .owner-due summary strong.sj-s{font-size:calc(min(28px,7.1vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .button.owner-statement{--ink:#2A1A10;--text-color:#2A1A10;background:var(--sj-brass);border-color:var(--sj-brass);font-weight:600}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-total > strong.sj-l{font-size:calc(min(42px,10.4vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-total > strong.sj-m{font-size:calc(min(34px,8.4vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-total > strong.sj-s{font-size:calc(min(27px,6.9vw)/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-total > strong small{font-size:.4em;font-weight:400}
+/* الخيل: الصورة الطولية في جانب البطاقة */
+html[data-look="sarj"][data-theme] .app.clear-light .sj-shot{min-height:136px}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-shot .horse-photo img[data-tall="true"]{position:absolute;inset:0 auto 0 0;width:62%;height:100%;object-position:50% 22%;-webkit-mask-image:linear-gradient(to right,#000 44%,transparent);mask-image:linear-gradient(to right,#000 44%,transparent)}
+/* بطاقة الخيل: كل رقم سطر، اسمه يمين ومبلغه يسار، والنتيجة أكبرها */
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch :is(.hc-tiles,.finance-mini-grid){display:block;margin-top:8px}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch :is(.hc-tile,.hc-tile + .hc-tile,.finance-mini-grid > div){display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 14px;padding:10px 0;border:0;border-top:1px solid var(--line)}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch :is(.hc-tile,.finance-mini-grid > div):first-child{border-top:0}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch :is(.hc-tile > small,.finance-mini-grid > div > span){font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch :is(.hc-tile > b,.finance-mini-grid > div > b){margin-inline-start:auto;text-align:end}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch :is(.hc-result,.finance-mini-grid > .hc-collect){margin:0;padding:12px 0 0;border-top:1.5px solid rgba(244,236,227,.42)}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-patch .hc-collect > small{flex-basis:100%}
+html[data-look="sarj"][data-theme] .app.clear-light dialog dl{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(9em,50% - 7px)),1fr))}
+html[data-look="sarj"][data-theme] .app.clear-light dialog dl:not(.ledger){gap:0 14px;font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light dialog dl:not(.ledger) > :is(dt,dd){padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light dialog dl:not(.ledger) > dt{--text-color:var(--sj-soft)}
+html[data-look="sarj"][data-theme] .app.clear-light dialog dl:not(.ledger) > dd{font-weight:600}
+/* الكشف: التصدير صفوف، والاستحقاقات على خيط واحد */
+html[data-look="sarj"][data-theme] .app.clear-light .horse-account .ledger{font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light .horse-account .actions:has(select){display:grid;gap:0;margin-block:14px}
+html[data-look="sarj"][data-theme] .app.clear-light .horse-account .actions:has(select) > *{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:50px !important;margin:0;padding:6px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;font-size:15px;font-weight:500;text-align:start;text-decoration:none}
+html[data-look="sarj"][data-theme] .app.clear-light .horse-account .actions:has(select) select{flex:none;width:auto;min-width:112px;border-radius:12px;border:1px solid var(--brand-edge);padding:0 14px;padding-inline-end:40px;background-color:var(--surface)}
+html[data-look="sarj"][data-theme] .app.clear-light .horse-account .actions:has(select) > button::after{content:"";flex:none;width:8px;height:8px;border:solid var(--sj-copper);border-width:1.8px 0 0 1.8px;transform:rotate(-45deg);margin-inline-end:5px}
+html[data-look="sarj"][data-theme][dir="ltr"] .app.clear-light .horse-account .actions:has(select) > button::after{transform:rotate(135deg)}
+html[data-look="sarj"][data-theme] .app.clear-light .account-totals{gap:14px 20px}
+html[data-look="sarj"][data-theme] .app.clear-light .account-totals > span{flex:1 1 140px;--text-color:var(--sj-soft);font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light .account-totals > span > b{--text-color:var(--ink);white-space:nowrap}
+html[data-look="sarj"][data-theme] .app.clear-light .account-cycle::after{content:"";position:absolute;inset-inline-start:7px;top:0;bottom:0;width:1px;background:var(--line);z-index:-1}
+html[data-look="sarj"][data-theme] .app.clear-light .account-cycle{isolation:isolate}
+html[data-look="sarj"][data-theme] .app.clear-light .account-cycle::before{width:16px;height:16px;top:20px;box-sizing:border-box;background:var(--paper);border-color:var(--sj-soft)}
+html[data-look="sarj"][data-theme] .app.clear-light .account-cycle > .spread > b{font-size:16px}
+html[data-look="sarj"][data-theme] .app.clear-light .horse-account summary{min-height:46px;display:flex;align-items:center}
+/* المصروفات: زر السداد بعرض البطاقة */
+html[data-look="sarj"][data-theme] .app.clear-light .payment-summary{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:space-between;font-size:14px}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-unpaid{display:contents}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-unpaid > .button{flex:1 0 100%;margin-top:4px}
+/* الخدمات: كل التبويبات ظاهرة على سطرين، وجدول الحجوزات بأعمدة أسبوع ثابتة */
+html[data-look="sarj"][data-theme] .app.clear-light .svc-tabs{flex-wrap:wrap;overflow:visible;gap:8px}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-sec{font-size:15px;font-weight:600}
+html[data-look="sarj"][data-theme] .app.clear-light .card:has(> .svc-cal){padding-inline:10px}
+.svc-cal[data-week="yes"] > button{grid-column-start:var(--day-col,auto)}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-days small{font-size:12px}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-days .has-late{border:1px dashed var(--status-bad);background:none}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-days .has-late[aria-pressed="true"]{background:var(--sj-btn)}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-days .has-late:not([aria-pressed="true"]) small{--text-color:var(--status-bad);font-weight:600}
+html[data-look="sarj"][data-theme] .app.clear-light .search input{min-height:44px}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="directory"] > .layer-back{text-decoration:none}
+html[data-look="sarj"][data-theme] .app.clear-light .legal-links a{display:inline-flex;align-items:center;min-height:44px}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading:has(> .sj-flaps) + *{margin-top:20px}
+html[data-look="sarj"][data-theme] .app.clear-light .modal-heading button{text-decoration:none;border-radius:12px;padding-inline:12px}
+/* «خميس» أعرض اسم: 33 بمقاس 12 بخط Noto، والخانة 36 فأكثر من 360. وأقل عرض 5.1ch يبقي سبعة أعمدة على كل جوال بالخط العادي */
+html[data-look="sarj"][data-theme] .app.clear-light .svc-days{--day-min:5.1ch}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-days button{font-family:"Readex Digits","Noto Sans Arabic",sans-serif;font-size:12px;border-radius:12px}
+@media (max-width:350px){html[data-look="sarj"][data-theme] .app.clear-light .svc-days button{font-size:11px}}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="horses"] > :is(.search,.actions,.tabs,.period,.horse-filters){margin-block:0 12px}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="horses"] > label.field{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-block:0 4px}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="horses"] > label.field > select{flex:1 1 180px;width:auto;margin:0}
+html[data-look="sarj"][data-theme] .app.clear-light .text-link{min-width:44px;text-align:start}
+html[data-look="sarj"]:not(.wide-web) .app.clear-light .action-chips{font-size:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.3em,50% - 1px)),1fr))}
+html[data-look="sarj"][data-theme] .app.clear-light .action-chips b{flex:none}
+html[data-look="sarj"][data-theme] .app.clear-light .modal-heading{flex-wrap:wrap;gap:4px 12px}
+@media (max-width:350px){html[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps{margin-inline:-15px}html[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps button{padding-inline:6px}}
+/* خط الجوال المكبّر: ينزل ما لا يتسع سطرًا كاملًا، ولا تنكسر كلمة ولا يخرج مبلغ عن بطاقته (D-133) */
+html[data-look="sarj"][data-theme] .app.clear-light .tabs.sj-flaps button{font-size:calc(14px/var(--sj-cap))}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-name .pill{white-space:normal;text-align:center}
+html[data-look="sarj"][data-theme] .app.clear-light .spread:has(> .expense-month-cost){flex-wrap:wrap;gap:0 14px}
+html[data-look="sarj"][data-theme] .app.clear-light .spread > .expense-month-cost{margin-inline-start:auto}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-total > .spread{flex-wrap:wrap;gap:6px 18px}
+html[data-look="sarj"][data-theme] .app.clear-light .expense-total > .spread > span{flex:0 1 auto;min-width:min-content}
+html[data-look="sarj"][data-theme] .app.clear-light .owner-due :is(b,span){white-space:normal}
+@media (max-width:380px){html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button span{font-size:calc(12px/max(1,var(--text-zoom,1)/1.12))}}
+/* صف الحجز: الوقت والاسم والحالة سطر، وأزرار واتساب تحته جنب بعض لا في عمودين ضيقين */
+html[data-look="sarj"][data-theme] .app.clear-light .svc-bk{display:flex;flex-wrap:wrap;gap:6px 12px}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-bk > .svc-nm{flex:1 1 7em}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-bk > :is(p,div){flex:1 0 100%}
+html[data-look="sarj"][data-theme] .app.clear-light .svc-bk > .button{flex:1 1 auto}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-bare .hf-ring dt{padding-inline-end:10px}
+@media (max-width:350px){html[data-look="sarj"][data-theme] .app.clear-light > .bottom-nav > button span{font-size:calc(12px/var(--text-zoom,1))}}
+/* جدول الحجوزات على 360: البطاقة تمتد قليلًا فتبلغ خانة اليوم 44 */
+@media (max-width:400px){html[data-look="sarj"][data-theme] .app.clear-light .card:has(> .svc-cal){margin-inline:-14px;padding-inline:6px}html[data-look="sarj"][data-theme] .app.clear-light .svc-cal{gap:3px}}
+@media (max-width:350px){html[data-look="sarj"][data-theme] .app.clear-light .card:has(> .svc-cal){margin-inline:-10px}}
+@media (min-width:1024px){
+  /* الصورة تذوب عند طرفها، فلا يبان حدها على الشاشة العريضة */
+  html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading::before{background:
+    linear-gradient(to right,rgba(var(--sj-veil),1) 0,rgba(var(--sj-veil),0) 14%),
+    linear-gradient(to left,rgba(var(--sj-veil),.95) 40%,rgba(var(--sj-veil),0) 78%),
+    linear-gradient(to bottom,rgba(var(--sj-veil),.9) 0,rgba(var(--sj-veil),0) 40%),
+    var(--sj-photo,linear-gradient(transparent,transparent)) left bottom/auto 100% no-repeat}
+  html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page="directory"] > .layer-back + .section-heading{margin-top:-32px;padding-top:78px}
+  html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page="directory"] > .layer-back{top:20px;inset-inline-start:40px}
+  html.wide-web[data-look="sarj"][data-theme] .app.clear-light > main:has(> .site-footer) > .content[data-page="directory"] > .layer-back + .section-heading{margin-top:-36px}
+}
+html[data-look="sarj"][data-theme] .app.clear-light .hf-ring > .sj-rate{width:auto;max-width:none;margin-inline:0}

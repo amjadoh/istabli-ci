@@ -2258,6 +2258,7 @@ export const en = {
   "cancelVisitorPayment": "Cancel visitor payment",
   "visitorPayment": "Visitor payment",
   "recordAttendance": "Record attendance",
+  "attendanceMissing": "Confirmed booking without recorded attendance",
   "rescheduleBooking": "Reschedule booking",
   "cancelBooking2": "Cancel booking",
   "reviewBooking": "Review booking",

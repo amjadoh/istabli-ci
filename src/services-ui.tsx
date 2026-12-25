@@ -22,7 +22,8 @@ import { DecimalInput } from "./decimal-input";
 import {scheduleLabel,BOOKING_STATUS,DAY_NAMES,DAY_SHORT,DURATION_LABELS,SERVICE_UNITS,chargeLabel,zeroChargeNote,timeLeftText,unitLabel,unitText,priceText,policyDisplay} from "./service-copy";
 import {ServiceDayPanel} from "./service-day";
 import { bookingMessage, bookingPhone, whatsappShareUrl } from "./whatsapp-messages";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { weekColumns } from "./week-columns";
 import { offerVersion, staff, type Actor, type Row, type State } from "../functions/src/domain";
 import { staffServiceCancelProblem } from "../functions/src/staff-rules";
 import { afterClosing, inClosedMonth, openFromProblem } from "../functions/src/periods";
@@ -707,11 +708,11 @@ export function ManagerBookings({ state, act, stableName, role }: { stableName: 
       </>}
       <div className="svc-sec"><span>{message("bookingSchedule")}</span></div>
       <section className="card">
-        <div className="svc-days">{days.map((d, i) => { const { count, late } = bookingDay(bookings, d, today); return (
+        <div className="svc-days svc-cal" ref={weekColumns}>{days.map((d, i) => { const { count, late } = bookingDay(bookings, d, today); return (
           <Fragment key={d}>
             {(i === 0 || d.endsWith("-01")) && <span className="svc-month">{displayMonthName(d.slice(0, 7))}</span>}
-            <button type="button" className={[d === today && "is-today", late && "has-late"].filter(Boolean).join(" ") || undefined} aria-current={d === today ? "date" : undefined}
-              aria-pressed={d === day} onClick={() => setDay(d)}>{DAY_SHORT[weekday(d)]}<b>{Number(d.slice(8))}</b>{count > 0 && <small>{count}</small>}</button>
+            <button type="button" style={i === 0 || d.endsWith("-01") ? { "--day-col": weekday(d) + 1 } as CSSProperties : undefined} className={[d === today && "is-today", late && "has-late"].filter(Boolean).join(" ") || undefined} aria-current={d === today ? "date" : undefined}
+              aria-pressed={d === day} onClick={() => setDay(d)}>{DAY_SHORT[weekday(d)]}<b>{Number(d.slice(8))}</b>{count > 0 && <small>{count}{late && <><span aria-hidden="true">!</span><span className="visually-hidden"> {message("attendanceMissing")}</span></>}</small>}</button>
           </Fragment>); })}</div>
         {!services.length && <p className="muted svc-empty">{message("addABookableServiceFromTheServices")}</p>}
         {services.map((s) => {

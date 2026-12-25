@@ -55,7 +55,7 @@ fs.mkdirSync(output, { recursive: true });
         assert.equal(tile.children, 2, where);
         assert.ok(tile.inside && !tile.overflow, where);
         assert.equal(tile.wrap, "normal", where);
-        assert.equal(tile.align, "center", where);
+        assert.equal(tile.align, "start", where);
         assert.ok(tile.lineHeight <= 1.3, where + " line-height " + tile.lineHeight);
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

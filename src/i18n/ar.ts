@@ -2257,6 +2257,7 @@ export const ar = {
   "cancelVisitorPayment": "إلغاء دفعة زائر",
   "visitorPayment": "دفعة من زائر",
   "recordAttendance": "تسجيل حضور حجز",
+  "attendanceMissing": "حجز مؤكد لم يُسجَّل حضوره",
   "rescheduleBooking": "تغيير موعد حجز",
   "cancelBooking2": "إلغاء حجز",
   "reviewBooking": "مراجعة حجز",

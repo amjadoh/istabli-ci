@@ -10,4 +10,6 @@ import "@fontsource/markazi-text/600.css";
 import "../../src/style.css";
 import "../../src/horse-card.css";
 import App from "../../src/App";
+import { watchTextZoom } from "../../src/text-zoom";
+watchTextZoom();
 createRoot(document.getElementById("root")!).render(<App />);
