@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- إسطبلي (الجولة ٢٨): اسم التطبيق بالإنجليزية «Stably» (قرار أمجد ١ ديسمبر). العربي «إسطبلي» في values. -->
+    <string name="app_name">Stably</string>
+    <string name="title_activity_main">Stably</string>
+</resources>
