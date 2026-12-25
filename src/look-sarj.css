@@ -733,3 +733,4 @@ html[data-look="sarj"][data-theme] .app.clear-light .follow-up-amounts dd{margin
 html[data-look="sarj"]:not(.wide-web) .app.clear-light > .bottom-nav > button{padding-inline:2px}
 /* «الدفعات المستلمة» عنوان أطول فوق الصورة: الصورة أهدأ ليبقى النص 4.5 فأكثر بالإنجليزية أيضًا */
 html[data-look="sarj"]:not(.wide-web) .content[data-page="income"] > .section-heading::before{opacity:.72}
+html[data-look="sarj"][dir="ltr"]:not(.wide-web) .content:is([data-page="inventory"],[data-page="requests"]) > .section-heading::before{opacity:.78}

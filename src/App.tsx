@@ -3109,7 +3109,7 @@ function AppScreens() {
                         )}{" "}
                         {message("currency")}
                       </p>
-                      <p>{message("outstandingForHorses")} {money(balance)} {message("currency")}{overdue > 0 && <> · {FINANCE.late} {money(overdue)} {message("currency")}</>}</p>
+                      <p>{message("outstandingForHorses")} {money(balance)} {message("currency")}{overdue > 0 && <> · <span className="value-negative">{FINANCE.late} {money(overdue)} {message("currency")}</span></>}</p>
                       {overdue > 0 && <a className="button outline" target="_blank" rel="noopener noreferrer"
                         href={whatsappShareUrl(arrearsMessage(name,o,overdue), linked?.phoneNumber || o.phoneNumber)}>{message("sendAnOverdueReminderViaWhatsapp")}</a>}</>}
                       {o.notes && <p className="muted"><bdi dir="auto">{o.notes}</bdi></p>}
