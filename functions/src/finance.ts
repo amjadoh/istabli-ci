@@ -53,17 +53,21 @@ export function expensePlan(s: State, expense: Row, period: string) {
   );
   return record ? monthlyExpense(record, period) : 0;
 }
-/** إسطبلي (D-139): ما سُدّد للمورد فعلًا من فاتورة شراء آجل: بلا الملغى وبلا تسويات التصحيح. */
+/** إسطبلي (D-139): ما دُفع للمورد فعلًا من فاتورة شراء آجل، بلا الملغى. */
 export function supplierPaid(s: State, expenseId: string) {
-  return money(s.expensePayments.filter((p) => p.expenseId === expenseId && p.status !== "void" && !p.purchaseAdjustment).reduce((n, p) => n + Number(p.amount), 0));
+  return money(s.expensePayments.filter((p) => p.expenseId === expenseId && p.status !== "void").reduce((n, p) => n + Number(p.amount), 0));
 }
-/** إسطبلي (D-139): ما لم يُسدد من فواتير الشراء الآجل، الأقدم أولًا. من المصروف نفسه وسداده، فيطابق «غير المسدد» في التقرير وتوقع النقد. */
-export function supplierDues(s: State) {
-  return s.expenses.filter((e) => e.payLater && e.stockTransactionId && !e.purchaseAdjustment).map((bill) => {
-    const period = purchasePeriod(bill.incurredAt);
-    return { bill, period, paid: supplierPaid(s, bill.id), remaining: money(Math.max(0, expensePlan(s, bill, period) - expensePaid(s, bill.id, period))) };
-  }).filter((x) => x.remaining > 0).sort((a, b) => String(a.bill.incurredAt).localeCompare(String(b.bill.incurredAt)));
+/** فاتورة الشراء الآجل كما هي الآن: إجماليها الصحيح (آخر تصحيح، ولو كان شهرها مقفلًا) وما دُفع منه والباقي. قاعدة واحدة للسداد والقوائم والتقارير وكل المستخدمين. */
+export function supplierBill(s: State, bill: Row) {
+  const purchase = s.inventoryTransactions.find((t) => t.id === bill.stockTransactionId), latest = s.inventoryTransactions.find((t) => t.id === purchase?.latestCorrectionId);
+  const total = money(Number(latest?.correctedTotal ?? purchase?.total ?? bill.cost)), paid = supplierPaid(s, bill.id);
+  return { bill, period: purchasePeriod(bill.incurredAt), total, paid, remaining: money(Math.max(0, total - paid)) };
 }
+/** فاتورة آجلة لها متابعة سداد. تسوية تصحيحها في شهر لاحق ليست مبلغًا آخر يُسدَّد: هي داخل إجمالي الفاتورة. */
+export const isSupplierBill = (e: Row) => !!e.payLater && !!e.stockTransactionId && !e.purchaseAdjustment;
+/** ما لم يُسدد من فواتير الشراء الآجل، الأقدم أولًا. */
+export const supplierDues = (s: State) => s.expenses.filter(isSupplierBill).map((bill) => supplierBill(s, bill)).filter((x) => x.remaining > 0)
+  .sort((a, b) => String(a.bill.incurredAt).localeCompare(String(b.bill.incurredAt)));
 export function horseFinance(s: State, h: Row, month: string) {
   const closed = accountingView(s).financialPeriods?.find((p) => p.id === month && p.closed);
   s=closed ? monthOwnership(accountingView(s),month) : monthView(s,month); h=s.horses.find(x=>x.id===h.id)||h;
@@ -179,7 +183,8 @@ export function financialSummary(s: State, month: string, asOf = businessDay(new
 /** عدد مصروفات الشهر غير المسددة في نهايته: سداد بتاريخ بعده لم يقع حين أُقفل. */
 function unpaidExpenses(s: State, month: string) {
   const paidByEnd = { ...s, expensePayments: s.expensePayments.filter((p) => day(p.paidAt) <= monthEnd(month)) };
-  return s.expenses.filter((e) => !coveredFeedPlan(s, e, month) && monthlyExpense(e, month) > expensePaid(paidByEnd, e.id, month)).length;
+  return s.expenses.filter((e) => isSupplierBill(e) ? purchasePeriod(e.incurredAt) === month && supplierBill(paidByEnd, e).remaining > 0
+    : !e.payLater && !coveredFeedPlan(s, e, month) && monthlyExpense(e, month) > expensePaid(paidByEnd, e.id, month)).length;
 }
 /** `live`: الحالة الحالية، لقيمة المخزون: تُحسب من المتوفر الآن رجوعًا إلى الشهر. */
 function calculateSummary(s: State, month: string, asOf: string, live: State) {

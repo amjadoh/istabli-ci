@@ -2355,6 +2355,7 @@ export const en = {
   "purchasePayLater": "Pay later",
   "purchasePayLaterHint": "Stock is added now, and the amount stays due to the supplier until you record its payment under Stock purchases.",
   "invoiceTotalSar": "Invoice total (SAR)",
+  "invoiceUpdated": "Invoice and supplier balance updated",
   "invoiceTotal": "Invoice total",
   "purchaseDate": "Purchase date",
   "purchaseDateLabel": "Purchase date:",

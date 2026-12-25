@@ -107,7 +107,7 @@ test("C-01: لا إلغاء لرسوم عليها دفعة مسجلة، ولا �
   const attended = visit(base(), "2026-12-11");
   const done = run(attended.s, employee, "booking.attendance", { attended: true }, attended.id, "2026-12-11T14:05:00Z");
   // D-139، P-085: الأمر نفسه على حجز «حضر» يلغي الحضور ويرجعه مؤكدًا.
-  assert.equal(bk(run(done, admin, "booking.fee.waive", { reason: "عذر" }, attended.id, "2026-12-12T10:00:00Z"), attended.id).status, "confirmed");
+  assert.equal(bk(run(done, admin, "booking.fee.waive", { reason: "عذر", undo: true }, attended.id, "2026-12-12T10:00:00Z"), attended.id).status, "confirmed");
 });
 
 test("C-01 مالك الخيل في شهر مفتوح: البند يُلغى من كشف الحساب وإيراد شهره، ويُبلَّغ المالك ووكيله", () => {

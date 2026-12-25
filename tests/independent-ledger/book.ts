@@ -183,7 +183,7 @@ export class Book {
     const other = [...this.exps.values()].filter((e) => !e.owner).reduce((n, e) => n + this.amount(e, m), 0), salary = [...this.exps.values()].filter((e) => e.salary && !e.owner).reduce((n, e) => n + this.amount(e, m), 0);
     const stock = (x: string) => Object.keys(this.j).filter((k) => k <= x).reduce((n, k) => n + this.at(k, "purchases") + this.at(k, "adds") - this.at(k, "manual"), 0);
     const paidFor = (e: Exp) => this.pays.filter((p) => p.exp === e.id && p.period === m && !p.gone && p.day <= end).reduce((n, p) => n + p.c, 0);
-    const bills = this.lots.filter((l) => l.later && l.month === m && l.posts.filter((p) => p.kind === "buy" && p.m === m).reduce((n, p) => n + p.c, 0) > this.billPaid(l, end)).length;
+    const bills = this.lots.filter((l) => l.later && l.month === m && this.billDue(l, end) > 0).length;
     const unpaid = [...this.exps.values()].filter((e) => this.amount(e, m) > paidFor(e)).length + bills;
     const visitors = this.at(m, "visitors"), manual = this.at(m, "manual"), collected = sum("cash"), vcash = this.at(m, "vcash"), paid = this.at(m, "paid") + this.at(m, "purchases") - this.at(m, "later");
     const revenue = sum("revenue") + visitors + sum("billed"), cost = other + sum("billed") + manual;

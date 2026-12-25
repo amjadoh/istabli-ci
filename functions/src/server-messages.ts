@@ -2037,6 +2037,8 @@ export const serverMessages = {
   horseLeftBooking: { ar: "خرج الخيل من الإسطبل؛ لا يمكن تغيير موعد هذا الحجز أو تسجيل حضوره.", en: "The horse has left the stable. This booking can't be rescheduled or have attendance recorded." },
   // إسطبلي (الجولة ٣٢، C-01): service-commands.ts FEE_WAIVE_*.
   feeWaiveAdmin: { ar: "إلغاء رسوم عدم الحضور لإدارة الإسطبل والموظف فقط", en: "Only stable management and staff can waive a no-show fee." },
+  bookingLineCancel: { ar: "مبلغ حجز؛ يُلغى من بطاقة الحجز في «الخدمات والحجوزات»", en: "This is a booking amount. Cancel it from the booking card under Services & bookings." },
+  attendanceChanged: { ar: "تغيّر هذا الحجز بعد فتحه؛ راجع حالته ثم أعد المحاولة", en: "This booking changed after you opened it. Check its status and try again." },
   attendanceNone: { ar: "لا حضور مسجّلًا على هذا الحجز", en: "This booking has no recorded attendance." },
   attendancePaid: { ar: "على مبلغ هذا الحجز دفعة مسجلة، فلا يمكن إلغاء الحضور قبل إلغاء الدفعة", en: "This booking has a recorded payment. Cancel the payment before undoing the attendance." },
   purchaseSupplierRequired: { ar: "اكتب اسم المورد؛ المبلغ مستحق له حتى تسجّل سداده", en: "Enter the supplier's name. The amount stays due to them until you record its payment." },
@@ -2122,6 +2124,9 @@ const fieldPatterns = Object.entries(fieldFormats).map(([messageKey,[arabic]]) =
 /** إسطبلي (الجولة ٣١، م١١): رسالة بقيمتين (اسم الخيل والمبلغ). النص العربي من accountingStartDropsCharge.
  *  إسطبلي (الجولة ٣٢، N-11): المبلغ بفاصل الآلاف (amountText)، فالنمط يقبل «1,500.00». */
 const twoValue = {
+  droppedBill: [/^على شراء آجل قبل هذا الشهر مبلغ مستحق لـ«(?<supplier>.*)» \((?<amount>[0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2}) ر\.س\)؛ سجّل سداده أولًا أو اختر شهرًا أبكر$/,
+    "على شراء آجل قبل هذا الشهر مبلغ مستحق لـ«{supplier}» ({amount} ر.س)؛ سجّل سداده أولًا أو اختر شهرًا أبكر",
+    "A pay-later purchase before this month still owes “{supplier}” SAR {amount}. Record its payment first, or choose an earlier month."],
   droppedCharge: [/^تقديم بداية الحسابات إلى هذا الشهر يُسقط من كشف «(?<horse>.+)» مبلغًا متبقيًا (?<amount>[0-9]{1,3}(?:,[0-9]{3})*\.[0-9]{2}) ر\.س؛ اختر شهرًا أبكر$/,
     "تقديم بداية الحسابات إلى هذا الشهر يُسقط من كشف «{horse}» مبلغًا متبقيًا {amount} ر.س؛ اختر شهرًا أبكر",
     "Moving the accounting start to this month would drop an outstanding {amount} SAR from the account statement of “{horse}”. Choose an earlier month."],

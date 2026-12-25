@@ -88,7 +88,7 @@ export const needs: Record<string, Collection[]> = {
   "booking.move": ["services", "bookings", "bookingSlots", "visitorAccounts", "horses"],
   "booking.attendance": ["bookings", "visitorAccounts"],
   // إسطبلي (الجولة ٣٢، C-01): «إلغاء رسوم عدم الحضور»: حساب الزائر أو كشف الخيل (مالي: يقرأ الأشهر المقفلة والدفعات).
-  "booking.fee.waive": ["bookings", "visitorAccounts", "horses"],
+  "booking.fee.waive": ["bookings", "bookingSlots", "visitorAccounts", "horses"],
   "visitor.payment": ["visitorAccounts","financialPeriods","settings"],
   "visitor.payment.void": ["visitorAccounts","financialPeriods"],
 };

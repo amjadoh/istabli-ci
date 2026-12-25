@@ -101,7 +101,7 @@ const LINES: Line[] = [
   { p: "P-028", what: "يلغي حجز الزائر", allow: [...TEAM, "visitor"], state: visit(), op: op("booking.cancel", { reason: "" }, "book_visit") },
   { p: "P-029", what: "يغيّر موعد حجز الزائر", allow: [...TEAM, "visitor"], state: visit(), op: op("booking.move", { date: "2026-12-21", time: "17:00" }, "book_visit") },
   { p: "P-030", what: "يسجّل الحضور", allow: TEAM, state: visit(BASE, "2026-12-12"), op: op("booking.attendance", { attended: true }, "book_visit", NIGHT) },
-  { p: "P-085", what: "يلغي «حضر» المسجّل بالغلط", allow: TEAM, state: () => run(visit(BASE, "2026-12-12"), "primary", "booking.attendance", { attended: true }, "book_visit", NIGHT), op: op("booking.fee.waive", { reason: "غلط" }, "book_visit", NIGHT) },
+  { p: "P-085", what: "يلغي «حضر» المسجّل بالغلط", allow: TEAM, state: () => run(visit(BASE, "2026-12-12"), "primary", "booking.attendance", { attended: true }, "book_visit", NIGHT), op: op("booking.fee.waive", { reason: "غلط", undo: true }, "book_visit", NIGHT) },
   { p: "P-031", what: "يلغي رسوم عدم الحضور", allow: TEAM, state: noShow(), op: op("booking.fee.waive", { reason: "ظرف" }, "book_visit", NIGHT) },
   { p: "P-034", what: "يسجّل دفعة", allow: TEAM, op: op("income.pay", (who, s) => pay(s, who), "horse_main") },
   { p: "P-035", what: "يلغي دفعة", allow: MANAGERS, state: paid(), op: op("income.void", (who, s) => ({ reason: "خطأ", expectedRevision: pay(s, who).expectedRevision }), "receipt_1") },

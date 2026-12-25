@@ -524,7 +524,7 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       const waived = waiverManagers.length ? next.bookings.find((b) => b.id === c.id) : undefined;
       const undone = waived?.attendanceUndone?.at === instant;
       if (undone) for (const manager of waiverManagers) {
-        const alert = employeeAttendanceAlert(manager.id, waived!, String(waived!.attendanceUndone.byName || ""), instant, manager.data().language);
+        const alert = employeeAttendanceAlert(manager.id, waived!, String(waived!.attendanceUndone.byName || ""), String(c.data?.reason || "").trim(), instant, manager.data().language);
         tx.set(manager.ref.collection("staffAlerts").doc(alert.key), alert);
       } else if (waived?.feeWaiver) for (const manager of waiverManagers)
         tx.set(manager.ref.collection("staffAlerts").doc("employee_waiver_" + waived.id), employeeWaiverAlert(manager.id, waived, String(waived.feeWaiver.byName || ""), instant, manager.data().language));

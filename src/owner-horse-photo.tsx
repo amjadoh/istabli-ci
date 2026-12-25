@@ -19,7 +19,7 @@ export function OwnerHorsePhoto({ horse, save }: { horse: Row; save: (photoURL: 
         e.target.value = "";
         if (file) void send(() => prepareHorsePhoto(file));
       }} /></label>
-    {horse.photoURL && <button type="button" className="danger-text" disabled={busy} onClick={() => void send(async () => "")}>{t("removeHorsePhoto")}</button>}
+    {(horse.photoURL || horse.imageURL || horse.imageUrl) && <button type="button" className="danger-text" disabled={busy} onClick={() => void send(async () => "")}>{t("removeHorsePhoto")}</button>}
     {error && <p className="value-negative" role="alert">{error}</p>}
   </div>;
 }

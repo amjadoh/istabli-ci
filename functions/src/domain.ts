@@ -14,6 +14,8 @@ import {
   financialSummary, monthMovement,
   cashCategory,
   monthEnd,
+  isSupplierBill,
+  supplierBill,
   supplierPaid,
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
@@ -371,6 +373,8 @@ function foldReceipts(s: State, r: Row, now: string) {
 /** رجوع خيل مؤرشف يوم `day`: إقامة جديدة، ومواعيد خدماته المجدولة منذه. للأمر نفسه، ولقياس أثره على نسخة قبل الحفظ (حارس الموظف، ونموذج الاستعادة). */
 export function restoreHorse(s: State, h: Row, day: string, now: string) {
   const stays = h.stayPeriods?.length ? h.stayPeriods : [{ ...staysOf(h)[0], exitDate: businessDay(h.exitDate) }];
+  // سبب الخروج السابق يبقى مع فترته.
+  if (stays.length && h.exitReason) stays[stays.length - 1] = { ...stays[stays.length - 1], exitReason: h.exitReason, ...(h.exitNote ? { exitNote: h.exitNote } : {}) };
   Object.assign(h, { stayPeriods: [...stays, { entryDate: day }], status: h.previousStatus || "boarding", exitDate: null, exitReason: null, exitNote: "", updatedAt: now });
   // إسطبلي (الجولة ٢٦، ح-4): الحالة السابقة تخص الأرشيف فقط؛ بقاؤها بعد الاستعادة كان يستبعد الخيل من الرئيسية والسداد.
   delete h.previousStatus;
@@ -1223,7 +1227,10 @@ export function applyCommand(
       const h = s.horses.find((x) => x.id === id && String(x.ownerId || "") === (a.ownerRecordId || a.uid));
       ensure(h, "الخيل غير موجود ضمن الخيل المسجلة");
       ensure(h.status !== "archived", "الخيل مؤرشف");
-      h.photoURL = horsePhoto(d.photoURL ?? "", h.photoURL);
+      ensure(typeof d.photoURL === "string", "صورة الخيل غير صالحة أو حجمها كبير");
+      h.photoURL = horsePhoto(d.photoURL, h.photoURL);
+      // حقلا الصورة القديمان: لا يبقيان خلف صورة أُزيلت.
+      delete h.imageURL; delete h.imageUrl;
       h.updatedAt = now;
       ownerId = h.ownerId;
       break;
@@ -1347,7 +1354,7 @@ export function applyCommand(
         costPeriod,
         lockedForPayments: true,
         ...purchase,
-        ...(later ? { payLater: true, supplier } : {}),
+        ...(later ? { payLater: true, supplier, ...(invoiceNumber ? { invoiceNumber } : {}) } : {}),
         createdAt: now,
         updatedAt: now,
       });
@@ -1439,18 +1446,12 @@ export function applyCommand(
           incurredAt:today,expenseKind:"feed_purchase",expenseCategory:"other",allocationScope:"all_active",
           chargedTo:"stable",horseIds:[],allocations:{},collectedHorseIds:[],lockedForPayments:true,
           stockTransactionId:id,purchaseAdjustment:true,mealTypeId:meal.id,createdAt:now,updatedAt:now});
-        s.expensePayments.push({id:paymentId,expenseId,expenseName:"تسوية شراء "+meal.name,amount:delta,
-          paidAt:today,period:today.slice(0,7),status:"paid",method:payment?.method ?? "other",expenseKind:"feed_purchase",
+        // شراء آجل: لم يتحرك نقد، فلا سداد مع التسوية؛ الباقي للمورد من إجمالي الفاتورة الصحيح (supplierBill).
+        if (later) s.expenses.at(-1)!.payLater = true;
+        else s.expensePayments.push({id:paymentId,expenseId,expenseName:"تسوية شراء "+meal.name,amount:delta,
+          paidAt:today,period:today.slice(0,7),status:"paid",method:payment!.method,expenseKind:"feed_purchase",
           cashCategory:"inventory",stockTransactionId:id,purchaseAdjustment:true,notes:reason,performedBy:a.uid,createdAt:now});
-        record.adjustmentExpenseId=expenseId;record.adjustmentPaymentId=paymentId;
-        // إسطبلي (D-139): شراء آجل وشهره مقفل: لم يتحرك نقد. طرف مقابل على فاتورته بعكس الفرق كله، فيصير المستحق للمورد = الصحيح ناقص المسدد، و«المدفوع» كما هو.
-        if (later) {
-          const counterId = c.requestId + "_counter";
-          ensure(!s.expensePayments.some((p) => p.id === counterId), "التسوية مسجلة بالفعل");
-          s.expensePayments.push({ id: counterId, expenseId: expense.id, expenseName: expense.name, amount: money(-delta), paidAt: today, period: originalPeriod, status: "paid", method: "other",
-            expenseKind: "feed_purchase", cashCategory: "inventory", purchaseAdjustment: true, purchaseTransactionId: id, notes: reason, performedBy: a.uid, createdAt: now });
-          record.adjustmentCounterId = counterId;
-        }
+        record.adjustmentExpenseId=expenseId;if (!later) record.adjustmentPaymentId=paymentId;
       } else if (!closed) {
         expense.cost=money(total-foldSettlements(s,original,originalPeriod,{uid:a.uid,at:now,correctionId:c.requestId,reason}));
         expense.quantity=amount;expense.unitPrice=Number((total/amount).toFixed(8));expense.updatedAt=now;
@@ -1806,8 +1807,10 @@ export function applyCommand(
     case "expense.pay": {
       const period = required(d.period, "شهر المصروف");
       const definitions = monthState(s, period);
-      const e = find(definitions, "expenses", id);
+      const live = s.expenses.find((x) => x.id === id), bill = live && isSupplierBill(live) ? supplierBill(s, live) : undefined;
+      const e = bill ? bill.bill : find(definitions, "expenses", id);
       if (a.role === "employee") ensure(cashCategory(e) !== "salary", "الرواتب لمالك الإسطبل فقط");
+      ensure(!e.payLater || (bill && bill.period === period), PURCHASE_FROM_STOCK);
       const meal = expenseFeedMeal(e, definitions.mealTypes);
       ensure(
         !(
@@ -1822,8 +1825,8 @@ export function applyCommand(
         ),
         "شراء هذا الصنف يسجل ويسدد من المخزون؛ لا تسدد خطة الشراء مرة أخرى",
       );
-      const planned = expensePlan(s, e, period);
-      const remaining = money(planned - expensePaid(s, e.id, period));
+      // شراء آجل: من إجمالي الفاتورة الصحيح الآن، لا من لقطة شهرها المفتوح للتعديل.
+      const remaining = bill ? bill.remaining : money(expensePlan(s, e, period) - expensePaid(s, e.id, period));
       ensure(remaining > 0, "تم سداد هذا المصروف بالكامل لهذه الفترة");
       ensure(
         remaining === Number(d.expectedRemaining),
@@ -1863,7 +1866,7 @@ export function applyCommand(
       ensure(a.role === "admin", "إلغاء السداد لمالك الإسطبل فقط");
       const p = find(s, "expensePayments", id);
       ensure(
-        !p.stockTransactionId && !p.purchaseAdjustment,
+        !p.stockTransactionId,
         "سداد شراء المخزون مرتبط بفاتورته وحركته؛ لا يلغى من سداد المصروفات",
       );
       assertOpenPeriod(s, businessDay(p.paidAt));

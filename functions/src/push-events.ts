@@ -39,6 +39,7 @@ export const pushCopy = {
   stable_suspended: ["أُوقف الإسطبل مؤقتًا", "افتح الإشعارات لقراءة السبب.", "notifications"],
   // إسطبلي (D-128): دعوة أنشأها موظف، ورسوم عدم حضور ألغاها موظف، لمالك الإسطبل ونائبه.
   employee_invite: ["دعوة جديدة أنشأها موظف", "افتح الإشعارات للاطلاع على التفاصيل.", "notifications"],
+  employee_attendance: ["ألغى موظف تسجيل حضور", "افتح الإشعارات للاطلاع على التفاصيل.", "notifications"],
   employee_waiver: ["ألغى موظف رسوم عدم الحضور", "افتح الإشعارات للاطلاع على التفاصيل.", "notifications"],
   inquiry_new: ["سؤال جديد من زائر", "افتح صندوق البلاغات للرد عليه.", "feedback"],
   feedback_answered: ["رد الإسطبل على سؤالك", "افتح الإشعارات لقراءة الرد.", "notifications"],
@@ -65,7 +66,7 @@ export function bookingTransition(before: Record<string, any> | undefined, after
   // إسطبلي (الجولة ٣٢، C-01): الحالة تبقى «لم يحضر»؛ الإلغاء يُعرف بظهور feeWaiver.
   if (after.feeWaiver && !before?.feeWaiver) return "fee_waived";
   // إسطبلي (D-139): «إلغاء الحضور» يرجع الحجز مؤكدًا: ليس «تأكيد حجز» جديدًا. بلا مبلغ: لا إشعار.
-  if (before?.status === "attended" && after.status === "confirmed") return Number(after.attendanceUndone?.amount || 0) > 0 ? "attendance_undone" : undefined;
+  if (after.attendanceUndone && after.attendanceUndone.at !== before?.attendanceUndone?.at) return Number(after.attendanceUndone.amount || 0) > 0 ? "attendance_undone" : undefined;
   if (before && (before.date !== after.date || before.time !== after.time)) {
     if (after.lastMoveByStaff && ["pending","confirmed"].includes(after.status)) return "booking_moved";
     if (before.status === "confirmed" && after.status === "pending") return "booking_new";
@@ -85,7 +86,7 @@ export function bookingHolder(b: Record<string, any>, horseOwnerId?: string) {
   return b.who === "owner" && horseOwnerId && !b.keptWithOwner && bookingFollowsHorse(b) ? horseOwnerId : b.ownerId;
 }
 export function bookingEvent(kind: PushKind, stableId: string, id: string, b: Record<string, any>, horseOwnerId?: string): PushEvent {
-  const holder = bookingHolder(b, horseOwnerId);
+  const holder = kind === "attendance_undone" && b.attendanceUndone?.ownerId ? String(b.attendanceUndone.ownerId) : bookingHolder(b, horseOwnerId);
   // إسطبلي (D-127): كل إشعار حجز يذكر الخدمة والخيل واليوم والساعة. اسم صاحب الحجز لإشعارات الإدارة وحدها.
   const forStaff = kind === "booking_new" || kind === "booking_withdrawn";
   const reason = String(kind === "booking_rejected" ? b.rejectReason || "" : kind === "booking_cancelled" ? b.cancelReason || "" : kind === "fee_waived" ? b.feeWaiver?.reason || "" : kind === "attendance_undone" ? b.attendanceUndone?.reason || "" : "").trim();
@@ -108,7 +109,7 @@ export function pushRecipients(event: PushEvent, members: Row[]) {
     if (event.ownerId && ["booking_moved","booking_confirmed","booking_rejected","booking_cancelled","fee_waived","attendance_undone","appointment","arrears","boarding_offer","boarding_approved","boarding_rejected"].includes(event.kind) && ["owner","viewer"].includes(u.role)) return (u.ownerRecordId || u.id) === event.ownerId;
     if (event.recipientId && u.id !== event.recipientId) return false;
     if (["stock_empty","stock_low","collection_due"].includes(event.kind)) return !!event.recipientId && ["admin","employee"].includes(u.role);
-    if (["app_feedback","inquiry_new","month_reclose","page_approved","page_rejected","page_hidden","stable_suspended","employee_invite","employee_waiver"].includes(event.kind)) return !!event.recipientId && u.role === "admin";
+    if (["app_feedback","inquiry_new","month_reclose","page_approved","page_rejected","page_hidden","stable_suspended","employee_invite","employee_waiver","employee_attendance"].includes(event.kind)) return !!event.recipientId && u.role === "admin";
     if (["management_message","feedback_answered","feedback_resolved"].includes(event.kind)) return !!event.recipientId && ["admin","employee","owner","viewer","visitor"].includes(u.role);
     if (["boarding_offer","boarding_rejected","boarding_approved"].includes(event.kind))
       return ["owner","viewer","visitor"].includes(u.role) && (u.ownerRecordId || u.id) === event.ownerId &&
@@ -227,6 +228,7 @@ const englishPushCopy = {
     "A staff member created an invitation",
     "Open Notifications for details."
   ],
+  "employee_attendance": ["A staff member undid an attendance record", "Open Notifications for details."],
   "employee_waiver": [
     "A staff member waived a no-show fee",
     "Open Notifications for details."

@@ -63,7 +63,7 @@ export { Bidi };
 /* نتيجة عملية على حجز نجحت في الخادم ولم تصل بياناتها للشاشة بعد: الشاشة تنتظر وصول كل بيانات
  * العملية معًا قبل عرضها (قد يستغرق ثوانٍ)، فنعرض النتيجة فورًا ونخفي الأزرار، وتختفي تلقائيًا حين يتغيّر الحجز. */
 type Done = Record<string, { key: string; label: string }>;
-const bookingKey = (b: Row) => `${b.status}|${b.date}|${b.time}`;
+const bookingKey = (b: Row) => `${b.status}|${b.date}|${b.time}|${b.updatedAt || ""}`;
 const doneLabel = (done: Done, b: Row) => (done[b.id]?.key === bookingKey(b) ? done[b.id].label : "");
 function useDone(act: Act) {
   const [done, setDone] = useState<Done>({});

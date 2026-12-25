@@ -5,7 +5,7 @@ import { visitorBalanceAt } from "./services";
 import { receiptCash, activeReceipt } from "./receipt-cash";
 import { visitorCash } from "./receipt-cash";
 import { businessDay } from "./dates";
-import { expensePaid, financialSummary, monthEnd, NO_FEEDING_PLAN } from "./finance";
+import { isSupplierBill, supplierBill, expensePaid, financialSummary, monthEnd, NO_FEEDING_PLAN } from "./finance";
 import { monthState, savedMonth } from "./month-state";
 import { dueInMonth } from "./month-balance";
 import { freeItem } from "./feed-valuation";
@@ -47,7 +47,7 @@ const privateHorse = (h: Row) => h.status === "private" || h.status === "archive
 const validAmount = (value: unknown) => (typeof value === "number" || typeof value === "string" && !!value.trim()) &&
   Number.isFinite(Number(value)) && Number(value) >= 0;
 /** تسوية شراء، أو ما بقي من شراء بعد تسوية في شهر مقفل (D-134، الحكم 3)، قد يكون بالسالب وهو صحيح. */
-const signedPurchase = (row: Row, value: unknown) => (row.stockTransactionId || row.purchaseAdjustment) && typeof value === "number" ? Math.abs(value) : value;
+const signedPurchase = (row: Row, value: unknown) => row.stockTransactionId && typeof value === "number" ? Math.abs(value) : value;
 // إسطبلي (الجولة ٣٢، A-18): مصروف «المالك دفعها مباشرة» يُحفظ في سجل الخيل للمعلومية بلا مبلغ على أحد، فتكلفته صفر (أو فارغة في سجل
 // لم تُكتب له تكلفة) مكتملة، لا «مبلغ المصروف غير مكتمل».
 const validExpenseCost = (expense: Row, value: unknown = expense.cost) =>
@@ -270,7 +270,10 @@ export function operationalFollowUp(state: State, today: string, role = "admin")
           message: "مبلغ المصروف أو تاريخ استحقاقه غير مكتمل؛ توقع المدفوعات يحتاج مراجعة هذا السجل" });
         continue;
       }
-      const planned = monthlyExpense(expense, period), paid = expensePaid(asOfState, expense.id, period);
+      if (expense.payLater && !isSupplierBill(expense)) continue;
+      const bill = expense.payLater ? supplierBill(asOfState, expense) : undefined;
+      if (bill && bill.period !== period) continue;
+      const planned = bill ? bill.total : monthlyExpense(expense, period), paid = bill ? bill.paid : expensePaid(asOfState, expense.id, period);
       const remaining = money(Math.max(0, planned - paid));
       if (remaining > 0) payableRows.push({ expenseId: expense.id, name: expense.name || "مصروف", period,
         planned, paid, remaining, historical: period < month });

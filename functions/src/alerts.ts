@@ -316,12 +316,12 @@ export function employeeWaiverAlert(uid: string, booking: Row, by: string, now: 
     page: "notifications" as const, userId: uid, read: false, createdAt: now, deliveryState: "pending",
   };
 }
-/** إسطبلي (D-139، P-085): موظف ألغى حضورًا مسجّلًا، لمالك الإسطبل ونائبه. النوع نفسه (employee_waiver) فالقواعد والمستلمون كما هم؛ والمفتاح بالوقت لأنه قد يتكرر. */
-export function employeeAttendanceAlert(uid: string, booking: Row, by: string, now: string, language: unknown) {
+/** إسطبلي (D-139، P-085): موظف ألغى حضورًا مسجّلًا، لمالك الإسطبل ونائبه. المفتاح بالوقت لأنه قد يتكرر. */
+export function employeeAttendanceAlert(uid: string, booking: Row, by: string, why: string, now: string, language: unknown) {
   const undone = (booking.attendanceUndone || {}) as Row, who = String((booking.who === "owner" ? booking.ownerName : booking.visitorName) || ""), sum = amount(Number(undone.amount || 0));
-  const reason = String(undone.reason || "").replace(/[.\s]+$/, "");
+  const reason = String(why || "").replace(/[.\s]+$/, "");
   return {
-    key: "employee_waiver_" + booking.id + "_" + Date.parse(now), kind: "employee_waiver" as const,
+    key: "employee_attendance_" + booking.id + "_" + Date.parse(now), kind: "employee_waiver" as const, attendance: true,
     ...storedAlertText(alertTexts(
       { title: "ألغى موظف تسجيل حضور", body: `صاحب الحجز: ${who || "بلا اسم"}. المبلغ: ${sum} ر.س. السبب: ${reason}. ألغاه: ${by}.` },
       { title: "A staff member undid an attendance record", body: `Booked by: ${who || "no name"}. Amount: SAR ${sum}. Reason: ${reason}. Undone by: ${by}.` }), language),

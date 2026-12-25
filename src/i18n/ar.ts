@@ -2354,6 +2354,7 @@ export const ar = {
   "purchasePayLater": "شراء آجل",
   "purchasePayLaterHint": "تزيد الكمية الآن، ويبقى المبلغ مستحقًا للمورد حتى تسجّل سداده من «مشتريات المخزون».",
   "invoiceTotalSar": "إجمالي الفاتورة (ر.س)",
+  "invoiceUpdated": "تحدّثت الفاتورة والمستحق للمورد",
   "invoiceTotal": "إجمالي الفاتورة",
   "purchaseDate": "تاريخ الشراء",
   "purchaseDateLabel": "تاريخ الشراء:",

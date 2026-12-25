@@ -28,7 +28,7 @@ import {
 } from "./format";
 import {
   cashCategory,
-  expensePaid,
+  isSupplierBill, supplierBill, expensePaid,
   monthEnd,
   paymentPeriod,
 } from "../functions/src/finance";
@@ -232,16 +232,17 @@ export async function exportExcel(
       t("unpaid"),
       t("billedTo"),
     ],
-    expenses.map((e) => [
-      savedName(e.name, e),
-      monthlyExpense(e, month),
-      expensePaid(s, e.id, month),
-      Math.max(0, monthlyExpense(e, month) - expensePaid(s, e.id, month)),
+    expenses.map((e) => { const of = isSupplierBill(e) ? supplierBill(s, e) : undefined, bill = of?.period === month ? of : undefined; return [
+      // شراء آجل: إجمالي فاتورته الصحيح وما دُفع منها. وتسوية تصحيحها داخله، فلا تُعد غير مسددة وحدها (D-139).
+      savedName(e.name, e) + (bill && e.supplier ? ` · ${e.supplier}${e.invoiceNumber ? ` · ${e.invoiceNumber}` : ""}` : ""),
+      bill ? bill.total : monthlyExpense(e, month),
+      bill ? bill.paid : expensePaid(s, e.id, month),
+      bill ? bill.remaining : e.payLater ? 0 : Math.max(0, monthlyExpense(e, month) - expensePaid(s, e.id, month)),
       // إسطبلي (العطل 56): فاتورة دفعها مالك الخيل مباشرة ليست على الإسطبل.
       ownerPaidDirect(e) ? t("ownerPaidDirectly") : Object.keys(e.allocations || {}).length
         ? t("ownerBilledExpenses")
         : t("stable"),
-    ]),
+    ]; }),
   ]);
   for (const [name, headers, rows] of sheets) {
     if (!rows.length) continue;

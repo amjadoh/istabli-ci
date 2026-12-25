@@ -183,7 +183,8 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     // An older trigger may arrive after a subsequent cancellation.
     const current=await event.data!.after.ref.get();
     const latest=current.data();
-    if (!latest || latest.status!==b.status || latest.date!==b.date || latest.time!==b.time) return;
+    // «إلغاء الحضور» يصل ولو سُجّل الحجز من جديد قبل أن يعمل المشغّل: مبلغه وسببه من التغيير نفسه.
+    if (kind!=="attendance_undone" && (!latest || latest.status!==b.status || latest.date!==b.date || latest.time!==b.time)) return;
     // إسطبلي (الجولة ٣٢، C-01): إلغاء رسوم عدم الحضور بعد موعد مضى؛ نافذة الإرسال ساعتان من التغيير (changeTime) لا موعد الحجز.
     const deadline = kind === "fee_waived" || kind === "attendance_undone" ? Infinity : slotStart(b.date,b.time);
     // إسطبلي (الجولة ٣٢، الإصلاح، R-2): المستلم صاحب الحجز الآن: مالك الخيل الحالي لحجز يتبع الخيل (bookingHolder).
@@ -212,7 +213,7 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
   const staffAlertPush = onDocumentCreated({...opt,document:"stables/{sid}/users/{uid}/staffAlerts/{id}"},async event=>{
     const row = event.data?.data();
     // إسطبلي (D-127): سؤال الزائر والرد عليه محفوظان بنوعي البلاغ وحلّه مع inquiry، وإشعارهما بعنوان السؤال والرد لا البلاغ.
-    const kind = (row?.inquiry && row.kind === "feedback_resolved" ? "feedback_answered" : row?.inquiry && row.kind === "app_feedback" ? "inquiry_new" : row?.kind) as PushKind;
+    const kind = (row?.inquiry && row.kind === "feedback_resolved" ? "feedback_answered" : row?.inquiry && row.kind === "app_feedback" ? "inquiry_new" : row?.attendance && row.kind === "employee_waiver" ? "employee_attendance" : row?.kind) as PushKind;
     if (!row || row.userId !== event.params.uid || !STORED_ALERTS.has(kind)) return;
     await notify({kind,...(["page_rejected","page_hidden","stable_suspended"].includes(row.kind) && row.reason ? {reason:String(row.reason)} : {}),stableId:event.params.sid,recipientId:event.params.uid,entityId:event.params.id},
       event.id,Infinity,event.time);

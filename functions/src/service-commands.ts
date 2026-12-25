@@ -3,12 +3,12 @@
  * the same Firestore transaction, so a booking, its place in the slot and any
  * charge it creates are saved together or not at all.
  */
-import { ensure, date, money, staff, serviceCorrectionChangesAmount, type Actor, type Collection, type Command, type Row, type State } from "./domain";
+import { ensure, date, money, staff, statementHorizon, serviceCorrectionChangesAmount, type Actor, type Collection, type Command, type Row, type State } from "./domain";
 import {readSchedule,agreedSchedule,coveredQuantity,missingSchedule,subscribeSchedule} from "./service-schedule";
 import { assertOpenPeriod } from "./periods";
 import { LAYER_LIMITS, riyadhDay, safeName } from "./layer-text";
-import { endOfMonth, horseAccount, refreshAccountBalance } from "./accounts";
-import { MAX_PAUSES, PAUSE_NOT_FOUND, PAUSE_NOT_MONTHLY, PAUSE_RESUME_CLOSED, endPause, pauseInMonth, pauseMonths, pauseProblem, pausesOf } from "./service-pause";
+import { endOfMonth, horseAccount, ownerViews, refreshAccountBalance, wholeItemId } from "./accounts";
+import { stayDates, MAX_PAUSES, PAUSE_NOT_FOUND, PAUSE_NOT_MONTHLY, PAUSE_RESUME_CLOSED, endPause, pauseInMonth, pauseMonths, pauseProblem, pausesOf } from "./service-pause";
 import { accountingStart } from "./accounting-boundary";
 import { horsePresentOn } from "./feeding";
 import { amountText } from "./amount-text";
@@ -196,7 +196,9 @@ export function cancelPendingOnTransfer(s: State, horseId: string, oldOwnerId: s
 export const HORSE_LEFT_BOOKING = "خرج الخيل من الإسطبل؛ لا يمكن تغيير موعد هذا الحجز أو تسجيل حضوره.";
 const horseLeftBefore = (s: State, b: Row) => {
   if (b.who !== "owner") return false;
-  const h = (s.horses || []).find((x) => x.id === b.horseId);
+  const h = (s.horses || []).find((x) => x.id === b.horseId), day = String(b.date);
+  // خرج ثم عاد: موعد في غيابه (ومنه يوم خروجه) ليس في إقامته.
+  if (h && !stayDates(h, day.slice(0, 7)).has(day) && ((h.stayPeriods || []) as Row[]).some((p) => p.exitDate && day >= String(p.exitDate).slice(0, 10))) return true;
   // إسطبلي (الجولة ٣٣، حكم يوم الخروج): ويوم الخروج نفسه (كان بعده وحده)، لحجز بقي مؤكدًا من بيانات قبل الحكم.
   return !!h && h.status === "archived" && (!h.exitDate || String(b.date) >= String(h.exitDate).slice(0, 10));
 };
@@ -215,6 +217,8 @@ const lineId = (base: string, rows: Row[] | undefined, b: Row, kind: "session" |
   return before && !standingLine(rows, b, kind as "session" | "no_show") ? `${base}_${before + 1}` : base;
 };
 /** إسطبلي (D-139، P-085): «إلغاء الحضور» المسجّل بالغلط: رسائله، وسبب منعه أو "". الخادم والواجهة. */
+export const BOOKING_LINE_CANCEL = "مبلغ حجز؛ يُلغى من بطاقة الحجز في «الخدمات والحجوزات»";
+export const ATTENDANCE_CHANGED = "تغيّر هذا الحجز بعد فتحه؛ راجع حالته ثم أعد المحاولة";
 export const ATTENDANCE_NONE = "لا حضور مسجّلًا على هذا الحجز";
 export const ATTENDANCE_PAID = "على مبلغ هذا الحجز دفعة مسجلة، فلا يمكن إلغاء الحضور قبل إلغاء الدفعة";
 export function attendanceUndoProblem(s: State, b: Row, today: string): string {
@@ -280,6 +284,13 @@ function validateBookingService(d: Record<string, any>) {
     duration, breakMinutes, days, from: d.from, to: d.to, capacity, visitorPrice, ownerFree, ownerPrice,
     policy: { freeHours, noShow: p.noShow, percent, ...(late ? { late } : {}) },
   };
+}
+/** مالك الخيل الذي على كشفه بند جلسة الحجز الآن: بعد نقل الملكية قد يبقى على السابق. */
+function lineHolder(s: State, b: Row, today: string) {
+  const h = (s.horses || []).find((x) => x.id === b.horseId), line = standingLine(h?.serviceCharges, b, "session");
+  if (!h || !line) return undefined;
+  const view = ownerViews(s, h).find((x) => horseAccount(s, h, today, statementHorizon(s, h, today), x.key).items.some((i) => (i.id === `service_charge_${line.id}` || wholeItemId(i.id) === `service_charge_${line.id}`) && i.amount > 0));
+  return view ? String(view.id) : undefined;
 }
 /** يلغي بند حجز غير مسدد (جلسة أو رسوم عدم حضور). شهره مقفل: تقريره كما حُفظ، والعكس في الشهر المفتوح الحالي (reversalDate). */
 function voidBookingLine(s: State, b: Row, kind: "session" | "no_show", reason: string, a: Actor, today: string, now: string) {
@@ -595,6 +606,8 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(!target.cancelled, "الخدمة ملغاة سابقًا");
       // إسطبلي (D-128، P-025): الموظف يلغي ما سجّله هو في اليوم نفسه، بلا دفعة عليه. رسوم الحجوزات بأمرها (booking.fee.waive) وحده.
       if (a.role === "employee") { const problem = staffServiceCancelProblem(s, a, h, target, now); ensure(!problem, problem); }
+      // إسطبلي (P-031، P-085): بند حجز يُلغى من الحجز نفسه، فيبقى الحجز وبنده وحالته معًا، ولا يُتجاوز منع ما عليه دفعة.
+      ensure(target.source !== "booking" && !target.bookingId, BOOKING_LINE_CANCEL);
       assertOpenPeriod(s, target.date);
       Object.assign(target, {
         cancelled: true, cancelledAt: now, cancelledBy: a.uid, cancelledByName: a.displayName,
@@ -800,23 +813,28 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(staff(a), FEE_WAIVE_STAFF);
       const b = find(s, "bookings", id), attended = b.status === "attended";
       // إسطبلي (D-139، P-085): الأمر نفسه يلغي «حضر» المسجّل بالغلط، ويرجع الحجز «مؤكدًا» ليُسجَّل من جديد.
+      // طلب من بطاقة قديمة لا ينفّذ العملية الأخرى: «إلغاء الحضور» لا يلغي رسوم «لم يحضر» سجّلها غيره بعده، ولا حضورًا سُجّل من جديد.
+      ensure(attended === (d.undo === true) && (d.expected === undefined || d.expected === String(b.updatedAt || "")), ATTENDANCE_CHANGED);
       const problem = attended ? attendanceUndoProblem(s, b, today) : noShowFeeWaiveProblem(s, b, today);
       ensure(!problem, problem);
       const reason = required(d.reason, "سبب الإلغاء", 200);
       // إسطبلي (الجولة ٣٣، مراجعة ٧): وثيقة الحجز يقرؤها صاحبه، فلا يُحفظ فيها معرّف حساب من ألغى؛ الاسم يكفي.
-      const record = { reason, byName: a.displayName, at: now, amount: money(Number((attended ? b.price : b.fee) || 0)) };
-      voidBookingLine(s, b, attended ? "session" : "no_show", reason, a, today, now);
+      // خيل انتقل وبقي المبلغ على مالكه السابق: الإشعار له، والسبب لا يُحفظ في الحجز ولا في سجل الخيل لأن المالك الجديد يقرؤهما (يصل الإدارة، وفي سجلها).
+      const holder = attended && b.who === "owner" ? lineHolder(s, b, today) : undefined, moved = holder !== undefined && holder !== String(find(s, "horses", b.horseId).ownerId || "");
+      const record = { reason: moved ? "" : reason, byName: a.displayName, at: now, amount: money(Number((attended ? b.price : b.fee) || 0)), ...(moved ? { ownerId: holder } : {}) };
+      voidBookingLine(s, b, attended ? "session" : "no_show", record.reason, a, today, now);
       b.charged = money(Math.max(0, Number(b.charged || 0) - record.amount));
       if (attended) {
         // خيل خرج في يوم الموعد لا يُسجَّل عليه شيء بعدها (HORSE_LEFT_BOOKING)، فيُلغى حجزه بلا رسوم كبقية حجوزات يوم الخروج.
         const left = horseLeftBefore(s, b);
+        if (left) changeSlot(s, b, -1, now);
         setStatus(b, left ? "cancelled" : "confirmed", a, now, { attendanceUndone: record, ...(left ? { cancelledByStaff: true, horseLeft: true } : {}) });
       } else {
         b.feeWaiver = record;
         b.updatedAt = now;
         b.history = [...(b.history || []), { status: b.status, at: now, by: a.uid, byName: a.displayName, feeWaived: true }];
       }
-      return b.who === "owner" ? b.ownerId : b.visitorId;
+      return b.who === "owner" ? holder ?? b.ownerId : b.visitorId;
     }
     case "visitor.payment": {
       const acc = find(s, "visitorAccounts", id);

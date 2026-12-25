@@ -1,7 +1,7 @@
 import type {State} from './domain';
 import {money,nextMonth} from './domain';
 import {accountingStart,accountingView} from './accounting-boundary';
-import {financialSummary,expensePlan,expensePaid,monthEnd,cashCategory} from './finance';
+import {financialSummary,expensePlan,expensePaid,isSupplierBill,supplierBill,monthEnd,cashCategory} from './finance';
 import {monthState,savedMonth} from './month-state';
 import {monthlyExpense,isFeedPurchase} from './estimates';
 import {horseAccount, ownerViews} from './accounts';
@@ -23,11 +23,16 @@ function unpaidRows(s:State,month:string){
  };
  for(const e of s.expenses)add(e);
  for(const p of s.financialPeriods.filter(p=>savedMonth(p)&&p.id<=month))for(const e of p.basis?.expenses||[])add(e,p.id);
- for(const {e,from} of definitions.values())
+ for(const {e,from} of definitions.values()){
+  if(e.payLater){ // شراء آجل: فاتورة واحدة بإجماليها الصحيح في شهرها، وتسوية تصحيحها داخلها.
+   if(isSupplierBill(e)){const x=supplierBill(s,e);if(x.remaining>0&&x.period<=month&&(!books||x.period>=books))payables.push({expenseId:e.id,name:e.name,period:x.period,planned:x.total,paid:x.paid,remaining:x.remaining});}
+   continue;
+  }
   for(let cursor=[from,books,floor].sort().at(-1)!;cursor<=month;cursor=nextMonth(cursor+'-01').slice(0,7)){
    const planned=expensePlan(s,e,cursor),paid=expensePaid(s,e.id,cursor),remaining=money(Math.max(0,planned-paid));
    if(remaining>0)payables.push({expenseId:e.id,name:e.name,period:cursor,planned,paid,remaining});
   }
+ }
  return payables;
 }
 /** بنود «رواتب ومصروفات لم تُسدَّد» الأقدم أولًا. خطة شراء الأعلاف ليست فاتورة: مشترياتها وسدادها من المخزون. */

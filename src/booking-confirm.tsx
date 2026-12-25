@@ -82,7 +82,7 @@ export const canUndoAttendance = (state: State, role: string | undefined, b: Row
   (role === "admin" || role === "employee") && b.status === "attended" && attendanceUndoProblem(state, b, today) === "";
 /** سطر الإلغاء في بطاقة الحجز، ما دام الحجز لم يُسجَّل من جديد. */
 export const AttendanceUndoneLine = ({ b }: { b: Row }) =>
-  b.attendanceUndone && b.status === "confirmed" ? <p className="svc-line muted" role="note">{message("undoAttendanceLine", { reason: b.attendanceUndone.reason || "" })}</p> : null;
+  b.attendanceUndone && b.status === "confirmed" ? <p className="svc-line muted" role="note">{b.attendanceUndone.reason ? message("undoAttendanceLine", { reason: b.attendanceUndone.reason }) : message("undoAttendanceDone")}</p> : null;
 export function UndoAttendanceBox({ b, reason, onReason, act, onClose }: { b: Row; reason: string; onReason: (value: string) => void; act: Act; onClose: () => void }) {
   const title = message("undoAttendanceTitle"), name = (b.who === "owner" ? b.ownerName : b.visitorName) || "", amount = Number(b.price || 0);
   return (
@@ -95,7 +95,7 @@ export function UndoAttendanceBox({ b, reason, onReason, act, onClose }: { b: Ro
       <div className="svc-acts">
         <button type="button" className="button outline svc-small" onClick={onClose}>{message("goBack")}</button>
         <button type="button" className="button danger svc-small" disabled={!reason.trim()}
-          onClick={async () => { if (reason.trim() && await sendOnce(`undo:${b.id}`, () => act("booking.fee.waive", b.id, { reason: reason.trim(), undo: true }))) onClose(); }}>{message("undoAttendanceButton")}</button>
+          onClick={async () => { if (reason.trim() && await sendOnce(`undo:${b.id}`, () => act("booking.fee.waive", b.id, { reason: reason.trim(), undo: true, expected: String(b.updatedAt || "") }))) onClose(); }}>{message("undoAttendanceButton")}</button>
       </div>
     </div>
   );

@@ -107,11 +107,11 @@ export function OwnerToday({state,ownerId,day,onServices}:{state:import("../func
     <button className="text-link" onClick={onServices}>{t("viewServices")}</button></section>;
 }
 
-export function OwnerHorseCards({state,ownerId,month,onOpen}:{state:State;ownerId:string;month:string;onOpen:()=>void}) {
+export function OwnerHorseCards({state,ownerId,month,day=todayKey(),onOpen}:{state:State;ownerId:string;month:string;day?:string;onOpen:()=>void}) {
   const horses=state.horses.filter(h=>h.ownerId===ownerId && !isPrivateHorse(h));
   // إسطبلي (D-139): «إجمالي مستحقات هذا الشهر» من بنود الشهر نفسها التي تُحسب منها «تم السداد هذا الشهر» بجانبها، فلا يبين المدفوع أكثر من المستحق.
   // كانت الأولى إيواء وحده والثانية كل ما سُدّد: 750 و900.
-  const due=ownerMonthDue(state,horses,month,ownerId), paid=ownerMonthPaid(state,horses,month,ownerId);
+  const due=ownerMonthDue(state,horses,month,ownerId,day), paid=ownerMonthPaid(state,horses,month,ownerId,day);
   return <section className="card"><h2><button type="button" className="text-link" onClick={onOpen}>{t("myHorses2")} {displayNumber(horses.filter(h=>h.status!=="archived").length)}</button></h2>
     <div className="hf-tiles"><div><small>{t("paidThisMonth")}</small><b>{rial(paid)}</b></div><div><small>{t("totalDueThisMonth")}</small><b>{rial(due)}</b><small className="muted">{t("totalDueThisMonthParts")}</small></div></div></section>;
 }
@@ -123,15 +123,16 @@ export function OwnerHorseCards({state,ownerId,month,onOpen}:{state:State;ownerI
 // تدخل «تم السداد» فيه ولو كان موعد دفع الخيل 1 يناير، ولا تُعد مرة ثانية في يناير. والدفعة المقدّمة خارجه كما هي (D-114).
 type MonthItem={kind?:string;incurredAt?:string;dueDate:string;amount:number;paid:number};
 /** بنود الشهر في كشوف المالك: مصدر واحد للخانتين (D-134). */
-function ownerMonthItems(state:State,horses:State["horses"],month:string,ownerId?:string) {
+function ownerMonthItems(state:State,horses:State["horses"],month:string,ownerId?:string,day="9999-12-31") {
   const end=monthEnd(month);
   const transferred=ownerId ? transferredAccounts(state,ownerId).map(x=>(x.items || []) as MonthItem[]) : [];
   // إسطبلي (D-134): الدفعات القائمة الآن وحدها: البطاقة لا تعرض سالبًا في شهر الإلغاء، فلا يبقى الملغى «تم السداد» في شهره.
   const standing={...state,income:state.income.filter(activeReceipt)};
   return [...horses.map(h=>horseAccount(standing,h,end,end).items as MonthItem[]),...transferred].flat()
-    .filter(item=>(item.kind==="expense" && item.incurredAt ? item.incurredAt : item.dueDate).startsWith(month));
+    // فاتورة على المالك تاريخها بعد اليوم لم تقع بعد، كبطاقة الخيل والتقرير (D-134، الحكم 8).
+    .filter(item=>(item.kind==="expense" && item.incurredAt ? item.incurredAt : item.dueDate).startsWith(month) && !(item.kind==="expense" && String(item.incurredAt || "")>day));
 }
 const monthTotal=(items:MonthItem[],of:(item:MonthItem)=>number)=>items.reduce((n,item)=>n+Math.round(Math.max(0,of(item))*100),0)/100;
-export const ownerMonthPaid=(state:State,horses:State["horses"],month:string,ownerId?:string)=>monthTotal(ownerMonthItems(state,horses,month,ownerId),item=>item.paid);
+export const ownerMonthPaid=(state:State,horses:State["horses"],month:string,ownerId?:string,day?:string)=>monthTotal(ownerMonthItems(state,horses,month,ownerId,day),item=>item.paid);
 /** كل ما موعده في الشهر: إيواء وخدمات ومصروفات (D-139). */
-export const ownerMonthDue=(state:State,horses:State["horses"],month:string,ownerId?:string)=>monthTotal(ownerMonthItems(state,horses,month,ownerId),item=>item.amount);
+export const ownerMonthDue=(state:State,horses:State["horses"],month:string,ownerId?:string,day?:string)=>monthTotal(ownerMonthItems(state,horses,month,ownerId,day),item=>item.amount);

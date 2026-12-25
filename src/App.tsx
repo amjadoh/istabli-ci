@@ -178,7 +178,10 @@ import {
   horseFinance,
   expensePaid,
   expensePlan,
+  isSupplierBill,
+  supplierBill,
   supplierDues,
+  supplierPaid,
 } from "../functions/src/finance";
 import { prepareHorsePhoto } from "./horse-photo";
 import { businessDay, purchasePeriod } from "../functions/src/dates";
@@ -1133,8 +1136,8 @@ function AppScreens() {
         { name: "amount", label: message("AppText34", {value1: unitInText(m.unit)}), type: "number", min: 0.01, required: true },
         { name: "total", label: message("totalPaidSar"), type: "number", min: 0.01, max: 1000000, required: true, unless: ["payment", "later"] },
         { name: "total", label: message("invoiceTotalSar"), type: "number", min: 0.01, max: 1000000, required: true, when: ["payment", "later"] },
-        { name: "paidAt", label: message("purchaseAndPaymentDate2"), type: "date", required: true, unless: ["payment", "later"] },
-        { name: "paidAt", label: message("purchaseDate"), type: "date", required: true, when: ["payment", "later"] },
+        { name: "paidAt", label: message("purchaseAndPaymentDate2"), type: "date", max: today(), required: true, unless: ["payment", "later"] },
+        { name: "paidAt", label: message("purchaseDate"), type: "date", max: today(), required: true, when: ["payment", "later"] },
         { name: "method", label: TERMS.paymentMethod, unless: ["payment", "later"], options: [
           ["bank", message("bankTransfer")], ["cash", message("cash")], ["card", message("card")], ["other", message("other")]] },
         { name: "notes", label: message("invoiceReferenceOrNote"), type: "textarea" },
@@ -1164,10 +1167,10 @@ function AppScreens() {
     setDetail(null);
     setForm({title:message("correctPurchase"),inventoryItem:transaction.mealTypeId,
       fields:[{name:"amount",label:message("AppText33", {value1: unitInText(transaction.unit)}),type:"number",min:0.01,required:true},
-        {name:"total",label:message("correctTotalSar"),type:"number",min:0.01,max:1000000,required:true},
+        {name:"total",label:message("correctTotalSar"),type:"number",min:Math.max(0.01, transaction.payLater ? supplierPaid(s, transaction.expenseId) : 0),max:1000000,required:true},
         {name:"reason",label:message("reasonForCorrectingPurchase"),type:"textarea",required:true}],
       values:{amount:latest.correctedQuantity??transaction.amount,total:latest.correctedTotal??transaction.total,
-        expectedCorrectionId:latest.id,correctedPurchaseId:transaction.id,correctionRequestId:crypto.randomUUID(),reason:"",payment: transaction.payLater ? "later" : "now"},
+        expectedCorrectionId:latest.id,correctedPurchaseId:transaction.id,correctionRequestId:crypto.randomUUID(),reason:"",payment: transaction.payLater ? "later" : "now", supplierPaid: transaction.payLater ? supplierPaid(s, transaction.expenseId) : 0},
       note: message(transaction.payLater ? "correctPayLaterNote" : "keepsTheOriginalPurchaseAndReasonUpdates"),
       submit:d=>execute({action:"stock.purchase.correct",id:transaction.id,requestId:d.correctionRequestId,data:d})});
   };
@@ -1270,7 +1273,7 @@ function AppScreens() {
   /** P-053: زر «تصحيح عملية الشراء» لمالك الإسطبل ونائبه، ولموظف سجّلها اليوم؛ وبعده سطر يقول لمن صار التصحيح. */
   // إسطبلي (D-139): سداد المورد هو سداد المصروف نفسه (expense.pay)، بشهر الشراء.
   const supplierPayment = (x: ReturnType<typeof supplierDues>[number]) => <div className="payment-summary"><span className="expense-unpaid">
-    <b>{message("supplierDueAmount", { supplier: String(x.bill.supplier || ""), amount: money(x.remaining) })}</b>
+    <b>{message("supplierDueAmount", { supplier: [x.bill.supplier, x.bill.invoiceNumber].filter(Boolean).join(" · "), amount: money(x.remaining) })}</b>
     <Button kind="outline" onClick={() => payExpense(x.bill, x.period)}>{message("paySupplier")}</Button>
   </span></div>;
   const purchaseAction = (t: Row) => {
@@ -1392,12 +1395,13 @@ function AppScreens() {
         }),
     });
   const payExpense = (e: Row, period=month) => {
-    const remaining =
+    const bill = isSupplierBill(e) ? supplierBill(s, e) : undefined;
+    const remaining = bill ? bill.remaining :
       Math.round(
         (expensePlan(s, e, period) - expensePaid(s, e.id, period)) * 100,
       ) / 100;
     setForm({
-      title: message("AppText22", {value1: e.name}),
+      title: message("AppText22", {value1: [e.name, bill && e.supplier, bill && e.invoiceNumber].filter(Boolean).join(" · ")}),
       fields: [
         {
           name: "amount",
@@ -1411,6 +1415,7 @@ function AppScreens() {
           name: "paidAt",
           label: TERMS.expensePaymentDate,
           type: "date",
+          max: today(),
           required: true,
         },
         { name: "notes", label: message("paymentNoteOrReference"), type: "textarea" },
@@ -2178,7 +2183,7 @@ function AppScreens() {
                   onUnpriced={() => go("inventory")} onReports={()=>go("reports")} onAddHorse={addHorse} />}
                 {/* إسطبلي (الجولة ٣٢، C-31، الصف 150): «بانتظار موافقتك» ← «المستحق حتى اليوم» ← «خدمات اليوم» ← بطاقات «خيلي» ← واتساب. */}
                 {ownerId && !noHorses && <OwnerToday state={s} ownerId={ownerId} day={inventoryDay} onServices={()=>go("services")}/>}
-                {ownerId && !noHorses && <OwnerHorseCards state={s} ownerId={ownerId} month={inventoryDay.slice(0,7)} onOpen={()=>go("horses")}/>}
+                {ownerId && !noHorses && <OwnerHorseCards state={s} ownerId={ownerId} month={inventoryDay.slice(0,7)} day={inventoryDay} onOpen={()=>go("horses")}/>}
                 {ownerId && s.settings[0]?.whatsapp && <a className="button outline" target="_blank" rel="noopener noreferrer" href={whatsappShareUrl(message("helloIHaveAQuestionAboutMy"),s.settings[0].whatsapp)}>{message("contactTheStableOnWhatsapp")}</a>}
                 {!isStaff && !ownerId && <CollectionHistory state={s}/>}
               </>
@@ -2497,12 +2502,12 @@ function AppScreens() {
                                       <p>{t.reason || message("noNotes")}</p>
                                       {t.movementKind === "purchase" && (
                                         <p>
-                                          {message("totalPaid2")} {money(t.total)} {message("sarPaymentDate")} {displayDate(t.paidAt)}
+                                          {t.payLater ? <>{message("invoiceTotal")}: {money(t.total)} {message("currency")} · {message("purchaseDateLabel")} {displayDate(t.paidAt)}</> : <>{message("totalPaid2")} {money(t.total)} {message("sarPaymentDate")} {displayDate(t.paidAt)}</>}
                                         </p>
                                       )}
                                       {t.movementKind === "purchase_correction" && <>
                                         <p>{message("purchaseCorrectionFrom")} {displayQuantity(t.previousQuantity)} {message("to")} {displayQuantity(t.correctedQuantity)} <Unit value={t.unit} /> {message("from")} {money(t.previousTotal)} {message("to")} {money(t.correctedTotal)} {message("currency")}</p>
-                                        <p className="small muted">{message("purchasedOn")} {displayDate(t.paidAt)} · {t.closedPeriodSettlement ? message("AppText10", {value1: displayMonth(t.settlementPeriod)}) : message("expenseAndPaymentUpdated")}{t.stockCountPreserved ? message("reconciledQuantitySaved") : ""}</p>
+                                        <p className="small muted">{message("purchasedOn")} {displayDate(t.paidAt)} · {t.closedPeriodSettlement ? message("AppText10", {value1: displayMonth(t.settlementPeriod)}) : message(s.inventoryTransactions.find((x) => x.id === t.originalPurchaseId)?.payLater ? "invoiceUpdated" : "expenseAndPaymentUpdated")}{t.stockCountPreserved ? message("reconciledQuantitySaved") : ""}</p>
                                       </>}
                                       {t.movementKind === "purchase" && t.latestCorrectionId && <p className="small muted">{message("originalPurchaseRetainedReviewItsLinkedCorrections")}</p>}
                                       {t.movementKind === "purchase" && purchaseAction(t)}
@@ -2694,7 +2699,7 @@ function AppScreens() {
                       {t.latestCorrectionId&&<p className="small">{message("correctedTheOriginalRecordAndReasonAre")}</p>}
 {t.payLater && s.expensePayments.filter((p) => p.expenseId === t.expenseId && !p.purchaseAdjustment).map((p) => <p className={"small" + (p.status === "void" ? " void-payment" : " muted")} key={p.id}>
   {message("supplierPaid", { amount: money(p.amount), date: displayDate(p.paidAt) })}
-  {isAdmin && p.status !== "void" && <button className="danger-text" onClick={() => setForm({ title: message("cancelRecordedPayment"),
+  {isAdmin && p.status !== "void" && !s.financialPeriods.some((x) => x.closed && x.id === businessDay(p.paidAt).slice(0, 7)) && <button className="danger-text" onClick={() => setForm({ title: message("cancelRecordedPayment"),
     fields: [{ name: "reason", label: message("reasonForCancellation"), required: true }], values: {}, note: message("AppText7", { value1: money(p.amount), value2: p.expenseName }),
     submit: (d) => execute({ action: "expense.payment.void", id: p.id, data: d }) })}>{message("cancelPayment")}</button>}</p>)}
 {due && supplierPayment(due)}
@@ -3596,7 +3601,7 @@ export function FormView({
             )}{" "}
             <Unit value={state.mealTypes.find((m) => m.id === form.inventoryItem)?.unit} />
           </p>
-          <p>{message(v.payment === "later" ? "supplierDueRecorded" : "paymentRecorded")} {money(v.total)} {message("currency")}</p>
+          <p>{message(v.payment === "later" ? "supplierDueRecorded" : "paymentRecorded")} {money(v.payment === "later" ? Math.max(0, Math.round((Number(v.total || 0) - Number(v.supplierPaid || 0)) * 100) / 100) : v.total)} {message("currency")}</p>
           {state.inventoryTransactions.some(t=>t.movementKind==='purchase' && t.mealTypeId===form.inventoryItem && t.paidAt===v.paidAt && t.amount===Number(v.amount) && t.total===Number(v.total)) && !v.invoiceNumber && <label className="check-field"><input type="checkbox" checked={v.confirmSimilar===true} onChange={e=>update('confirmSimilar',e.target.checked)}/>{message("iReviewedTheSimilarPurchaseAndThis")}</label>}
           <p>
             {message("unitPriceOnThisInvoice")}{" "}

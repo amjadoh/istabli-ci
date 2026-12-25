@@ -2,11 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyCommand, emptyState, EXIT_REASONS, type Actor, type State } from "../functions/src/domain";
-import { financialSummary, expensePaid, supplierDues } from "../functions/src/finance";
+import { financialSummary, expensePaid, supplierDues, supplierPaid } from "../functions/src/finance";
 import { bookingPolicy, visitorBalance } from "../functions/src/services";
 import { attendanceUndoProblem, ATTENDANCE_PAID } from "../functions/src/service-commands";
-import { bookingTransition } from "../functions/src/push-events";
-import { monthlyOverview } from "../functions/src/monthly-overview";
+import { bookingEvent, bookingTransition } from "../functions/src/push-events";
+import { accountingStartProblem } from "../functions/src/accounting-start-shift";
+import { monthlyOverview, unpaidExpenses } from "../functions/src/monthly-overview";
 import { operationalFollowUp } from "../functions/src/follow-up";
 import { ownerMonthDue, ownerMonthPaid } from "../src/owner-collection";
 
@@ -40,9 +41,9 @@ test("س3: «حضر» بالغلط يُلغى بسبب، ويرجع الحجز �
   const v = visit(base());
   let s = run(v.s, employee, "booking.attendance", { attended: true }, v.id, LATE);
   assert.equal(balance(s), 150);
-  assert.equal(said(() => run(s, employee, "booking.fee.waive", { reason: " " }, v.id, LATE)), "أكمل سبب الإلغاء");
+  assert.equal(said(() => run(s, employee, "booking.fee.waive", { reason: " ", undo: true }, v.id, LATE)), "أكمل سبب الإلغاء");
   const before = s.bookings.find((b) => b.id === v.id)!;
-  s = run(s, employee, "booking.fee.waive", { reason: "ما جاء" }, v.id, LATE);
+  s = run(s, employee, "booking.fee.waive", { reason: "ما جاء", undo: true }, v.id, LATE);
   const b = s.bookings.find((x) => x.id === v.id)!;
   assert.deepEqual([b.status, b.charged, b.attendanceUndone.reason, b.attendanceUndone.amount, balance(s)], ["confirmed", 0, "ما جاء", 150, 0]);
   assert.equal(bookingTransition(before, b), "attendance_undone", "ليس «تأكيد حجز» جديدًا");
@@ -50,7 +51,7 @@ test("س3: «حضر» بالغلط يُلغى بسبب، ويرجع الحجز �
   assert.equal(balance(run(s, employee, "booking.attendance", { attended: false }, v.id, LATE)), 75);
   const again = run(s, employee, "booking.attendance", { attended: true }, v.id, LATE);
   assert.equal(balance(again), 150);
-  assert.equal(balance(run(again, admin, "booking.fee.waive", { reason: "مرة ثانية" }, v.id, LATE)), 0);
+  assert.equal(balance(run(again, admin, "booking.fee.waive", { reason: "مرة ثانية", undo: true }, v.id, LATE)), 0);
 });
 test("س3: عليه دفعة لا يُلغى، ومالك الخيل والزائر لا يلغيان", () => {
   const v = visit(base());
@@ -109,7 +110,8 @@ test("س1: تصحيح شراء آجل: شهر مفتوح يغيّر المستح
   s = open;
   s = fix(900, "2027-01-06T09:00:00Z");
   assert.deepEqual([supplierDues(s)[0].remaining, financialSummary(s, "2027-01", "2027-01-06").paid, financialSummary(s, "2027-01", "2027-01-06").invoicePurchases, financialSummary(s, "2026-12", "2027-01-06").invoicePurchases], [900, 0, -100, 1000]);
-  assert.equal(expensePaid(s, t().expenseId, "2026-12"), 100, "الطرف المقابل بلا نقد");
+  assert.equal(expensePaid(s, t().expenseId, "2026-12"), 0, "لا سداد لم يحدث");
+  assert.equal(s.expensePayments.length, 0);
 });
 test("س1: مثال الخطة بأرقامه: سداد جزئي، وتصحيح والشهر مفتوح ثم مقفل، ثم فتحه", () => {
   let s = run(base(), admin, "stock.purchase", buy, "meal_hay", "2026-12-05T09:00:00Z");
@@ -134,4 +136,66 @@ test("س1: مثال الخطة بأرقامه: سداد جزئي، وتصحيح 
   s = run(s, admin, "finance.reopen", { month: "2026-12", reason: "فاتورة" }, undefined, "2027-01-07T09:00:00Z");
   s = fix(800, "2027-01-07T10:00:00Z");
   assert.deepEqual(row("2027-01-07"), [800, 0, 600, 100, 100, 800, 100]);
+});
+
+// مراجعة كودكس لأجوبة D-139 (٢٥ ديسمبر): كل حالة بخطواتها ورقمها.
+const fixBill = (s: State, total: number, now: string) => { const t = s.inventoryTransactions.find((x) => x.movementKind === "purchase")!; return run(s, admin, "stock.purchase.correct", { amount: 10, total, reason: "فاتورة", expectedCorrectionId: t.latestCorrectionId || t.id }, t.id, now); };
+const payBill = (s: State, a: Actor, amount: number, left: number, day: string) => run(s, a, "expense.pay", { period: "2026-12", amount, expectedRemaining: left, paidAt: day }, s.inventoryTransactions.find((x) => x.movementKind === "purchase")!.expenseId, day + "T10:00:00Z");
+test("فاتورة 1,000 سُدّد منها 600، وفُتح ديسمبر وصُحّحت 800: الباقي 200 لكل الفئات، و400 مرفوضة", () => {
+  let s = payBill(run(base(), admin, "stock.purchase", buy, "meal_hay"), admin, 600, 1000, "2026-12-09");
+  s = run(s, admin, "finance.rollover", {}, undefined, "2027-01-01T09:00:00Z"); s = run(s, admin, "finance.reopen", { month: "2026-12", reason: "فاتورة" }, undefined, "2027-01-02T09:00:00Z");
+  s = fixBill(s, 800, "2027-01-03T09:00:00Z");
+  assert.match(said(() => payBill(s, employee, 400, 400, "2027-01-04")), /تغير المبلغ المتبقي/);
+  s = payBill(s, employee, 200, 200, "2027-01-04");
+  assert.deepEqual([supplierPaid(s, s.expenses[0].id), supplierDues(s).length], [800, 0]);
+});
+test("تصحيح بعد الإقفال 1,000 ← 900 ثم 1,200: لا سداد وهمي، والباقي من الإجمالي الصحيح، وغير المسدد سطر واحد", () => {
+  let s = payBill(run(base(), admin, "stock.purchase", buy, "meal_hay"), admin, 600, 1000, "2026-12-09"); s = run(s, admin, "finance.rollover", {}, undefined, "2027-01-01T09:00:00Z");
+  for (const [total, left] of [[900, 300], [1200, 600]]) {
+    s = fixBill(s, total, "2027-01-05T09:00:00Z");
+    assert.deepEqual([s.expensePayments.length, financialSummary(s, "2027-01", "2027-01-06").paid], [1, 0]);
+    assert.deepEqual(unpaidExpenses(s, "2027-01").map((x) => [x.planned, x.paid, x.remaining]), [[total, 600, left]]);
+  }
+});
+test("بداية الحسابات لا تتقدم فوق فاتورة آجلة لم تُسدَّد", () => {
+  let s = emptyState(); s.settings = [{ id: "main", accountingStartDate: "2026-11-01" }] as any;
+  s = run(s, admin, "meal.save", { name: "برسيم", unit: "ربطة", minThreshold: 1 }, undefined, "2026-11-20T09:00:00Z");
+  s = run(s, admin, "stock.purchase", { ...buy, paidAt: "2026-11-25" }, s.mealTypes[0].id, "2026-11-25T09:00:00Z"); s.financialPeriods = [];
+  assert.equal(accountingStartProblem(s, "2026-12", "2026-12-10").problem, "على شراء آجل قبل هذا الشهر مبلغ مستحق لـ«مزرعة النخيل» (1,000.00 ر.س)؛ سجّل سداده أولًا أو اختر شهرًا أبكر");
+});
+test("فاتورة على المالك تاريخها 28 لا تدخل مستحق الشهر يوم 24، وتدخل يومها", () => {
+  const s = run(base(), admin, "expense.save", { name: "بيطري", cost: 400, frequency: "once", allocationScope: "selected", horseIds: ["horse_1"], expenseKind: "operating", chargedTo: "owner", incurredAt: "2026-12-28" });
+  assert.deepEqual(["2026-12-24", "2026-12-28"].map((day) => ownerMonthDue(s, s.horses, "2026-12", "fahad", day)), [1000, 1400]);
+});
+test("طلب «إلغاء الحضور» من بطاقة قديمة لا يلغي رسوم «لم يحضر» ولا حضورًا سُجّل بعده", () => {
+  const v = visit(base()); let s = run(v.s, employee, "booking.attendance", { attended: true }, v.id, LATE);
+  const seen = String(s.bookings.find((b) => b.id === v.id)!.updatedAt), late = (n: number) => `2026-12-11T18:0${n}:00Z`, old = { reason: "غلط", undo: true, expected: seen };
+  s = run(s, employee, "booking.fee.waive", old, v.id, late(1));
+  assert.match(said(() => run(run(s, employee, "booking.attendance", { attended: false }, v.id, late(2)), admin, "booking.fee.waive", old, v.id, late(3))), /تغيّر هذا الحجز/);
+  assert.match(said(() => run(run(s, employee, "booking.attendance", { attended: true }, v.id, late(2)), admin, "booking.fee.waive", old, v.id, late(3))), /تغيّر هذا الحجز/);
+  const undone = s.bookings.find((b) => b.id === v.id)!, again = run(s, employee, "booking.attendance", { attended: false }, v.id, late(2)).bookings.find((b) => b.id === v.id)!;
+  assert.deepEqual([bookingTransition(undone, again)], [undefined], "الإلغاء السابق لا يُبلَّغ مرتين");
+});
+const ownerRide = (day: string) => {
+  let s = base(); const svc = s.services.find((x) => x.id === "svc_ride")!;
+  s = run(s, admin, "booking.create", { who: "owner", horseId: "horse_1", serviceId: "svc_ride", date: day, time: "17:00", acceptPolicy: true, expectedPrice: 150, expectedPolicy: bookingPolicy(svc, 150, "owner").text });
+  const id = String(s.bookings.at(-1)!.id); return { s: run(s, employee, "booking.attendance", { attended: true }, id, day + "T18:00:00Z"), id };
+};
+test("بند حجز لا يُلغى من سجل الخدمات، بل من الحجز", () => {
+  const { s } = ownerRide("2026-12-11"), line = s.horses[0].serviceCharges.find((c: any) => c.source === "booking");
+  assert.match(said(() => run(s, admin, "service.record.cancel", { chargeId: line.id, reason: "غلط" }, "horse_1", "2026-12-12T09:00:00Z")), /من بطاقة الحجز/);
+});
+test("خيل خرج يوم الموعد ثم عاد: إلغاء الحضور يلغي الحجز بلا رسوم ويفرغ مكانه", () => {
+  let { s, id } = ownerRide("2026-12-11");
+  s = run(s, admin, "horse.checkout", { exitDate: "2026-12-11", exitReason: "transfer" }, "horse_1", "2026-12-12T09:00:00Z"); s = run(s, admin, "horse.restore", { entryDate: "2026-12-15" }, "horse_1", "2026-12-15T09:00:00Z");
+  assert.equal(s.horses[0].stayPeriods[0].exitReason, "transfer", "سبب الخروج السابق باقٍ مع فترته");
+  s = run(s, admin, "booking.fee.waive", { reason: "غلط", undo: true }, id, "2026-12-16T09:00:00Z");
+  assert.deepEqual([s.bookings[0].status, s.bookings[0].charged, Object.values(s.bookingSlots[0].counts as object)], ["cancelled", 0, [0]]);
+});
+test("انتقل الخيل وبقيت الجلسة على المالك السابق: الإشعار له، والسبب ليس في سجل يقرؤه الجديد", () => {
+  let { s, id } = ownerRide("2026-12-11"); const h = s.horses[0];
+  s = run(s, admin, "horse.save", { name: h.name, ownerId: "saad", ownerTransfer: "keep", status: h.status, entryDate: h.entryDate, dueDate: h.dueDate, boardingFee: h.boardingFee, billingPolicy: h.billingPolicy, paymentTiming: h.paymentTiming, feeding: [] }, "horse_1", "2026-12-12T09:00:00Z");
+  s = run(s, admin, "booking.fee.waive", { reason: "سبب خاص", undo: true }, id, "2026-12-13T09:00:00Z");
+  const b = s.bookings[0]; assert.equal(bookingEvent("attendance_undone", "st", id, b, "saad").ownerId, "fahad");
+  assert.doesNotMatch(JSON.stringify([b, s.horses[0].serviceCharges]), /سبب خاص/);
 });

@@ -41,9 +41,6 @@ export function foldSettlements(s: State, purchase: Row, period: string, by: { u
     const expense = s.expenses.find((x) => x.id === t.adjustmentExpenseId), payment = s.expensePayments.find((x) => x.id === t.adjustmentPaymentId);
     if (expense) Object.assign(expense, { settlementCancelled: { cost: expense.cost, at: by.at, by: by.uid, correctionId: by.correctionId }, cost: 0, updatedAt: by.at });
     if (payment) Object.assign(payment, { status: "void", voidReason: by.reason, voidedAt: by.at, voidedBy: by.uid });
-    // إسطبلي (D-139): والطرف المقابل على فاتورة الشراء الآجل، إن وُجد.
-    const counter = s.expensePayments.find((x) => x.id === t.adjustmentCounterId);
-    if (counter) Object.assign(counter, { status: "void", voidReason: by.reason, voidedAt: by.at, voidedBy: by.uid });
     Object.assign(t, { settlementCancelled: { period: t.settlementPeriod, at: by.at, by: by.uid, correctionId: by.correctionId }, closedPeriodSettlement: false, settlementPeriod: period });
   }
   return kept / 100;

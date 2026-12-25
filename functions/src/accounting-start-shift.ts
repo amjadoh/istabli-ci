@@ -11,12 +11,14 @@ import { ALL_OWNERS, horseAccount, ownerViews } from "./accounts";
 import { businessDay } from "./dates";
 import { receiptCash } from "./receipt-cash";
 import { savedMonth } from "./month-state";
+import { supplierDues } from "./finance";
 
 export const ACCOUNTING_START_AFTER_PAYMENT =
   "سُجّلت دفعات قبل هذا الشهر؛ لا تبدأ الحسابات بعد أول دفعة مسجلة، وإلا خرجت الدفعة من الحساب كأنها لم تُستلم";
 export const ACCOUNTING_START_AFTER_CLOSED = "أُقفلت أشهر قبل هذا الشهر؛ لا تبدأ الحسابات بعد شهر مقفل";
 export const ACCOUNTING_START_AFTER_BOARDING = "حُسبت رسوم إيواء على خيل قبل هذا الشهر؛ لا تبدأ الحسابات بعد أول شهر إيواء محسوب";
 /** إسطبلي (الجولة ٣١، م١١): رسالة بخيل ومبلغ؛ قالبها في server-messages.ts (droppedCharge). */
+export const accountingStartDropsBill = (supplier: string, amount: number) => `على شراء آجل قبل هذا الشهر مبلغ مستحق لـ«${supplier}» (${amountText(amount)} ر.س)؛ سجّل سداده أولًا أو اختر شهرًا أبكر`;
 export const accountingStartDropsCharge = (horse: string, amount: number) =>
   `تقديم بداية الحسابات إلى هذا الشهر يُسقط من كشف «${horse}» مبلغًا متبقيًا ${amountText(amount)} ر.س؛ اختر شهرًا أبكر`;
 
@@ -70,6 +72,9 @@ export function accountingStartProblem(s: State, startMonth: string, today: stri
       if (lost > 0) return { horse: String(h.name || ""), amount: lost / 100 };
     }
   };
+  // إسطبلي (D-139): ولا يُسقط مستحقًا لمورد: فاتورة شراء آجل قبل البداية الجديدة تخرج من القوائم ولا يُقبل سدادها.
+  const bill = supplierDues(s).find((x) => x.period < startMonth);
+  if (bill) return { problem: accountingStartDropsBill(String(bill.bill.supplier || ""), bill.remaining), firstPayment: "" };
   // إسطبلي (الجولة ٣١، الإصلاح الثالث، Cx٢-٨): حين يجتمع سبب الإقفال ومتبقٍ يُسقطه التقديم، تذكر رسالة الإقفال الخيل والمبلغ.
   if (s.financialPeriods.some((p) => savedMonth(p) && p.id < startMonth && (!current || p.id >= current.slice(0, 7)))) {
     const lost = dropped();
