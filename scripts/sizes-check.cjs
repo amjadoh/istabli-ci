@@ -46,7 +46,7 @@ async function main(){
         await page.waitForFunction(want=>document.documentElement.dataset.theme===want,theme);
         if(role===ROLES[0]){
           // الفحص نفسه يُفحص: زر مزروع خارج الشاشة وأقصر من الحد ونصه مقصوص يجب أن يظهر بأعطاله، وإلا فقائمة فارغة لا تعني شيئًا.
-          await page.evaluate(()=>{const b=document.createElement("button");b.id="qa-planted";b.textContent="مزروع مزروع مزروع";b.style.cssText="position:absolute;top:0;left:-20px;width:40px;height:12px!important;min-height:0!important;padding:0;overflow:hidden;white-space:nowrap";document.querySelector("main").append(b);});
+          await page.evaluate(()=>{const b=document.createElement("button");b.id="qa-planted";b.textContent="مزروع ".repeat(200);b.style.cssText="display:block;width:2000px;max-width:none;height:12px!important;min-height:0!important;padding:0;overflow:hidden;white-space:nowrap";document.querySelector("main").append(b);});
           const planted=await page.evaluate(faultsIn,MIN_TOUCH);
           for(const kind of ["تمرير أفقي داخل الصفحة","خرج عن الشاشة: مزروع","نص مقصوص: مزروع","زر ارتفاعه 12: مزروع"])assert.ok(planted.some(x=>x.startsWith(kind)),`الفحص لا يرى العطل «${kind}»: ${planted.join("، ")}`);
           await page.evaluate(()=>document.querySelector("#qa-planted").remove());

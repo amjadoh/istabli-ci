@@ -52,7 +52,7 @@ test("B-38: ما اختاره المستخدم بنفسه يبقى: قبلها �
   const saved = { ...FRESH, expenseKind: "owner_charge", chargedTo: "owner", frequency: "once", allocationScope: "selected", horseIds: ["a"] };
   assert.deepEqual(plan(choose(saved, "operating")), ["stable", "once", "selected"]);
   // ما يُحفظ جانبًا للرجوع لا يُرسل إلى الخادم.
-  assert.match(expenseForm, /submit: \(\{ beforeOwnerCharge: _before, \.\.\.d \}\) =>\s*execute\(\{\s*action: "expense\.save",/);
+  assert.match(expenseForm, /submit: \(\{ beforeOwnerCharge: _before, countedAt, \.\.\.d \}\) =>\s*execute\(\{\s*action: "expense\.save",/);
 });
 
 const KIND = { name: "expenseKind", label: "نوع المصروف", hintFor: stockPurchaseHint, options: [["operating", "التشغيل"], ["owner_charge", "مصروفات على المالك"], ["stock_purchase", "مشتريات المخزون"]] };

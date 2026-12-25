@@ -9,6 +9,8 @@ export function playDue(seed: number, { events = 60, tail = 14 } = {}): Outcome 
   let day = day0, clock = 0; const time = () => `${String(8 + Math.floor(clock / 60)).padStart(2, "0")}:${String(clock++ % 60).padStart(2, "0")}:00`;
   const h = k.do(day, "horse.save", { name: "برق", ownerId: "fahd", status: "boarding", entryDate: entry, dueDate: first, boardingFee: fee, billingPolicy: policy, paymentTiming: timing, feeding: [], ...(opening ? { openingAmount: opening } : {}) }, undefined, time());
   k.do(day, "service.save", { kind: "horse", name: "قص حوافر", billing: "per_use", unit: "time", price: 85.75 }, undefined, time());
+  // D-112: ما نُسي وتاريخه في شهر مقفل: مبلغه وموعده كأنه وقع يوم تسجيله. اختيار مستقل عن تسلسل البذرة، فتبقى مواعيد البذور السابقة.
+  const r2 = rng(seed ^ 0x5bd1e995), dated = () => { const p = addDays(day, -r2.pick([12, 25, 40])); return r2.chance(0.35) && mo(p) < mo(day) && p >= first ? { date: p, countedMonth: mo(day) } : { date: day }; };
   const items: Item[] = [], pays: { c: number; day: string }[] = [];
   if (opening) items.push({ kind: "opening", c: 45000, due: addDays(first, -1), at: addDays(first, -1), day: addDays(first, -1) });
   // موعد بند سُجّل بتاريخ: آخر الشهر، أو (مقدّمًا) أول الشهر التالي؛ وما تاريخه أول الشهر موعده يومه
@@ -35,8 +37,8 @@ export function playDue(seed: number, { events = 60, tail = 14 } = {}): Outcome 
     const to = addDays(day, r.pick([0, 1, 1, 2, 3, 6])); if (mo(to) > mo(day)) { day = nextM(mo(day)) + "-01"; clock = 0; setNow(day); run("finance.rollover", {}, undefined, () => {}); } if (to > day) { day = to; clock = 0; }
     const x = r.next();
     if (x < 0.35) { const c = r.pick([500, 1000, 85.75, 2345.67]); run("income.pay", { paymentType: "partial", periods: [], amount: c, paidAt: day, method: "cash", expectedRevision: k.rev(h) }, h, () => pays.push({ c: cents(c), day })); }
-    else if (x < 0.6) run("service.record", { serviceId: k.s.services[0].id, horseId: h, date: day, quantity: 1, expectedUnitPrice: 85.75 }, undefined, () => items.push({ kind: "service", c: 8575, due: chargeDue(day), at: `${day}T${String(8).padStart(2, "0")}:${String(clock).padStart(2, "0")}`, day }));
-    else if (x < 0.8) { const c = r.pick([120, 400.41]); run("expense.save", { name: "علاج" + k.n, cost: c, frequency: "once", expenseKind: "operating", expenseCategory: "other", chargedTo: "owner", allocationScope: "selected", horseIds: [h], incurredAt: day }, undefined, () => items.push({ kind: "expense", c: cents(c), due: chargeDue(day), at: `${day}T${String(8).padStart(2, "0")}:${String(clock).padStart(2, "0")}`, day })); }
+    else if (x < 0.6) run("service.record", { serviceId: k.s.services[0].id, horseId: h, quantity: 1, expectedUnitPrice: 85.75, ...dated() }, undefined, () => items.push({ kind: "service", c: 8575, due: chargeDue(day), at: `${day}T${String(8).padStart(2, "0")}:${String(clock).padStart(2, "0")}`, day }));
+    else if (x < 0.8) { const c = r.pick([120, 400.41]), { date: incurredAt, ...told } = dated(); run("expense.save", { name: "علاج" + k.n, cost: c, frequency: "once", expenseKind: "operating", expenseCategory: "other", chargedTo: "owner", allocationScope: "selected", horseIds: [h], incurredAt, ...told }, undefined, () => items.push({ kind: "expense", c: cents(c), due: chargeDue(day), at: `${day}T${String(8).padStart(2, "0")}:${String(clock).padStart(2, "0")}`, day })); }
   }
   return { steps, compared, differences: "" };
 }

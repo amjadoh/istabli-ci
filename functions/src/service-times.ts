@@ -59,7 +59,7 @@ export function reduceTimes(horse: Row, entry: Row, month: string, value: unknow
 }
 
 /* -------- المنفّذ والمعلّق والباقي -------- */
-export const sessionDay = (c: Row) => businessDay(c.scheduledFor || c.date);
+export const sessionDay = (c: Row) => businessDay(c.scheduledFor || c.originalDate || c.date);
 const charges = (horse: Row) => (horse.serviceCharges || []) as Row[];
 /** مرات الموعد التي حُسبت بالتسجيل اليدوي الذي يغطيه (صفر لو أُلغي ذلك التسجيل)؛ «تمت» على الموعد يحسب ما زاد عنها وحده. */
 export const coveredQuantity = (horse: Row, record: Row) => record.coveredBy ? Number(charges(horse).find((c) => c.id === record.coveredBy && !c.cancelled)?.quantity || 0) : 0;
@@ -134,7 +134,7 @@ export function recallHeld(s: State, horse: Row, instant: string, full: (horse: 
       if (row) { delete row.cancelled; delete row.horseLeft; delete row.heldBack; Object.assign(row, { pending: true, quantity: 1, amount: 0, updatedAt: instant }); }
       else {
         // جلسة سُجّلت يدويًا في اليوم نفسه هي الموعد.
-        if (charges(horse).some((c) => c.source === "record" && !c.cancelled && c.serviceId === entry.serviceId && businessDay(c.date) === day) || full(horse)) continue;
+        if (charges(horse).some((c) => c.source === "record" && !c.cancelled && c.serviceId === entry.serviceId && sessionDay(c) === day) || full(horse)) continue;
         (horse.serviceCharges ||= []).push({ id: sessionId(entry.serviceId, day), source: "scheduled", serviceId: entry.serviceId, name: entry.name, unit: entry.unit || "", billing: entry.billing,
           date: settledMonth(s, monthOf(day)) ? today : day, scheduledFor: day, time: x!.time, mode: "confirm", pending: true, quantity: 1, unitPrice: x!.price, amount: 0, version: 0, createdAt: instant });
       }

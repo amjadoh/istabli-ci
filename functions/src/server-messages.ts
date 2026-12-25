@@ -737,6 +737,10 @@ export const serverMessages = {
     "ar": "لا يوجد مالك سابق لهذا الخيل في تاريخ المصروف.",
     "en": "This horse had no previous owner on the expense date."
   },
+  "serviceOwnerNoPrevious": {
+    "ar": "لا يوجد مالك سابق لهذا الخيل في هذا التاريخ.",
+    "en": "This horse had no previous owner on this date."
+  },
   "expenseOwnerTransferFixed": {
     "ar": "حُدّد من يتحمل هذا المصروف عند نقل ملكية الخيل، ولا يمكن تغيير المالك الذي يتحمله.",
     "en": "Who bears this expense was set when the horse's ownership was transferred; the owner who bears it cannot be changed."

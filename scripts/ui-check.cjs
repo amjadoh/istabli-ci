@@ -465,7 +465,7 @@ async function main() {
       await lockedAdd.click({ force: true });
       assert.match(
         await page.locator("#expense-month-locked").textContent(),
-        /مقفل، فلا يُضاف إليه مصروف جديد\. لإضافة مصروف اختر شهرًا غير مقفل من «الفترة المعروضة»\./,
+        /مقفل، فلا يُضاف إليه مصروف جديد\. لإضافة مصروف اختر شهرًا غير مقفل من «الفترة المعروضة»، ولو كان تاريخه في شهر مقفل\./,
       );
       assert.equal(await lockedAdd.getAttribute("aria-describedby"), "expense-month-locked");
       assert.equal(await page.getByRole("heading", { name: "مصروف جديد", exact: true }).count(), 0);

@@ -12,7 +12,7 @@ import { homeTab, isMainTab, RoleNavigation, HorseIcon } from "./role-navigation
 import { DecimalInput } from "./decimal-input";
 import { MonthSelect } from "./month-select";
 import { displayUpcoming } from "./format";
-import { savedName } from "./item-names";
+import { originalDateText, savedName } from "./item-names";
 import { TRANSFERRED_ACCOUNT } from "../functions/src/owner-transfer";
 import { BRAND, brandAccentStyle } from "./brand";
 import { ArrivalNotice, ReportDialog as Modal, TopLayerStatus } from "./report-dialog";
@@ -146,6 +146,7 @@ import { BillingStartQuestion, InfoTip, PrivateConversionNotice, OwnerTransferQu
 import { stableSetup, defaultHorseTiming } from "../functions/src/stable-setup";
 import { StableSetupForm } from "./stable-setup";
 import { CareLog } from "./care-log";
+import { lateEntry, LateEntryNotice } from "./late-entry";
 import { activeHorseFilter, horseFilterChips, matchesHorseFilter } from "./horse-filters";
 import { countText, listedRequests, newestFirst, openRequests } from "./list-order";
 import { stockMovement, stockMovements } from "./stock-log";
@@ -276,6 +277,8 @@ type Form = {
   extra?: ReactNode;
   /** إسطبلي (الجولة ٣٣، V-08): جزء إضافي تحت حقول النموذج وقبل زر الحفظ. */
   extraBelow?: ReactNode;
+  /** إسطبلي (T-109، D-112): تاريخ يُحتسب في الشهر المفتوح إن كان شهره مقفلًا: التاريخ المكتوب، أو "" (لا يُسأل عنه). و`free` بلا مبلغ. */
+  lateEntry?: { role?: string; day: (v: Record<string, any>) => unknown; free?: (v: Record<string, any>) => boolean; reopen?: Act };
   /** إسطبلي (الجولة ٣١، م٩): «رصيد سابق» للقراءة فقط (الموظف). */
   openingReadOnly?: boolean;
   /** إسطبلي (الجولة ٣٢، N-02): صفة من يحفظ نموذج الخيل، لتنبيه انتقال الكشف عند تغيير المالك. */
@@ -1398,6 +1401,7 @@ function AppScreens() {
           type: "date",
           required: true,
           when: ["frequency", "once"],
+          hintFor: (v) => v.incurredAt === e?.incurredAt ? originalDateText(e) : "",
           ...recordedMonth(e),
         },
         {
@@ -1421,6 +1425,7 @@ function AppScreens() {
       values: e
         ? {
             ...e,
+            countedAt: e.incurredAt,
             billedOwner: e.billedOwner || "current",
             expenseCategory:e.expenseCategory || "other",
             allocationScope: expenseIsShared(e) ? "all_active" : "selected",
@@ -1445,7 +1450,8 @@ function AppScreens() {
           },
       horses: true,
       note: message("theAmountAppliesToTheSelectedFrequency"),
-      submit: ({ beforeOwnerCharge: _before, ...d }) =>
+      lateEntry: { role: a?.role, day: (v) => v.frequency === "once" && v.incurredAt !== e?.incurredAt ? v.incurredAt : "", reopen: isAdmin ? act : undefined },
+      submit: ({ beforeOwnerCharge: _before, countedAt, ...d }) =>
         execute({
           action: "expense.save",
           id: e?.id,
@@ -1455,7 +1461,7 @@ function AppScreens() {
             expenseKind:d.expenseKind==="feed_purchase" ? "feed_purchase" : "operating",
             expenseCategory:d.expenseKind==="salary" ? "salary" : "other",
             chargedTo: d.expenseKind === "owner_charge" ? "owner" : "stable",
-            billedOwner: expensePreviousOwners(d).length ? (d.billedOwner === "current" ? "current" : "previous") : "",
+            billedOwner: expensePreviousOwners({ ...d, countedAt }).length ? (d.billedOwner === "current" ? "current" : "previous") : "",
           },
         }),
     });
@@ -1641,6 +1647,7 @@ function AppScreens() {
                       // إسطبلي (G-10): مصروف بتاريخ قبل نقل ملكية الخيل: يُسأل على أي مالك يُسجَّل.
                       fields: horseExpenseFields(h, (day) => ownerOnDate(s, h, day)?.name || "").map((f) => f.name === "paidBy" ? { ...f, choice: true } : f),
                       values: horseExpenseValues(today()),
+                      lateEntry: { role: a?.role, day: (v) => v.incurredAt, free: (v) => v.paidBy === "owner_direct", reopen: isAdmin ? act : undefined },
                       submit: (d) =>
                         execute({ action: "expense.save", data: horseExpensePayload(h.id, d, (day) => ownerOnDate(s, h, day)?.name || "") }),
                     });
@@ -2822,6 +2829,7 @@ function AppScreens() {
                             .join(message("label"))
                         : message("allocatedAcrossAllActiveHorses")}
                     </p>
+                    {e.originalDate && <p className="muted small original-date">{originalDateText(e)}</p>}
                     {isFeedPurchase(expenseState, e) && (
                       <p className="notice">
                         {message("stockPurchasesAppearSeparatelyFeedCostUses")}
@@ -3583,6 +3591,7 @@ export function FormView({
   const [feedingRefused, setFeedingRefused] = useState(0);
   // إسطبلي (B-16): «مشتريات المخزون»: يبقى نوع المصروف وسطر السبب، وزر يفتح تبويبها بدل «حفظ». وما كُتب في بقية الحقول محفوظ إن عاد إلى نوع آخر.
   const toStock = !!form.openInventoryPurchases && stockPurchaseChosen(v);
+  const late = form.lateEntry && !toStock ? lateEntry(state, form.lateEntry.role, form.lateEntry.day({ ...v, ...lockedValues })) : null;
   const asking = !!asked && form.ask?.({ ...v, ...lockedValues }) === asked;
   // عنوان الحقل: الاسم، و«*» للمطلوب، وزر الشرح.
   const head = (f: Form["fields"][number]) => <>{f.label}{f.required && <b> *</b>}{f.info && <InfoTip field={f.label} text={f.info} />}</>;
@@ -3594,7 +3603,7 @@ export function FormView({
         if (form.feeding && feedingFormError(v.feeding || [])) { setFeedingRefused((n) => n + 1); return; }
         const question = asking ? "" : form.ask?.({ ...v, ...lockedValues }) || "";
         setAsked(question || asked);
-        if (!question) onSubmit({ ...v, ...lockedValues });
+        if (!question) onSubmit({ ...v, ...lockedValues, ...(late ? { countedMonth: late.counted } : {}) });
       }}
     >
       {form.note && !toStock && <p className="notice">{form.note}{form.noteInfo && <> <InfoTip field={form.title} text={form.noteInfo} /></>}</p>}
@@ -3763,6 +3772,7 @@ export function FormView({
             {(locks[f.name] || f.hintFor?.(v) || f.hint) && <small className="field-hint">{locks[f.name] || f.hintFor?.(v) || f.hint}</small>}
           </label>
         ))}
+      {late && <LateEntryNotice key={late.closed} late={late} free={form.lateEntry?.free?.(v)} onReopen={form.lateEntry?.reopen} />}
       {form.feeding && [false,true].map(supply=>{
         const isSupply=(plan:Row)=>state.mealTypes.find(m=>m.id===plan.mealTypeId)?.itemKind==="supply";
         const all:Row[]=v.feeding || [];

@@ -48,7 +48,7 @@ test("مدى المخزون «من … إلى …» بالكلمات في الل
 });
 
 test("D65: «+» المصروف في شهر مقفل يعرض سبب المنع بدل أن يكون معطّلًا صامتًا", () => {
-  assert.equal(ar.expenseMonthClosedAdd, "{month} مقفل، فلا يُضاف إليه مصروف جديد. لإضافة مصروف اختر شهرًا غير مقفل من «الفترة المعروضة».");
+  assert.equal(ar.expenseMonthClosedAdd, "{month} مقفل، فلا يُضاف إليه مصروف جديد. لإضافة مصروف اختر شهرًا غير مقفل من «الفترة المعروضة»، ولو كان تاريخه في شهر مقفل.");
   assert.match(en.expenseMonthClosedAdd, /^\{month\} is closed, so no new expense can be added to it\./);
   // «الفترة المعروضة» هو نفس اسم منتقي الشهر في الشاشة.
   assert.match(ar.expenseMonthClosedAdd, new RegExp("«" + ar.periodShown.trim() + "»"));

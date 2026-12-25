@@ -10,8 +10,8 @@ type Session = { day: string; month: string; c: number; q: number; state: "due" 
 type Horse = { id: string; stays: { from: string; to: string }[]; price: number; days: number[]; next: string; sessions: Session[]; manual: Manual[]; held: { day: string; c: number }[]; limit: { month: string; times: number }[] };
 export function playSessions(seed: number, { days = 110, tail = 14 } = {}): Outcome & { reached: Record<string, number> } {
   let steps = 0, compared = 0;
-  const reached: Record<string, number> = { refused: 0, requeued: 0, covered: 0, manual: 0, deferred: 0, again: 0, confirmed: 0 };
-  const r = rng(seed), day0 = r.pick(["2026-10-01", "2027-12-05", "2028-01-20", "2026-11-12"]), k = new Sim("m" + seed), hour = r.pick([5, 12, 20]), on = r.pick([[0, 1, 2, 3, 4, 5, 6], [0, 2, 4], [1, 5]]), mode = r.pick(["auto", "auto", "confirm"]);
+  const reached: Record<string, number> = { refused: 0, requeued: 0, covered: 0, manual: 0, deferred: 0, again: 0, confirmed: 0, forgotten: 0 };
+  const r2 = rng(seed ^ 0x5bd1e995), r = rng(seed), day0 = r.pick(["2026-10-01", "2027-12-05", "2028-01-20", "2026-11-12"]), k = new Sim("m" + seed), hour = r.pick([5, 12, 20]), on = r.pick([[0, 1, 2, 3, 4, 5, 6], [0, 2, 4], [1, 5]]), mode = r.pick(["auto", "auto", "confirm"]);
   const closed = new Set<string>(), reopened = new Set<string>(), frozen = new Map<string, Record<string, number>>(), horses: Horse[] = [];
   let day = day0, clock = 0, first = "";
   // أوامر اليوم تبدأ بين 11:30 و15:30 بتوقيت الرياض: موعد الخامسة مضى، وموعد الثانية عشرة مضى في أيام دون أيام، وموعد الثامنة مساءً لم يأت.
@@ -101,7 +101,9 @@ export function playSessions(seed: number, { days = 110, tail = 14 } = {}): Outc
     [2, () => { const h = r.pick(horses.filter((x) => x.price && !gone(x))); if (h) run("horse.services.save", { services: [] }, h.id, () => { h.price = 0; }, () => true); }],
     // تسجيل يدوي لخيل لا جدول عليه: بحده، ولو أُوقفت الخدمة. ويغطي موعد يومه إن رُبط الجدول بعده.
     [5, () => { const h = r.pick(horses.filter((x) => !x.price && !gone(x))); if (!h) return; const free = room(h, mo(day)), d = r.pick([day, day, day, past(h.stays.at(-1)!.from)]), q = free > 0 && free < 4 && r.chance(0.5) ? free : r.pick([1, 1, 2]), price = SV.perUsePrice(k.h(h.id), k.s.services[0], mo(d));
-      run("service.record", { horseId: h.id, serviceId: service, quantity: q, date: d, expectedUnitPrice: price }, undefined, (id) => { reached.manual++; h.manual.push({ id, day: d, month: mo(d), q, c: cents(price), live: true }); }, () => openFrom(mo(d), closed) && q <= room(h, mo(d)));
+      // D-112: شهره مقفل، أو بعده شهر مقفل: مبلغه في شهر تسجيله، وعدده في شهر الموعد. ويُقبل لمن عُرض عليه شهر الاحتساب. البذرة 2 كما كانت.
+      const told = seed !== 2 && r2.chance(0.7), late = () => !openFrom(mo(d), closed);
+      run("service.record", { horseId: h.id, serviceId: service, quantity: q, date: d, expectedUnitPrice: price, ...(told ? { countedMonth: mo(day) } : {}) }, undefined, (id) => { reached.manual++; if (late()) reached.forgotten++; h.manual.push({ id, day: d, month: late() ? mo(day) : mo(d), q, c: cents(price), live: true }); }, () => (told || !late()) && q <= room(h, mo(d)));
       if (r.chance(0.8) && h.manual.at(-1)?.day === day) save(h); }],
     [4, () => { const h = r.pick(horses.filter((x) => x.manual.some((y) => y.live))); if (!h) return; const over = h.sessions.filter((x) => x.cover?.live).map((x) => x.cover!), m = r.pick(over.length && r.chance(0.7) ? over : h.manual.filter((x) => x.live));
       // موعد أكّده الفريق فوق ما غطّاه اليدوي: إلغاء اليدوي يعيد مبلغه كاملًا.

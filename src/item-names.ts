@@ -2,12 +2,17 @@
 // الخادم يحفظ الاسم بالعربية؛ الواجهة تعرضه من التاريخ نفسه فلا يظهر نص عربي في الواجهة الإنجليزية.
 import type { Row } from "../functions/src/domain";
 import { language, t } from "./i18n";
-import { countPhrase, formatMonthName } from "./format";
+import { countPhrase, displayDate, formatMonthName } from "./format";
+import { dayText } from "../functions/src/dates";
 import { COUNT_NOUNS, type CountNoun } from "../functions/src/arabic-count";
 
 export const dayMonthName = (day: string) => `${Number(day.slice(8, 10))} ${formatMonthName(day.slice(0, 7))}`;
 export const openingItemName = (item: { dueDate: string }) => t("openingBalanceItem", { date: dayMonthName(item.dueDate) });
 
+/** إسطبلي (T-109، D-112): «تاريخه الأصلي 10/11/2026» لبند نُسي واحتُسب في شهر بعده، أو "". */
+export const originalDateText = (row?: Record<string, any> | null) => row?.originalDate ? t("originalDateLine", { date: displayDate(String(row.originalDate)) }) : "";
+/** الاسم ومعه تاريخه الأصلي بين قوسين، للملفات (بلا علامات الاتجاه التي تُعرض بها التواريخ في الشاشة). */
+export const datedName = (name: string, row?: Record<string, any> | null) => row?.originalDate ? `${name} (${t("originalDateLine", { date: dayText(row.originalDate) })})` : name;
 /** عدد محفوظ آخر الاسم: «(3 جلسات)»، «(مرتان)»، «(11 يومًا)». */
 const SAVED_COUNTS = (["session", "time", "day"] as const).map((noun: CountNoun) => {
   const [one, two, , ...many] = COUNT_NOUNS[noun];

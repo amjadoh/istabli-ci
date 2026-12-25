@@ -8,7 +8,7 @@ import {dueInMonthLabel} from "./account-labels";
 import {isPrivateHorse} from "../functions/src/services";
 import {horseStatement, splitStatement} from "./owner-statement";
 import {horseFinance} from "../functions/src/finance";
-import {openingItemName,savedName} from "./item-names";
+import {datedName,openingItemName,savedName} from "./item-names";
 
 /** بنود كشف خيل واحد كما في الكشف: المستحق والقادم والبنود، ثم سندات الدافع نفسه. */
 function horseRows(name: string, horseId: string, ownerId: string, state: State, day: string, items: AccountItem[], credit: number,
@@ -21,7 +21,7 @@ function horseRows(name: string, horseId: string, ownerId: string, state: State,
   // إسطبلي (G-06): مصروف وقع فعلًا ولم يحل موعد دفع شهره: «مستحق {الشهر}» بتاريخ الكشف، والبند بتاريخ المصروف لا بتاريخ استحقاق.
   if (summary.incurred > 0) rows.push([name,dueInMonthLabel(day.slice(0,7)),day,summary.incurred]);
   for (const due of summary.upcoming) rows.push([name,FINANCE.next,due.date,due.amount]);
-  for (const item of items) rows.push([name,item.kind==="opening" ? openingItemName(item) : savedName(item.name),incurredExpense(item,day) ? item.incurredAt! : item.dueDate,item.amount,item.paid,item.remaining]);
+  for (const item of items) rows.push([name,item.kind==="opening" ? openingItemName(item) : datedName(savedName(item.name),item),incurredExpense(item,day) ? item.incurredAt! : item.dueDate,item.amount,item.paid,item.remaining]);
   for (const receipt of state.income.filter(r => r.horseId === horseId && String(r.ownerId ?? currentOwner) === ownerId && r.status !== "pending" && r.collectedAt && businessDay(r.collectedAt) <= day)) {
     rows.push([name,t("receipt2") + receipt.id,businessDay(receipt.collectedAt),receipt.amount,"","",
       receipt.status === "void" ? t("cancelled") : receipt.status === "replaced" ? t("corrected") : t("recorded")]);

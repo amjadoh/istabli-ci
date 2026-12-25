@@ -9,7 +9,7 @@ import { describeServerMessage, renderServerMessage } from "../functions/src/ser
 import { BOOKING_HORSE_NOT_YOURS, bookingConfirmProblem, bookingOwnerChanged, requestedServices } from "../functions/src/service-commands";
 import { CircleCheck } from "lucide-react";
 import { ownBookingsOrder, upcomingBooking } from "./list-order";
-import { savedName } from "./item-names";
+import { originalDateText, savedName } from "./item-names";
 import { countPhrase, displayNumber, displayPhone, displayAmount, displayMonthName, peopleCount, riyals } from "./format";
 /**
  * Services section: the stable's catalogue, horse services (monthly or per
@@ -33,6 +33,8 @@ import {
   type BookingStatus, type NoShowRule,
 } from "../functions/src/services";
 import { DayPicker } from "./day-picker";
+import { lateEntry, LateEntryNotice } from "./late-entry";
+import { ownerOnDate } from "../functions/src/owner-transfer";
 import { LeaveAsk } from "./leave-ask";
 import { bookingMissing, recordableServices, requestMissing, slotNote } from "./service-rules";
 import "./services.css";
@@ -863,7 +865,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   const cancelProblem = (c: Row) => admin ? openFromProblem(settled, String(c.date)) : staffServiceCancelProblem(state, actor, horse, c, now);
   const month = todayKey().slice(0, 7);
   const [editing, setEditing] = useState(false);
-  const [record, setRecord] = useState<{ serviceId: string; quantity: string; date: string } | null>(null);
+  const [record, setRecord] = useState<{ serviceId: string; quantity: string; date: string; billedOwner?: string } | null>(null);
   const [cancelId, setCancelId] = useState("");
   const [reason, setReason] = useState("");
   const catalogue = (state.services || []).filter((x) => x.kind === "horse" && x.id !== BOARDING_SERVICE_ID);
@@ -905,6 +907,8 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   // إسطبلي (D-142): شرط الخادم نفسه: لا مرة فوق عدد الشهر.
   const recFull = !!recSvc && !!record && Number(record.quantity) > maxRecorded(horse, recSvc.id, record.date.slice(0, 7));
   const recPrice = recSvc && record ? perUsePrice(horse, recSvc, record.date.slice(0, 7)) : 0;
+  // إسطبلي (T-109، D-112 وD-121): خدمة منسية: تُحتسب اليوم إن كان شهرها مقفلًا، وتاريخها قبل نقل الملكية يُسأل عن مالكه.
+  const late = record ? lateEntry(state, actor.role, record.date, true) : null, recOwner = record ? ownerOnDate(state, horse, record.date) : null;
   return (
     <section className="svc-horse" dir={interfaceDirection} aria-label={message("horseServices")}>
       <div className="spread"><h3>{message("services")}</h3>
@@ -978,12 +982,18 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
               <input type="number" min={1} step={1} value={record.quantity} onChange={(e) => setRecord({ ...record, quantity: e.target.value })} /></label>
           </div>
           <label className="field"><span>{message("date")}</span><DateInput max={todayKey()} value={record.date} onChange={(e) => setRecord({ ...record, date: e.target.value })} /></label>
+          {late && <LateEntryNotice key={late.closed} late={late} onReopen={admin ? act : undefined} />}
+          {recOwner && <label className="field"><span>{message("serviceOwnerQuestion")}</span>
+            <select value={record.billedOwner || "previous"} onChange={(e) => setRecord({ ...record, billedOwner: e.target.value })}>
+              <option value="previous">{message("serviceOwnerPrevious")}</option><option value="current">{message("expenseOwnerCurrent")}</option></select>
+            <small className="field-hint">{message("serviceOwnerHint", { previous: recOwner.name, current: String(horse.ownerName || "") })}</small></label>}
           {recFull && <p className="notice error" role="alert">{serverText(TIMES_COMPLETE)}</p>}
           <p className="small">{message("price2")} {money(recPrice)} {message("sarTotal")} <b>{money(recPrice * Number(record.quantity || 0))} {message("currency")}</b> {message("onTheHorseSAccount")}</p>
           <div className="svc-acts">
             <button type="button" className="button outline svc-small" onClick={() => setRecord(null)}>{message("cancel")}</button>
             <button type="button" className="button gold svc-small" disabled={recFull} onClick={async () => {
-              if (await act("service.record", undefined, { horseId: horse.id, serviceId: recSvc.id, quantity: Number(record.quantity), date: record.date, expectedUnitPrice: recPrice })) setRecord(null);
+              if (await act("service.record", undefined, { horseId: horse.id, serviceId: recSvc.id, quantity: Number(record.quantity), date: record.date, expectedUnitPrice: recPrice,
+                ...(late ? { countedMonth: late.counted } : {}), ...(recOwner ? { billedOwner: record.billedOwner || "previous" } : {}) })) setRecord(null);
             }}>{message("record")}</button>
           </div>
         </div>
@@ -993,7 +1003,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
           <h4 className="svc-sub">{message("recentServices")}</h4>
           {charges.map((c) => (
             <div className="svc-charge" key={c.id}>
-              <div className="spread"><span><Bidi text={chargeLabel(c)} /><small className="muted"> · {dayLabel(c.date)}</small></span>
+              <div className="spread"><span><Bidi text={chargeLabel(c)} /><small className="muted"> · {dayLabel(c.date)}{c.originalDate && <> · {originalDateText(c)}</>}</small></span>
                 {zeroChargeNote(c) ? <small className="muted">{zeroChargeNote(c)}</small> : <b className={c.cancelled ? "svc-strike" : ""}>{money(c.amount)} {message("currency")}</b>}</div>
               {/* إسطبلي (الجولة ٣٢، C-01): رسوم عدم حضور أُلغيت تظهر بسطر الإلغاء وسببه. */}
               {c.cancelled && <small className="muted">{c.feeWaived ? message("waiveFeeLine", { reason: c.cancelReason || "" }) : c.horseLeft ? message("canceledHorseLeft") : <>{message("cancelled2")} {c.cancelReason || c.reason}</>}</small>}

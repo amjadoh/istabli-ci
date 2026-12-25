@@ -7,11 +7,12 @@ import { ensure, date, money, OPEN_REQUEST, staff, statementHorizon, type Actor,
 import {historyFull,missedSession,readSchedule,horseSchedule,agreedSchedule,missingSchedule,subscribeSchedule} from "./service-schedule";
 import {TIMES_COMPLETE,agreeTimes,latestTimes,maxRecorded,maxTimes,performanceProblem,performedAmount,readTimes,recallHeld,reduceTimes} from "./service-times";
 import {changedService,changedServiceText} from "./boarding-offer";
-import { assertOpenFrom, assertOpenPeriod, settledMonth } from "./periods";
+import { assertCountedToday, assertOpenFrom, assertOpenPeriod, settledMonth } from "./periods";
 import { LAYER_LIMITS, riyadhDay, safeName } from "./layer-text";
 import { endOfMonth, horseAccount, ownerViews, refreshAccountBalance, wholeItemId } from "./accounts";
 import { stayDates, MAX_PAUSES, PAUSE_NOT_FOUND, PAUSE_NOT_MONTHLY, PAUSE_RESUME_CLOSED, endPause, pauseInMonth, pauseMonths, pauseProblem, pausesOf } from "./service-pause";
 import { accountingStart } from "./accounting-boundary";
+import { assignServiceOwner, EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, SERVICE_OWNER_NO_PREVIOUS } from "./owner-transfer";
 import { horsePresentOn } from "./feeding";
 import { amountText } from "./amount-text";
 import { arabicCount } from "./arabic-count";
@@ -638,19 +639,26 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(day <= today, "لا يمكن تسجيل خدمة بتاريخ مستقبلي");
       const start = accountingStart(s);
       ensure(!start || day >= start, "التاريخ قبل بداية الحسابات");
-      assertOpenFrom(s, day);
+      // إسطبلي (T-109، D-112): شهره مقفل، أو بعده شهر مقفل: يُحتسب اليوم ومعه تاريخه الأصلي. والوجود والسعر والعدد والمالك بالتاريخ الأصلي.
+      const forgotten = settledMonth(s, day.slice(0, 7));
+      if (forgotten) assertCountedToday(s, day, today, d.countedMonth);
       ensure(horsePresentOn(h, day), "الخيل لم يكن في الإسطبل بهذا التاريخ");
       const quantity = integer(d.quantity, "الكمية", 1, 100);
       // إسطبلي (D-142): حد مالك الخيل على التسجيل اليدوي كذلك، بجدول أو بدونه.
       ensure(quantity <= maxRecorded(h, svc.id, day.slice(0, 7)), TIMES_COMPLETE);
       const unitPrice = perUsePrice(h, svc, day.slice(0, 7));
       ensure(cents(d.expectedUnitPrice) === cents(unitPrice), "تغيّر سعر الخدمة؛ راجع المبلغ قبل التسجيل");
+      const billedOwner = String(d.billedOwner ?? "");
+      ensure(!billedOwner || EXPENSE_OWNER_CHOICES.includes(billedOwner), EXPENSE_OWNER_INVALID);
+      const previousOwner = billedOwner === "previous" ? assignServiceOwner(s, h, c.requestId, day, now) : "";
+      ensure(billedOwner !== "previous" || previousOwner, SERVICE_OWNER_NO_PREVIOUS);
       chargeHorse(s, h, {
         id: c.requestId, source: "record", serviceId: svc.id, name: svc.name, unit: svc.unit,
-        quantity, unitPrice, amount: lineTotal(unitPrice, quantity), date: day, notes: text(d.notes, 200),
+        quantity, unitPrice, amount: lineTotal(unitPrice, quantity), date: forgotten ? today : day, ...(forgotten ? { originalDate: day } : {}),
+        ...(previousOwner ? { billedOwner } : {}), notes: text(d.notes, 200),
         createdAt: now, createdBy: a.uid, createdByName: a.displayName,
       }, today, now);
-      return h.ownerId;
+      return previousOwner || h.ownerId;
     }
     case "service.record.cancel": {
       const h = find(s, "horses", id);

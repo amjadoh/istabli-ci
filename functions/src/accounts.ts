@@ -19,6 +19,8 @@ export type AccountItem = {
   remaining: number;
   expenseId?: string;
   incurredAt?: string;
+  /** إسطبلي (T-109، D-112): تاريخ الوقوع في شهر مقفل، يُعرض بجانب البند؛ والمبلغ في شهر تسجيله. */
+  originalDate?: string;
   baseFee?: number;
   billingPolicy?: string;
   /** Stored cycle key (legacy anchor day). Receipts allocate by `boarding_<cycleKey>`. */
@@ -224,8 +226,9 @@ function dueParts(item: AccountItem, schedule: DuePart[], pieces: Piece[]): Acco
   const { served: _served, startDate: _start, pause: _pause, ...rest } = item;
   return parts.map((x, i) => ({ ...(schedule.length > 1 ? rest : item), ...x.fields, id: partId(item.id, i + 1), amount: x.cents / 100, dueDate: x.dueDate }));
 }
-/** معرّف الحجز اللي انسجلت منه رسوم خدمة على الخيل (حضور، عدم حضور، إلغاء متأخر)، والموعد المجدول بمعرّفه هو (`bookingIds` في فترة المالك). */
-export const chargeBookingId = (c: Row) => String(c?.bookingId || (c?.source === "scheduled" ? c.id : "") || "");
+/** معرّف الحجز اللي انسجلت منه رسوم خدمة على الخيل (حضور، عدم حضور، إلغاء متأخر)، والموعد المجدول بمعرّفه هو (`bookingIds` في فترة المالك)، وكذلك
+ *  خدمة سُجّلت بيد على المالك السابق (D-121). */
+export const chargeBookingId = (c: Row) => String(c?.bookingId || (c?.source === "scheduled" || c?.billedOwner === "previous" ? c.id : "") || "");
 /** إسطبلي (D-134، الحكم 4): «مصروفات على المالك» لخيل، بحصته من كل مصروف وتاريخه، من بداية الحسابات (الجولة ٢٦، ح-9). دالة واحدة للكشف ولاستردادها في تقرير الشهر.
  *  حصة الخيل في ملفه (`accountExtras`) لمالكه الذي لا يقرأ وثائق المصروفات. `settled`: حُصّلت في السجل القديم قبل الكشف، فليست بندًا فيه. */
 export function billedExpenses(s: State, h: Row, receipts = s.income.filter((r) => r.horseId === h.id && activeReceipt(r))): Row[] {
@@ -250,7 +253,7 @@ export function hideSalaryNames(rows: Row[], expenses: Row[]): Row[] {
 function chargedExpenses(s: State, h: Row, receipts: Row[]): Row[] {
   const known = new Set(s.expenses.map((e) => String(e.id)));
   const rows = s.expenses.filter((e) => e.frequency === "once" && Number(e.allocations?.[h.id] || 0)).map((e): Row => ({
-    id: "expense_" + e.id, expenseId: e.id, name: chargeName(e), amount: money(Number(e.allocations[h.id])), incurredAt: businessDay(e.incurredAt || e.createdAt), ...(e.createdAt ? { createdAt: String(e.createdAt) } : {}),
+    id: "expense_" + e.id, expenseId: e.id, name: chargeName(e), amount: money(Number(e.allocations[h.id])), incurredAt: businessDay(e.incurredAt || e.createdAt), ...(e.originalDate ? { originalDate: String(e.originalDate) } : {}), ...(e.createdAt ? { createdAt: String(e.createdAt) } : {}),
     settled: !h.accountVersion && !!e.collectedHorseIds?.includes(h.id) && !receipts.some((r) => !r.accountVersion && r.expenseShares?.some((x: Row) => x.expenseId === e.id)) }));
   const kept = ((h.accountExtras || []) as Row[]).filter((x) => !known.has(String(x.expenseId))).map((x): Row => ({ ...x, incurredAt: businessDay(x.incurredAt || x.dueDate) }));
   return [...rows, ...kept];
@@ -406,7 +409,7 @@ export function horseAccount(
   for (const c of charges.filter((c) => !booksStart || businessDay(c.date) >= booksStart))
     add({ id: `service_charge_${c.id}`, kind: "service", serviceId: c.serviceId, month: businessDay(c.date).slice(0, 7),
       dueDate: chargeDueDate(h, c.date), name: chargeLabel(c), amount: money(Number(c.amount)), paid: 0, remaining: 0,
-      createdAt: String(c.createdAt || c.recordedAt || c.date) });
+      ...(c.originalDate ? { originalDate: String(c.originalDate) } : {}), createdAt: String(c.createdAt || c.recordedAt || c.date) });
   // إسطبلي (D-134، الحكم 1): رسوم شهر مقفل سُجّلت بعده («أشهر سابقة»، prior-boarding.ts) ليست في كشف يوم يسبق شهر تسجيلها.
   for (const e of ((h.priorBoarding || []) as Row[]).filter((e) => String(e.recognizedIn) > asOf.slice(0, 7)))
     for (const kind of ["boarding", "service"] as const) {

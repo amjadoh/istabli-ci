@@ -1,7 +1,7 @@
 // إسطبلي (T-148، P-090): «سجل العلاج والزيارات» في بطاقة الخيل: مصروفاته لمرة واحدة بالتاريخ والوصف، بلا أي مبلغ ولا راتب.
 import type { Row, State } from "./domain";
 import { ownerPeriodsOf } from "./accounts";
-import { businessDay } from "./dates";
+import { happenedOn } from "./dates";
 import { ownerExpense } from "./estimates";
 import { cashCategory } from "./finance";
 import { ownerOnDate } from "./owner-transfer";
@@ -24,7 +24,7 @@ const beforeOwner = (s: Source, h: Row, day: string) => !!ownerOnDate(s, h, day)
 export function careEntries(s: Source, horse: Row, forOwner: boolean): CareEntry[] {
   return ((s.expenses || []) as Row[])
     .filter((e) => onHorse(e, horse.id) && visit(e))
-    .map((e): CareEntry => ({ id: String(e.id), date: businessDay(e.incurredAt || e.createdAt), name: String(e.name || ""),
+    .map((e): CareEntry => ({ id: String(e.id), date: happenedOn(e), name: String(e.name || ""),
       by: e.paidBy === "owner_direct" ? "direct" : ownerExpense(e) ? "owner" : "stable" }))
     .filter((x) => !forOwner || (x.by !== "stable" && !beforeOwner(s, horse, x.date)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))

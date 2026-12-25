@@ -2799,7 +2799,7 @@ export const ar = {
   "reportKindSuggestion": "اقتراح",
   "reportKindNote": "ملاحظة",
   "dateRange": "من {from} إلى {to}",
-  "expenseMonthClosedAdd": "{month} مقفل، فلا يُضاف إليه مصروف جديد. لإضافة مصروف اختر شهرًا غير مقفل من «الفترة المعروضة».",
+  "expenseMonthClosedAdd": "{month} مقفل، فلا يُضاف إليه مصروف جديد. لإضافة مصروف اختر شهرًا غير مقفل من «الفترة المعروضة»، ولو كان تاريخه في شهر مقفل.",
   "timingChangeRequest": "طلب تغيير موعد الدفع",
   "timingChangeCancelAction": "إلغاء طلب تغيير موعد الدفع",
   "timingChangeReviewAction": "مراجعة طلب تغيير موعد الدفع",
@@ -3259,5 +3259,14 @@ export const ar = {
   "horseFilterAll": "الكل",
   "horseFilterDebt": "عليه مبلغ",
   "horseFilterLate": "متأخر",
-  "horseFilterSettled": "تم السداد"
+  "horseFilterSettled": "تم السداد",
+  "lateEntryClosed": "هذا التاريخ في شهر مقفل.",
+  "lateEntryClosedAfter": "بعد هذا التاريخ شهر مقفل ({closed}).",
+  "lateEntryCounted": "يُحتسب المبلغ في {month} ويظهر معه تاريخه الأصلي.",
+  "lateEntryListed": "يُسجَّل في {month} ويظهر معه تاريخه الأصلي.",
+  "lateEntryReopen": "فتح {month} للتعديل",
+  "originalDateLine": "تاريخه الأصلي {date}",
+  "serviceOwnerQuestion": "على أي مالك تُسجَّل الخدمة؟",
+  "serviceOwnerPrevious": "المالك في تاريخ الخدمة (السابق)",
+  "serviceOwnerHint": "تاريخ الخدمة يسبق نقل ملكية الخيل: كان المالك {previous}، والمالك الحالي {current}."
 } as const;

@@ -18,7 +18,7 @@ import {
 import { previousOwnerPaymentLimit } from "../functions/src/owner-transfer";
 import { businessDay } from "../functions/src/dates";
 import { isPrivateHorse } from "../functions/src/services";
-import { openingItemName, savedName } from "./item-names";
+import { openingItemName, originalDateText, savedName } from "./item-names";
 import { displayAmount, displayUpcoming, displayDate, displayMonthName, isolateNumber } from "./format";
 const money = displayAmount;
 const monthName = displayMonthName;
@@ -475,6 +475,7 @@ export function HorseAccount({
                 <p className="small">
                   {incurredExpense(x, today) ? <>{t("expenseDate")} {displayDate(x.incurredAt!)}</> : <>{t("dueDate")} {displayDate(x.dueDate)}</>} {t("amount")} {money(x.amount)} {t("currency")}
                 </p>
+                {x.originalDate && <p className="muted small original-date">{originalDateText(x)}</p>}
                 <p className="small">
                   {t("paid3")} {money(x.paid)} {t("outstanding3")} {money(x.remaining)} {t("currency")}
                 </p>

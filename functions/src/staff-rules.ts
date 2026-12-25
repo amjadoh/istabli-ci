@@ -7,6 +7,8 @@ import { statementHorizon, expenseHasReceipt, ownerBilledExpense, EXPENSE_OWNER_
 import { businessDay, purchasePeriod } from "./dates";
 import { ALL_OWNERS, horseAccount, ownerPeriodsOf, ownerViews, wholeItemId } from "./accounts";
 import { expenseHasTransferShare } from "./owner-transfer";
+import { accountingStart } from "./accounting-boundary";
+import { afterClosing, followingMonth, inClosedMonth } from "./periods";
 
 export const STAFF_OWN_TODAY = "هذا الإجراء لمالك الإسطبل أو نائبه؛ ويستطيع الموظف إجراءه على ما سجّله بنفسه في يوم تسجيله فقط.";
 export const STAFF_RECORD_ONLY = "يلغي الموظف الخدمة المسجّلة حسب عدد المرات فقط؛ إلغاء هذا البند لمالك الإسطبل أو نائبه.";
@@ -29,6 +31,18 @@ export function monthLockedForStaff(s: State, month: string, now: string) {
   const current = businessDay(now).slice(0, 7);
   return (s.financialPeriods || []).some((p) => p.id === month && (p.closed || p.reopened || month < current)) ||
     (s.closedMonths || []).includes(month) || (month < current && (s.openMonths || []).includes(month));
+}
+/** إسطبلي (T-109، D-112): شهر مقفل لا يُسجَّل فيه ما تاريخه `day`، فيُحتسب اليوم ومعه تاريخه الأصلي: شهره، وللخدمة أول شهر مقفل بعده كذلك (assertOpenFrom). شرط الخادم كما
+ *  يراه من يسجّل، قبل الحفظ. "" = يُحتسب في تاريخه، أو يرفضه الخادم برسالته (قبل بداية الحسابات). */
+export function lateEntryMonth(s: State, role: string | undefined, day: unknown, now: string, service = false) {
+  const text = String(day || ""), today = businessDay(now), current = today.slice(0, 7), start = accountingStart(s);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || text.slice(0, 7) >= current || (start && text < start)) return "";
+  const settled = role === "employee" ? s : afterClosing(s, today), closed = (m: string) => role === "employee" ? monthLockedForStaff(s, m, now) : inClosedMonth(settled, m);
+  for (let m = text.slice(0, 7), n = 0; m < current && n < 1200; m = followingMonth(m), n++) {
+    if (closed(m)) return m;
+    if (!service) return "";
+  }
+  return "";
 }
 /** البنود التي سُدّد منها شيء، من كشف كل مالك وحده: مقدّمة المالك السابق لا تسدد بند الحالي (كشف `ALL_OWNERS` يجمع الدفعات فيخلطهما). */
 export const paidItems = (s: State, h: Row, today: string) => new Set(ownerViews(s, h).flatMap((view) =>

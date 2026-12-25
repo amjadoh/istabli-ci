@@ -73,7 +73,8 @@ export function expenseOwnerField(previous: (v: Record<string, any>) => string, 
 export function expensePreviousOwners(s: Pick<State, "horses" | "ownerPeriods">, v: Record<string, any>) {
   if (v.expenseKind !== "owner_charge" || (v.id && expenseHasTransferShare(s, String(v.id)))) return [];
   return ((v.horseIds || []) as string[]).flatMap((horseId) => {
-    const h = s.horses.find((x) => x.id === horseId), previous = h && ownerOnDate(s, h, String(v.incurredAt || ""));
+    // إسطبلي (T-109): تعديل لا يغيّر التاريخ: مالك الخيل من تاريخه الأصلي، كالخادم.
+    const h = s.horses.find((x) => x.id === horseId), previous = h && ownerOnDate(s, h, v.originalDate && v.incurredAt === v.countedAt ? String(v.originalDate) : String(v.incurredAt || ""));
     return h && previous ? [{ previous: previous.name, current: String(h.ownerName || "") }] : [];
   });
 }
@@ -115,6 +116,7 @@ export function horseExpensePayload(horseId: string, d: Record<string, any>, pre
     expenseKind: "operating",
     chargedTo: !direct && d.chargedTo === "owner" ? "owner" : "stable",
     incurredAt: d.incurredAt,
+    ...(d.countedMonth ? { countedMonth: d.countedMonth } : {}),
     paidBy,
     // إسطبلي (G-10): الاختيار يُرسل فقط حين كان للخيل مالك آخر يوم المصروف والمصروف على المالك.
     ...(!direct && d.chargedTo === "owner" && previousOwner(String(d.incurredAt || "")) ? { billedOwner: d.billedOwner === "current" ? "current" : "previous" } : {}),

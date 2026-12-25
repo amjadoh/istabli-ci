@@ -62,7 +62,7 @@ export function firstServiceDay(schedule:Schedule,instant:string,start="",full:(
 export const missingSchedule=(entry:Row,service?:Row)=>!!service?.schedule && service.active!==false && (!entry.schedule || !!entry.scheduleEndsAt);
 
 /** تسجيل يدوي قائم للخدمة نفسها على الخيل في اليوم نفسه. */
-const manualRecord=(horse:Row,serviceId:string,day:string)=>((horse.serviceCharges||[]) as Row[]).find(c=>c.source==="record" && !c.cancelled && c.serviceId===serviceId && businessDay(c.date)===day);
+const manualRecord=(horse:Row,serviceId:string,day:string)=>((horse.serviceCharges||[]) as Row[]).find(c=>c.source==="record" && !c.cancelled && c.serviceId===serviceId && sessionDay(c)===day);
 /** تُستدعى داخل معاملة الإسطبل. لكل خيل وخدمة ويوم سجل واحد، ويبقى تاريخ التنفيذ مستقلًا عن تاريخ القيد. */
 /** سجل خيل لا يتسع لبند آخر: عدده، أو حجم وثيقته. والحد دون حد الحفظ بما يسع خمسين بندًا، فلا تُرفض مزامنة الإسطبل كله بسببه. */
 const HORSE_ROOM=900_000;

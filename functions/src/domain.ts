@@ -33,6 +33,8 @@ import {
   refreshPeriod,
   assertOpenFrom,
   assertOpenPeriod,
+  assertCountedToday,
+  inClosedMonth,
   basis as periodBasis,
 } from "./periods";
 import { boardingTerms, billingStartDay, earliestExit, staysOf, staysUntil } from "./boarding";
@@ -467,7 +469,7 @@ export function employeeLedger(s: State) {
   // Project only the liability, never the payroll definition or its disbursements.
   const charges = s.expenses.filter(e => !visible.has(e.id) && e.frequency === "once" && Object.keys(e.allocations || {}).length).map(e => ({
     id:e.id, name:HIDDEN_CHARGE, accountChargeOnly:true, frequency:"once",
-    allocations:e.allocations, incurredAt:e.incurredAt || e.createdAt, collectedHorseIds:e.collectedHorseIds || [],
+    allocations:e.allocations, incurredAt:e.incurredAt || e.createdAt, ...(e.originalDate ? {originalDate:e.originalDate} : {}), collectedHorseIds:e.collectedHorseIds || [],
   }));
   return { expenses:[...expenses,...charges], expensePayments, income: hideSalaryNames(s.income, s.expenses) };
 }
@@ -1687,16 +1689,11 @@ export function applyCommand(
       }
       if (old?.frequency === "once")
         assertOpenPeriod(s, businessDay(old.incurredAt || old.createdAt));
-      if (d.frequency === "once")
-        assertOpenPeriod(
-          s,
-          date(
-            d.incurredAt ||
-              old?.incurredAt ||
-              businessDay(old?.createdAt) ||
-              today,
-          ),
-        );
+      const given = d.frequency === "once" ? date(d.incurredAt || old?.incurredAt || businessDay(old?.createdAt) || today) : "";
+      // إسطبلي (T-109، D-112): تاريخ في شهر مقفل يُحتسب اليوم ومعه تاريخه الأصلي. وتعديل لا يغيّر التاريخ يُبقي الاثنين؛ وتاريخ في شهر مفتوح يُحتسب فيه بلا تاريخ أصلي.
+      const forgotten = !!given && inClosedMonth(s, given);
+      if (forgotten) assertCountedToday(s, given, today, d.countedMonth);
+      const incurredAt = forgotten ? today : given, originalDate = forgotten ? given : old?.originalDate && given === old.incurredAt ? String(old.originalDate) : "";
       ensure(
         !old || !expenseHasReceipt(old),
         "لا يمكن تعديل مصروف استُلم جزء منه",
@@ -1771,7 +1768,7 @@ export function applyCommand(
       // حساب المبلغ على الأشهر (التكرار وشهر البداية والتاريخ). الاسم والتوزيع يعدّلهما كما كان.
       if (a.role === "employee" && old && !billedByStaff)
         ensure(Math.round(cost * 100) === Math.round(Number(old.cost || 0) * 100) && d.frequency === old.frequency &&
-          (d.frequency === "once" || startMonth === String(old.startMonth || "")) && (d.frequency !== "once" || !d.incurredAt || businessDay(d.incurredAt).slice(0, 7) === businessDay(old.incurredAt || old.createdAt).slice(0, 7)),
+          (d.frequency === "once" || startMonth === String(old.startMonth || "")) && (d.frequency !== "once" || incurredAt.slice(0, 7) === businessDay(old.incurredAt || old.createdAt).slice(0, 7)),
           EXPENSE_AMOUNT_STAFF);
       ensure(
         chargedTo !== "owner" ||
@@ -1802,7 +1799,7 @@ export function applyCommand(
       // إسطبلي (G-10، مراجعة): مصروف له حصة نقل محفوظة (كان مسجلًا وقت النقل) لا يُختار عليه مالك: حصة النقل تبقى كما هي.
       ensure(!ownerChoice || !old || !expenseHasTransferShare(s, id!), EXPENSE_OWNER_TRANSFER_FIXED);
       if (ownerChoice === "previous") {
-        const incurred = d.frequency === "once" ? date(d.incurredAt || old?.incurredAt || businessDay(old?.createdAt) || today) : "";
+        const incurred = originalDate || incurredAt;
         ensure(finalChargedTo === "owner" && ids.some((i) => ownerOnDate(s, find(s, "horses", i), incurred)), EXPENSE_OWNER_NO_PREVIOUS);
       }
       put(s, "expenses", {
@@ -1820,15 +1817,8 @@ export function applyCommand(
         // إسطبلي (D-141): بداية الاحتساب بيومها تبقى ما بقي شهرها، وسجل تغييراتها يبقى دائمًا. كان تعديل الاسم وحده يجعل 400 (من 16 نوفمبر) 800.
         ...(old?.accrualStartDate && d.frequency !== "once" && startMonth === String(old.accrualStartDate).slice(0, 7) ? { accrualStartDate: old.accrualStartDate } : {}),
         ...(old?.accrualHistory ? { accrualHistory: old.accrualHistory } : {}),
-        incurredAt:
-          d.frequency === "once"
-            ? date(
-                d.incurredAt ||
-                  old?.incurredAt ||
-                  businessDay(old?.createdAt) ||
-                  today,
-              )
-            : "",
+        incurredAt,
+        ...(originalDate ? { originalDate } : {}),
         ...(matchedFeed ? { mealTypeId: matchedFeed.id } : {}),
         horseIds: ids,
         allocations: finalChargedTo === "owner" ? shares(cost, ids) : {},

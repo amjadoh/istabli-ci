@@ -115,6 +115,9 @@ const LINES: Line[] = [
   { p: "P-037", what: "يلغي دفعة زائر", allow: MANAGERS, state: run(noShow(), "primary", "visitor.payment", { amount: 10, method: "cash" }, "visitor", NIGHT, "visit_pay"), op: op("visitor.payment.void", { paymentId: "visit_pay", reason: "خطأ" }, "visitor", NIGHT) },
   { p: "P-041", what: "يسجّل مصروفًا", allow: TEAM, op: op("expense.save", expense()) },
   { p: "P-042", what: "يسجّل فاتورة «على المالك»", allow: TEAM, op: op("expense.save", vet()) },
+  // T-109 (D-112): تاريخ في شهر مقفل يُحتسب اليوم، لمن يسجّل المصروف والخدمة أصلًا.
+  { p: "P-042", what: "يسجّل فاتورة منسية تاريخها في شهر مقفل", allow: TEAM, state: closed(), op: op("expense.save", vet({ incurredAt: "2026-11-20", countedMonth: "2026-12" })) },
+  { p: "P-023", what: "يسجّل خدمة منسية تاريخها في شهر مقفل", allow: TEAM, state: { ...closed(), horses: BASE.horses.map((h) => ({ ...h, entryDate: "2026-11-01" })) } as State, op: op("service.record", { horseId: "horse_main", serviceId: "svc_shoe", quantity: 1, date: "2026-11-20", expectedUnitPrice: 100, countedMonth: "2026-12" }) },
   { p: "P-043", what: "يعدّل مبلغ مصروف سجّله هو اليوم", allow: MANAGERS, state: run(BASE, "employee", "expense.save", expense(), undefined, NOW, "exp_001"), op: op("expense.save", expense({ cost: 250 }), "exp_001") },
   { p: "P-044", what: "يعدّل فاتورة سجّلها الموظف اليوم", allow: TEAM, state: run(BASE, "employee", "expense.save", vet(), undefined, NOW, "vet_001"), op: op("expense.save", vet({ cost: 280 }), "vet_001") },
   { p: "P-044", what: "يعدّل فاتورة سجّلها غيره", allow: MANAGERS, state: run(BASE, "deputy", "expense.save", vet(), undefined, NOW, "vet_001"), op: op("expense.save", vet({ cost: 280 }), "vet_001") },

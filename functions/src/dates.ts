@@ -24,6 +24,8 @@ export function dayText(value: unknown): string {
   const day = businessDay(value);
   return day ? day.slice(8, 10) + "/" + day.slice(5, 7) + "/" + day.slice(0, 4) : String(value ?? "");
 }
+/** إسطبلي (T-109، D-112): يوم وقوع المصروف. ما نُسي وتاريخه في شهر مقفل يُحتسب في `incurredAt` (يوم تسجيله)، ويومه هنا للعرض ولمعرفة من كان الخيل باسمه، لا لأي مبلغ. */
+export const happenedOn = (e: Record<string, any>) => businessDay(e.originalDate || e.incurredAt || e.createdAt);
 /** آخر يوم في شهر «YYYY-MM» (أو في شهر يوم)، وعدد أيامه. دالة واحدة بدل تسع نسخ (T-132 ب). */
 export function lastDayOf(month: string) {
   const [y, m] = month.slice(0, 7).split("-").map(Number);

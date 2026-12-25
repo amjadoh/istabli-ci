@@ -41,7 +41,7 @@ import {
 } from "../functions/src/estimates";
 import { feedingAtDate, scheduledFeedingDates, feedingMeasure, feedingUnitPrice } from "../functions/src/feeding";
 import { monthState } from "../functions/src/month-state";
-import { openingItemName, savedName } from "./item-names";
+import { datedName, openingItemName, savedName } from "./item-names";
 /** لون brand.json (#RRGGBB) بصيغة Excel (AARRGGBB). */
 export const excelColor = (hex: string) => "FF" + hex.replace("#", "").toUpperCase();
 export async function exportExcel(
@@ -148,7 +148,7 @@ export async function exportExcel(
         t("exportText1", {value1: displayMonth(month)}),
       ],
       expenses.map((e) => [
-        savedName(e.name, e),
+        datedName(savedName(e.name, e), e),
         e.cost,
         expenseFrequencyLabel(e.frequency),
         expenseIsShared(e) ? t("allActiveHorses") : t("selectedHorses"),
@@ -234,7 +234,7 @@ export async function exportExcel(
     ],
     expenses.map((e) => { const of = isSupplierBill(e) ? supplierBill(s, e) : undefined, bill = of?.period === month ? of : undefined; return [
       // شراء آجل: إجمالي فاتورته الصحيح وما دُفع منها. وتسوية تصحيحها داخله، فلا تُعد غير مسددة وحدها (D-139).
-      savedName(e.name, e) + (bill && e.supplier ? ` · ${e.supplier}${e.invoiceNumber ? ` · ${e.invoiceNumber}` : ""}` : ""),
+      datedName(savedName(e.name, e), e) + (bill && e.supplier ? ` · ${e.supplier}${e.invoiceNumber ? ` · ${e.invoiceNumber}` : ""}` : ""),
       bill ? bill.total : monthlyExpense(e, month),
       bill ? bill.paid : expensePaid(s, e.id, month),
       bill ? bill.remaining : e.payLater ? 0 : Math.max(0, monthlyExpense(e, month) - expensePaid(s, e.id, month)),

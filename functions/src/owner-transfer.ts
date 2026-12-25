@@ -9,7 +9,7 @@ import { chargeBookingId, chargeName, ALL_OWNERS, horseAccount, itemMatcher, own
 import { accountingView } from "./accounting-boundary";
 import { billingStartDay, boardingTerms, stayDays } from "./boarding";
 import { amountText } from "./amount-text";
-import { businessDay, daysIn as daysInMonth } from "./dates";
+import { businessDay, happenedOn, daysIn as daysInMonth } from "./dates";
 import type { Row, State } from "./domain";
 import { money, statementHorizon } from "./domain";
 import { bookingFollowsHorse, isPrivateHorse, monthlyServiceCharge, recordedCharges } from "./services";
@@ -45,6 +45,15 @@ export function expenseHasTransferShare(s: Pick<State, "ownerPeriods" | "horses"
   const key = "expense_" + expenseId;
   return (s.horses || []).some((h) => ownerPeriodsOf(s, h).some((p) => ((p.items || []) as Row[]).some((x) => x.id === key && !x.assigned)));
 }
+/** وثيقة فترات الخيل. وثيقة قديمة: الفترات على الخيل؛ تُنقل للمجموعة مع هذا التعديل. */
+function periodsRow(s: State, h: Row): Row {
+  const saved = (s.ownerPeriods || []).find((x) => x.id === h.id);
+  if (saved) return saved;
+  const row: Row = { id: h.id, periods: structuredClone(ownerPeriodsOf(s, h)) };
+  s.ownerPeriods = [...(s.ownerPeriods || []), row];
+  delete h.ownerPeriods;
+  return row;
+}
 /** يضع حصة كل خيل من مصروف «على المالك» على مالكه السابق (choice = previous) أو يعيدها لمالكه الحالي، ويحدّث ملخص وثيقة الخيل.
  *  البند المضاف معلَّم (`assigned`) فيُزال ويُعاد عند تعديل المصروف أو حذفه، ولا يمس حصص النقل نفسها. */
 export function assignExpenseOwner(s: State, expense: Row, choice: string, now: string) {
@@ -60,17 +69,11 @@ export function assignExpenseOwner(s: State, expense: Row, choice: string, now: 
     for (const horseId of (expense.horseIds || []) as string[]) {
       const h = s.horses.find((x) => x.id === horseId);
       const amount = cents(expense.allocations?.[horseId]);
-      const previous = h && ownerOnDate(s, h, String(expense.incurredAt || ""));
+      const previous = h && ownerOnDate(s, h, happenedOn(expense));
       if (!h || !previous || !(amount > 0)) continue;
-      let row = (s.ownerPeriods || []).find((x) => x.id === horseId);
-      if (!row) {
-        // وثيقة قديمة: الفترات على الخيل؛ تُنقل للمجموعة مع هذا التعديل.
-        row = { id: horseId, periods: structuredClone(ownerPeriodsOf(s, h)) };
-        s.ownerPeriods = [...(s.ownerPeriods || []), row];
-        delete h.ownerPeriods;
-      }
-      const period = (row.periods as Row[]).find((p) => String(expense.incurredAt) < String(p.from || ""))!;
-      period.items = [...(period.items || []).filter((x: Row) => x.id !== key), { id: key, kind: "expense", dueDate: String(expense.incurredAt), name: chargeName(expense),
+      const row = periodsRow(s, h);
+      const period = (row.periods as Row[]).find((p) => happenedOn(expense) < String(p.from || ""))!;
+      period.items = [...(period.items || []).filter((x: Row) => x.id !== key), { id: key, kind: "expense", dueDate: String(expense.incurredAt), name: chargeName(expense), ...(expense.originalDate ? { originalDate: expense.originalDate } : {}),
         amount: amount / 100, expenseId: expense.id, assigned: true }];
       touched.add(horseId);
     }
@@ -83,6 +86,20 @@ export function assignExpenseOwner(s: State, expense: Row, choice: string, now: 
     if (prior) h.priorOwnerShares = prior; else delete h.priorOwnerShares;
     h.updatedAt = now;
   }
+}
+/** إسطبلي (T-109، D-121): خدمة سُجّلت بيد بتاريخ كان الخيل فيه على مالك سابق، وفيمن يتحملها الاختيار نفسه الذي في المصروف. `previous`: تبقى على كشف المالك السابق
+ *  (معرّفها مع ما بقي باسمه في فترته)، ويحسبها الحالي خارج كشفه من ملخص وثيقة خيله. */
+export const SERVICE_OWNER_NO_PREVIOUS = "لا يوجد مالك سابق لهذا الخيل في هذا التاريخ.";
+export function assignServiceOwner(s: State, h: Row, chargeId: string, day: string, now: string) {
+  const previous = ownerOnDate(s, h, day);
+  if (!previous) return "";
+  const row = periodsRow(s, h);
+  const period = (row.periods as Row[]).find((p) => day < String(p.from || ""))!;
+  period.bookingIds = [...(period.bookingIds || []), chargeId];
+  row.updatedAt = now;
+  const prior = priorOwnerShares(row.periods as Row[], String(h.ownerId ?? ""));
+  if (prior) h.priorOwnerShares = prior;
+  return previous.id;
 }
 /** إسطبلي (T-091، خصوصية، مراجعة): وثيقة خيل قديمة ما زالت تحمل `ownerPeriods` (اسم المالك السابق ومعرّفه وحصصه، ويقرؤها مالكه الحالي)
  *  تُنقل لمجموعة `ownerPeriods` مع أول أمر يقرأ الخيل، ويبقى على الخيل الملخص بلا أسماء. كان النقل عند نقل الملكية التالي فقط. */
@@ -157,7 +174,8 @@ function keepShare(h: Row, item: AccountItem, day: string, chargeDates: Map<stri
     if (entry) return Math.min(cents(item.amount), monthlyServiceCharge(stayBefore(h, day), entry, m, undatedFrom).cents);
     return monthly(m, false);
   }
-  const date = businessDay(item.incurredAt || item.dueDate);
+  // ما نُسي ثم سُجّل يوم النقل نفسه: صاحبه من تاريخه الأصلي (T-109).
+  const date = businessDay(item.originalDate || item.incurredAt || item.dueDate);
   return date && date < day ? cents(item.amount) : 0;
 }
 
@@ -176,7 +194,7 @@ export function ownerTransferNeed(s: State, old: Row, day: string) {
   return { amount, bookings, items: items.length, prepaid, needed: cents(amount) > 0 || bookings > 0 || prepaid };
 }
 function chargeDatesOf(h: Row, horizon: string) {
-  return new Map(recordedCharges(h, horizon).map((c) => [`service_charge_${c.id}`, businessDay(c.date)]));
+  return new Map(recordedCharges(h, horizon).map((c) => [`service_charge_${c.id}`, businessDay(c.originalDate || c.date)]));
 }
 /** حصة المالك الحالي في «keep» من بنده: حصة الخيل كله قبل يوم النقل ناقص اللي أخذه الملاك السابقين، وما تتجاوز بنده.
  *  كان: يحسب على بند المالك الحالي كأنه الخيل كله، فنقل ثاني بالأيام في نفس الشهر (أ←ب 15 نوفمبر ثم ب←ج 20 نوفمبر)
@@ -293,7 +311,7 @@ export function transferredAccountRecord(s: State, h: Row, ownerId: string, day:
     until: String(periods.at(-1)?.until || ""),
     choice: String(periods.at(-1)?.choice || ""),
     items: account.items.map((x) => ({ id: x.id, kind: x.kind, dueDate: x.dueDate, name: x.name, amount: x.amount, paid: x.paid, remaining: x.remaining,
-      ...(x.incurredAt ? { incurredAt: x.incurredAt } : {}), ...(x.serviceId ? { serviceId: x.serviceId } : {}) })),
+      ...(x.incurredAt ? { incurredAt: x.incurredAt } : {}), ...(x.originalDate ? { originalDate: x.originalDate } : {}), ...(x.serviceId ? { serviceId: x.serviceId } : {}) })),
     outstanding: account.outstanding,
     credit: account.credit,
     paid: account.paid,

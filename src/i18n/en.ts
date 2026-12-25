@@ -2800,7 +2800,7 @@ export const en = {
   "reportKindSuggestion": "Suggestion",
   "reportKindNote": "Note",
   "dateRange": "{from} to {to}",
-  "expenseMonthClosedAdd": "{month} is closed, so no new expense can be added to it. To add an expense, choose a month that isn't closed under “Period shown”.",
+  "expenseMonthClosedAdd": "{month} is closed, so no new expense can be added to it. To add an expense, choose a month that isn't closed under “Period shown”, even if its date is in a closed month.",
   "timingChangeRequest": "Due date change request",
   "timingChangeCancelAction": "Cancel due date change request",
   "timingChangeReviewAction": "Review due date change request",
@@ -3260,5 +3260,14 @@ export const en = {
   "horseFilterAll": "All",
   "horseFilterDebt": "Has a balance",
   "horseFilterLate": "Overdue",
-  "horseFilterSettled": "Paid up"
+  "horseFilterSettled": "Paid up",
+  "lateEntryClosed": "This date is in a closed month.",
+  "lateEntryClosedAfter": "A month after this date is closed ({closed}).",
+  "lateEntryCounted": "The amount counts in {month}, with its original date shown.",
+  "lateEntryListed": "It is recorded in {month}, with its original date shown.",
+  "lateEntryReopen": "Open {month} for editing",
+  "originalDateLine": "Original date {date}",
+  "serviceOwnerQuestion": "Which owner is the service billed to?",
+  "serviceOwnerPrevious": "The owner on the service date (previous)",
+  "serviceOwnerHint": "The service date is before the horse's ownership transfer: the owner was {previous}, and the current owner is {current}."
 } satisfies Record<keyof typeof ar, string>;

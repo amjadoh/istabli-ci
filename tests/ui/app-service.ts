@@ -509,7 +509,8 @@ export function connect(fn: typeof emit) {
     qaStables.push({id:qaCurrentStable, name:s.settings[0].stableName, role:a.role});
     // صور الخيل في التطبيق data: كما يحفظها، وما يراه كل عضو من بيانات الإسطبل كما يصله من الخادم.
     const picture=async(h:any)=>{if(/^\//.test(h.photoURL||"")){const file=await(await fetch(h.photoURL)).blob();h.photoURL=await new Promise(done=>{const r=new FileReader();r.onload=()=>done(r.result);r.readAsDataURL(file);});}};
-    emit=(state,actor,...rest)=>fn(actor?visibleState(state,actor):state,actor,...rest);
+    // تحديث بعد أمر يصل بالجلسة نفسها كما في الخدمة؛ بلا جلسة كان التطبيق يعود إلى الرئيسية ويغلق النموذج المفتوح.
+    emit=(state,actor,...rest)=>fn(actor?visibleState(state,actor):state,actor,...((rest.length||!actor?rest:[undefined,"ready",undefined,{...qaSession(),uid:actor.uid}]) as typeof rest));
     void Promise.all(s.horses.map(picture)).then(()=>emit(s,a,undefined,"ready",undefined,{...qaSession(),uid:a.uid}));
     return () => { emit = () => {}; };
   }
