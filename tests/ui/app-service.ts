@@ -179,8 +179,8 @@ if (
       data: {
         ...s.expenses[0],
         name: "تشغيل جديد",
+        // راتب له أشهر محفوظة يبقى راتبًا (الخادم يرفض تغيير نوعه)؛ يتغير اسمه ومبلغه.
         cost: 2000,
-        expenseCategory: "other",
         chargedTo: "stable",
       },
     },

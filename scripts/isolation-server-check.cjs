@@ -278,7 +278,7 @@ async function main() {
     // ================= ١) كل عملية في operate: مدير «أ» على الإسطبل «ب» =================
     const payloads = (T) => ({
       "owner.save": { id: T.owner, data: { displayName: "مالك معدّل", phoneNumber: "0559998888" } },
-      "request.accept": { id: T.request, data: {} },
+      "request.accept": { id: T.request, data: { expectedOffer: 1, expectedDay: new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10) } },
       "request.withdraw": { id: T.request, data: {} },
       "horse.save": { id: T.horse, data: { name: "خيل معدّل", ownerId: T.owner, status: "boarding", boardingFee: 1234, entryDate: T.entry, dueDate: T.due, feeding: [{ mealTypeId: T.meal, quantity: 3 }] } },
       "horse.checkout": { id: T.horse, data: { exitDate: today, exitReason: "customer_request" } },

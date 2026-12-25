@@ -1,10 +1,12 @@
 import { direction as interfaceDirection } from "./i18n";
-import { agreedTimes, chargeMode, maxRecorded, monthTimes, suggestedDays } from "../functions/src/service-schedule";
-import { ALL_TIMES, HorseDaysField, ServiceTimesField, daysEnough, daysShort, timesText, timesValue } from "./service-times";
+import { chargeMode, missingSchedule, suggestedDays } from "../functions/src/service-schedule";
+import { TIMES_COMPLETE, agreedTimes, countTimes, latestTimes, maxRecorded, reducedFrom } from "../functions/src/service-times";
+import { changedService, changedServiceText } from "../functions/src/boarding-offer";
+import { ALL_TIMES, HorseDaysField, ServiceTimesField, daysEnough, daysShort, offeredTimes, timesText, timesValue } from "./service-times";
 import { DateInput } from "./date-input";
 import { t as message, language } from "./i18n";
 import { describeServerMessage, renderServerMessage } from "../functions/src/server-messages";
-import { BOOKING_HORSE_NOT_YOURS, bookingConfirmProblem, bookingOwnerChanged, requestTimes } from "../functions/src/service-commands";
+import { BOOKING_HORSE_NOT_YOURS, bookingConfirmProblem, bookingOwnerChanged, requestedServices } from "../functions/src/service-commands";
 import { CircleCheck } from "lucide-react";
 import { ownBookingsOrder, upcomingBooking } from "./list-order";
 import { savedName } from "./item-names";
@@ -94,12 +96,10 @@ const servicesByKind = (state: State, kind: "horse" | "booking") =>
   (state.services || []).filter((x) => x.kind === kind)
     .sort((a, b) => (a.id === BOARDING_SERVICE_ID ? -1 : b.id === BOARDING_SERVICE_ID ? 1 : String(a.createdAt).localeCompare(String(b.createdAt))));
 const BOARDING_TYPES = ["boarding", "boarding_breeding"];
-export const boardingDefaultPrice = (state: State, type: unknown = "boarding") => boardingPrice(state.services, type);
-/** إسطبلي (D-142): خيل جديد تغيّر نوع إيوائه ورسومه ما زالت سعر أحد النوعين: تأخذ سعر النوع الجديد. رسوم كتبها المستخدم تبقى. */
-export const boardingTypePatch = (state: State, values: Row, status: string) => {
-  const fee = String(values.boardingFee ?? "").trim(), prices = BOARDING_TYPES.map((x) => boardingDefaultPrice(state, x));
-  return BOARDING_TYPES.includes(status) && fee && prices.includes(Number(fee)) ? { boardingFee: boardingDefaultPrice(state, status) } : {};
-};
+export const boardingDefaultPrice = (state: State, type: unknown = "boarding") => boardingPrice(state.services, type) ?? 0;
+/** إسطبلي (D-142): خيل جديد تغيّر نوع إيوائه: رسومه سعر النوع الجديد، إلا رسومًا كتبها المستخدم (`typed`) ولو طابقت سعرًا في الدليل. */
+export const boardingTypePatch = (state: State, status: string, typed: boolean) =>
+  BOARDING_TYPES.includes(status) && !typed && boardingPrice(state.services, status) !== undefined ? { boardingFee: boardingDefaultPrice(state, status) } : {};
 
 /* ======================= Manager: catalogue ======================= */
 
@@ -882,17 +882,17 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   // إسطبلي (D-142): أيام كل خدمة بالمرة وعدد مراتها لهذا الخيل. يُرسل ما لُمس منها فقط، ويسري على المواعيد القادمة.
   const [plans, setPlans] = useState<Record<string, { times?: string; days?: number[] }>>({});
   const entryOf = (x: Row) => current.find(({ e }) => e.serviceId === x.id)?.e;
-  /** ما يعرضه النموذج لخدمة بالمرة: عددها وأيامها. `schedule`: ما للخيل من مواعيدها بعد الحفظ، وأيامه أيام الخدمة. */
+  /** ما يعرضه النموذج لخدمة بالمرة: عددها وأيامها. العدد الذي وافق عليه مالك الخيل يبقى مع خدمة أُوقفت، فتعود به أو بأقل. `schedule`: ما للخيل من مواعيدها بعد الحفظ، وأيامه أيام الخدمة. */
   const planOf = (x: Row) => {
-    const e = entryOf(x), p = plans[x.id], agreed = e ? agreedTimes(e, month) : 0, times = p?.times ?? (agreed ? String(agreed) : ALL_TIMES);
-    const live = e?.schedule && !e.scheduleEndsAt ? e.schedule : undefined, offered = !e || applied.includes(x.id) ? x.schedule : undefined;
+    const e = entryOf(x), p = plans[x.id], agreed = latestTimes(e || ((horse.services || []) as Row[]).find((y) => y.serviceId === x.id)), times = p?.times ?? (agreed ? String(agreed) : ALL_TIMES);
+    const live = e?.schedule && !e.scheduleEndsAt ? e.schedule : undefined, offered = !e || (applied.includes(x.id) && missingSchedule(e, x)) ? x.schedule : undefined;
     const own = ((live || offered)?.days || []) as number[], schedule = live ? x.schedule || live : offered;
-    // الأيام تُقترح مع العدد لخدمة تُضاف الآن أو بلا عدد بعد. وخيل له عدد تبقى أيامه كما اختارها الإسطبل.
-    return { agreed, times, schedule, days: p?.days || (p && !agreed ? suggestedDays(own, timesValue(times)) : own) };
+    // الأيام تُقترح مع العدد لجدول يُربط الآن أو اشتراك بلا عدد بعد. وخيل له عدد وجدول تبقى أيامه كما اختارها الإسطبل.
+    return { agreed, times, schedule, days: p?.days || (!live || (p && !agreed) ? suggestedDays(own, timesValue(times)) : own), sent: !!p || (!live && agreed > 0) };
   };
   const planReady = (x: Row) => { const p = planOf(x); return !p.schedule || daysEnough(p.days, timesValue(p.times)); };
   /** ما يُرسل: العدد (null = كل المواعيد)، والأيام لخدمة لها مواعيد. */
-  const sentPlan = (x: Row) => { const p = planOf(x); return { times: timesValue(p.times) ?? null, ...(p.schedule ? { days: p.days } : {}) }; };
+  const sentPlan = (x: Row) => { const p = planOf(x); return !p.sent ? {} : { times: timesValue(p.times) ?? null, ...(p.schedule ? { days: p.days } : {}) }; };
   const editPlan = (x: Row, patch: { times?: string; days?: number[] }) => setPlans((all) => ({ ...all, [x.id]: { ...all[x.id], ...patch } }));
   const startEdit = () => {
     setApplied([]);
@@ -904,7 +904,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   if (!staffView && !current.length && !charges.length) return null;
   const recSvc = record ? perUse.find((x) => x.id === record.serviceId) : undefined;
   // إسطبلي (D-142): شرط الخادم نفسه: لا مرة فوق عدد الشهر.
-  const recFull = !!recSvc && !!record && Number(record.quantity) > maxRecorded(horse, recSvc, record.date.slice(0, 7));
+  const recFull = !!recSvc && !!record && Number(record.quantity) > maxRecorded(horse, recSvc.id, record.date.slice(0, 7));
   const recPrice = recSvc && record ? perUsePrice(horse, recSvc, record.date.slice(0, 7)) : 0;
   return (
     <section className="svc-horse" dir={interfaceDirection} aria-label={message("horseServices")}>
@@ -923,9 +923,13 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
               {added(x) && <ServiceStartField horse={horse} price={Number(draft[x.id])} value={starts[x.id] ?? serviceStartToday()} name={x.name} serviceId={x.id}
                 onChange={(v) => setStarts((d) => ({ ...d, [x.id]: v }))} />}
               {draft[x.id] !== undefined && <ServiceScheduleField service={x} entry={current.find(({ e }) => e.serviceId === x.id)?.e} now={now} start={added(x) ? starts[x.id] ?? serviceStartToday() : ""}
-                checked={applied.includes(x.id)} onChange={(on) => setApplied((d) => on ? [...d, x.id] : d.filter((id) => id !== x.id))} />}
+                checked={applied.includes(x.id)} onChange={(on) => setApplied((d) => on ? [...d, x.id] : d.filter((id) => id !== x.id))}
+                horse={horse} days={x.billing === "per_use" ? planOf(x).days : undefined} />}
               {draft[x.id] !== undefined && x.billing === "per_use" && x.active !== false && <>
                 <ServiceTimesField service={{ ...x, schedule: planOf(x).schedule || x.schedule }} price={Number(draft[x.id]) || 0} required={false} max={planOf(x).agreed} value={planOf(x).times} onChange={(times) => editPlan(x, { times })} />
+                {!entryOf(x) && !!planOf(x).agreed && <small className="muted">{message("timesKept", { count: countPhrase(planOf(x).agreed, "time") })}</small>}
+                {planOf(x).times !== String(planOf(x).agreed) && reducedFrom(horse, x.id, month, timesValue(planOf(x).times) || 0) !== month &&
+                  <p className="notice" role="status">{message("timesFromNextMonth", { month: displayMonthName(reducedFrom(horse, x.id, month, timesValue(planOf(x).times)!)) })}</p>}
                 {planOf(x).schedule && <HorseDaysField schedule={planOf(x).schedule} times={timesValue(planOf(x).times)} value={planOf(x).days} onChange={(days) => editPlan(x, { days })} />}
               </>}
               {/* إسطبلي (T-123): إيقاف خدمة شهرية نهائيًا: رسوم ما قُدّم منها هذا الشهر تبقى، وتظهر قبل الحفظ. */}
@@ -935,11 +939,11 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
           ))}
           <div className="svc-acts">
             <button type="button" className="button outline svc-small" onClick={() => setEditing(false)}>{message("cancel")}</button>
-            <button type="button" className="button gold svc-small" disabled={catalogue.some((x) => draft[x.id] !== undefined && plans[x.id] && !planReady(x))} onClick={async () => {
+            <button type="button" className="button gold svc-small" disabled={catalogue.some((x) => draft[x.id] !== undefined && x.billing === "per_use" && x.active !== false && (planOf(x).sent || applied.includes(x.id) || !entryOf(x)) && !planReady(x))} onClick={async () => {
               const services = Object.entries(draft).map(([serviceId, price]) => ({ serviceId, price: Number(price),
                 ...(added(catalogue.find((x) => x.id === serviceId) || {} as Row) ? { startDate: starts[serviceId] ?? serviceStartToday() } : {}),
                 ...(applied.includes(serviceId) ? { applySchedule: true } : {}),
-                ...(plans[serviceId] ? sentPlan(catalogue.find((x) => x.id === serviceId)!) : {}) }));
+                ...((x) => x?.billing === "per_use" && x.active !== false ? sentPlan(x) : {})(catalogue.find((x) => x.id === serviceId)) }));
               if (await act("horse.services.save", horse.id, { services })) setEditing(false);
             }}>{message("save")}</button>
           </div>
@@ -949,7 +953,9 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
           <tr key={e.serviceId}><td><Bidi text={e.name} /><small>{e.billing === "monthly" ? message("fixedMonthly") : message("perUse2")}</small>
             {/* إسطبلي (D-012): مالك الخيل يشوف عند كل خدمة بالمرة إنها «تنحسب حسب الجدول» أو «بعد التأكيد». */}
             {chargeMode(e) && <small className="svc-mode">{message(chargeMode(e) === "schedule" ? "chargedOnSchedule" : "chargedAfterConfirmation")}</small>}
-            {!!agreedTimes(e, month) && <small className="svc-mode">{message("timesPerMonthDone", { count: countPhrase(agreedTimes(e, month), "time"), done: displayNumber(monthTimes(horse, e.serviceId, month)) })}</small>}
+            {!!latestTimes(e) && ((count) => <small className="svc-mode">{[agreedTimes(e, month) ? message("timesPerMonthDone", { count: countPhrase(agreedTimes(e, month), "time"), done: displayNumber(count.done) }) : "",
+              count.waiting ? message("timesWaiting", { count: displayNumber(count.waiting) }) : "",
+              latestTimes(e) !== agreedTimes(e, month) ? message("timesNextMonth", { month: displayMonthName(addDays(month + "-28", 7).slice(0, 7)), count: countPhrase(latestTimes(e), "time") }) : ""].filter(Boolean).join(" · ")}</small>)(countTimes(horse, e.serviceId, month))}
             {e.billing === "per_use" && e.schedule && <small className="svc-mode">{e.schedule.days.map((d: number) => DAY_NAMES[d]).join(message("label"))} · {e.schedule.time}</small>}
             {staffView && <ServiceScheduleNote entry={e} service={catalogue.find((x) => x.id === e.serviceId)} />}
             <ServiceStartLine entry={e} month={month} /></td>
@@ -973,7 +979,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
               <input type="number" min={1} step={1} value={record.quantity} onChange={(e) => setRecord({ ...record, quantity: e.target.value })} /></label>
           </div>
           <label className="field"><span>{message("date")}</span><DateInput max={todayKey()} value={record.date} onChange={(e) => setRecord({ ...record, date: e.target.value })} /></label>
-          {recFull && <p className="notice error" role="alert">{serverText("اكتمل عدد مرات الخدمة لهذا الشهر، فلا تُحتسب مرة زيادة")}</p>}
+          {recFull && <p className="notice error" role="alert">{serverText(TIMES_COMPLETE)}</p>}
           <p className="small">{message("price2")} {money(recPrice)} {message("sarTotal")} <b>{money(recPrice * Number(record.quantity || 0))} {message("currency")}</b> {message("onTheHorseSAccount")}</p>
           <div className="svc-acts">
             <button type="button" className="button outline svc-small" onClick={() => setRecord(null)}>{message("cancel")}</button>
@@ -1024,7 +1030,8 @@ export function RegistrationRequestForm({ state, act, onDone, needTerms = false,
   const ownerChoice = dueTiming === "owner_choice", loadingTiming = dueTiming === undefined;
   const options = (state.services || []).filter((x) => x.kind === "horse" && x.active !== false && x.inRegistration && x.id !== BOARDING_SERVICE_ID);
   const [v, setV] = useState({ horseName: "", age: "", requestType: "boarding", registrationNum: "", notes: "" });
-  const boarding = boardingDefaultPrice(state, v.requestType);
+  // إسطبلي (D-142): سعر النوع المختار يظهر ولو لم تكن في الإسطبل خدمات اختيارية، وصفر سعر محدد.
+  const boardingSet = boardingPrice(state.services, v.requestType), boarding = boardingSet ?? 0;
   const [sel, setSel] = useState<string[]>([]);
   const [counts, setCounts] = useState<Record<string, string>>({});
   const chosen = options.filter((x) => sel.includes(x.id));
@@ -1043,9 +1050,9 @@ export function RegistrationRequestForm({ state, act, onDone, needTerms = false,
         </select></label>
       <label className="field"><span>{message("registrationNumber2")}</span><input value={v.registrationNum} onChange={(e) => setV({ ...v, registrationNum: e.target.value })} /></label>
       <label className="field"><span>{message("notes")}</span><textarea value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} /></label>
-      {options.length > 0 && <>
+      {(options.length > 0 || boardingSet !== undefined) && <>
         <h3 className="svc-sub">{message("services")}</h3>
-        <label className="svc-check"><input type="checkbox" checked disabled /><span><b>{message(v.requestType === "boarding_breeding" ? "boardingAndBreeding" : "boarding2")}</b>{boarding ? message("servicesuiText5", {value1: money(boarding)}) : ""}<small>{message("required")}</small></span></label>
+        <label className="svc-check"><input type="checkbox" checked disabled /><span><b>{message(v.requestType === "boarding_breeding" ? "boardingAndBreeding" : "boarding2")}</b>{boardingSet !== undefined ? message("servicesuiText5", {value1: money(boarding)}) : ""}<small>{message("required")}</small></span></label>
         {options.map((x) => (
           <div key={x.id}>
             <label className="svc-check"><input type="checkbox" checked={sel.includes(x.id)}
@@ -1054,7 +1061,7 @@ export function RegistrationRequestForm({ state, act, onDone, needTerms = false,
             {sel.includes(x.id) && <ServiceTimesField service={x} value={counts[x.id] || ""} onChange={(n) => setCounts((c) => ({ ...c, [x.id]: n }))} />}
           </div>
         ))}
-        {boarding > 0 && <div className="svc-hero"><small>{message("monthlyEstimate")}</small><div className="svc-big">{money(monthly)} <small>{message("sarPerMonth")}</small></div>
+        {(boardingSet !== undefined || monthly > 0) && <div className="svc-hero"><small>{message("monthlyEstimate")}</small><div className="svc-big">{money(monthly)} <small>{message("sarPerMonth")}</small></div>
           {perUse.length > 0 && <small>+ {perUse.map((x) => x.name).join(message("and"))} {message("perUse")}</small>}</div>}
       </>}
       {(dueTiming === "start" || dueTiming === "end") &&
@@ -1077,10 +1084,13 @@ export function RegistrationRequestForm({ state, act, onDone, needTerms = false,
 
 export function RequestReviewForm({ state, request, act, onDone }: { state: State; request: Row; act: Act; onDone: () => void }) {
   const options = (state.services || []).filter((x) => x.kind === "horse" && x.id !== BOARDING_SERVICE_ID && (x.active !== false || (request.services || []).some((r: Row) => r.serviceId === x.id)));
-  const [fee, setFee] = useState(String(request.boardingFee ?? (boardingDefaultPrice(state, request.requestType) || "")));
+  const [fee, setFee] = useState(String(request.boardingFee ?? boardingPrice(state.services, request.requestType) ?? ""));
   const [notes, setNotes] = useState(request.supervisorNotes || "");
   // إسطبلي (C-21، P-087): عرض أُرسل ولم يرد عليه صاحبه: النموذج نفسه بقيم العرض، ويُرسل معه رقم النسخة المفتوحة.
   const [revising] = useState(() => request.status === "awaiting_owner_approval" ? offerVersion(request) : 0);
+  // إسطبلي (D-142): عرض أُرسل من قبل يبدأ من شروطه المحفوظة، وما لم يُلمس منها لا يُرسل فيبقى كما هو.
+  const sent = !!request.reviewedAt, offered = sent ? (request.services || []) as Row[] : [];
+  const askedFor = (x: Row) => requestedServices(request).find((y) => y.serviceId === x.id);
   const [decision, setDecision] = useState("awaiting_owner_approval"), rejecting = decision === "rejected";
   const [missing, setMissing] = useState("");
   // إسطبلي (D-132): عرض إيواء برسوم 0 يُسأل عنه كنموذج الخيل.
@@ -1093,16 +1103,25 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
     const month = request.billingStartMonth || defaultBillingMonth(state, today, today);
     return { billingMonth: month, dueDate: billingStartDate(today, month), billingManual: !!request.billingStartMonth };
   });
+  const [firstBilling] = useState(billing);
   const [prices, setPrices] = useState<Record<string, string>>(() =>
     Object.fromEntries(((request.services || []) as Row[]).map((x) => [x.serviceId, String(x.price)])));
   // إسطبلي (D-142): أيام كل خدمة مجدولة بالمرة لهذا الخيل؛ والعدد كما طلبه مالك الخيل.
   const [days, setDays] = useState<Record<string, number[]>>({});
-  const planned = (x: Row) => x.billing === "per_use" && !!x.schedule && prices[x.id] !== undefined;
+  // خدمة بالمرة يقترحها الإسطبل: يكتب عددها، وموافقة صاحب الطلب على العرض موافقة عليه.
+  const [counts, setCounts] = useState<Record<string, string>>(() => Object.fromEntries(offered.filter((x) => x.times).map((x) => [x.serviceId, String(x.times)])));
+  const proposes = (x: Row) => x.billing === "per_use" && prices[x.id] !== undefined && !askedFor(x);
+  const timesOf = (x: Row): number | undefined => proposes(x) ? timesValue(counts[x.id] || "") : askedFor(x)?.times;
+  const savedDays = (x: Row) => offered.find((y) => y.serviceId === x.id)?.schedule?.days as number[] | undefined;
+  // خدمة عُرضت بلا مواعيد تبقى كذلك، ولو وُضع لها جدول في الدليل بعد العرض.
+  const planned = (x: Row) => x.billing === "per_use" && !!x.schedule && prices[x.id] !== undefined && (!!savedDays(x) || !offered.some((y) => y.serviceId === x.id));
   /** ما اختاره من يراجع، أو أيام العرض المرسل ما دامت من أيام الخدمة، أو المقترح. */
   const daysOf = (x: Row) => {
-    const sent = (revising ? ((request.services || []) as Row[]).find((y) => y.serviceId === x.id)?.schedule?.days || [] : []).filter((d: number) => x.schedule.days.includes(d));
-    return days[x.id] || (sent.length ? sent : suggestedDays(x.schedule.days, requestTimes(request, x.id)));
+    const saved = (savedDays(x) || []).filter((d) => x.schedule.days.includes(d));
+    return days[x.id] || (saved.length ? saved : suggestedDays(x.schedule.days, timesOf(x)));
   };
+  /** خدمة في العرض تغيّرت في الدليل بعده: أُوقفت، أو لم تعد أيامها من أيامها. شرط الخادم نفسه. */
+  const changedOf = (x: Row) => prices[x.id] === undefined ? undefined : changedService(state, [{ serviceId: x.id, name: x.name, billing: x.billing, ...(savedDays(x) && !days[x.id] ? { schedule: { days: savedDays(x) } } : {}) } as unknown as Row]);
   const setup = stableSetup(state);
   // إسطبلي (الجولة ٢٧، إصلاح البند ٥): طلب قُدّم بلا موعد في إسطبل صار «يختاره مالك الخيل»: يحدد مالك الإسطبل الموعد في العرض صراحة.
   const chooseTiming = !["start", "end"].includes(request.paymentTiming) && setup.dueTiming === "owner_choice";
@@ -1116,12 +1135,16 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
     const empty = options.find((x) => prices[x.id] !== undefined && !String(prices[x.id]).trim());
     if (empty) { setMissing(message("servicesuiText3", {value1: empty.name})); return; }
     if (chooseTiming && !chosenTiming) { setMissing(message("chooseOfferDueTiming")); return; }
-    const short = options.find((x) => planned(x) && !daysEnough(daysOf(x), requestTimes(request, x.id)));
-    if (short) { setMissing(`${short.name}: ${daysShort(requestTimes(request, short.id))}`); return; }
+    const stopped = options.map(changedOf).find((x) => x?.change === "stopped");
+    if (stopped) { setMissing(serverText(changedServiceText(stopped))); return; }
+    const uncounted = options.find((x) => proposes(x) && !timesOf(x));
+    if (uncounted) { setMissing(serverText(`اكتب عدد مرات الخدمة «${uncounted.name}» في الشهر`)); return; }
+    const short = options.find((x) => planned(x) && !daysEnough(daysOf(x), timesOf(x)));
+    if (short) { setMissing(`${short.name}: ${daysShort(timesOf(short))}`); return; }
     setMissing("");
     if (Number(fee) === 0 && !askFree) { setAskFree(true); return; }
-    void send({ boardingFee: Number(fee), services: Object.entries(prices).map(([serviceId, price]) => { const x = options.find((y) => y.id === serviceId); return { serviceId, price: Number(price), ...(x && planned(x) ? { days: daysOf(x) } : {}) }; }),
-      billingStartMonth: billing.billingMonth <= today.slice(0, 7) ? "" : billing.billingMonth, ...(chooseTiming ? { paymentTiming: chosenTiming } : {}) });
+    void send({ boardingFee: Number(fee), services: Object.entries(prices).map(([serviceId, price]) => { const x = options.find((y) => y.id === serviceId); return { serviceId, price: Number(price), ...(x && proposes(x) ? { times: timesOf(x) } : {}), ...(x && planned(x) && (days[x.id] || String(daysOf(x)) !== String(savedDays(x))) ? { days: daysOf(x) } : x && savedDays(x) && !x.schedule ? { days: [] } : {}) }; }),
+      ...(sent && billing.billingMonth === firstBilling.billingMonth ? {} : { billingStartMonth: billing.billingMonth <= today.slice(0, 7) ? "" : billing.billingMonth }), ...(chooseTiming ? { paymentTiming: chosenTiming } : {}) });
   };
   return (
     <div dir={interfaceDirection} className="svc-form">
@@ -1143,7 +1166,7 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
         </label>)}
       </fieldset>}
       <BillingStartQuestion state={state} today={today}
-        values={{ ...billing, status: "boarding", entryDate: today, boardingFee: fee, billingPolicy: setup.basis || "full_month", paymentTiming: offerTiming || "end" }}
+        values={{ ...billing, status: "boarding", entryDate: today, boardingFee: fee, billingPolicy: (sent ? request.billingPolicy : setup.basis) || "full_month", paymentTiming: offerTiming || "end" }}
         update={(patch) => setBilling((b) => ({ ...b, ...patch }))} />
       {options.length > 0 && <>
         <h3 className="svc-sub">{message("services")}</h3>
@@ -1152,11 +1175,13 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
           <div className="svc-req" key={x.id}>
             <label className="svc-check"><input type="checkbox" checked={prices[x.id] !== undefined}
               onChange={(e) => setPrices((p) => { const n = { ...p }; if (e.target.checked) n[x.id] = String(x.price); else delete n[x.id]; return n; })} />
-              <span><Bidi text={x.name} /><small>{x.billing === "monthly" ? message("monthly") : message("perUse2")}{(request.services || []).some((r: Row) => r.serviceId === x.id) ? message("requestedByOwner") : ""}</small></span></label>
+              <span><Bidi text={x.name} /><small>{x.billing === "monthly" ? message("monthly") : message("perUse2")}{askedFor(x) ? message("requestedByOwner") : ""}{x.active === false ? " · " + message("serviceStoppedNow") : ""}</small></span></label>
             <DecimalInput min={0} aria-label={message("servicesuiText4", {value1: x.name})} disabled={prices[x.id] === undefined}
               value={prices[x.id] ?? ""} onChange={(e) => setPrices((p) => ({ ...p, [x.id]: e.target.value }))} />
-            {prices[x.id] !== undefined && !!requestTimes(request, x.id) && <small className="muted">{timesText(requestTimes(request, x.id))}</small>}
-            {planned(x) && <HorseDaysField schedule={x.schedule} times={requestTimes(request, x.id)} value={daysOf(x)} onChange={(v) => setDays((d) => ({ ...d, [x.id]: v }))} />}
+            {proposes(x) ? <ServiceTimesField service={x} price={Number(prices[x.id]) || 0} numberOnly value={counts[x.id] || ""} onChange={(n) => setCounts((c) => ({ ...c, [x.id]: n }))} />
+              : prices[x.id] !== undefined && !!timesOf(x) && <small className="muted">{timesText(timesOf(x))}</small>}
+            {changedOf(x)?.change === "days" && <p className="notice" role="status">{serverText(changedServiceText(changedOf(x)!))}</p>}
+            {planned(x) && <HorseDaysField schedule={x.schedule} times={timesOf(x)} value={daysOf(x)} onChange={(v) => setDays((d) => ({ ...d, [x.id]: v }))} />}
           </div>
         ))}
       </>}
@@ -1183,10 +1208,10 @@ export function RequestServicesSummary({ request }: { request: Row }) {
   return (
     <table className="svc-lines" dir={interfaceDirection}><tbody>{list.map((x) => (
       <tr key={x.serviceId}><td><Bidi text={x.name} /><small>{x.billing === "monthly" ? message("monthly") : message("perUse2")}</small></td>
-        <td>{priceText(x, x.price)}{!!x.times && <small>{timesText(x.times)}</small>}{x.schedule && <small>{scheduleLabel(x.schedule)}</small>}</td></tr>
+        <td>{priceText(x, x.price)}{!!x.times && <small>{offeredTimes(x)}</small>}{x.schedule && <small>{scheduleLabel(x.schedule)}</small>}</td></tr>
     ))}</tbody></table>
   );
 }
 export const requestServicesText = (r: Row) => ((r.services || []) as Row[])
-  .map((x) => message("servicesuiText14", {value1: x.name, value2: money(x.price), value3: unitText(x), value4: (x.times ? " · " + timesText(x.times) : "") + (x.schedule ? " · " + scheduleLabel(x.schedule) : "")})).join(message("label"));
+  .map((x) => message("servicesuiText14", {value1: x.name, value2: money(x.price), value3: unitText(x), value4: (x.times ? " · " + offeredTimes(x) : "") + (x.schedule ? " · " + scheduleLabel(x.schedule) : "")})).join(message("label"));
 

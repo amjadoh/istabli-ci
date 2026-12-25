@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { businessDay } from "../functions/src/dates";
 import {
   applyCommand,
   emptyState,
@@ -177,7 +178,7 @@ test("linked owner requests use the same business owner id", () => {
   s = applyCommand(
     s,
     owner,
-    op("request.accept", "accept_001", {}, "request_001"),
+    op("request.accept", "accept_001", { expectedOffer: 1, expectedDay: businessDay(new Date().toISOString()) }, "request_001"),
   );
   assert.equal(s.horses[0].ownerId, "existing_owner");
 });

@@ -287,7 +287,7 @@ function generate(r: ReturnType<typeof rng>, s: State, nowMs: number, step: numb
     const reqs = s.registrationRequests || [];
     const req = reqs.length ? r.pick(reqs) : ({ id: "missing_request" } as Row);
     const actor = r.chance(0.85) ? r.pick([ACTORS.admin, ACTORS.staff]) : anyActor();
-    const services = r.chance(0.5) ? r.sample(["sim_svc_walker", "sim_svc_poolm"], r.int(0, 2)).map((id) => ({ serviceId: id, price: r.pick([0, 60, 450]) })) : undefined;
+    const services = r.chance(0.5) ? r.sample(["sim_svc_walker", "sim_svc_poolm"], r.int(0, 2)).map((id) => ({ serviceId: id, price: r.pick([0, 60, 450]), times: r.pick([2, 4]) })) : undefined;
     return {
       action: "request.review", actor, id: req.id, requestId,
       data: { status: r.chance(0.95) ? r.pick(["awaiting_owner_approval", "awaiting_owner_approval", "rejected"]) : "approved", boardingFee: r.pick([1200, 1500, 0, -1]), services, supervisorNotes: "ملاحظة" },
@@ -298,7 +298,7 @@ function generate(r: ReturnType<typeof rng>, s: State, nowMs: number, step: numb
   const req = reqs.length ? r.pick(reqs) : ({ id: "missing_request" } as Row);
   const own = [...OWNERS, ...VISITORS].find((o) => ownerKeyOf(o) === req.ownerId);
   const actor = r.chance(0.7) && own ? own : anyActor();
-  return { action: "request.accept", actor, id: req.id, data: {}, requestId };
+  return { action: "request.accept", actor, id: req.id, data: { expectedOffer: Number(req.offerVersion || 1), expectedDay: today }, requestId };
 }
 
 /** يتحقق من القواعد بعد كل عملية ناجحة. يعيد قائمة المخالفات (فارغة = سليم). */
@@ -542,7 +542,7 @@ function promoteEarly(r: ReturnType<typeof rng>, start: State, nowMs: number, se
   const request = `sim_${seed}_early_req`;
   if (attempt(v, "request.create", request, { horseName: "خيل الزائر", age: "5", requestType: "boarding", services: [], notes: "" })
     && attempt(ACTORS.admin, "request.review", `sim_${seed}_early_rev`, { status: "awaiting_owner_approval", boardingFee: 1500, supervisorNotes: "" }, request))
-    attempt(v, "request.accept", `sim_${seed}_early_acc`, {}, request);
+    attempt(v, "request.accept", `sim_${seed}_early_acc`, { expectedOffer: 1, expectedDay: today }, request);
   return s;
 }
 

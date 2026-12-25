@@ -672,7 +672,7 @@ async function main() {
     for (const [id, data] of Object.entries(forgeries)) await db.doc(`stables/${A}/registrationRequests/${id}`).set(data);
     last = await snapshot();
     for (const [id, pattern] of [["layers-forged-noreview", /لم تراجعه/], ["layers-forged-private", /نوع الطلب/], ["layers-forged-negative", /رسوم الطلب/], ["layers-forged-fraction", /رسوم الطلب/], ["layers-forged-text", /رسوم الطلب/]])
-      await refusedUntouched("قبول طلب مزوّر " + id, () => operate("guest1", A, "request.accept", "accept-" + id, { id }), pattern);
+      await refusedUntouched("قبول طلب مزوّر " + id, () => operate("guest1", A, "request.accept", "accept-" + id, { id, data: { expectedOffer: 1, expectedDay: day(0) } }), pattern);
     same((await read(`stables/${A}/users/guest1`)).role, "visitor", "الطلب المزوّر لا يرقّي الزائر");
     for (const id of Object.keys(forgeries)) await db.doc(`stables/${A}/registrationRequests/${id}`).delete();
     last = await snapshot();
@@ -692,7 +692,7 @@ async function main() {
     await refusedUntouched("زائر آخر يوافق على طلب غيره", () => operate("guest2", A, "request.accept", "layers-accept-x", { id: requestId }), /طلبك فقط/);
     await refusedUntouched("الموافقة على طلب «أ» من داخل «ب»", () => operate("guest2", B, "request.accept", "layers-accept-y", { id: requestId }), /غير موجود/);
     same((await read(`stables/${A}/users/guest1`)).role, "visitor", "لا ترقية قبل الموافقة");
-    await operate("guest1", A, "request.accept", "layers-accept-1", { id: requestId });
+    await operate("guest1", A, "request.accept", "layers-accept-1", { id: requestId, data: { expectedOffer: 1, expectedDay: day(0) } });
     const promoted = await changes();
     same(promoted.filter((p) => !p.startsWith(`stables/${A}/`)), [`users/guest1/memberships/${A}`], "خارج الإسطبل يتغير فهرس عضويته فقط");
     // إسطبلي: الزائر المقبول له سجل مالك باسمه (يظهر في «سجل الملاك» بخيله وتحصيله) ومربوط بحسابه.
@@ -705,7 +705,7 @@ async function main() {
     same([(await read(`stables/${A}/users/guest2`)).role, (await read(`stables/${B}/users/guest2`)).role, (await read(`stables/${A}/users/a_employee`)).role], ["visitor", "visitor", "employee"], "لا أحد غيره تغيّرت صفته");
     await call("ensureProfile", "guest1", { stableId: A });
     // بصفته مالكاً: إعادة نفس الطلب لا تكرر شيئاً، ويطلب خيلاً أخرى بلا حد الزائر.
-    await operate("guest1", A, "request.accept", "layers-accept-1", { id: requestId });
+    await operate("guest1", A, "request.accept", "layers-accept-1", { id: requestId, data: { expectedOffer: 1, expectedDay: day(0) } });
     same(await changes(), [], "إعادة نفس الموافقة لا تكتب شيئاً");
     for (const n of [5, 6]) await req("guest1", n);
     last = await snapshot();

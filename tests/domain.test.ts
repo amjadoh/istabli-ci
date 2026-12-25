@@ -113,7 +113,7 @@ test("request approval creates exactly one horse with next due date", () => {
       boardingFee: 2000,
     }),
   );
-  const c = cmd("request.accept", id);
+  const c = cmd("request.accept", id, { expectedOffer: 1, expectedDay: "2026-01-31" });
   s = applyCommand(s, owner, c, "2026-01-31T12:00:00Z");
   assert.equal(s.horses.at(-1)?.status, "boarding_breeding");
   // إسطبلي (الجولة ٢٦): الإيواء من يوم الدخول (قرار ٢٧ نوفمبر) ما لم يحدد العرض شهرًا لاحقًا، لا «بعد شهر من التسجيل».

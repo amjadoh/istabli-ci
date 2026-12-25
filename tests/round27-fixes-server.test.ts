@@ -128,7 +128,7 @@ test("البند ٥: مالك الإسطبل يحدد الموعد في العر
     /اختر موعد استحقاق رسوم الإيواء/);
   let next = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1000, paymentTiming: "start" }, id);
   assert.equal(next.registrationRequests.at(-1)!.paymentTiming, "start");
-  next = run(next, owner, "request.accept", {}, id);
+  next = run(next, owner, "request.accept", { expectedOffer: 1, expectedDay: TODAY }, id);
   assert.equal(next.horses.at(-1)!.paymentTiming, "start");
   // الرفض لا يحتاج موعدًا.
   const rejected = run(s, admin, "request.review", { status: "rejected" }, id);

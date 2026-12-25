@@ -3,8 +3,10 @@
  * the same Firestore transaction, so a booking, its place in the slot and any
  * charge it creates are saved together or not at all.
  */
-import { ensure, date, money, OPEN_REQUEST, staff, statementHorizon, serviceCorrectionChangesAmount, type Actor, type Collection, type Command, type Row, type State } from "./domain";
-import {missedSession,readSchedule,readTimes,horseSchedule,maxTimes,agreedTimes,agreeTimes,maxDone,maxRecorded,agreedSchedule,coveredQuantity,missingSchedule,subscribeSchedule} from "./service-schedule";
+import { ensure, date, money, OPEN_REQUEST, staff, statementHorizon, type Actor, type Collection, type Command, type Row, type State } from "./domain";
+import {historyFull,missedSession,readSchedule,horseSchedule,agreedSchedule,missingSchedule,subscribeSchedule} from "./service-schedule";
+import {TIMES_COMPLETE,agreeTimes,latestTimes,maxRecorded,maxTimes,performanceProblem,performedAmount,readTimes,recallHeld,reduceTimes} from "./service-times";
+import {changedService,changedServiceText} from "./boarding-offer";
 import { assertOpenFrom, assertOpenPeriod, settledMonth } from "./periods";
 import { LAYER_LIMITS, riyadhDay, safeName } from "./layer-text";
 import { endOfMonth, horseAccount, ownerViews, refreshAccountBalance, wholeItemId } from "./accounts";
@@ -332,6 +334,9 @@ function askedTimes(svc: Row, value: unknown) {
   ensure(!times || times <= maxTimes(readSchedule(svc.schedule)), "عدد المرات أكثر من مواعيد الخدمة في الشهر");
   return times;
 }
+/** أيام الخدمة التي رآها مالك الخيل في طلبه، وما بقي منها في الدليل. */
+const requestedDays = (r: Row): number[] => r.requestedDays || r.schedule?.days || [];
+export const allowedDays = (r: Row, svc?: Row) => requestedDays(r).filter((d) => svc?.schedule?.days?.includes(d));
 /** Returns the owner (or visitor) the activity belongs to. */
 export function applyServiceCommand(s: State, a: Actor, c: Command, now: string, today: string): string | undefined {
   const d = c.data ?? {};
@@ -371,6 +376,12 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       }
       const h=find(s,"horses",r.horseId),svc=find(s,"services",r.serviceId);
       ensure(h.ownerId===r.ownerId && !isPrivateHorse(h) && h.status!=="archived","تعذر التفعيل بعد تغير بيانات الخيل");
+      // إسطبلي (D-142): أيام الطلب التي رآها مالك الخيل وما زالت من أيام الخدمة. والعرض الذي تغيّرت خدمته بعد إرساله يعود إلى الإسطبل، ولا يُفعَّل بشروط قديمة.
+      const changed=changedService(s,[{...r,name:r.serviceName}]);
+      if(!review && changed){
+        Object.assign(r,{status:"pending",returned:{name:changed.name,change:changed.change},updatedAt:now});
+        delete r.offeredPrice;delete r.offeredStartDate;return r.ownerId;
+      }
       ensure(svc.active!==false && svc.kind==="horse" && svc.billing===r.billing && (svc.unit||"")===r.unit,"تغيرت الخدمة. أرسل طلبًا جديدًا");
       const price=amount(review?d.price:r.offeredPrice,"سعر الخدمة");
       const month=today.slice(0,7),monthly=svc.billing==="monthly";
@@ -383,7 +394,13 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       const start=!monthly?"":review?String(d.startDate??today):offered>today?offered:today;
       if(monthly) assertServiceStart(s,h,entry,start,today);
       // إسطبلي (D-142، P-017): من يوافق أو يرسل العرض يحدد أيام هذا الخيل، والعدد كما طلبه مالك الخيل. وعرض ينتظر موافقته يحمل أيامه.
-      if(review && r.schedule && !monthly)r.schedule=horseSchedule(r.schedule,d.days,r.times);
+      if(review && r.schedule && !monthly){
+        const open=allowedDays(r,svc);
+        ensure(open.length && (d.days!==undefined || r.schedule.days.every((x:number)=>open.includes(x))),changedServiceText({serviceId:svc.id,name:svc.name,change:"days"}));
+        r.requestedDays=requestedDays(r);
+        r.schedule=horseSchedule(r.schedule,d.days,r.times,open);
+      }
+      if(review)delete r.returned;
       if(d.decision==="offer"){
         Object.assign(r,{status:"awaiting_owner_approval",offeredPrice:price,...(monthly?{offeredStartDate:start}:{}),reviewedBy:a.uid,updatedAt:now});return r.ownerId;
       }
@@ -393,7 +410,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       else list.push({serviceId:svc.id,name:svc.name,billing:svc.billing,unit:svc.unit||"",history:started([])} as unknown as Row);
       const accepted=list.find(e=>e.serviceId===svc.id)!;
       subscribeSchedule(accepted,r.schedule,now,start);
-      agreeTimes(accepted,month,r.times);
+      if(!monthly)agreeTimes(h,accepted,month,r.times);
       h.services=list;h.updatedAt=now;
       if(h.accountVersion) refreshAccountBalance(s,h,today,now);
       Object.assign(r,{status:"approved",agreedPrice:price,...(monthly?{startDate:start}:{}),decisionBy:a.uid,updatedAt:now});
@@ -526,17 +543,15 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         const active = subscribedPrice(e, month) !== null, svc = s.services.find((x) => x.id === e.serviceId);
         setPrice(e, wanted.has(e.serviceId) ? wanted.get(e.serviceId)! : null);
         // خدمة عادت بعد إيقافها تأخذ جدولها كالمضافة الآن.
-        if (wanted.has(e.serviceId) && svc?.active !== false && (!active || (applied.has(e.serviceId) && missingSchedule(e, svc))))
+        const taken = wanted.has(e.serviceId) && svc?.active !== false && (!active || (applied.has(e.serviceId) && missingSchedule(e, svc)));
+        if (taken)
           subscribeSchedule(e, svc?.schedule, now, active ? "" : starts.get(e.serviceId));
+        // إسطبلي (D-142): العدد الذي وافق عليه مالك الخيل يبقى مع الخدمة الموقوفة، فلا تعيدها البطاقة بلا حد (reduceTimes).
         const plan = plans.get(e.serviceId);
-        // خدمة أُوقفت يبقى عدد شهرها حدًّا لتصحيح ما سُجّل منها، ولو عادت يُختار من جديد.
-        if (!wanted.has(e.serviceId) || (active && !plan)) continue;
-        const agreed = active ? agreedTimes(e, month) : 0, n = plan?.times === undefined ? agreed || undefined : readTimes(plan.times);
-        // العدد اختاره مالك الخيل: ينقص من بطاقة الخيل ولا يزيد عليه (P-022).
-        ensure(!agreed || (n !== undefined && n <= agreed), "زيادة عدد المرات بطلب من مالك الخيل");
-        if (e.billing === "per_use") agreeTimes(e, month, n);
-        // من أيام الخدمة، أو يوم على الخيل من جدول أقدم (يبقى أو يُلغى، ولا يمنع الحفظ).
-        if (plan && e.schedule) e.schedule = horseSchedule(e.schedule, plan.days, n, [...e.schedule.days, ...(svc?.schedule?.days || [])]);
+        if (!wanted.has(e.serviceId) || e.billing !== "per_use") continue;
+        const times = plan || !active ? reduceTimes(h, e, month, plan?.times) : latestTimes(e);
+        // من أيام الخدمة، أو يوم على الخيل من جدول أقدم (يبقى أو يُلغى، ولا يمنع الحفظ). وجدول يُطبَّق الآن يكفي العدد المحفوظ.
+        if (e.schedule && (plan || taken)) e.schedule = horseSchedule(e.schedule, plan?.days, times, [...e.schedule.days, ...(svc?.schedule?.days || [])]);
       }
       for (const [serviceId, price] of wanted) {
         if (entries.some((e) => e.serviceId === serviceId)) continue;
@@ -548,7 +563,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
           history: start !== undefined ? startedHistory([], price, start, today) : [{ month, price }] } as unknown as Row;
         const plan = plans.get(serviceId), n = readTimes(plan?.times);
         subscribeSchedule(added, horseSchedule(svc.schedule, plan?.days, n), now, start);
-        agreeTimes(added, month, n);
+        if (n) reduceTimes(h, added, month, n);
         entries.push(added);
       }
       h.services = entries.filter((e) => e.history.length);
@@ -596,26 +611,20 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
     }
     case "service.performance": {
       const h=find(s,"horses",id),record=((h.serviceCharges||[]) as Row[]).find(r=>r.id===d.chargeId && r.source==="scheduled");
-      ensure(record,"موعد الخدمة غير موجود");assertOpenPeriod(s,record.date);
-      const chargedBefore=record.pending || record.cancelled ? 0 : cents(record.amount);
+      ensure(record,"موعد الخدمة غير موجود");
       ensure(Number.isInteger(d.version) && d.version===record.version,"تغيّرت الخدمة؛ راجع حالتها");
       ensure(d.decision==="done" || d.decision==="skip","اختر تمت أو لم تتم");
       const skipped=d.decision==="skip",quantity=skipped?0:integer(d.quantity??1,"الكمية",1,100);
-      // إسطبلي (D-142): «تمت» لا تزيد مرات الشهر عن العدد الذي اختاره مالك الخيل. وموعد محسوب من قبل يُؤكَّد كما هو.
-      ensure(skipped || record.billing!=="per_use" || quantity<=maxDone(h,record),"اكتمل عدد مرات الخدمة لهذا الشهر، فلا تُحتسب مرة زيادة");
-      // إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٢ / Cx٥-٣، يحل محل حارس الإصلاح الخامس): أول قرار (تمت / لم تتم) تسجيل؛ وتصحيح قرار
-      // مسجل من الموظف يُقبل فقط إن لم يغيّر مبلغًا مسجلًا لمالك (حلّ موعده أو لم يحل أو سُدّد).
-      // وموعد ألغاه خروج الخيل محسوم بصفر، ولو كان ينتظر التأكيد: كان الموظف يعيد رسومه (D-138، 9).
-      const recordedBefore=a.role==="employee" && (!record.pending || record.cancelled) ? (record.cancelled ? 0 : Number(record.amount||0)) : null;
+      // إسطبلي (T-132 ب، D-142): الشهر، والعدد، وصفة من يقرر: دالة واحدة مع أزرار «خدمات اليوم».
+      const problem=performanceProblem(s,a.role,h,record,d.decision,quantity);
+      ensure(!problem,problem);
       const reason=skipped || !record.pending ? required(d.reason,"سبب التصحيح",200) : text(d.reason,200);
       record.history=[...(record.history||[]),{version:record.version,pending:record.pending,cancelled:!!record.cancelled,quantity:record.quantity,amount:record.amount,at:now,by:a.uid,reason}];
       ensure(record.history.length<=50,"اكتمل سجل تصحيحات هذا الموعد");
-      Object.assign(record,{pending:false,cancelled:skipped,quantity,amount:record.billing==="per_use"?lineTotal(record.unitPrice,Math.max(0,quantity-coveredQuantity(h,record))):0,reason,version:record.version+1,updatedAt:now});
-      // قرار لا يغيّر مبلغًا (تأكيد خدمة شهرية، أو «لم تتم» لموعد ينتظر) لا يمس الشهر المقفل بعده.
-      if(cents(record.amount)!==chargedBefore)assertOpenFrom(s,record.date);
-      delete record.horseLeft; // قرار الفريق يغلب إلغاء الخروج، فلا يغيّره رجوع الخيل.
+      Object.assign(record,{pending:false,cancelled:skipped,quantity,amount:performedAmount(h,record,skipped,quantity),reason,version:record.version+1,updatedAt:now});
+      delete record.horseLeft;delete record.heldBack; // قرار الفريق يغلب إلغاء الخروج، فلا يغيّره رجوع الخيل.
+      recallHeld(s,h,now,historyFull);
       h.updatedAt=now;if(h.accountVersion)refreshAccountBalance(s,h,today,now);
-      if(recordedBefore!==null){const change=Math.abs(Math.round((Number(record.amount||0)-recordedBefore)*100))/100;ensure(change<=0,serviceCorrectionChangesAmount(change));}
       return h.ownerId;
     }
     case "service.record": {
@@ -632,7 +641,8 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       assertOpenFrom(s, day);
       ensure(horsePresentOn(h, day), "الخيل لم يكن في الإسطبل بهذا التاريخ");
       const quantity = integer(d.quantity, "الكمية", 1, 100);
-      ensure(quantity <= maxRecorded(h, svc, day.slice(0, 7)), "اكتمل عدد مرات الخدمة لهذا الشهر، فلا تُحتسب مرة زيادة");
+      // إسطبلي (D-142): حد مالك الخيل على التسجيل اليدوي كذلك، بجدول أو بدونه.
+      ensure(quantity <= maxRecorded(h, svc.id, day.slice(0, 7)), TIMES_COMPLETE);
       const unitPrice = perUsePrice(h, svc, day.slice(0, 7));
       ensure(cents(d.expectedUnitPrice) === cents(unitPrice), "تغيّر سعر الخدمة؛ راجع المبلغ قبل التسجيل");
       chargeHorse(s, h, {
@@ -658,10 +668,16 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         cancelled: true, cancelledAt: now, cancelledBy: a.uid, cancelledByName: a.displayName,
         cancelReason: required(d.reason, "سبب الإلغاء", 200),
       });
-      // إسطبلي (مراجعة الجولة السادسة): موعد كان هذا التسجيل يغطيه يعود بانتظار تأكيد الفريق: لا يُحتسب وحده ولا يضيع. وما أكّده الفريق كما هو.
-      for (const c of charges) if (c.coveredBy === target.id) { delete c.coveredBy; if ((!c.cancelled || c.horseLeft) && !c.version) Object.assign(c, { pending: true, updatedAt: now }); }
+      // إسطبلي (مراجعة الجولة السادسة): موعد كان هذا التسجيل يغطيه يعود بانتظار تأكيد الفريق: لا يُحتسب وحده ولا يضيع. وما أكّده الفريق يُحتسب بكميته كلها
+      // (D-142): كان مبلغه ما زاد عن اليدوي وحده، فيبقى العدد مرتين والمبلغ مرة.
+      for (const c of charges) if (c.coveredBy === target.id) {
+        delete c.coveredBy;
+        if ((!c.cancelled || c.horseLeft) && !c.version) Object.assign(c, { pending: true, quantity: 1, amount: 0, updatedAt: now });
+        else if (!c.cancelled) Object.assign(c, { amount: performedAmount(h, c, false, Number(c.quantity || 1)), updatedAt: now });
+      }
       h.serviceCharges = charges;
       h.updatedAt = now;
+      recallHeld(s, h, now, historyFull);
       if (h.accountVersion) refreshAccountBalance(s, h, today, now);
       return h.ownerId;
     }
@@ -922,13 +938,16 @@ export function askedServices(s: State, d: Row | Record<string, any>) {
     const times = askedTimes(svc, d.serviceTimes?.[serviceId]);
     return { serviceId: svc.id, name: svc.name, billing: svc.billing, unit: svc.unit || "", price: Number(svc.price), ...(times ? { times } : {}), ...(svc.schedule?{schedule:readSchedule(svc.schedule)}:{}) };
   });
-  const counted = services.filter((x) => x.times);
-  return { services, ...(counted.length ? { serviceTimes: Object.fromEntries(counted.map((x) => [x.serviceId, x.times])) } : {}) };
+  // إسطبلي (D-142): ما طلبه صاحب الطلب يبقى لحاله، فلا تُنسب إليه خدمة أضافها الإسطبل، ولا يضيع عدد خدمة أُزيلت من عرض ثم أُعيدت.
+  return { services, requested: services };
 }
-/** إسطبلي (D-142): عدد مرات خدمة كما اختاره طالب الإيواء. محفوظ في الطلب نفسه، فلا يضيع لو أُزيلت الخدمة من عرض ثم أُعيدت في تعديله. */
-export const requestTimes = (r: Row, serviceId: string): number | undefined => r.serviceTimes?.[serviceId] || undefined;
-/** Prices the manager sets for this horse when reviewing the request. إسطبلي (D-142): والأيام يحددها من يراجع، والعدد من الطلب لا يغيّره. */
-export function reviewedServices(s: State, value: unknown, request: Row) {
+/** خدمات الطلب كما طلبها صاحبه، لا كما في العرض. طلب أقدم بلا نسخة منها: خدماته قبل أول عرض. */
+export const requestedServices = (r: Row) => (r.requested || r.services || []) as Row[];
+/**
+ * خدمات العرض: السعر والأيام لمن يراجع. عدد ما طلبه صاحب الطلب كما طلبه، وخدمة بسعر للمرة يقترحها الإسطبل يُكتب عددها، وموافقة صاحب الطلب على العرض موافقة عليه (D-142).
+ * `saved`: خدمات عرض سابق؛ تعديله يبدأ منها، فما لم يُلمس من جدولها يبقى ولو تغيّر الدليل، إلا يومًا لم يعد من أيام الخدمة.
+ */
+export function reviewedServices(s: State, value: unknown, request: Row, saved: Row[] = []) {
   ensure(value === undefined || (Array.isArray(value) && value.length <= 30), "قائمة الخدمات غير صحيحة");
   const seen = new Set<string>();
   return ((value as Row[]) || []).map((x) => {
@@ -936,8 +955,18 @@ export function reviewedServices(s: State, value: unknown, request: Row) {
     ensure(svc && svc.kind === "horse" && svc.id !== BOARDING_SERVICE_ID, "إحدى الخدمات غير موجودة");
     ensure(!seen.has(svc.id), "لا يمكن تكرار الخدمة");
     seen.add(svc.id);
-    const perUse = svc.billing === "per_use", times = perUse ? requestTimes(request, svc.id) : undefined;
-    return { serviceId: svc.id, name: svc.name, billing: svc.billing, unit: svc.unit || "", price: amount(x.price, "سعر " + svc.name), ...(times ? { times } : {}), ...(svc.schedule?{schedule:horseSchedule(svc.schedule,perUse?x.days:undefined,times)}:{}) };
+    const perUse = svc.billing === "per_use", was = saved.find((y) => y.serviceId === svc.id), asked = requestedServices(request).find((y) => y.serviceId === svc.id);
+    // خدمة لم يعد لها جدول في الدليل، وأكّد من يراجع ذلك (`days: []`): بلا مواعيد.
+    const base = was && !(x.days && !svc.schedule) ? readSchedule(was.schedule) : readSchedule(svc.schedule), proposed = perUse && !asked;
+    const times = !perUse ? undefined : asked ? asked.times as number | undefined : askedTimes(svc, x.times);
+    ensure(!proposed || times, `اكتب عدد مرات الخدمة «${svc.name}» في الشهر`);
+    const row = { serviceId: svc.id, name: svc.name, billing: svc.billing, unit: svc.unit || "", price: amount(x.price, "سعر " + svc.name) } as unknown as Row;
+    const days = perUse && base && x.days !== undefined ? readSchedule({ ...base, days: x.days })!.days : base?.days;
+    const changed = changedService(s, [{ ...row, ...(base ? { schedule: { ...base, days } } : {}) }]);
+    // يوم خارج أيام الخدمة كتبه من يراجع، غير جدول تغيّر بعد العرض.
+    ensure(!changed || changed.change !== "days" || x.days === undefined, "اختر أيام هذا الخيل من أيام الخدمة");
+    ensure(!changed, changed ? changedServiceText(changed) : "");
+    return { ...row, ...(times ? { times } : {}), ...(proposed ? { proposed: true } : {}), ...(base ? { schedule: horseSchedule(base, perUse ? days : undefined, times, svc.schedule.days) } : {}) } as Row;
   });
 }
 /** Subscriptions a newly registered horse starts with, from the prices the owner approved. */

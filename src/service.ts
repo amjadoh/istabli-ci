@@ -794,9 +794,11 @@ export async function loadStaffMonth(month: string): Promise<void> {
 export function recheckStaffMonths() {
   for (const p of state.staffMonths || []) if (p.unsettled) void loadStaffMonth(String(p.id)).catch(() => {});
 }
+/** `returned`: موافقة على عرض تغيّرت خدمته، فعاد إلى الإسطبل ولم يُسجَّل شيء (D-142). */
+export type CommandResult = { returned?: boolean };
 export async function execute(
   c: Omit<Command, "requestId"> & { requestId?: string },
-) {
+): Promise<CommandResult> {
   ensure(actor, t("signInFirst"));
   ensure(authPhase === "ready" && actor.dataReady, t("waitUntilYourAccountDetailsFinishUpdating"));
   const stableId = currentStable;
@@ -811,8 +813,9 @@ export async function execute(
   ensure(functions, t("connectionUnavailable"));
   pendingCommands.set(retryKey, command.requestId);
   try {
-    await httpsCallable(functions, "operate")(command);
+    const { data } = await httpsCallable<unknown, CommandResult | null>(functions, "operate")(command);
     pendingCommands.delete(retryKey);
+    return data || {};
   } catch (error) {
     // الخادم رفض الطلب لأن الجلسة انتهت (ساعة الجهاز متأخرة مثلاً): نفس مسار انتهاء الجلسة في التطبيق.
     if (expiredSessionRefusal(error)) expireNow();

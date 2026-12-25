@@ -1966,6 +1966,9 @@ export const serverMessages = {
   },
   boardingBreedingPriceInvalid: { ar: "قيمة سعر الإيواء والتشبيه غير صحيحة", en: "The boarding and breeding price is invalid." },
   // إسطبلي (C-21): تعديل عرض إيواء أُرسل ولم يرد عليه صاحبه.
+  offerEditManagers: { ar: "تعديل عرض أُرسل لمالك الإسطبل أو نائبه", en: "Only the stable owner or the deputy stable owner can edit an offer that was sent." },
+  offerVersionMissing: { ar: "حدّث الصفحة ثم راجع العرض قبل الرد عليه", en: "Refresh the page, then review the offer before you respond." },
+  offerDayChanged: { ar: "تغيّر اليوم فتغيّرت أول الرسوم أو موعدها. راجع العرض ثم وافق عليه", en: "The date changed, so the first fees or their due date changed. Review the offer, then approve it." },
   offerAnswered: { ar: "رُدّ على هذا العرض، فلا يمكن تعديله. راجع آخر تحديث", en: "This offer was already answered, so it can't be edited. Check the latest update." },
   offerRevisedByOther: { ar: "عُدّل هذا العرض بعد فتحه. راجع العرض الحالي ثم عدّله", en: "This offer was edited after you opened it. Review the current offer, then edit it." },
   offerRevised: { ar: "عدّل الإسطبل هذا العرض. راجع العرض الجديد قبل الرد عليه", en: "The stable edited this offer. Review the new offer before you respond." },
@@ -2067,6 +2070,10 @@ export function serverMessage(key: unknown, language: "ar" | "en") {
 }
 
 const parameterized = {
+  // إسطبلي (D-142): boarding-offer.ts (changedServiceText) وservice-commands.ts (reviewedServices).
+  offerServiceStopped: ["الخدمة «", "» موقوفة. أزلها من العرض أو أعد تفعيلها أولًا", "The service “", "” is paused. Remove it from the offer, or turn it back on first."],
+  offerServiceDays: ["تغيّرت أيام الخدمة «", "» في الدليل. اختر أيام هذا الخيل من جديد", "The days of the service “", "” changed in the services list. Choose this horse's days again."],
+  offerServiceTimes: ["اكتب عدد مرات الخدمة «", "» في الشهر", "Enter the number of times per month for the service “", "”."],
   // إسطبلي (E-02، T-147): service-commands.ts (chargeHorse).
   serviceHistoryFull: ["اكتمل سجل خدمات «", "». تواصل مع الدعم.", "The service history of “", "” is full. Contact support."],
   // إسطبلي (D-134): periods.ts (assertOpenFrom).

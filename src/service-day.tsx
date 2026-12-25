@@ -1,9 +1,11 @@
-import { t } from "./i18n";
+import { language, t } from "./i18n";
 import { DateInput } from "./date-input";
 import {useState} from "react";
 import {businessDay} from "../functions/src/dates";
-import {dayServices,maxDone,recordDueServices,sessionsAfter} from "../functions/src/service-schedule";
-import {assertOpenFrom} from "../functions/src/periods";
+import { dayServices, recordDueServices, sessionsAfter } from "../functions/src/service-schedule";
+import { maxDone, performanceProblem } from "../functions/src/service-times";
+import {afterClosing,assertOpenFrom} from "../functions/src/periods";
+import {describeServerMessage,renderServerMessage} from "../functions/src/server-messages";
 import {earliestExit} from "../functions/src/boarding";
 import {afterExit} from "../functions/src/prepaid-exit";
 import {statementChange,statementSnapshot} from "../functions/src/prior-boarding";
@@ -19,6 +21,8 @@ export function executionLabel(r:Row){
 /** أشهر الحسابات بلا أرقامها. حالة الموظف بلا تقارير، ومعها معرّفات الأشهر وحدها، وما انقضى منها مقفل عليه ولو فُتح لمالك الإسطبل. */
 const monthsOf=(s:State,now:string)=>(s.financialPeriods.length ? s.financialPeriods.map(({id,closed,reopened})=>({id,closed,reopened}))
   : [...(s.closedMonths||[]).map(id=>({id,closed:true})),...(s.openMonths||[]).map(id=>({id,closed:id<businessDay(now).slice(0,7)}))]) as Row[];
+/** الأشهر كما يراها أمر هذا العضو: ما انقضى يُقفل أولًا، والمفتوح للتعديل مقفل على الموظف. */
+const booksFor=(s:State,role:string|undefined,now:string)=>{const months=monthsOf(s,now).map(p=>role==="employee" && p.reopened?{...p,closed:true}:p);return afterClosing({financialPeriods:months},businessDay(now));};
 /** نسخة من الإسطبل للخيل وحده كما يجهّزها الخادم قبل الأمر: كل موعد مضى مسجّل، فيطابق ما يقوله النموذج ما يُحفظ. */
 function prepared(s:State,h:Row,now:string){
   const x:Row={...structuredClone(h),accountVersion:undefined};
@@ -77,22 +81,31 @@ export function timeMinutes(time:unknown){
 export const byTime=<T,>(rows:T[],time:(row:T)=>unknown)=>[...rows].sort((a,b)=>timeMinutes(time(a))-timeMinutes(time(b)));
 /** موعد ينتظر تأكيد الفريق. ما ألغاه خروج الخيل ليس منها. */
 const waiting=(r:Row)=>!!r.pending && !r.cancelled;
-/** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٢ / Cx٥-٣): هل يُعرض للعضو تصحيح قرار مسجل؟ الموظف لا يصحح قرارًا على خدمة حسب عدد
- *  المرات (تصحيحه يغيّر مبلغًا مسجلًا لمالك؛ الخادم يرفضه)؛ والقرار الأول له دائمًا. */
-export function canCorrectService(r:Row,role?:string){return waiting(r) || role!=="employee" || r.billing!=="per_use";}
+type Books=Pick<State,"financialPeriods">;
+/** ما يمنع كل زر على موعد، بشرط الخادم نفسه (performanceProblem): الشهر، وما بقي من عدد المرات، ومن يصحّح مبلغًا (الحكم ٢ / Cx٥-٣). "" = يُقبل.
+ *  «تصحيح» موعد تم يغيّر عدد مراته، فيُعرض إن قُبل عدد غيره. */
+function occurrenceLimits(books:Books,role:string|undefined,horse:Row,r:Row){
+  const most=maxDone(horse,r),counted=Number(r.quantity||1),other=waiting(r)||r.cancelled||r.billing!=="per_use"?1:counted<most?counted+1:Math.max(1,counted-1);
+  return {most,done:performanceProblem(books,role,horse,r,"done",other),skip:r.cancelled?"cancelled":performanceProblem(books,role,horse,r,"skip",0)};
+}
+/** هل يُعرض للعضو قرار على هذا الموعد؟ */
+export const canCorrectService=(horse:Row,r:Row,role?:string,books:Books={financialPeriods:[]})=>{const x=occurrenceLimits(books,role,horse,r);return !x.done || !x.skip;};
 /** إسطبلي (C-18): «تأكيد التنفيذ» ضغطة واحدة لخدمة تمت مرة واحدة، وعدد المرات يُفتح لمن يعدّله (`times`). السبب لـ«لم تتم» (`skip`) ولتصحيح قرار سابق (`done`) وحدهما،
  *  كما يطلبه الخادم. كان كل تأكيد يفتح نموذجًا فيه خانة السبب ثم «حفظ التنفيذ». */
-export function ServiceOccurrence({horse,record:r,act,role,busy}:{horse:Row;record:Row;act:Act;role?:string;busy:boolean}){
+export function ServiceOccurrence({horse,record:r,act,role,busy,books={financialPeriods:[]}}:{horse:Row;record:Row;act:Act;role?:string;busy:boolean;books?:Books}){
   const [edit,setEdit]=useState<"times"|"done"|"skip"|null>(null),[reason,setReason]=useState(""),[times,setTimes]=useState<string|null>(null);
   // ما حُفظ ولم تصل بياناته بعد (ثوانٍ): نتيجته تظهر فورًا بلا أزرار كالحجوزات (useDone)، فلا تُرسل ضغطة ثانية يرفضها الخادم.
   const [saved,setSaved]=useState<{version:unknown;label:string}|null>(null),done=saved && saved.version===r.version?saved.label:"";
   // «رجوع» يترك المحفوظ كما هو: ما كُتب ولم يُحفظ لا يعود مع الفتح الثاني.
-  // إسطبلي (D-142): «تمت» حتى ما بقي من عدد مرات الشهر، بدالة الخادم نفسها. صفر: لا تصحيح إلى «تمت».
-  const most=maxDone(horse,r),complete=r.billing==="per_use" && most<1;
+  // إسطبلي (T-132 ب، D-142): كل زر يقبله الخادم، والمنع يقول سببه.
+  const {most,done:noDone,skip:noSkip}=occurrenceLimits(books,role,horse,r);
   const cancelEdit=()=>{setEdit(null);setTimes(null);setReason("");};
   const quantity=times??String(r.quantity||1),perUse=r.billing==="per_use",explained=edit==="done"||edit==="skip",decision=edit==="skip"?"skip":"done";
+  const noSave=explained||edit==="times"?performanceProblem(books,role,horse,r,decision,decision==="skip"?0:Number(quantity)):"";
+  const reasonText=(text:string)=>renderServerMessage(describeServerMessage(text),language)||text;
   return <section className="card"><h3><bdi dir="auto">{r.name}</bdi> · <bdi dir="auto">{horse.name}</bdi></h3><p>{r.time} · {done||<>{executionLabel(r)}{r.reason && " · "+r.reason}</>}</p>
-    {!done && canCorrectService(r,role) && <form onSubmit={async e=>{e.preventDefault();if(busy)return;
+    {!done && noDone && noSkip && <p className="muted small staff-limit">{reasonText(noDone)}</p>}
+    {!done && !(noDone && noSkip) && <form onSubmit={async e=>{e.preventDefault();if(busy)return;
       if(await act("service.performance",horse.id,{chargeId:r.id,version:r.version,decision,quantity:Number(quantity),reason:explained?reason:""})){
         setSaved({version:r.version,label:t(decision==="skip"?"notDone":"doneConfirmedByStaff")});setEdit(null);setReason("");setTimes(null);}
     }}>
@@ -100,11 +113,12 @@ export function ServiceOccurrence({horse,record:r,act,role,busy}:{horse:Row;reco
       {perUse && (edit==="times"||edit==="done") && <label className="field">{t("numberOfTimes")}<input type="number" required min={1} max={most} step={1} value={quantity} onChange={e=>setTimes(e.target.value)}/>{most<100 && <small className="muted">{t("timesAtMost",{count:countPhrase(most,"time")})}</small>}</label>}
       {explained ? <>
         <label className="field">{t("reasonForChange2")}<input required value={reason} maxLength={200} onChange={e=>setReason(e.target.value)}/></label>
-        <button className="button" disabled={busy}>{t("saveServiceRecord")}</button><button type="button" className="button outline" disabled={busy} onClick={cancelEdit}>{t("back2")}</button>
+        {noSave && <p className="notice error" role="alert">{reasonText(noSave)}</p>}
+        <button className="button" disabled={busy || !!noSave}>{t("saveServiceRecord")}</button><button type="button" className="button outline" disabled={busy} onClick={cancelEdit}>{t("back2")}</button>
       </>:<div className="actions">
         {/* إسطبلي (الجولة ٣٢، V-10): «تأكيد التنفيذ» الفعل الرئيسي، و«لم تتم» بشكل زر الخطر، فلا يتشابهان. */}
-        {complete ? <p className="muted small">{t("timesComplete")}</p> : <button className={waiting(r)?"button":"button outline"} type={waiting(r)?"submit":"button"} disabled={busy} onClick={waiting(r)?undefined:()=>setEdit("done")}>{waiting(r)?t("confirmServiceDone"):t("correct")}</button>}
-        {!r.cancelled && <button type="button" className="button danger" disabled={busy} onClick={()=>{setTimes(null);setEdit("skip");}}>{t("notDone")}</button>}
+        {noDone ? <p className="muted small staff-limit">{reasonText(noDone)}</p> : <button className={waiting(r)?"button":"button outline"} type={waiting(r)?"submit":"button"} disabled={busy || !!noSave} onClick={waiting(r)?undefined:()=>setEdit("done")}>{waiting(r)?t("confirmServiceDone"):t("correct")}</button>}
+        {!noSkip && <button type="button" className="button danger" disabled={busy} onClick={()=>{setTimes(null);setEdit("skip");}}>{t("notDone")}</button>}
         {edit==="times" && <button type="button" className="button outline" disabled={busy} onClick={cancelEdit}>{t("back2")}</button>}
       </div>}
     </form>}
@@ -114,6 +128,7 @@ export function ServiceDayPanel({state,act,role}:{state:State;act:Act;role?:stri
   const today=businessDay(new Date().toISOString()),[day,setDay]=useState(today),[busy,setBusy]=useState(false);
   // إسطبلي (C-18): أمر واحد في كل مرة: ما يُضغط أثناءه يتجاهله App، فأزرار كل البطاقات تنتظره (كانت ضغطة على بطاقة ثانية تضيع بلا أثر).
   const send:Act=async(action,id,data)=>{setBusy(true);try{return await act(action,id,data);}finally{setBusy(false);}};
+  const books=booksFor(state,role,new Date().toISOString());
   const rows=byTime(dayServices(state,day),x=>x.record.time);
   const pendingCount=rows.filter(x=>waiting(x.record)).length;
   const earlier=earlierPending(state,today,day);
@@ -123,5 +138,5 @@ export function ServiceDayPanel({state,act,role}:{state:State;act:Act;role?:stri
     {earlier.count>0 && <button type="button" className="text-link service-day-earlier" onClick={()=>setDay(earlier.oldest)}>{t("fromEarlierDays",{n:displayNumber(earlier.count)})}</button>}
     {/* إسطبلي (الجولة ٣٣، ورقة العين ٣٢): عدد «تنتظر التأكيد» لا يظهر صفرًا. */}
     {!rows.length ? <p>{t("noServicesRecordedForThisDay")}</p> : pendingCount>0 && <p>{displayNumber(pendingCount)} {t("pendingConfirmationScheduled")}</p>}
-    {rows.map(x=><ServiceOccurrence key={x.horse.id+":"+x.record.id} {...x} act={send} role={role} busy={busy}/>)}</>;
+    {rows.map(x=><ServiceOccurrence key={x.horse.id+":"+x.record.id} {...x} act={send} role={role} busy={busy} books={books}/>)}</>;
 }

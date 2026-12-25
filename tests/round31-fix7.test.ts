@@ -104,8 +104,8 @@ test("الحكم ٢ (Cx٥-٣): تصحيح قرار خدمة مسجل من الم
   assert.equal(renderServerMessage(describeServerMessage(MESSAGE), "en"),
     "Correcting this service changes a recorded amount (SAR 50.00). Ask the stable owner or deputy stable owner to make it.");
   // الواجهة: لا زر تصحيح للموظف على خدمة حسب عدد المرات بعد القرار الأول؛ والقرار الأول له.
-  assert.deepEqual([canCorrectService(rec(s), "employee"), canCorrectService({ ...rec(s), pending: true }, "employee"),
-    canCorrectService(rec(s), "admin"), canCorrectService(rec(monthly.s), "employee")], [false, true, true, true]);
+  assert.deepEqual([canCorrectService(s.horses[0], rec(s), "employee"), canCorrectService(s.horses[0], { ...rec(s), pending: true }, "employee"),
+    canCorrectService(s.horses[0], rec(s), "admin"), canCorrectService(monthly.s.horses[0], rec(monthly.s), "employee")], [false, true, true, true]);
 });
 
 test("الحكم ٣ (Cx٥-٥): رسوم تسري من يناير لخيل محسوب في نوفمبر المقفل: معاينة الموظف 0 «أشهر سابقة» = الحفظ", () => {

@@ -17,10 +17,10 @@ import { arabicCount, joinBy, type CountNoun } from "./arabic-count";
 import { monthlyServiceCents, monthDaysOf, pauseInMonth, pauseNote, stayDates } from "./service-pause";
 
 export const BOARDING_SERVICE_ID = "boarding";
-/** إسطبلي (D-142، D-043): سعر الإيواء الافتراضي حسب نوعه. «إيواء وتشبيه» بلا سعر خاص = سعر الإيواء. */
-export function boardingPrice(services: Row[] | undefined, type: unknown = "boarding"): number {
-  const s = (services || []).find((x) => x.id === BOARDING_SERVICE_ID);
-  return Number((type === "boarding_breeding" ? s?.breedingPrice ?? s?.price : s?.price) || 0);
+/** إسطبلي (D-142، D-043): سعر الإيواء الافتراضي حسب نوعه. «إيواء وتشبيه» بلا سعر خاص = سعر الإيواء. `undefined`: لم يُحدَّد سعر، وصفر سعر محدد. */
+export function boardingPrice(services: Row[] | undefined, type: unknown = "boarding"): number | undefined {
+  const s = (services || []).find((x) => x.id === BOARDING_SERVICE_ID), price = type === "boarding_breeding" ? s?.breedingPrice ?? s?.price : s?.price;
+  return price === undefined || price === null ? undefined : Number(price);
 }
 export type ServiceKind = "horse" | "booking";
 export type HorseBilling = "monthly" | "per_use";

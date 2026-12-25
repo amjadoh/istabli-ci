@@ -103,8 +103,11 @@ export class Book {
     return e.freq === "monthly" ? e.c : e.freq === "daily" ? e.c * dim(m) : round((e.c * dim(m)) / 7);
   }
   amount(e: Exp, m: string) { return this.closed.has(m) || this.reopened.has(m) ? e.saved.get(m) || 0 : this.def(e, m); }
-  /** D-141، الحكم 2: «من الآن» لا يلمس شهرًا محفوظًا، وتعديل بلا اختيار يدخل الشهر المفتوح للتعديل إلا شهرًا اختير مبلغه وحده. والحذف يشملها. */
-  setExp(e: Exp, now = false) { this.exps.set(e.id, e); if (!now) for (const m of this.reopened) if (e.gone || !e.alone.has(m)) { const c = this.def(e, m); if (c) e.saved.set(m, c); else e.saved.delete(m); } }
+  /** D-141، الحكم 2: «من الآن» لا يلمس شهرًا محفوظًا، وتعديل بلا اختيار يدخل الشهر المفتوح للتعديل إلا شهرًا اختير مبلغه وحده. والحذف يشملها. وحفظ بلا تغيير في شروطه
+   *  (المبلغ، والتكرار، والبداية، واليوم، ومن يتحمله) ليس تعديلًا، فلا يمس شهرًا مفتوحًا. */
+  setExp(e: Exp, now = false) {
+    const terms = (x?: Exp) => x && JSON.stringify([x.c, x.freq, x.start, x.day, x.owner, x.horses, x.gone]), was = this.exps.get(e.id), same = !!was && was !== e && terms(was) === terms(e);
+    this.exps.set(e.id, e); if (!now && !same) for (const m of this.reopened) if (e.gone || !e.alone.has(m)) { const c = this.def(e, m); if (c) e.saved.set(m, c); else e.saved.delete(m); } }
   /** «هذا الشهر وحده»: مبلغه في شهر واحد مفتوح للتعديل، والسجل وبقية الأشهر كما هي. */
   onlyIn(e: Exp, m: string, cost: number) { e.saved.set(m, this.def({ ...e, c: cost }, m)); e.alone.add(m); }
   shares(m: string) {

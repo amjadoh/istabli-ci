@@ -28,7 +28,7 @@ test("البند ٥: نموذج العرض يعرض الخيارين ويرسل 
   assert.ok(ui.includes('name="offerPaymentTiming"'));
   assert.ok(ui.includes("paymentTiming: chosenTiming"));
   assert.ok(ui.includes('message("chooseOfferDueTiming")'));
-  assert.ok(readFileSync("src/App.tsx", "utf8").includes('value5: message(r.paymentTiming === "start" ? "acceptDueStart" : "acceptDueEnd")'));
+  assert.ok(readFileSync("src/accept-offer.tsx", "utf8").includes('value5: t(r.paymentTiming === "start" ? "acceptDueStart" : "acceptDueEnd")'));
   assert.equal(ar.chooseOfferDueTiming, "اختر موعد استحقاق رسوم الإيواء: أول كل شهر أو آخر كل شهر");
   assert.ok(ar.offerDueTimingChoose.includes("موعد استحقاق رسوم الإيواء") && en.offerDueTimingChoose.includes("boarding fee due date"));
 });

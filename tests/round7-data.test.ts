@@ -232,17 +232,17 @@ test("حكم 3: «على المالك» يخرج من كشفه، وشهر مقف
 });
 test("حكم 5 ثم D-142: العرض يكتب أول مبلغ وموعده قبل الموافقة (الشهر كاملًا أو بالأيام)، وهو ما يُحتسب بعدها", () => {
   const request = (policy?: string, extra = {}) => ({ id: "ask_naseem", requestType: "boarding", horseName: "نسيم", ownerId: "o1", ownerName: "فهد", boardingFee: 1240, status: "awaiting_owner_approval", reviewedBy: "admin", reviewedAt: DAY, paymentTiming: "end", services: [], ...(policy ? { billingPolicy: policy } : {}), ...extra }) as unknown as Row;
-  assert.equal(plain(boardingOfferMonth(request("full_month"), DAY)), "أول مبلغ إن وافقت اليوم: 1,240.00 ر.س عن ديسمبر 2026 كاملًا، وموعد استحقاقه 31/12/2026.");
+  assert.equal(plain(boardingOfferMonth(request("full_month"), DAY)), "أول رسوم الإيواء والخدمات الشهرية: 1,240.00 ر.س عن ديسمبر 2026 كاملًا إن وافقت اليوم، وموعد استحقاقها 31/12/2026.");
   assert.equal(plain(boardingOfferMonth(request(), DAY)), plain(boardingOfferMonth(request("full_month"), DAY)), "بلا أساس = الشهر كاملًا");
   // D-142: 1,240 ÷ 31 × 9 أيام (23 إلى 31) = 360.00. وعرض يبدأ من يناير: شهره كاملًا وموعده آخره.
-  assert.equal(plain(boardingOfferMonth(request("per_day"), DAY)), "أول مبلغ إن وافقت اليوم: 360.00 ر.س عن 9 أيام من ديسمبر 2026، وموعد استحقاقه 31/12/2026.");
-  assert.equal(plain(boardingOfferMonth(request("full_month", { billingStartMonth: "2027-01" }), DAY)), "أول مبلغ إن وافقت اليوم: 1,240.00 ر.س عن يناير 2027 كاملًا، وموعد استحقاقه 31/01/2027.");
+  assert.equal(plain(boardingOfferMonth(request("per_day"), DAY)), "أول رسوم الإيواء والخدمات الشهرية: 360.00 ر.س عن 9 أيام من ديسمبر 2026 إن وافقت اليوم، وموعد استحقاقها 31/12/2026.");
+  assert.equal(plain(boardingOfferMonth(request("full_month", { billingStartMonth: "2027-01" }), DAY)), "أول رسوم الإيواء والخدمات الشهرية: 1,240.00 ر.س عن يناير 2027 كاملًا إن وافقت اليوم، وموعد استحقاقها 31/01/2027.");
   const walk = { services: [{ serviceId: "w", name: "تمشية", billing: "monthly", price: 465 }, { serviceId: "x", name: "حذوة", billing: "per_use", price: 90 }] };
-  assert.equal(plain(boardingOfferMonth(request("full_month", walk), DAY)), "أول مبلغ إن وافقت اليوم: 1,240.00 ر.س لرسوم الإيواء و465.00 ر.س للخدمات الشهرية، عن ديسمبر 2026 كاملًا، وموعد استحقاقه 31/12/2026.");
+  assert.equal(plain(boardingOfferMonth(request("full_month", walk), DAY)), "أول رسوم الإيواء والخدمات الشهرية: 1,705.00 ر.س (1,240.00 للإيواء و465.00 للخدمات) عن ديسمبر 2026 كاملًا إن وافقت اليوم، وموعد استحقاقها 31/12/2026. الخدمات حسب عدد المرات تُضاف بعد تنفيذها.");
   const owner: Actor = { uid: "u1", role: "owner", displayName: "فهد", ownerRecordId: "o1" };
-  const accepted = run({ ...base(), registrationRequests: [request("full_month", walk)] } as State, "request.accept", {}, "ask_naseem", DAY, owner);
+  const accepted = run({ ...base(), services: [{ id: "w", name: "تمشية", kind: "horse", billing: "monthly", price: 465, active: true }, { id: "x", name: "حذوة", kind: "horse", billing: "per_use", unit: "time", price: 90, active: true }] as any, registrationRequests: [request("full_month", walk)] } as State, "request.accept", { expectedOffer: 1, expectedDay: DAY }, "ask_naseem", DAY, owner);
   assert.equal(horseAccount(accepted, accepted.horses[0], DAY).charged, 1705, "1,240 + 465");
-  assert.match(app, /\(" " \+ boardingOfferMonth\(r, today\(\)\)\)\.trimEnd\(\)/);
+  assert.match(readFileSync("src/accept-offer.tsx", "utf8"), /\(" " \+ boardingOfferMonth\(r, day\)\)\.trimEnd\(\)/);
   // عرض خدمة شهرية معدّل السعر.
   const s = withHorse(), offer = { id: "s1", requestType: "service_add", serviceId: "w", serviceName: "جري", horseId: "horse_saif", horseName: "سيف", ownerId: "o1", billing: "monthly", requestedPrice: 500, offeredPrice: 465, offeredStartDate: DAY, status: "awaiting_owner_approval" } as unknown as Row;
   assert.equal(plain(serviceOfferMonth(offer, s.horses[0], DAY)), "ديسمبر 2026 كاملًا: 465.00 ر.س.");

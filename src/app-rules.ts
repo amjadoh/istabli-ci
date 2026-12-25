@@ -131,6 +131,7 @@ export function actionDoneText(action: string, data?: Record<string, any>): stri
   if (action === "booking.fee.waive") return t(data?.undo ? "undoAttendanceDone" : "waiveFeeDone");
   if (action === "request.create") return t("doneRequestSent");
   if (action === "request.withdraw") return t("requestWithdrawnDone");
+  if (action === "request.accept") return t(data?.decision === "decline" ? "doneOfferDeclined" : "doneHorseRegistered");
   if (action === "request.review" && data?.status === "awaiting_owner_approval") return t(data.expectedOffer === undefined ? "doneOfferSent" : "doneOfferRevised");
   return t("done2");
 }

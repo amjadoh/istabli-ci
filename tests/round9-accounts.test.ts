@@ -39,7 +39,7 @@ test("يقبل المالك العرض المراجع بتسعمئة ويحفظ�
   s = act(s, owner, "request.create", {horseName:"خيل", age:"4", requestType:"boarding"});
   const id = s.registrationRequests[0].id;
   s = act(s, admin, "request.review", {status:"awaiting_owner_approval", boardingFee:900}, id);
-  s = act(s, owner, "request.accept", {}, id);
+  s = act(s, owner, "request.accept", { expectedOffer: 1, expectedDay: day }, id);
   assert.equal(s.registrationRequests[0].boardingFee, 900);
   assert.equal(s.horses[0].boardingFee, 900);
 });
@@ -86,7 +86,7 @@ test("يشمل العرض المعتمد التمشية الشهرية مع ال
   s = act(s,owner,"request.create",{horseName:"خيل",age:"4",requestType:"boarding",services:["walk"]});
   const id=s.registrationRequests[0].id;
   s=act(s,admin,"request.review",{status:"awaiting_owner_approval",boardingFee:750,services:[{serviceId:"walk",price:150}]},id);
-  s=act(s,owner,"request.accept",{},id);
+  s=act(s,owner,"request.accept",{ expectedOffer: 1, expectedDay: day },id);
   assert.equal(s.horses[0].boardingFee+serviceRevenue(s.horses[0],"2026-11"),900);
 });
 
@@ -95,10 +95,10 @@ test("يرفض صاحب الطلب عرض الإيواء دون تسجيل ال�
   const id=s.registrationRequests[0].id;
   s=act(s,admin,"request.review",{status:"awaiting_owner_approval",boardingFee:900},id);
   assert.throws(()=>act(s,{...owner,uid:"another"},"request.accept",{decision:"decline"},id));
-  s=act(s,owner,"request.accept",{decision:"decline"},id);
+  s=act(s,owner,"request.accept",{decision:"decline",expectedOffer:1},id);
   assert.equal(s.registrationRequests[0].status,"rejected");
   assert.equal(s.horses.length,0);assert.equal(s.income.length,0);
-  assert.equal(act(s,owner,"request.accept",{},id).horses.length,0);
+  assert.equal(act(s,owner,"request.accept",{ expectedOffer: 1, expectedDay: day },id).horses.length,0);
   assert.throws(()=>applyCommand(s,owner,{action:"request.accept",id,requestId:"after_declining",data:{}},day+"T13:00:00Z"),/بانتظار موافقتك/);
 });
 

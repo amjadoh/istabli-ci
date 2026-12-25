@@ -3,7 +3,8 @@ import { screen } from "./screen";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { applyCommand, emptyState, type Actor, type Row, type State } from "../functions/src/domain";
-import { agreedTimes, maxDone, monthTimes, recordDueServices, suggestedDays } from "../functions/src/service-schedule";
+import { recordDueServices, suggestedDays } from "../functions/src/service-schedule";
+import { agreedTimes, countTimes, latestTimes, maxDone } from "../functions/src/service-times";
 import { serviceRevenue } from "../functions/src/services";
 import { horseAccount } from "../functions/src/accounts";
 
@@ -19,6 +20,7 @@ const stable = (schedule: Row | null = PLAN as any) => { const s = emptyState();
   s.services = [{ id: "walk", name: "تمشية", kind: "horse", billing: "per_use", unit: "time", price: 100, active: true, inRegistration: true, ...(schedule ? { schedule } : {}) }] as any;
   return s; };
 const times = (s: State, month = "2026-11") => agreedTimes(s.horses[0].services[0], month);
+const monthTimes = (h: Row, id: string, month: string) => { const x = countTimes(h, id, month); return x.done + x.waiting; };
 let seq = 0;
 const run = (s: State, a: Actor, action: string, id: string | undefined, data: Record<string, any>, at = "2026-11-01T03:00:00Z") => applyCommand(s, a, { action, id, requestId: "t148_" + ++seq, data }, at);
 const ask = (s: State, extra: Record<string, any> = { times: 3 }) => run(s, fahd, "service.add.request", "barq", { serviceId: "walk", expectedPrice: 100, expectedSchedule: s.services[0].schedule || null, ...extra });
@@ -78,11 +80,15 @@ test("عرض معدّل: الأيام في العرض قبل موافقة مال
   const s = run(offered, fahd, "service.add.respond", id, { decision: "accept", expectedPrice: 90 });
   assert.equal(serviceRevenue(until(s, "2026-11-30").horses[0], "2026-11"), 270);
 });
-test("بلا جدول: العدد يُحفظ على الخيل للعرض، ولا يمنع تسجيل الفريق", () => {
+test("بلا جدول (الحكم 2): حد مالك الخيل على التسجيل اليدوي: مرتان = 200، والثالثة مرفوضة، وفي الشهر التالي تُقبل", () => {
   let s = approve(ask(stable(null), { times: 2 }), {});
   assert.equal(times(s), 2);
-  for (const day of ["2026-11-03", "2026-11-04", "2026-11-05"]) s = run(s, staff, "service.record", undefined, { horseId: "barq", serviceId: "walk", quantity: 1, date: day, expectedUnitPrice: 100 }, day + "T12:00:00Z");
-  assert.equal(serviceRevenue(s.horses[0], "2026-11"), 300, "يُحتسب ما تم");
+  const record = (x: State, day: string, quantity = 1, who = staff) => run(x, who, "service.record", undefined, { horseId: "barq", serviceId: "walk", quantity, date: day, expectedUnitPrice: 100 }, day + "T12:00:00Z");
+  assert.throws(() => record(s, "2026-11-03", 3), /اكتمل عدد مرات الخدمة/);
+  for (const day of ["2026-11-03", "2026-11-04"]) s = record(s, day);
+  for (const who of [staff, admin]) assert.throws(() => record(s, "2026-11-05", 1, who), /اكتمل عدد مرات الخدمة/);
+  assert.equal(serviceRevenue(s.horses[0], "2026-11"), 200);
+  assert.equal(serviceRevenue(record(s, "2026-12-01").horses[0], "2026-12"), 100);
 });
 test("من بطاقة الخيل (P-022): الأيام تتغير، والعدد ينقص ولا يزيد على ما اختاره مالكه، وكله على المواعيد القادمة وحدها", () => {
   const save = (s: State, plan: Record<string, any>) => run(s, admin, "horse.services.save", "barq", { services: [{ serviceId: "walk", price: 100, ...plan }] }, "2026-11-10T12:00:00Z");
@@ -96,11 +102,18 @@ test("من بطاقة الخيل (P-022): الأيام تتغير، والعدد
   const old = until(approve(ask(stable(), {}), {}), "2026-11-10");
   assert.deepEqual(days(until(save(old, { days: [3, 6], times: 5 }), "2026-11-30")), ["2026-11-02", "2026-11-04", "2026-11-07", "2026-11-09", "2026-11-11"]);
 });
-test("زيادة العدد: توقف الخدمة عن الخيل ثم يطلبها مالكه بالعدد الجديد، وما تم هذا الشهر محسوب منه", () => {
-  let s = until(approve(ask(stable())), "2026-11-10");
-  s = run(s, admin, "horse.services.save", "barq", { services: [] }, "2026-11-10T12:00:00Z");
-    s = run(s, fahd, "service.add.request", "barq", { serviceId: "walk", expectedPrice: 100, expectedSchedule: s.services[0].schedule, times: 4 }, "2026-11-10T12:00:00Z");
-  s = run(s, admin, "service.add.review", s.registrationRequests.at(-1)!.id, { decision: "approve", price: 100, days: [1] }, "2026-11-10T12:00:00Z");
+test("الحكم 1: إيقاف الخدمة من البطاقة وإعادتها يبقيان على عدد مالك الخيل: مرتان = 200 لا 500، والزيادة بطلبه وحده", () => {
+  const day10 = "2026-11-10T12:00:00Z", save = (s: State, services: Row[] | any[]) => run(s, admin, "horse.services.save", "barq", { services }, day10);
+  const stopped = save(until(approve(ask(stable(), { times: 2 })), "2026-11-10"), []); // 2 و9 نوفمبر
+  assert.deepEqual([times(stopped), latestTimes(stopped.horses[0].services[0])], [2, 2]);
+  for (const plan of [{}, { times: 2, days: [1] }, { times: 1, days: [1] }]) {
+    const back = until(save(stopped, [{ serviceId: "walk", price: 100, ...plan }]), "2026-11-30");
+    assert.equal(serviceRevenue(back.horses[0], "2026-11"), 200, JSON.stringify(plan));
+  }
+  for (const times of [3, null]) assert.throws(() => save(stopped, [{ serviceId: "walk", price: 100, times }]), /بطلب من مالك الخيل/);
+  // مالك الخيل يطلبها بأربع: ما تم هذا الشهر محسوب منها.
+  let s = run(stopped, fahd, "service.add.request", "barq", { serviceId: "walk", expectedPrice: 100, expectedSchedule: stopped.services[0].schedule, times: 4 }, day10);
+  s = run(s, admin, "service.add.review", s.registrationRequests.at(-1)!.id, { decision: "approve", price: 100, days: [1] }, day10);
   assert.deepEqual(days(until(s, "2026-11-30")), ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]);
 });
 test("إيقاف الخدمة من الدليل ثم إرجاعها وتطبيق جدولها: العدد باقٍ على الخيل، فلا يزيد على مالكه", () => {
@@ -156,7 +169,7 @@ test("طلب إيواء بخدمة وعددها: يصل إلى الخيل، وي
   const offer = (services: Row[]) => run(ask, staff, "request.review", id, { status: "awaiting_owner_approval", boardingFee: 0, services });
   assert.throws(() => offer([{ serviceId: "walk", price: 100, days: [5] } as any]), /من أيام الخدمة/);
   let s = offer([{ serviceId: "walk", price: 100, days: [3], times: 9 } as any]);
-  s = run(s, fahd, "request.accept", id, {});
+  s = run(s, fahd, "request.accept", id, { expectedOffer: 1, expectedDay: "2026-11-01" });
   const horse = until(s, "2026-11-30").horses.find((h) => h.name === "نسيم")!;
   assert.deepEqual(horse.serviceCharges.map((c: Row) => c.scheduledFor), ["2026-11-04", "2026-11-11", "2026-11-18"]);
   assert.equal(serviceRevenue(horse, "2026-11"), 300);
@@ -176,15 +189,15 @@ test("الشاشة: مالك الخيل يختار من القائمة ويشو�
   const card = screen(ServiceRequestCard, { request: s.registrationRequests.at(-1)!, actor: staff, act: async () => true, ask: () => {}, horse: s.horses[0] });
   assert.match(card.text(), /3 مرات في الشهر/); assert.match(card.text(), /أيام الخدمة لهذا الخيل/);
   assert.doesNotMatch(card.text(), /الجمعة/, "أيام الخدمة وحدها");
-  // خدمة بلا جدول: الفريق يسجّل كل مرة، فلا وعد بـ«على الأكثر».
+  // وخدمة بلا جدول لها الوعد نفسه: الحد على التسجيل اليدوي كذلك.
   const open = screen(AddServiceRequest, { state: stable(null), actor: fahd, act: async () => true });
   await open.press("طلب إضافة خدمة"); await open.fill(/^كم مرة في الشهر؟/, "2");
-  assert.match(open.text(), /200\.00 ر\.س في الشهر إن تمت كلها، ويُحتسب ما يسجّله الإسطبل منها/); assert.doesNotMatch(open.text(), /على الأكثر/);
+  assert.match(open.text(), /200\.00 ر\.س في الشهر على الأكثر، ويُحتسب ما تم منها فقط/);
 });
 test("الشاشة، بطاقة الخيل: العدد المتفق عليه ينقص ولا يزيد، وأيام الخيل تبقى كما هي مع تغييره", async () => {
   const s = until(approve(ask(stable()), { days: [3] }), "2026-11-01"), sent: any[] = [];
   const panel = screen(HorseServicesPanel, { state: s, horse: s.horses[0], actor: admin, act: async (_a: string, _id?: string, data?: any) => { sent.push(data); return true; } });
-  assert.match(panel.text(), /3 مرات في الشهر، سُجّل منها 0 هذا الشهر/);
+  assert.match(panel.text(), /3 مرات في الشهر، تم منها 0 هذا الشهر/);
   await panel.press("تعديل الخدمات والأسعار");
   assert.doesNotMatch(panel.text(), /كل مواعيد الخدمة|4 مرات/);
   await panel.fill(/^كم مرة في الشهر؟/, "2"); await panel.press("حفظ");

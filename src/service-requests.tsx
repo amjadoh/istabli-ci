@@ -11,7 +11,8 @@ import {displayDate} from "./format";
 import {serviceRequestStatus} from "./request-status";
 import {serviceOfferMonth} from "./offer-month";
 import {suggestedDays} from "../functions/src/service-schedule";
-import {HorseDaysField,ServiceTimesField,daysEnough,timesText,timesValue} from "./service-times";
+import {allowedDays} from "../functions/src/service-commands";
+import {HorseDaysField,ServiceTimesField,daysEnough,returnedText,timesText,timesValue} from "./service-times";
 // إسطبلي (الجولة ٣٢، C-06، الصف 67): السعر ووحدته من مفتاح واحد (priceText): «{المبلغ} ر.س لكل مرة» / «… شهريًا».
 
 
@@ -45,13 +46,13 @@ export function AddServiceRequest({state,actor,act}:{state:State;actor:Actor;act
 
 /** إسطبلي (E-28): ما تسأل عنه نافذة التأكيد: الخدمة والخيل والسعر بوحدته، و`more` ما يخص القرار. */
 const askedService=(r:Row,more="")=><><bdi dir="auto">{r.serviceName}</bdi> · <bdi dir="auto">{r.horseName}</bdi> · {priceText(r,r.offeredPrice??r.requestedPrice)}{[timesText(r.times),more].filter(Boolean).map(x=>" · "+x).join("")}</>;
-export function ServiceRequestCard({request:r,actor,act,ask,horse}:{request:Row;actor:Actor;act:Act;ask:Ask;/** خيل الطلب: لمعاينة رسوم شهر البدء. */horse?:Row}){
+export function ServiceRequestCard({request:r,actor,act,ask,horse,service}:{request:Row;/** الخدمة في الدليل الآن: أيامها قد تكون تغيّرت بعد الطلب. */service?:Row;actor:Actor;act:Act;ask:Ask;/** خيل الطلب: لمعاينة رسوم شهر البدء. */horse?:Row}){
   // إسطبلي (D-124): من يوافق على خدمة شهرية يحدد تاريخ بدئها، والافتراضي اليوم.
   const monthly=r.billing==="monthly",[start,setStart]=useState(serviceStartToday);
   const startShown=r.startDate||(r.status==="awaiting_owner_approval"?r.offeredStartDate:"");
   const [edit,setEdit]=useState(false),[price,setPrice]=useState(String(r.requestedPrice)),[busy,setBusy]=useState(false);
   // إسطبلي (D-142): أيام هذا الخيل يحددها من يوافق، والمقترح يوم لكل أربع مرات.
-  const plan=r.schedule && r.billing==="per_use"?r.schedule:null,[days,setDays]=useState<number[]>(()=>plan?suggestedDays(plan.days,r.times):[]),daysReady=!plan || daysEnough(days,r.times);
+  const plan=r.schedule && r.billing==="per_use"?{...r.schedule,days:service?allowedDays(r,service):r.schedule.days}:null,[days,setDays]=useState<number[]>(()=>plan?suggestedDays(plan.days,r.times):[]),daysReady=!plan || daysEnough(days,r.times);
   // إسطبلي (D-128، P-017): الموظف يراجع طلب الخدمة كذلك.
   const isManager=staff(actor),started={...(monthly?{startDate:start}:{}),...(plan?{days}:{})};
   // إسطبلي (E-28): القبول والرفض يُسألان باسم الخدمة ومبلغها كعرض الإيواء (كانا بضغطة واحدة). والعرض المعدّل يُرسل مباشرة: يوافق عليه المالك.
@@ -63,6 +64,7 @@ export function ServiceRequestCard({request:r,actor,act,ask,horse}:{request:Row;
   const ownerSide=["owner","viewer"].includes(actor.role),status=serviceRequestStatus(r,ownerSide),monthText=serviceOfferMonth(r,horse,serviceStartToday());
   return <section className="card"><h2>{t("addService2")} {r.serviceName}</h2><p><bdi dir="auto">{r.horseName}</bdi> · {status}</p>
     <p>{priceText(r,r.agreedPrice??r.offeredPrice??r.requestedPrice)}</p>{r.schedule && <p>{scheduleLabel(r.schedule)}</p>}
+    {returnedText(r) && <p className="notice">{returnedText(r)}</p>}
     {monthly && startShown && <p>{t("serviceStartsOn",{date:displayDate(startShown)})}</p>}
     {!!r.times && <p>{timesText(r.times)}</p>}{r.frequency && <p>{r.frequency}</p>}{r.notes && <p><bdi dir="auto">{r.notes}</bdi></p>}
     {r.status==="pending" && isManager && <>{monthly && <ServiceStartField horse={horse} price={Number(edit?price:r.requestedPrice)} value={start} onChange={setStart} notBefore={edit?serviceStartToday():""} serviceId={r.serviceId}/>}

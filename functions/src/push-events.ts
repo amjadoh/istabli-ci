@@ -103,6 +103,11 @@ export function bookingEvent(kind: PushKind, stableId: string, id: string, b: Re
 /** إسطبلي (C-21): الإسطبل عدّل عرض إيواء ينتظر صاحبه: يصله إشعار، ولو لم تتغير حالة الطلب. */
 export const offerRevised = (before: Record<string, any> | undefined, after: Record<string, any>) =>
   after.status === "awaiting_owner_approval" && before?.status === after.status && Number(after.offerVersion || 1) > Number(before?.offerVersion || 1);
+/** حدث هذه النسخة من العرض ما زال آخرها؟ إشعار العرض الأول المتأخر لا يصل بعد إشعار تعديله. ومفتاحه الطلب ونسخته، فلا يتكرر لها. */
+export const offerIsCurrent = (event: Record<string, any>, saved: Record<string, any> | undefined) =>
+  !!saved && saved.status === event.status && (event.status !== "awaiting_owner_approval" || Number(saved.offerVersion || 1) === Number(event.offerVersion || 1));
+export const offerKey = (requestId: string, after: Record<string, any>, eventId: string) =>
+  after.status === "awaiting_owner_approval" && after.reviewedAt ? `offer:${requestId}:${Number(after.offerVersion || 1)}` : eventId;
 export function pushRecipients(event: PushEvent, members: Row[]) {
   return members.filter(u => {
     if (u.disabled !== false || u.deleted || u.membershipApproved !== true) return false;

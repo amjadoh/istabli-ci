@@ -25,7 +25,7 @@ function offered(basis: string) {
   s = run(s, fahd, "request.create", { requestType: "boarding", horseName: "برق", age: "5", services: [service] });
   const request = s.registrationRequests[0].id;
   s = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 3100, services: [{ serviceId: service, price: 620 }], billingStartMonth: JAN }, request);
-  return run(s, fahd, "request.accept", {}, request);
+  return run(s, fahd, "request.accept", { expectedOffer: 1, expectedDay: DAY }, request);
 }
 const claimed = (s: State, month: string, day = DAY) => horseAccount(s, s.horses[0], day, "2027-01-31").items.filter((x) => x.kind === "service" && x.month === month).reduce((n, x) => n + x.amount, 0);
 

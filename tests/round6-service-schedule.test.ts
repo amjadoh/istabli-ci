@@ -93,8 +93,8 @@ test("41: عرض الإيواء بخدمة مجدولة: الخيل يدخل ب�
   let s = stable(); const svc = s.services[0];
   s = run(s, admin, "service.save", { ...svc, inRegistration: true }, svc.id);
   s.registrationRequests = [{ id: "req_one", requestType: "boarding", status: "pending", ownerId: "o", ownerName: "فهد", horseName: "سهم", createdAt: NOW }] as any;
-  s = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1000, services: [{ serviceId: svc.id, price: 60 }] }, "req_one");
-  s = run(s, { uid: "o", role: "owner", displayName: "فهد" }, "request.accept", {}, "req_one");
+  s = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1000, services: [{ serviceId: svc.id, price: 60, times: 8 }] }, "req_one");
+  s = run(s, { uid: "o", role: "owner", displayName: "فهد" }, "request.accept", { expectedOffer: 1, expectedDay: DAY }, "req_one");
   const joined = s.horses.find((h) => h.name === "سهم")!;
   assert.deepEqual([joined.services[0].schedule, joined.services[0].nextServiceDay], [plan, "2026-12-24"]);
 });

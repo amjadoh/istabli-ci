@@ -55,7 +55,7 @@ function promoted() {
   s = run(s, guest, "request.create", { horseName: "مهرة الزائرة", age: "4", requestType: "boarding", notes: "" });
   const request = s.registrationRequests.at(-1)!.id;
   s = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1400 }, request);
-  s = run(s, guest, "request.accept", {}, request);
+  s = run(s, guest, "request.accept", { expectedOffer: 1, expectedDay: TODAY }, request);
   assert.equal(s.users.find((u) => u.id === "guest")!.role, "owner");
   const owner: Actor = { ...guest, role: "owner" };
   return { s, owner, near, far, others, plainBooking, horse: s.horses.find((h) => h.ownerId === "guest")!.id };

@@ -88,6 +88,7 @@ import {
   logout,
   retryLoginSession,
   execute as realExecute,
+  type CommandResult,
   member as realMember,
   errorText,
   Actor,
@@ -204,6 +205,8 @@ import {exitSessionsHint, pendingServicesThrough, returnSessionsHint} from "./se
 import { AddServiceRequest,ServiceRequestCard,WithdrawRequest } from "./service-requests";
 import { boardingRequestStatus, offeredFee } from "./request-status";
 import { boardingOfferMonth } from "./offer-month";
+import { AcceptOffer } from "./accept-offer";
+import { returnedText } from "./service-times";
 import { TimingChangePanel, TimingRequestCard } from "./timing-change";
 import { PendingBookings, ServicesPage, BookingFlow, MyBookings, VisitorOwnAccount, HorseServicesPanel, RegistrationRequestForm, RequestReviewForm, RequestServicesSummary, requestServicesText, boardingTypePatch, boardingDefaultPrice, type Act, type Ask } from "./services-ui";
 import { monthState, presentDays, withStaffMonths } from "../functions/src/month-state";
@@ -248,7 +251,7 @@ type Form = {
   title: string;
   fields: Field[];
   values: Record<string, any>;
-  submit: (d: Record<string, any>) => Promise<void>;
+  submit: (d: Record<string, any>) => Promise<unknown>;
   /** معرّف المالك الذي يُسجَّل من نموذج الخيل، وهو قيمة «تسجيل مالك جديد». */
   newOwnerId?: string;
   feeding?: boolean;
@@ -459,8 +462,15 @@ function AppScreens() {
     if (!savesTo(who, shownReady.current?.who)) throw new Error(message("waitUntilYourAccountDetailsFinishUpdating"));
   };
   /** إسطبلي (س-44، D-133): انقطاع أثناء الحفظ أو قبله: الرسالة تقول إن الاتصال مقطوع وإن الإرسال لم يتأكد. */
-  const sent = async (send: () => Promise<void>) => {
-    try { await settled(); return await send(); } catch (e) { throw commandFailure(e); }
+  // إسطبلي (D-142): ما يقوله الخادم عن أمر نجح ولم يُسجَّل به ما طُلب (`returned`) يحل محل رسالة النجاح.
+  const outcome = useRef("");
+  const sent = async <T,>(send: () => Promise<T>) => {
+    try {
+      await settled();
+      const result = await send();
+      if ((result as CommandResult | undefined)?.returned) outcome.current = message("offerReturnedDone");
+      return result;
+    } catch (e) { throw commandFailure(e); }
   };
   const execute: typeof realExecute = previewing ? async () => { throw new Error(PREVIEW_BLOCKED); } : (command) => sent(() => realExecute(command));
   const member: typeof realMember = previewing ? async () => { throw new Error(PREVIEW_BLOCKED); } : (...args) => sent(() => realMember(...args));
@@ -808,12 +818,13 @@ function AppScreens() {
   /** «تراجع» و«رجوع» وبعد التنفيذ: تأكيد فُتح من بطاقة الخيل يعود إليها، وغيره يُغلق. */
   const closeDetail = () => setDetail((shown) => shown?.back || null);
   // إسطبلي: done رسالة النجاح؛ الدخول والخروج يمرّران "" (ليسا حفظاً، وكانت تظهر بعدهما «تم الحفظ بنجاح»).
-  const run = async (fn: () => Promise<void>, close = true, done = message("savedSuccessfully")) => {
+  const run = async (fn: () => Promise<unknown>, close = true, done = message("savedSuccessfully")) => {
     if (lock.current) return;
     lock.current = true;
     const from = errorOrigin(document.activeElement);
     setBusy(true);
     setError("");
+    outcome.current = "";
     try {
       await fn();
       windowsSaved();
@@ -821,7 +832,7 @@ function AppScreens() {
         setForm(null);
         closeDetail();
       }
-      if (done) setToast(done);
+      if (outcome.current || done) setToast(outcome.current || done);
     } catch (e) {
       errorFrom.current = from;
       setError(errorText(e));
@@ -869,7 +880,7 @@ function AppScreens() {
   const confirm = (
     title: string,
     description: ReactNode,
-    fn: () => Promise<void>,
+    fn: () => Promise<unknown>,
     { done = message("done2"), danger = false }: { done?: string; danger?: boolean } = {},
   ) =>
     setDetail({
@@ -2395,7 +2406,7 @@ function AppScreens() {
                 {isStaff && requestsPageEmpty(s) && <Empty text={message("noRequestsRightNow")} />}
                 {isStaff && !requestsPageEmpty(s) && <PendingBookings state={s} stableName={name} act={act}/>}
                 {/* إسطبلي (العطل 33): كل الأنواع في قائمة واحدة، وما ينتظر قرارًا أولها (كان طلب موعد الدفع المعلّق تحت كل المنتهية). */}
-                {listed.map((r) => r.requestType==="service_add" ? <ServiceRequestCard key={r.id} request={r} actor={a} act={act} ask={ask} horse={s.horses.find(h=>h.id===r.horseId)}/>
+                {listed.map((r) => r.requestType==="service_add" ? <ServiceRequestCard key={r.id} request={r} actor={a} act={act} ask={ask} horse={s.horses.find(h=>h.id===r.horseId)} service={s.services.find(x=>x.id===r.serviceId)}/>
                     : r.requestType==="timing_change" ? <TimingRequestCard key={r.id} request={r} actor={a} ask={ask}/> : (
                     <section className="card" key={r.id}>
                       <div className="spread">
@@ -2438,7 +2449,9 @@ function AppScreens() {
                       {r.supervisorNotes && (
                         <p className="notice">{r.supervisorNotes}</p>
                       )}
-                      {isStaff &&
+                      {returnedText(r) && <p className="notice">{returnedText(r)}</p>}
+                      {/* إسطبلي (P-087): عرض أُرسل ثم عاد يعدّله مالك الإسطبل أو نائبه؛ والمراجعة الأولى للموظف كذلك. */}
+                      {(isAdmin || (isStaff && !r.reviewedAt)) &&
                         ["pending", "reviewing"].includes(r.status) && (
                           <Button
                             kind="gold"
@@ -2453,7 +2466,7 @@ function AppScreens() {
                           </Button>
                         )}
                       {/* إسطبلي (C-21، P-087): الإسطبل يعدّل عرضًا أرسله ما دام صاحبه لم يرد. */}
-                      {isStaff && r.status === "awaiting_owner_approval" && !previewing && (
+                      {isAdmin && r.status === "awaiting_owner_approval" && !previewing && (
                         <Button kind="outline" onClick={() => setDetail({ title: message("editOffer") + " · " + r.horseName,
                           content: <RequestReviewForm state={s} request={r} act={act} onDone={() => setDetail(null)} /> })}>{message("editOffer")}</Button>
                       )}
@@ -2461,15 +2474,8 @@ function AppScreens() {
                       {!isStaff && r.status === "awaiting_owner_approval" && (<>
                         <Button
                           kind="gold"
-                          onClick={() =>
-                            confirm(
-                              message("approveAndRegisterHorse2"),
-                              <><bdi dir="auto">{r.horseName}</bdi> · {message("AppText37", {value4: displayMonthName([String(r.billingStartMonth || ""), today().slice(0, 7)].sort().pop()), value1: money(r.boardingFee), value5: message(r.paymentTiming === "start" ? "acceptDueStart" : "acceptDueEnd"), value2: r.services?.length ? message("AppText12", {value1: requestServicesText(r)}) : "", value3: (" " + boardingOfferMonth(r, today())).trimEnd() + (a.role === "visitor" ? message("afterApprovalYouBecomeAHorseOwner") : "")})}</>,
-                              () =>
-                                execute({ action: "request.accept", id: r.id, data: { expectedOffer: offerVersion(r) } }),
-                              { done: message("doneHorseRegistered") },
-                            )
-                          }
+                          onClick={() => setDetail({ title: message("approveAndRegisterHorse2"),
+                            content: <AcceptOffer request={r} live={() => liveState.current.registrationRequests.find((x) => x.id === r.id)} today={today} visitor={a.role === "visitor"} act={act} onDone={() => setDetail(null)} /> })}
                         >
                           {message("approveAndRegisterHorse")}
                         </Button>
@@ -3552,14 +3558,16 @@ export function FormView({
   useEffect(() => { onDirty?.(dirty); }, [dirty]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState("");
+  const feeTyped = useRef(false);
   const update = (name: string, value: unknown) => {
+    if (name === "boardingFee") feeTyped.current = true;
     // إسطبلي (الجولة ٣٣ الإصلاح، المراجع ٦): قيمة حقل خياراته تتبع القيم تُمسح إن خرجت من خياراته (dropStaleOptions).
     set((p) => dropStaleOptions({ ...p, [name]: value,
       // إسطبلي (الجولة ٣٢، B-05، الصف 64): نوع المصروف يضبط chargedTo معه، فتختفي خيل «ملك الإسطبل» حين يُختار «مصروفات على المالك».
       ...(name === "expenseKind" ? expenseKindPatch(String(value), p.horseIds, state.horses, p) : {}),
       ...(name === "entryDate" && form.fields.some(f=>f.type==="billingStart") && !(p.id && hasReceipts(state, p as Row)) ? followArrival(state, p, String(value), today()) : {}),
       // إسطبلي (D-142): سعر نوع الإيواء في نموذج خيل جديد. رسوم خيل محفوظ لا تتغير إلا بيد الإسطبل ولها شهر سريان.
-      ...(name === "status" && form.horsePhoto && !p.id ? boardingTypePatch(state, p as Row, String(value)) : {}),
+      ...(name === "status" && form.horsePhoto && !p.id ? boardingTypePatch(state, String(value), feeTyped.current) : {}),
     }, form.fields));
   };
   // إسطبلي (الجولة ٣٢، N-05): أقفال الحقول من الحالة الحية؛ الحقل المقفل يُعرض ويُرسل بقيمته المحفوظة.

@@ -987,7 +987,7 @@ test("الإصلاح الرابع D: الإنشاء لا يستبدل خيلًا
   // خيل من طلب إيواء مقبول (المعرّف request_<id>)، ثم طلب إنشاء مصطنع معرّف عمليته يساوي معرّف الخيل.
   let s = applyCommand(stable(), owner, { action: "request.create", requestId: "r31f4req", data: { horseName: "مهرة", age: "3", requestType: "boarding", paymentTiming: "start" } }, at("2026-12-01"));
   s = applyCommand(s, admin, { action: "request.review", id: "r31f4req", requestId: "r31f4req_rev", data: { status: "awaiting_owner_approval", boardingFee: 600 } }, at("2026-12-01"));
-  s = applyCommand(s, owner, { action: "request.accept", id: "r31f4req", requestId: "r31f4req_acc", data: {} }, at("2026-12-01"));
+  s = applyCommand(s, owner, { action: "request.accept", id: "r31f4req", requestId: "r31f4req_acc", data: { expectedOffer: 1, expectedDay: "2026-12-01" } }, at("2026-12-01"));
   const hid = "request_r31f4req", existing = () => s.horses.find((h) => h.id === hid)!;
   const before = dueOf(s, "fahad", "2026-12-31");
   const crafted = horseData({ name: "بديل", boardingFee: 0, entryDate: "2026-12-01", dueDate: "2026-12-01" });

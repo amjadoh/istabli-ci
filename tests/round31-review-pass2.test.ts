@@ -119,7 +119,7 @@ test("د٢-٥: المسارات اليومية: إضافة خيل (٣ بدايا
   let r = stable({ users: [{ id: "u_fahad", role: "owner", ownerRecordId: "fahad" }] } as Partial<State>);
   r = applyCommand(r, ownerActor, { action: "request.create", requestId: "p2_req", data: { horseName: "مهرة", age: "3", requestType: "boarding", paymentTiming: "end" } }, at("2026-12-02"));
   r = applyCommand(r, admin, { action: "request.review", id: "p2_req", requestId: "p2_rev", data: { status: "awaiting_owner_approval", boardingFee: 700 } }, at("2026-12-02"));
-  r = applyCommand(r, ownerActor, { action: "request.accept", id: "p2_req", requestId: "p2_acc", data: {} }, at("2026-12-03"));
+  r = applyCommand(r, ownerActor, { action: "request.accept", id: "p2_req", requestId: "p2_acc", data: { expectedOffer: 1, expectedDay: "2026-12-03" } }, at("2026-12-03"));
   const accepted = r.horses.find((h) => h.id === "request_p2_req")!;
   seen("د٢-٥ [خيل أُضيفت، الاسم بعد الدفع، ديسمبر مقفل، طلب مقبول]", [added, horse(s).name, decClosed, [accepted.boardingFee, accepted.dueDate]]);
   assert.equal(added, 18);

@@ -48,9 +48,10 @@ import {stockCents} from "./stock-values";
 import { purchaseFeedBatch, initializeFeedBatches, batchStockValue, addCountedStock, validateBatchBalance, correctFeedBatch } from './feed-valuation';
 import { takeFeedBatches, type FeedBatch, type FeedPortion } from './feed-batches';
 import { applyTimingCommand, closeStaleTimingRequests, closeTimingRequests, ownerTimingActions, scheduleTimingChange, timingActions, TIMING_REQUEST } from "./timing-change";
-import { applyServiceCommand, serviceActions, bookerActions, askedServices, reviewedServices, subscriptionsFromRequest, OWNER_BOOKING_VIA_WHATSAPP, cancelBookingsAfterExit, cancelPendingOnTransfer, FEE_WAIVE_STAFF } from "./service-commands";
+import { applyServiceCommand, serviceActions, bookerActions, askedServices, requestedServices, reviewedServices, subscriptionsFromRequest, OWNER_BOOKING_VIA_WHATSAPP, cancelBookingsAfterExit, cancelPendingOnTransfer, FEE_WAIVE_STAFF } from "./service-commands";
 import { LAYER_LIMITS, recordPhone, cleanWhatsapp, cleanText, safeName, safePhone } from "./layer-text";
 import { amountText } from "./amount-text";
+import { changedService, changedServiceText, firstAmountChanged } from "./boarding-offer";
 import { STAFF_STATEMENT_ACTIONS, STABLE_DETAIL_FIELDS, SETTINGS_STAFF_FIELDS, fixedItems, fixedItemsChange, staffOwnerBilledProblem, staffPurchaseProblem } from "./staff-rules";
 export type Role = "admin" | "employee" | "owner" | "viewer" | "visitor";
 export type Row = { id: string; [key: string]: any };
@@ -769,6 +770,10 @@ export function applyCommand(
       ensure(r.requestType!==TIMING_REQUEST,"افتح طلب تغيير موعد الدفع لمراجعته");
       // إسطبلي (C-21): `expectedOffer` تعديل عرض أُرسل ولم يرد عليه صاحبه، وبدونه مراجعة أولى (شاشة قديمة لا تعدّل عرضًا أرسله غيرها).
       const revise = d.expectedOffer !== undefined;
+      // إسطبلي (D-142): عرض أُرسل من قبل (يُعدَّل الآن، أو أعادته خدمة تغيّرت) يبدأ من شروطه المحفوظة كلها.
+      const sent = !!r.reviewedAt, first = !sent, kept = <T,>(sentValue: unknown, value: () => T) => sentValue === undefined && sent ? {} : value();
+      // إسطبلي (P-087): عرض أُرسل يعدّله مالك الإسطبل أو نائبه، ومنه ما أعادته خدمة تغيّرت. ومراجعة الطلب وإرسال عرضه أول مرة للموظف كذلك (P-014).
+      ensure(a.role === "admin" || !(revise || (sent && r.status === "reviewing")), "تعديل عرض أُرسل لمالك الإسطبل أو نائبه");
       if (revise) {
         ensure(r.status === "awaiting_owner_approval", "رُدّ على هذا العرض، فلا يمكن تعديله. راجع آخر تحديث");
         ensure(d.status === "awaiting_owner_approval", "حالة الطلب غير صحيحة");
@@ -783,21 +788,24 @@ export function applyCommand(
       const offerTiming = reviewTiming(r, s, d.paymentTiming, d.status === "awaiting_owner_approval");
       Object.assign(r, {
         status: d.status,
-        ...(revise ? { offerVersion: offerVersion(r) + 1 } : {}),
+        ...(sent ? { offerVersion: offerVersion(r) + 1 } : {}),
         boardingFee: d.status === "rejected" && (d.boardingFee === "" || d.boardingFee == null) ? 0 : money(num(d.boardingFee, "رسوم الإيواء")), // إسطبلي: المبالغ بالهللة
         // إسطبلي: ختم المراجعة من الخادم؛ القبول يرفض أي طلب لم تراجعه الإدارة عبر هذا الأمر.
         reviewedBy: a.uid,
         reviewedAt: now,
-        ...(d.services !== undefined ? { services: reviewedServices(s, d.services, r) } : {}),
+        requested: requestedServices(r),
+        ...(d.services !== undefined && d.status !== "rejected" ? { services: reviewedServices(s, d.services, r, sent ? r.services : []) } : {}),
         // إسطبلي (الجولة ٢٦): بداية احتساب رسوم الإيواء في العرض: شهر الدخول (الافتراضي) أو شهر لاحق يحدده الإسطبل.
-        billingStartMonth: reviewBillingStart(d.billingStartMonth, today),
+        ...kept(d.billingStartMonth, () => ({ billingStartMonth: reviewBillingStart(d.billingStartMonth, today) })),
         // إسطبلي (الجولة ٢٧): العرض يثبّت موعد الاستحقاق: ما اختاره مالك الخيل أو ما رآه في طلبه، ولا يغيّره مالك الإسطبل.
         // طلب قديم بلا موعد يأخذ موعد الإسطبل الثابت إن وُجد. وأساس الاحتساب من تجهيز الإسطبل إن حُدد.
         ...(offerTiming ? { paymentTiming: offerTiming } : {}),
-        ...(stableSetup(s).basis ? { billingPolicy: stableSetup(s).basis } : {}),
-        supervisorNotes: text(d.supervisorNotes),
+        ...(first && stableSetup(s).basis ? { billingPolicy: stableSetup(s).basis } : {}),
+        ...kept(d.supervisorNotes, () => ({ supervisorNotes: text(d.supervisorNotes) })),
         updatedAt: now,
       });
+      if (d.status === "awaiting_owner_approval" && d.services === undefined) { const x = changedService(s, (r.services || []) as Row[]); ensure(!x, x ? changedServiceText(x) : ""); }
+      delete r.returned;
       ownerId = r.ownerId;
       break;
     }
@@ -826,9 +834,9 @@ export function applyCommand(
       // إسطبلي: لا يُقبل إلا طلب راجعته الإدارة عبر request.review (ختم الخادم)، بنوع إيواء ورسوم صحيحة.
       ensure(typeof r.reviewedBy === "string" && r.reviewedBy && typeof r.reviewedAt === "string", "الطلب لم تراجعه إدارة الإسطبل بعد");
       ensure(["boarding", "boarding_breeding"].includes(r.requestType), "نوع الطلب غير صحيح");
-      // إسطبلي (C-21): الرد على العرض الذي رآه صاحب الطلب. نسخة قديمة من التطبيق لا ترسل رقمه: تقبل عرضًا لم يُعدَّل فقط، وترفض أي عرض.
-      ensure(d.expectedOffer === undefined ? d.decision === "decline" || offerVersion(r) === 1 : Number(d.expectedOffer) === offerVersion(r),
-        "عدّل الإسطبل هذا العرض. راجع العرض الجديد قبل الرد عليه");
+      // إسطبلي (C-21، D-142): الرد على العرض الذي رآه صاحب الطلب: رقم نسخته إلزامي في القبول والرفض.
+      ensure(d.expectedOffer !== undefined, "حدّث الصفحة ثم راجع العرض قبل الرد عليه");
+      ensure(Number(d.expectedOffer) === offerVersion(r), "عدّل الإسطبل هذا العرض. راجع العرض الجديد قبل الرد عليه");
       if (d.decision === "decline") {
         Object.assign(r, {status:"rejected", declinedByOwner:true, updatedAt:now});
         ownerId = r.ownerId;
@@ -838,6 +846,16 @@ export function applyCommand(
       const fee = Number(r.boardingFee);
       ensure(typeof r.boardingFee === "number" && Number.isFinite(fee) && fee >= 0 && fee <= 1e9 && Math.abs(fee * 100 - Math.round(fee * 100)) < 1e-6,
         "رسوم الطلب غير صحيحة");
+      // إسطبلي (D-142): أول رسوم حُسبت على اليوم الذي عُرضت فيه. بعد منتصف الليل قد تتغير هي أو موعدها، فلا تُقبل قبل أن تُعرض.
+      ensure(typeof d.expectedDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.expectedDay), "حدّث الصفحة ثم راجع العرض قبل الرد عليه");
+      ensure(!firstAmountChanged(r, d.expectedDay, today), "تغيّر اليوم فتغيّرت أول الرسوم أو موعدها. راجع العرض ثم وافق عليه");
+      // خدمة أُوقفت أو تغيّرت أيامها بعد إرسال العرض: يعود إلى الإسطبل ليراجعه، ولا يُسجَّل الخيل.
+      const changed = changedService(s, (r.services || []) as Row[]);
+      if (changed) {
+        Object.assign(r, { status: "reviewing", returned: { name: changed.name, change: changed.change }, updatedAt: now });
+        ownerId = r.ownerId;
+        break;
+      }
       const hid = "request_" + r.id;
       ensure(!s.horses.some((h) => h.id === hid), "الخيل مسجل بالفعل");
       s.horses.push({

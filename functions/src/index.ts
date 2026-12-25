@@ -572,7 +572,9 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
           tx.set(db.doc(membershipPath(member.id, stableId)), membershipIndex(name, member));
         }
       }
-      return { ok: true };
+      // إسطبلي (D-142): وافق على عرض تغيّرت خدمته، فعاد إلى الإسطبل ولم يُسجَّل شيء.
+      const answered = ["request.accept", "service.add.respond"].includes(c.action) ? next.registrationRequests.find((r) => r.id === c.id) : undefined;
+      return { ok: true, ...(answered?.returned ? { returned: true } : {}) };
     });
   } catch (e) {
     if (e instanceof HttpsError) throw e;

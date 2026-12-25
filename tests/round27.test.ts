@@ -188,7 +188,7 @@ function requestFlow(s: State, timing?: string) {
   const created = s.registrationRequests.at(-1)!;
   s = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1500.25 }, id);
   const offer = s.registrationRequests.at(-1)!;
-  s = run(s, owner, "request.accept", {}, id);
+  s = run(s, owner, "request.accept", { expectedOffer: 1, expectedDay: TODAY }, id);
   return { s, created, offer, horse: s.horses.at(-1)! };
 }
 

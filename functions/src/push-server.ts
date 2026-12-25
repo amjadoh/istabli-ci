@@ -10,7 +10,7 @@ import { resolveAccess } from "./access";
 import { memberPath, stableIdOf, stablePath } from "./stables";
 import { inviteTokenHash } from "./layer-rules";
 import { slotStart } from "./services";
-import { appointmentDue, bookingEvent, bookingTransition, deliverDevice, eventTag, eventText, INBOX_EVENTS, offerRevised, pushCopy, pushMessage, pushRecipients, STORED_ALERTS, type PushEvent, type PushKind, type PushTransport } from "./push-events";
+import { appointmentDue, bookingEvent, bookingTransition, deliverDevice, eventTag, eventText, INBOX_EVENTS, offerIsCurrent, offerKey, offerRevised, pushCopy, pushMessage, pushRecipients, STORED_ALERTS, type PushEvent, type PushKind, type PushTransport } from "./push-events";
 import { alertTexts, storedAlertText } from "./alerts";
 
 export const pushKey = (key:string) => createHash("sha256").update(key).digest("hex");
@@ -203,12 +203,12 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     // إسطبلي (الجولة ٢٩، ق-4): «طلب تغيير موعد الدفع» المغلق تلقائيًا يُبلَّغ به مالك الخيل كالرفض بعنوانه. الإلغاء من المالك نفسه بلا تنبيه.
     const timingChange = after.requestType === "timing_change";
     const kind = timingChange && after.status === "closed" ? "boarding_rejected" : kinds[after.status as keyof typeof kinds];
-    if (!kind || (await event.data!.after.ref.get()).data()?.status !== after.status) return;
+    if (!kind || !offerIsCurrent(after, (await event.data!.after.ref.get()).data())) return;
     // Existing requests predate applicantId. The create command's receipt records the original applicant.
     const activity = after.applicantId ? undefined : (await db.doc(stablePath(event.params.sid)+"/activities/"+event.params.id).get()).data();
     const recipientId = after.applicantId || (activity?.action === "request.create" ? activity.performedBy : undefined);
     await notify({kind,...requestNames(after),serviceAddition:after.requestType==="service_add",...(offerRevised(event.data?.before.data(), after) ? {offerRevised:true} : {}),...(timingChange ? {timingChange,timingClosed:after.status==="closed"} : {}),stableId:event.params.sid,entityId:event.params.id,ownerId:after.ownerId,recipientId},
-      event.id,Infinity,event.time);
+      offerKey(event.params.id,after,event.id),Infinity,event.time);
   });
   const staffAlertPush = onDocumentCreated({...opt,document:"stables/{sid}/users/{uid}/staffAlerts/{id}"},async event=>{
     const row = event.data?.data();

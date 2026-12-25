@@ -91,7 +91,7 @@
 .svc-horse>.button{margin-top:10px}
 .svc-record{background:var(--paper,#f8f2eb);border-radius:14px;padding:12px;margin-top:10px}
 .svc-req{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;border-bottom:1px solid var(--line,#ece2d7)}
-.svc-req .service-start,.svc-req .service-stop,.svc-req>.field,.svc-req>small{grid-column:1/-1}
+.svc-req .service-start,.svc-req .service-stop,.svc-req>.field,.svc-req>small,.svc-req>.notice{grid-column:1/-1}
 .service-start p{margin:4px 0}
 .service-start-line{display:block}
 .svc-req input[inputmode="decimal"]{width:100%;min-height:40px;border:1px solid var(--line,#d5c7b9);border-radius:10px;padding:6px 8px;background:var(--surface,#fefdfb);color:var(--ink,#2e2016);font:inherit;text-align:end}

@@ -183,7 +183,7 @@ test("registration request: owner picks services, manager prices them, approval 
   assert.deepEqual(r.services.map((x: any) => [x.serviceId, x.price]), [["walker", 300], ["pool", 400]]);
   assert.throws(() => run(s, owner, "request.create", { horseName: "x", age: "1", requestType: "boarding", services: ["ride"] }), /غير متاحة/);
   s = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1300, services: [{ serviceId: "walker", price: 280 }, { serviceId: "pool", price: 350 }] }, r.id);
-  s = run(s, owner, "request.accept", {}, r.id);
+  s = run(s, owner, "request.accept", { expectedOffer: 1, expectedDay: TODAY }, r.id);
   const h = s.horses.find((x) => x.id === "request_" + r.id)!;
   assert.equal(h.boardingFee, 1300);
   assert.deepEqual(h.services.map((x: any) => [x.serviceId, x.billing, x.history[0].price]), [["walker", "per_use", 280], ["pool", "monthly", 350]]);

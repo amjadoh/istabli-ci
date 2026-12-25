@@ -24,27 +24,29 @@ const offered = () => {
   return run(asked, staff, "request.review", { ...REVIEW, boardingFee: 1500, services: [{ serviceId: "walk", price: 100, days: [3] }] }, last(asked).id);
 };
 const edit = (s: State, data: Record<string, any>, who = admin) => run(s, who, "request.review", { ...REVIEW, expectedOffer: offerVersion(last(s)), ...data }, last(s).id);
-const reply = (s: State, data: Record<string, any>) => run(s, fahd, "request.accept", data, last(s).id);
+const reply = (s: State, data: Record<string, any>) => run(s, fahd, "request.accept", { expectedDay: "2026-11-01", ...data }, last(s).id);
 
 test("التعديل يستبدل العرض، والموافقة على الذي عُرض أول تُرفض، وعلى الحالي تسجّل الخيل برسومه", () => {
   const first = offered(), s = edit(first, { boardingFee: 1800 });
   assert.deepEqual([last(first).boardingFee, offerVersion(last(first)), last(s).boardingFee, offerVersion(last(s)), last(s).status], [1500, 1, 1800, 2, "awaiting_owner_approval"]);
   assert.throws(() => reply(s, { expectedOffer: 1 }), /عدّل الإسطبل هذا العرض/);
   assert.throws(() => reply(s, { decision: "decline", expectedOffer: 1 }), /عدّل الإسطبل هذا العرض/);
-  assert.throws(() => reply(s, {}), /عدّل الإسطبل هذا العرض/, "نسخة قديمة لا تعرف أن العرض عُدّل");
   assert.equal(reply(s, { expectedOffer: 2 }).horses[0].boardingFee, 1800);
-  // عرض لم يُعدَّل: القبول كما كان، برقم أو بدونه.
-  assert.deepEqual([reply(first, {}), reply(first, { expectedOffer: 1 })].map((x) => x.horses[0].boardingFee), [1500, 1500]);
-  assert.equal(last(reply(s, { decision: "decline" })).status, "rejected");
+  // الحكم 12: رقم النسخة إلزامي في القبول والرفض، عُدّل العرض أو لم يُعدَّل.
+  for (const x of [first, s]) for (const decision of ["accept", "decline"]) assert.throws(() => reply(x, { decision }), /راجع العرض قبل الرد عليه/);
+  assert.equal(reply(first, { expectedOffer: 1 }).horses[0].boardingFee, 1500);
+  assert.equal(last(reply(s, { decision: "decline", expectedOffer: 2 })).status, "rejected");
 });
-test("من يعدّل: الفريق وحده، وعلى النسخة التي فتحها، وقبل الرد، وبلا رفض من هذا الباب", () => {
+test("من يعدّل (الحكم 11، P-087): مالك الإسطبل ونائبه، والموظف يراجع الطلب أول مرة (P-014) ولا يعدّل عرضًا أُرسل؛ وعلى النسخة التي فتحها، وقبل الرد، وبلا رفض من هذا الباب", () => {
   const s = offered();
-  assert.equal(last(edit(s, { boardingFee: 1400 }, staff)).boardingFee, 1400);
+  assert.equal(last(s).reviewedBy, "emp");
+  assert.equal(last(edit(s, { boardingFee: 1400 }, { uid: "deputy", role: "admin", displayName: "نائب" })).boardingFee, 1400);
+  assert.throws(() => edit(s, { boardingFee: 1400 }, staff), /لمالك الإسطبل أو نائبه/);
   assert.throws(() => edit(s, { boardingFee: 1 }, fahd));
   assert.throws(() => edit(edit(s, { boardingFee: 1600 }), { boardingFee: 1700, expectedOffer: 1 }), /عُدّل هذا العرض بعد فتحه/);
   assert.throws(() => run(s, admin, "request.review", { ...REVIEW, boardingFee: 1700 }, last(s).id), /تمت مراجعة الطلب بالفعل/, "مراجعة أولى من شاشة قديمة لا تكتب فوق عرض غيرها");
   assert.throws(() => edit(s, { status: "rejected" }), /حالة الطلب غير صحيحة/);
-  for (const answered of [reply(s, {}), reply(s, { decision: "decline" })]) assert.throws(() => edit(answered, { boardingFee: 1700 }), /رُدّ على هذا العرض/);
+  for (const answered of [reply(s, { expectedOffer: 1 }), reply(s, { decision: "decline", expectedOffer: 1 })]) assert.throws(() => edit(answered, { boardingFee: 1700 }), /رُدّ على هذا العرض/);
 });
 test("خدمة أُزيلت في تعديل ثم أُعيدت تبقى على عدد مرات مالك الخيل: 3 مرات = 300 لا كل المواعيد", () => {
   let s = edit(offered(), { boardingFee: 1500, services: [] });
@@ -66,9 +68,10 @@ test("النموذج: يفتح بقيم العرض وأيامه بلا «الق�
   assert.doesNotMatch(form.text(), /القرار|رفض الطلب/);
   assert.equal(form.field("رسوم الإيواء الشهرية").value, "1500");
   await form.fill("رسوم الإيواء الشهرية", "1800"); await form.press("إرسال العرض المعدّل");
-  assert.deepEqual([sent[0].expectedOffer, sent[0].boardingFee, sent[0].services], [1, 1800, [{ serviceId: "walk", price: 100, days: [3] }]]);
+  assert.deepEqual([sent[0].expectedOffer, sent[0].boardingFee, sent[0].services], [1, 1800, [{ serviceId: "walk", price: 100 }]]);
+  assert.equal("billingStartMonth" in sent[0], false, "ما لم يُلمس لا يُرسل");
   assert.equal(offerVersion(last(run(s, admin, "request.review", sent[0], last(s).id))), 2);
   const app = readFileSync("src/App.tsx", "utf8");
-  assert.match(app, /action: "request\.accept", id: r\.id, data: \{ expectedOffer: offerVersion\(r\) \}/);
+  assert.match(app, /<AcceptOffer request=\{r\} live=/); assert.match(app, /\{isAdmin && r\.status === "awaiting_owner_approval"/); assert.match(app, /\(isAdmin \|\| \(isStaff && !r\.reviewedAt\)\)/);
   assert.match(app, /decision:"decline",expectedOffer:offerVersion\(r\)/);
 });

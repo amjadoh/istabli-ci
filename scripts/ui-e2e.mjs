@@ -793,6 +793,9 @@ if (ready) {
       await dialog.getByLabel("رسوم الإيواء الشهرية").fill("1700");
       await dialog.locator(".svc-req", { hasText: "المسبح" }).locator('input[type="checkbox"]').check();
       await dialog.getByLabel("سعر المسبح").fill("70");
+      // إسطبلي (D-142): خدمة بالمرة لم يطلبها صاحب الطلب: الإسطبل يكتب عددها، وصاحب الطلب يوافق عليه مع العرض.
+      const poolTimes = dialog.locator(".svc-req", { hasText: "المسبح" }).getByLabel(/كم مرة في الشهر/);
+      if (await poolTimes.count()) await poolTimes.selectOption("8");
       await dialog.getByLabel("ملاحظات الإسطبل للمالك").fill("المسبح مرتين بالأسبوع بسعر خاص.");
       assert.equal(await dialog.getByLabel("القرار").inputValue(), "awaiting_owner_approval");
       await shot(s, "request-review");
@@ -1105,6 +1108,7 @@ if (ready) {
       await card.getByRole("button", { name: "موافقة وتسجيل الخيل", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "الموافقة وتسجيل الخيل", exact: true });
       await dialog.getByText(sarRe(70, "المسبح ") /* إسطبلي (الجولة ٣٢، E-16): بمنزلتين، كان «المسبح 70 ر.س» */).waitFor();
+      await dialog.getByText(/أول رسوم الإيواء والخدمات الشهرية: /).waitFor();
       await shot(s, "approve-dialog");
       await dialog.getByRole("button", { name: "تأكيد العملية", exact: true }).click();
       await dialog.waitFor({ state: "hidden" });

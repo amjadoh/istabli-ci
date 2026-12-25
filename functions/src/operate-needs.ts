@@ -14,7 +14,7 @@ export const needs: Record<string, Collection[]> = {
   "timing.change.review":["horses","registrationRequests","settings"],
   "owner.save": ["owners", "horses"],
   // إسطبلي: الزائر المقبول طلبه يحصل على سجل مالك؛ تُقرأ سجلات الملاك كي لا يتكرر.
-  "request.accept": ["registrationRequests", "horses", "owners"],
+  "request.accept": ["registrationRequests", "horses", "owners", "services"],
   // إسطبلي (الجولة ٢٩، مراجعة ن-4): حفظ الخيل وإخراجه يغلقان «طلب تغيير موعد الدفع» المفتوح إن لم يعد له محل.
   "horse.save": [
     "horses",

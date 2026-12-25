@@ -4,7 +4,8 @@ import type { Row } from "../functions/src/domain";
 import { businessDay } from "../functions/src/dates";
 import { billingStartDay } from "../functions/src/boarding";
 import { lastServiceStart, monthlyServiceCharge, servedUntil, serviceStartOf, startedHistory, upcomingService } from "../functions/src/services";
-import { firstServiceDay, missingSchedule } from "../functions/src/service-schedule";
+import { firstServiceDay, missingSchedule, type Schedule } from "../functions/src/service-schedule";
+import { timesLeft } from "../functions/src/service-times";
 import { DateInput } from "./date-input";
 import { scheduleLabel } from "./service-copy";
 import { displayAmount, displayDate, displayMonthName } from "./format";
@@ -39,12 +40,14 @@ export function ServiceStartLine({ entry, month }: { entry: Row; month: string }
 }
 /** إسطبلي (العطل 41، D-131): خدمة مجدولة في «تعديل الخدمات والأسعار»: المضافة الآن يظهر جدولها وأول موعد، واشتراك قائم بلا جدول (`entry`) له
  *  اختيار تطبيق الجدول من أول موعد قادم. */
-export function ServiceScheduleField({ service, entry, now, start, checked, onChange }: { service: Row; entry?: Row; now: string; start: string; checked: boolean; onChange: (on: boolean) => void }) {
+export function ServiceScheduleField({ service, entry, now, start, checked, onChange, horse, days }: { service: Row; entry?: Row; now: string; start: string; checked: boolean; onChange: (on: boolean) => void;
+  /** إسطبلي (D-142): أول موعد من أيام هذا الخيل، وبعد شهر اكتمل عدده. */ horse?: Row; days?: number[] }) {
   if (!service.schedule || service.active === false || (entry && !missingSchedule(entry, service))) return null;
-  const first = t("firstServiceDate", { date: `${displayDate(firstServiceDay(service.schedule, now, start))} · ${service.schedule.time}` });
+  const plan: Schedule = days?.length ? { ...service.schedule, days } : service.schedule;
+  const first = t("firstServiceDate", { date: `${displayDate(firstServiceDay(plan, now, start, (month) => !!horse && !timesLeft(horse, service.id, month)))} · ${plan.time}` });
   return entry ? <label className="svc-check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{t("applyServiceSchedule")}<small>{scheduleLabel(service.schedule)}</small><small>{first}</small></span></label>
-    : <p className="muted small service-first-date" role="status">{scheduleLabel(service.schedule)}<br />{first}</p>;
+      <span>{t("applyServiceSchedule")}<small>{scheduleLabel(plan)}</small><small>{first}</small></span></label>
+    : <p className="muted small service-first-date" role="status">{scheduleLabel(plan)}<br />{first}</p>;
 }
 /** لفريق الإسطبل: خدمة لها جدول والخيل مشترك فيها بلا جدول. */
 export const ServiceScheduleNote = ({ entry, service }: { entry: Row; service?: Row }) =>

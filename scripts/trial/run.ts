@@ -538,7 +538,7 @@ async function membersOf(idx: number) {
     }
     await soft(K(`owner${k}-review-nofee`), () => mgr.op("request.review", rid(mgr.tag, idx, "review-nofee", k), { status: "awaiting_owner_approval", boardingFee: "" }, f("requests", /رسوم الإيواء/), requestId));
     await step(K(`owner${k}-review`), () => mgr.op("request.review", rid(mgr.tag, idx, "review", k), { status: "awaiting_owner_approval", boardingFee: 1500 + k * 100, supervisorNotes: "مرحبًا بكم" }, R, requestId));
-    const accepted = await soft(K(`owner${k}-request-accept`), () => owner.op("request.accept", rid(owner.tag, idx, "accept"), {}, R, requestId).then(() => true));
+    const accepted = await soft(K(`owner${k}-request-accept`), () => owner.op("request.accept", rid(owner.tag, idx, "accept"), { expectedOffer: 1, expectedDay: day(0) }, R, requestId).then(() => true));
     if (accepted) {
       add(s.horses, `request_${requestId}`);
       await soft(K(`owner${k}-new-horse`), async () => {
@@ -798,7 +798,7 @@ async function visitorFlow(v: number) {
     if (made) {
       add(t.consents, `boarding_${requestId}`);
       await soft(K("request-review"), () => tm.op("request.review", rid(tm.tag, tIdx, "review-visitor", me.tag), { status: "awaiting_owner_approval", boardingFee: 1650 }, R, requestId));
-      const ok = await soft(K("request-accept"), () => vc.op("request.accept", rid(me.tag, tIdx, "accept"), {}, R, requestId).then(() => true));
+      const ok = await soft(K("request-accept"), () => vc.op("request.accept", rid(me.tag, tIdx, "accept"), { expectedOffer: 1, expectedDay: day(0) }, R, requestId).then(() => true));
       if (ok) {
         add(t.horses, `request_${requestId}`);
         await soft(K("promoted"), async () => {

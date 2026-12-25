@@ -28,7 +28,7 @@ test("البند ٢: تبديل المستخدم لمشرف المنصة وحد�
   assert.match(app, /const execute: typeof realExecute = previewing \? async \(\) => \{ throw new Error\(PREVIEW_BLOCKED\); \} : \(command\) => sent\(\(\) => realExecute\(command\)\);/);
   assert.match(app, /const member: typeof realMember = previewing \? async \(\) => \{ throw new Error\(PREVIEW_BLOCKED\); \} : \(\.\.\.args\) => sent\(\(\) => realMember\(\.\.\.args\)\);/);
   // العطل 30: الحفظ ينتظر اكتمال البيانات قبل الإرسال.
-  assert.match(app, /const sent = async \(send: \(\) => Promise<void>\) => \{\s*try \{ await settled\(\); return await send\(\);/);
+  assert.match(app, /const sent = async <T,>\(send: \(\) => Promise<T>\) => \{\s*try \{\s*await settled\(\);\s*const result = await send\(\);/);
   // والكتابات خارجهما مخفية أو موقوفة أثناء العرض.
   assert.match(app, /if \(!previewing\) void saveTourVersion\(/);
   assert.match(app, /\{!previewing && a\.dataReady && !isPrimaryAdmin && \(\s*<MenuLink icon=\{<LogOut \/>\}/);

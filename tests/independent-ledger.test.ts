@@ -27,5 +27,10 @@ test("ومع إرجاع بداية الحسابات، وأوامر بعد منت
   t.diagnostic(await run(4, async (seed) => { night.on = seed % 2 === 0; try { return await playRandom(seed, { moveStart: true, heavy: true, files: 0.02 }); } finally { night.on = false; } }, 1500));
 });
 test("المخزون: تغذية كل يوم وجرد زائد وناقص وتصحيح شراء بكميته وسعره وخروج بأثر سابق", async (t) => { t.diagnostic(await run(12, (seed) => playFeeding(seed), 500)); });
-test("الخدمات المجدولة: خروج ورجوع وتأكيد الفريق وإيقاف، وما يقوله النموذجان قبل الحفظ", async (t) => { t.diagnostic(await run(20, (seed) => playSessions(seed), 60)); });
+test("الخدمات المجدولة وعدد المرات (D-142): خروج ورجوع وتأكيد وكميات وتسجيل يدوي وإيقاف وإعادة، وكل أمر يُقبل أو يُرفض بنص القاعدة", async (t) => {
+  // البذرة 2 ثابتة: عليها ظهر أن الدفتر السابق كرّر خطأ التطبيق (مراجعة أسترا، 13).
+  const reached: Record<string, number> = {}, play = (seed: number) => { const x = playSessions(seed); for (const [k, n] of Object.entries(x.reached)) reached[k] = (reached[k] || 0) + n; return x; };
+  play(2); t.diagnostic(await run(60, play, 60));
+  t.diagnostic(JSON.stringify(reached)); assert.ok(Math.min(...Object.values(reached)) > 0 || Number(process.env.LEDGER_SEEDS || 60) < 60, JSON.stringify(reached));
+});
 test("المتأخر والمستحق والقادم والمقدّمة بمواعيدها", async (t) => { t.diagnostic(await run(12, (seed) => playDue(seed), 300)); });

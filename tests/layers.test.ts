@@ -218,7 +218,7 @@ test("routes, links and WhatsApp texts: the app prepares the text and opens the 
 });
 
 // ---------- طلب الإيواء من الزائر وترقيته ----------
-const NOW = "2026-10-16T12:00:00Z";
+const NOW = "2026-10-16T12:00:00Z", ANSWER = { expectedOffer: 1, expectedDay: "2026-10-16" };
 const admin: Actor = { uid: "boss", role: "admin", displayName: "المدير" };
 const visitor: Actor = { uid: "guest", role: "visitor", displayName: "سارة الزائرة" };
 const other: Actor = { uid: "guest2", role: "visitor", displayName: "زائر آخر" };
@@ -262,11 +262,11 @@ test("accepting the manager's offer registers the horse and promotes that visito
   let s = stable();
   s = run(s, visitor, "request.create", request("مهرة الزائرة"));
   const id = s.registrationRequests[0].id;
-  assert.throws(() => run(s, visitor, "request.accept", {}, id), /ليس بانتظار موافقتك/);
+  assert.throws(() => run(s, visitor, "request.accept", ANSWER, id), /ليس بانتظار موافقتك/);
   s = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1400 }, id);
   assert.throws(() => run(s, other, "request.accept", {}, id), /طلبك فقط/);
   assert.equal(s.users.find((u) => u.id === "guest")!.role, "visitor", "لا ترقية قبل الموافقة");
-  s = run(s, visitor, "request.accept", {}, id);
+  s = run(s, visitor, "request.accept", ANSWER, id);
   assert.deepEqual(s.users.map((u) => [u.id, u.role]), [["boss", "admin"], ["guest", "owner"], ["guest2", "visitor"]]);
   const horse = s.horses[0];
   assert.deepEqual([horse.name, horse.ownerId, horse.boardingFee, horse.status], ["مهرة الزائرة", "guest", 1400, "boarding"]);
@@ -284,7 +284,7 @@ test("accepting the manager's offer registers the horse and promotes that visito
   t = run(t, plain, "request.create", request("خيل المالك"));
   t = run(t, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1000 }, t.registrationRequests[0].id);
   const before = JSON.stringify(t.users);
-  t = run(t, plain, "request.accept", {}, t.registrationRequests[0].id);
+  t = run(t, plain, "request.accept", ANSWER, t.registrationRequests[0].id);
   assert.equal(JSON.stringify(t.users), before);
   // المالك العادي ليس عليه حد الثلاثة (كما كان).
   for (let i = 0; i < 5; i++) t = run(t, plain, "request.create", request("خيل " + i));
@@ -309,12 +309,12 @@ test("إسطبلي: accept needs a server review stamp, a boarding type and a va
     Object.assign(t.registrationRequests[0], { status: "awaiting_owner_approval", boardingFee: 100, reviewedBy: "boss", reviewedAt: NOW, ...extra });
     return t;
   };
-  assert.throws(() => run(forged({ reviewedBy: undefined }), visitor, "request.accept", {}, id), /لم تراجعه/);
-  assert.throws(() => run(forged({ reviewedAt: undefined }), visitor, "request.accept", {}, id), /لم تراجعه/);
-  assert.throws(() => run(forged({ requestType: "private" }), visitor, "request.accept", {}, id), /نوع الطلب/);
+  assert.throws(() => run(forged({ reviewedBy: undefined }), visitor, "request.accept", ANSWER, id), /لم تراجعه/);
+  assert.throws(() => run(forged({ reviewedAt: undefined }), visitor, "request.accept", ANSWER, id), /لم تراجعه/);
+  assert.throws(() => run(forged({ requestType: "private" }), visitor, "request.accept", ANSWER, id), /نوع الطلب/);
   for (const boardingFee of [-99999, 10.555, "100", Infinity, NaN, 2e9])
-    assert.throws(() => run(forged({ boardingFee }), visitor, "request.accept", {}, id), /رسوم الطلب/, String(boardingFee));
-  const ok = run(forged({}), visitor, "request.accept", {}, id);
+    assert.throws(() => run(forged({ boardingFee }), visitor, "request.accept", ANSWER, id), /رسوم الطلب/, String(boardingFee));
+  const ok = run(forged({}), visitor, "request.accept", ANSWER, id);
   assert.equal(ok.users.find((u) => u.id === "guest")!.role, "owner");
   // والمراجعة الحقيقية تختم الطلب.
   const reviewed = run(s, admin, "request.review", { status: "awaiting_owner_approval", boardingFee: 1400 }, id).registrationRequests[0];

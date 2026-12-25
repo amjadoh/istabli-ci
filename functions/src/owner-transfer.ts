@@ -4,6 +4,7 @@
 //   «keep»: المبلغ يبقى على المالك القديم، والجديد يبدأ معه من صفر من يوم النقل (والحجوزات الجاية تبقى باسم القديم).
 // ما فيه خدمة نقل فلوس بين الملاك: مالك الإسطبل يصفّي مع المالك، والتطبيق يسجّل اختياره بس.
 // التنفيذ: فترة للمالك القديم في مجموعة `ownerPeriods` (وثيقة بمعرّف الخيل) فيها حصته من كل بند وقت النقل، وكشف كل مالك يقرأ حصته (horseAccount).
+import { heldSessionIds } from "./service-times";
 import { chargeBookingId, chargeName, ALL_OWNERS, horseAccount, itemMatcher, ownerPeriodsOf, priorOwnerShares, wholeItemId, wholeItems, type AccountItem } from "./accounts";
 import { accountingView } from "./accounting-boundary";
 import { billingStartDay, boardingTerms, stayDays } from "./boarding";
@@ -222,7 +223,7 @@ export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferCho
   // إسطبلي (مراجعة الجولة السادسة، حكم محمد): موعد خدمة مجدولة قبل يوم النقل لم يُحسم بعد (ينتظر التأكيد، أو «لم تتم» وقد يُصحَّح، أو يغطيه تسجيل يدوي قد يُلغى) بلا مبلغ اليوم، فلا بند له
   // يُحفظ: يُحفظ معرّفه مع الحجوزات الباقية، فرسومه على المالك القديم لما يتأكد. كانت تقع على الجديد.
   const appointments = choice === "keep" || unasked ? ((old.serviceCharges || []) as Row[]).filter((c) => c.source === "scheduled" && c.billing === "per_use" &&
-    (c.pending || c.cancelled || (c.coveredBy && !cents(c.amount))) && String(c.scheduledFor || c.date) < day).map((c) => String(c.id)) : [];
+    (c.pending || c.cancelled || (c.coveredBy && !cents(c.amount))) && String(c.scheduledFor || c.date) < day).map((c) => String(c.id)).concat(heldSessionIds(old, day)) : [];
   // حجز حُفظت رسومه (أو جزء منها) لمالك أسبق: حصته في بنود فترته، وما بقي منه على هذا في بنوده هو. كان يُحفظ له كاملًا، فيُطالب بما سدده الأول (D-138، 6).
   const divided = new Set(ownerPeriodsOf(s, old).filter((p) => String(p.ownerId) !== String(old.ownerId ?? "")).flatMap((p) => ((p.items || []) as Row[]).map((x) => String(x.id))));
   for (const c of (old.serviceCharges || []) as Row[]) if (chargeBookingId(c) && divided.has(`service_charge_${c.id}`)) kept.add(chargeBookingId(c));

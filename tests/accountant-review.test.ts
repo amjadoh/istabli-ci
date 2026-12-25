@@ -225,7 +225,7 @@ test("9د: موعد ألغاه الخروج: الموظف لا يعيد رسوم
   k.do("2026-12-15", "horse.checkout", { exitDate: "2026-12-11", exitReason: "customer_request" }, h);
   const done = { chargeId: of("2026-12-13").id, version: 0, decision: "done", quantity: 1, reason: "تمت" };
   assert.throws(() => k.do("2026-12-15", "service.performance", done, h, "10:00:00", staff), /تصحيح/); assert.equal(k.row(D, h).serviceExpected, 200);
-  assert.deepEqual([SD.canCorrectService(of("2026-12-13"), "employee"), SD.executionLabel(of("2026-12-13"))], [false, "أُلغيت مع خروج الخيل"]);
+  assert.deepEqual([SD.canCorrectService(k.h(h), of("2026-12-13"), "employee"), SD.executionLabel(of("2026-12-13"))], [false, "أُلغيت مع خروج الخيل"]);
   // جلسة سجّلها الفريق بيده قبل ربط الجدول تغطي موعد يومها.
   const m = new Sim("a9e"), x = m.horse("2026-12-01", "ريح", "fahd", perDay(3100));
   m.do("2026-12-01", "service.save", { kind: "horse", name: "سباحة", billing: "per_use", unit: "session", price: 50, schedule: { mode: "auto", days: [0, 1, 2, 3, 4, 5, 6], time: "16:00" } });

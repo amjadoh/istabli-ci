@@ -39,7 +39,7 @@ const acceptedHorse = (s: State, rid: string, day: string, startMonth?: string) 
   s = applyCommand(s, fahad, { action: "request.create", requestId: rid, data: { horseName: "مهرة", age: "3", requestType: "boarding", paymentTiming: "end" } }, at(day));
   s = applyCommand(s, admin, { action: "request.review", id: rid, requestId: rid + "_rev", data: { status: "awaiting_owner_approval", boardingFee: 600,
     ...(startMonth ? { billingStartMonth: startMonth } : {}) } }, at(day));
-  return applyCommand(s, fahad, { action: "request.accept", id: rid, requestId: rid + "_acc", data: {} }, at(day));
+  return applyCommand(s, fahad, { action: "request.accept", id: rid, requestId: rid + "_acc", data: { expectedOffer: 1, expectedDay: day } }, at(day));
 };
 
 test("Cx٣-١ (مؤكد): الموظف يغيّر مالك الخيل فينقل 600 حلّ موعدها من فهد إلى سعد", () => {

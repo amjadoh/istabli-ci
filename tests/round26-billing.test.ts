@@ -133,7 +133,7 @@ test("ح-1 خ-17: قبول طلب الإيواء يبدأ الاحتساب من 
     const reviewed = applyCommand(s, admin, { action: "request.review", id: "r1", requestId: "r26_rv_" + ++seq,
       data: { status: "awaiting_owner_approval", boardingFee: 1000, ...(billingStartMonth ? { billingStartMonth } : {}) } }, NOW);
     return applyCommand(reviewed, { uid: "owner", role: "owner", displayName: "فهد", ownerRecordId: "owner" } as Actor,
-      { action: "request.accept", id: "r1", requestId: "r26_ac_" + ++seq }, NOW);
+      { action: "request.accept", id: "r1", requestId: "r26_ac_" + ++seq, data: { expectedOffer: 1, expectedDay: TODAY } }, NOW);
   };
   const now = request();
   // قبل: dueDate = اليوم + شهر (30 ديسمبر)، والإيراد 1,000 عن نوفمبر بلا مطالبة. بعد: نوفمبر محسوب على المالك ومساوٍ للإيراد.

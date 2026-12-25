@@ -140,7 +140,8 @@ test("E-28: سحب طلب إيواء باسم الخيل وما يحدث للط�
 });
 test("E-28: وعرض الإيواء الذي كان يسأل يذكر اسم خيله كذلك، في قبوله ورفضه", () => {
   const card = app.slice(app.indexOf('message("approveAndRegisterHorse2")'), app.indexOf('message("declineOffer")'));
-  assert.equal(card.split('<><bdi dir="auto">{r.horseName}</bdi> · {message(').length - 1, 2);
+  assert.equal(card.split('<><bdi dir="auto">{r.horseName}</bdi> · {message(').length - 1, 1);
+  assert.match(readFileSync("src/accept-offer.tsx", "utf8"), /<p><bdi dir="auto">\{r\.horseName\}<\/bdi> · \{t\("AppText37"/);
 });
 test("E-28: طلب تغيير موعد الدفع: القبول والرفض والإلغاء تسأل باسم الخيل والموعد المطلوب", async () => {
   const open = { ...stable(), settings: [{ id: "main", boardingDueTiming: "owner_choice", boardingBasis: "full_month" }] } as State;
