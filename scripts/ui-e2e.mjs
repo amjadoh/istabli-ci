@@ -1997,7 +1997,10 @@ if (ready) {
       await button(card, "حذف").click();
       await submitForm(dialog(page, "حذف الصنف"), "حذف الصنف" /* إسطبلي (الجولة ٣٢، DC-01، الجدول الصف 32): زر خطر باسم الفعل، كان «تأكيد العملية» */);
       await card.waitFor({ state: "detached" });
-      assert.equal(await docData(`mealTypes/${item.id}`), undefined);
+      // إسطبلي (D-141، P-051): صنف له حركات يُؤرشف باسمه، ويختفي من القائمة.
+      const kept = await docData(`mealTypes/${item.id}`);
+      assert.deepEqual([kept.name, kept.archived, kept.currentStock], [name, true, 0]);
+      assert.equal(await button(page.locator("main"), name).count(), 0);
     });
 
     await step("admin: saves and removes both kinds of terms and checks every stored version", s, async () => {

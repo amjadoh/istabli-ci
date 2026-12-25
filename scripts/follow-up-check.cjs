@@ -38,11 +38,8 @@ async function fits(page,locator,width){
         assert.equal(await form.getByRole("textbox",{name:title==="تعديل صنف"?/^اسم الصنف/:/^اسم الخيل/}).inputValue(),name);
         await form.getByRole("button",{name:"رجوع",exact:true}).click();
       }
-      await observations.filter({hasText:"فترات"}).first().click();
-      const history=page.getByRole("dialog");await history.waitFor();
-      assert.match(await history.textContent(),/أكمل حساباتها المحفوظة/);
-      assert.match(await history.textContent(),/راجع سجلات الفترات السابقة/);
-      await history.getByRole("button",{name:"رجوع",exact:true}).click();
+      // إسطبلي (D-141): الأشهر بلا حسابات محفوظة تُحسب، فلا تنبيه عنها.
+      assert.equal(await observations.filter({hasText:"فترات"}).count(),0);
       await observations.filter({hasText:"مصروف للمراجعة"}).first().click();
       await page.waitForFunction(()=>document.activeElement?.id==="expense-review-expense");
       assert.deepEqual(await snapshot(page),before);
