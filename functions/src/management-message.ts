@@ -8,11 +8,11 @@ export const messageRecipient = eligibleMessageMember;
 
 /**
  * إسطبلي: المرسل مدير أو نائب نشط داخل الإسطبل نفسه، لا بريد ثابت.
- * sender = وثيقة عضوية المرسل داخل الإسطبل المطلوب.
+ * sender = وثيقة عضوية المرسل داخل الإسطبل المطلوب. allowed (D-130): الخادم يمرّر الموظف هنا، ويفحص مفتاحه بعدها داخل معاملة الإرسال.
  */
-export function validateManagementMessage(data: any, sender?: Record<string, any>) {
+export function validateManagementMessage(data: any, sender?: Record<string, any>, allowed = sender?.role === "admin") {
   ensure(
-    sender?.role === "admin" && sender.disabled === false && !sender.deleted && sender.membershipApproved === true,
+    allowed && sender?.disabled === false && !sender.deleted && sender.membershipApproved === true,
     "إرسال رسائل الإدارة متاح لمالك الإسطبل ونائبه فقط",
   );
   const body = String(data?.body || "").trim();

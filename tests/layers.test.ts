@@ -18,6 +18,7 @@ import { parseRoute, inviteLink, publicPageLink, tokenFromInviteText, inviteMess
   safeHttps, isInAppBrowser, monogram, dataUrlBytes, fitWithin } from "../src/layer-links";
 import { applyCommand, assertActionAllowed, horsePhoto, emptyState, visibleState, type Actor, type State } from "../functions/src/domain";
 import { needs } from "../functions/src/operate-needs";
+import { permissionServer, SID } from "./permission-server";
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -342,7 +343,7 @@ test("إسطبلي: names copied into other people's records are always clean te
   assert.deepEqual(needs["profile.save"], [], "حفظ الملف لا يقرأ عضويات الإسطبل كله");
 });
 
-test("إسطبلي: role is checked before any collection read; requestId is a required string", () => {
+test("إسطبلي: role is checked before any collection read; requestId is a required string", async (t) => {
   for (const action of Object.keys(needs)) {
     const memberAction = ["request.create", "request.accept", "request.withdraw", "profile.save", "booking.create", "booking.cancel", "booking.move"].includes(action);
     // إسطبلي: طلب إضافة الخدمة والرد على عرضها للمالك وحده، ومراجعتها للمدير قبل قراءة أي مجموعة.
@@ -369,8 +370,14 @@ test("إسطبلي: role is checked before any collection read; requestId is a r
     else assert.doesNotThrow(() => assertActionAllowed({ role: "employee" }, action));
   }
   // الخادم يستدعي الفحص قبل حلقة القراءة.
-  const index = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../functions/src/index.ts"), "utf8");
-  assert.ok(index.indexOf("assertActionAllowed(actor, c.action)") > 0 && index.indexOf("assertActionAllowed(actor, c.action)") < index.indexOf("for (const name of needs[c.action])"));
+  const server = await permissionServer(t as any), allowed = (role: "visitor" | "owner" | "viewer", action: string) => { try { assertActionAllowed({ role }, action); return true; } catch { return false; } };
+  server.load(emptyState());
+  for (const action of Object.keys(needs)) for (const who of ["visitor", "owner", "viewer"] as const) {
+    if (allowed(who, action)) continue;
+    server.reads.length = 0;
+    await assert.rejects(server.operate(who, action, {}, "horse_main", undefined, "read_req_1"));
+    assert.deepEqual([...server.reads].sort(), ["platformPublic/switches", `stables/${SID}/activities/read_req_1`, `stables/${SID}/switches/main`, `stables/${SID}/users/${who}`].sort(), `${who} ${action}`);
+  }
   for (const requestId of [undefined, null, 12345678, ["abcdefgh"]])
     assert.throws(() => applyCommand(stable(), admin, { action: "profile.save", requestId: requestId as any, data: { displayName: "x" } }, NOW), /معرف العملية/);
 });

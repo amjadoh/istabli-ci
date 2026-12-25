@@ -17,6 +17,7 @@ import { horsePresentOn } from "./feeding";
 import { amountText } from "./amount-text";
 import { arabicCount } from "./arabic-count";
 import { paidItems, staffServiceCancelProblem } from "./staff-rules";
+import { can } from "./switches";
 import {
   BOARDING_SERVICE_ID, SERVICE_UNITS, SESSION_DURATIONS, BOOKING_WINDOW_DAYS, MAX_SERVICE_CHARGES, raiseKept, serviceHistoryFull,
   OPEN_BOOKING, addDays, bookingFee, bookingPolicy, policyWording, bookingPrice, cents, generateSlots,
@@ -917,7 +918,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       return acc.visitorId;
     }
     case "visitor.payment.void": {
-      ensure(a.role === "admin", "إلغاء دفعات الزوار لمالك الإسطبل فقط");
+      ensure(can(a, "paymentsCorrect"), "إلغاء دفعات الزوار لمالك الإسطبل فقط");
       const acc = find(s, "visitorAccounts", id);
       const payments = ((acc.payments || []) as Row[]).map((p) => ({ ...p }));
       const p = payments.find((x) => x.id === d.paymentId);

@@ -5,6 +5,16 @@ export const serverMessages = {
   // إسطبلي (D-131، العطلان 52 و54).
   memberTypeHasHorses: { ar: "لهذا العضو خيل نشط في الإسطبل، فلا يتغيّر نوع عضويته. انقل ملكية الخيل أو أخرجه من الإسطبل أولًا", en: "This member has an active horse at the stable, so the membership type can't be changed. Transfer the horse or check it out first." },
   inviteSameEmail: { ar: "توجد دعوة سارية لهذا البريد بنوع العضوية نفسه. الدعوة الجديدة تلغي السابقة", en: "There is already an open invitation for this email with the same membership type. A new invitation cancels the previous one." },
+  // إسطبلي (D-130): مفاتيح «التحكم بالأعضاء» (functions/src/switches.ts وswitches-server.ts).
+  switchesStables: { ar: "تغيّر عدد الإسطبلات بعد فتح هذه الشاشة. راجع التنبيه، ثم أوقف المفتاح.", en: "The number of stables changed after you opened this screen. Review the notice, then turn the switch off." },
+  controlStoppedStable: { ar: "هذا الإجراء متوقف لك الآن. راجع مالك الإسطبل.", en: "This action is turned off for you right now. Check with the stable owner." },
+  controlStoppedManagers: { ar: "هذا الإجراء متوقف لك الآن. راجع مالك الإسطبل أو نائبه.", en: "This action is turned off for you right now. Check with the stable owner or deputy." },
+  controlStoppedPlatform: { ar: "هذا الإجراء متوقف الآن من إدارة المنصة.", en: "The platform has turned this action off for now." },
+  controlsManagers: { ar: "التحكم بالأعضاء لمالك الإسطبل ونائبه فقط", en: "Only the stable owner and deputy can manage member controls." },
+  controlsChanged: { ar: "تغيّرت المفاتيح من جهاز آخر؛ راجعها ثم احفظ", en: "These switches were changed on another device. Review them, then save." },
+  controlNotYours: { ar: "هذا المفتاح لا يتغيّر من حسابك", en: "You can't change this switch from your account." },
+  controlNotHeld: { ar: "لا يمكنك تغيير مفتاح متوقف عن حسابك", en: "You can't change a switch that is off for your own account." },
+  controlInvalid: { ar: "المفتاح المطلوب غير معروف", en: "This switch isn't recognized." },
   // إسطبلي (D-128): حدود الموظف الجديدة (functions/src/staff-rules.ts).
   itemArchived: { ar: "حُذف هذا الصنف. سجّله من جديد باسمه، أو سجّل شراءه، قبل إضافة كمية إليه.", en: "This item was deleted. Add it again by name, or record a purchase, before adding stock." },
   itemNameArchived: { ar: "هذا اسم صنف محذوف له مشتريات سابقة. لاستعماله، أضفه صنفًا جديدًا بالاسم والوحدة نفسيهما.", en: "This is the name of a deleted item with past purchases. To use it, add a new item with the same name and unit." },

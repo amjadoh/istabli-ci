@@ -40,6 +40,7 @@ export function actionLabel(action: string) {
         "stock.purchase": t("paidStockPurchase"),
         "stock.purchase.correct": t("correctPurchase3"),
         "finance.rollover": t("saveFinancialPeriod"),
+        "switches.save": t("logControlsSet"),
         "expense.save": t("recordExpense"),
         "expense.pay": TERMS.expensePayment,
         "expense.payment.void": t("cancelExpensePayment"),

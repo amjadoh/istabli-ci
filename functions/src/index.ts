@@ -64,6 +64,7 @@ import { layerFunctions } from "./layers";
 import { termsFunctions, termsGate, termsKindFor } from "./terms";
 import { previewFunctions } from "./preview";
 import { sampleDataFunction, samplePath, editedSampleKeys } from "./sample-data";
+import { ensureStableCreate, ensureSwitch, loadSwitches, memberSwitchFunctions } from "./switches-server";
 import { InputError, LAYER_LIMITS, cleanText, optionalText, cleanMapUrl, emptyPage, decodeImage, publicServices, publishedDetailsChange, publishedPageEvent, readPage, safeName, safePhone } from "./layer-rules";
 import { recordPhone } from "./layer-text";
 initializeApp();
@@ -159,6 +160,8 @@ export const stablePreview = previewFunctions(db, options).stablePreview;
 export const sampleData = sampleDataFunction(db, options, verifiedAccount);
 // إسطبلي: شروط وأحكام كل إسطبل (الإيواء والزيارة) وسجل الموافقات عليها.
 export const stableTerms = termsFunctions(db, options, verifiedAccount).stableTerms;
+// إسطبلي (D-130): مالك الإسطبل ونائبه يغيّران مفاتيح أعضائهما. المفاتيح العامة من platformAdmin.
+export const memberSwitches = memberSwitchFunctions(db, options, verifiedAccount).memberSwitches;
 /**
  * إنشاء إسطبل جديد: أي حساب بريده مؤكَّد (Google أو بريد وكلمة مرور)، بحد أقصى ثلاثة إسطبلات لكل حساب.
  * المنشئ يصير مديره الأساسي (primary). المعرّف مشتق من الحساب ومعرّف الطلب، فإعادة الطلب نفسه
@@ -195,6 +198,7 @@ export const createStable = onCall(options, async (request) => {
         ensure(old.data()?.createdBy === u.uid, "تعذر إنشاء الإسطبل؛ أعد المحاولة");
         return { ok: true, stableId, created: false };
       }
+      await ensureStableCreate(tx, db, u.uid);
       // إسطبلي: عداد إسطبلات الحساب وثيقة واحدة تُقرأ وتُكتب في المعاملة، فطلبان متزامنان لا يتجاوزان الحد
       // (الاستعلام وحده لا يمنع إدراجين متوازيين). الحسابات القديمة بلا عداد يبدأ عدادها من استعلام إسطبلاتها.
       const counterRef = db.doc(`accountLimits/${u.uid}`),
@@ -265,9 +269,11 @@ export const ensureProfile = onCall(options, async (request) => {
         snap = await tx.get(ref);
       resolveAccess(identity, snap.exists ? snap.data() : undefined);
       const member = snap.data()!;
+      // كشف التشغيل بلا رواتب: للموظف، ولمن توقف عنه من الإدارة «الرواتب وصافي الشهر والتقارير» (D-130): القواعد تحجب عنه المصروفات نفسها.
+      const ensureLedgerView = async () => ensure(member.role === "employee" || (member.role === "admin" && !(await loadSwitches(tx, db, stableId, member)).on.financeReports), "كشف التشغيل للموظف فقط");
       // إسطبلي (T-132 ب): شهر محفوظ واحد يعرضه الموظف. العضوية من وثيقته في الإسطبل المطلوب نفسه، والفلترة هنا: وثيقة الشهر محجوبة عنه في القواعد.
       if (request.data?.view === "employeeMonth") {
-        ensure(member.role === "employee", "كشف التشغيل للموظف فقط");
+        await ensureLedgerView();
         const month = String(request.data?.month ?? "");
         ensure(/^\d{4}-(0[1-9]|1[0-2])$/.test(month), "الشهر غير صحيح");
         const saved = await tx.get(db.doc(`${stablePath(stableId)}/${storageCollection("financialPeriods")}/${month}`));
@@ -275,7 +281,7 @@ export const ensureProfile = onCall(options, async (request) => {
         return { month, saved: saved.exists ? employeeMonth(normalizeRecord("financialPeriods", month, saved.data()!), payments.docs.map((d) => normalizeRecord("expensePayments", d.id, d.data()))) : null };
       }
       if (request.data?.view === "employeeLedger") {
-        ensure(member.role === "employee", "كشف التشغيل للموظف فقط");
+        await ensureLedgerView();
         const state = emptyState();
         const part = request.data?.part;
         const names: ("expenses"|"expensePayments"|"income")[] = part === "income" ? ["income"]
@@ -364,14 +370,15 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       const p = await tx.get(db.doc(memberPath(stableId, request.auth!.uid)));
       resolveAccess(identity, p.exists ? p.data() : undefined);
       ensure(p.exists, "الحساب غير متاح");
-      const actor = { ...p.data(), uid: p.id } as Actor;
-      // إسطبلي: صفة العضو تُفحص قبل قراءة أي مجموعة؛ أمر للإدارة من زائر أو مالك يُرفض بلا قراءة.
-      assertActionAllowed(actor, c.action);
+      // إسطبلي (D-143): إعادة أمر حُفظ وضاع رده تنجح لصاحبه، ولو أُوقف مفتاحه بعد الحفظ. لا يُكتب شيء ولا يُقرأ غير الإيصال.
       const receipt = await tx.get(db.doc(`${base}/activities/${c.requestId}`));
-      if (receipt.exists) {
-        ensure(receipt.data()?.performedBy === actor.uid, "معرف عملية مستخدم");
-        return { ok: true };
-      }
+      if (receipt.exists && receipt.data()?.performedBy === p.id) return { ok: true };
+      // إسطبلي (D-130): المفاتيح تُقرأ مع كل أمر داخل معاملته، فالإيقاف يسري على الجهاز المفتوح من أول أمر بعده.
+      const { on, openers } = await loadSwitches(tx, db, stableId, p.data());
+      const actor: Actor = { ...(p.data() as Actor), uid: p.id, switches: on, switchOpeners: openers };
+      // إسطبلي: صفة العضو تُفحص قبل قراءة أي مجموعة؛ أمر للإدارة من زائر أو مالك يُرفض بلا قراءة.
+      assertActionAllowed(actor, c.action, c.data);
+      ensure(!receipt.exists, "معرف عملية مستخدم");
       // إسطبلي: طلب الإيواء وحجز الزائر يشترطان الموافقة على شروط الإسطبل الحالية؛ سجل الموافقة يُكتب مع الأمر نفسه.
       const recordTerms = await termsGate(tx, db, stableId, termsKindFor(c.action, String(actor.role)), (c.data as any)?.termsVersion,
         { uid: actor.uid, name: actor.displayName, email: p.data()?.email, phone: p.data()?.phoneNumber }, { action: c.action, requestId: c.requestId });
@@ -607,6 +614,12 @@ export const manageMember = onCall(options, async (request) => {
     resolveAccess(identity, p.exists ? p.data() : undefined);
     ensure(p.data()?.role === "admin" && !p.data()?.disabled, message);
   };
+  /** إسطبلي (D-130، P-059): «إدارة الأعضاء والموظفين» بمفتاحها. موظف فُتحت له يدير غير الإدارة فقط. */
+  const assertManager = async (tx: Tx, p: DocumentSnapshot, message: string) => {
+    const role = resolveAccess(identity, p.exists ? p.data() : undefined);
+    ensure((role === "admin" || role === "employee") && !p.data()?.disabled, message);
+    await ensureSwitch(tx, db, stableId, p.data()!, "membersManage", message);
+  };
   try {
     // إسطبلي: «مغادرة الإسطبل» لأي عضو غير المدير الأساسي، على عضويته هو فقط. خيله وسجلاته تبقى في الإسطبل.
     if (action === "leave") {
@@ -635,7 +648,12 @@ export const manageMember = onCall(options, async (request) => {
       await db.collection(`${base}/activities`).add({ action: "member.leave", performedBy: caller, ownerId: caller, createdAt: new Date().toISOString() });
       return { ok: true };
     }
-    assertAdmin(await callerRef.get(), "إدارة الأعضاء لمالك الإسطبل فقط");
+    // مفتاح الإدارة يُفحص داخل معاملة الأمر نفسه؛ هنا العضوية، ومفتاح الموظف (متوقف افتراضيًا) قبل أي ردّ آخر.
+    await db.runTransaction(async (tx) => {
+      const me = await tx.get(callerRef);
+      if (me.data()?.role === "admin") assertAdmin(me, "إدارة الأعضاء لمالك الإسطبل فقط");
+      else await assertManager(tx, me, "إدارة الأعضاء لمالك الإسطبل فقط");
+    });
     ensure(
       ["create", "update", "disable", "enable", "delete"].includes(
         action,
@@ -672,6 +690,7 @@ export const manageMember = onCall(options, async (request) => {
         await requireActiveAccount(db, tx, u.uid);
         const callerMember = await tx.get(callerRef);
         assertAdmin(callerMember, "هذا الإجراء لمالك الإسطبل ونائبه");
+        await assertManager(tx, callerMember, "هذا الإجراء لمالك الإسطبل ونائبه");
         ensure(canManageMembership(callerMember.data()!, undefined, data.role), "إدارة النواب لمالك الإسطبل فقط");
         const stable = await tx.get(db.doc(base));
         const ref = db.doc(memberPath(stableId, u.uid)),
@@ -763,13 +782,14 @@ export const manageMember = onCall(options, async (request) => {
     await db.runTransaction(async (tx) => {
       const admin = await tx.get(callerRef),
         target = await tx.get(ref);
-      assertAdmin(admin, "هذا الإجراء لمالك الإسطبل ونائبه");
+      await assertManager(tx, admin, "هذا الإجراء لمالك الإسطبل ونائبه");
       ensure(target.exists && !target.data()?.deleted, "العضو غير موجود");
       ensure(
         target.data()?.primary !== true,
         "لا يمكن تغيير نوع عضوية مالك الإسطبل أو تعطيل حسابه أو إزالته",
       );
-      ensure(canManageMembership(admin.data()!, target.data()?.role, data?.role), "إدارة النواب لمالك الإسطبل فقط");
+      ensure(admin.data()!.role === "employee" ? target.data()?.role !== "admin" && data?.role !== "admin"
+        : canManageMembership(admin.data()!, target.data()?.role, data?.role), "إدارة النواب لمالك الإسطبل فقط");
       const member = target.data()!,
         stableName = (await tx.get(db.doc(base))).data()?.name,
         theirInvites = ["admin", "employee"].includes(member.role) ? await openInvitesOf(tx, stableId, id) : [];

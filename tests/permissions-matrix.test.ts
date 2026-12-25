@@ -28,7 +28,7 @@ function base(): State {
   s = run(s, "primary", "service.save", RIDE, undefined, NOW, "svc_ride");
   return run(s, "primary", "meal.save", { name: "برسيم", unit: "كيس", minThreshold: 1 }, undefined, NOW, "meal_feed");
 }
-const BASE = base();
+export const BASE = base();
 const policy = (s: State, who: "owner" | "visitor") => bookingPolicy(s.services.find((x) => x.id === "svc_ride")!, 150, who).text;
 const slot = (s: State, who: "owner" | "visitor", date = "2026-12-20", time = "17:00") => ({ serviceId: "svc_ride", date, time, acceptPolicy: true, expectedPrice: 150, expectedPolicy: policy(s, who) });
 const horseBooking = (s = BASE, date?: string) => run(s, "primary", "booking.create", { ...slot(s, "owner", date), horseId: "horse_main" }, undefined, NOW, "book_horse");
@@ -56,14 +56,14 @@ const recorded = (by: string) => run(BASE, by, "service.record", { horseId: "hor
 const occurrence = (billing: string) => ({ ...BASE, horses: BASE.horses.map((h) => h.id !== "horse_main" ? h : { ...h, serviceCharges: [{ id: "occ_1", source: "scheduled", serviceId: "x", name: "خدمة", billing, unitPrice: 50,
   amount: billing === "per_use" ? 50 : 0, quantity: 1, date: TODAY, scheduledFor: TODAY, version: 1, pending: false }] }) }) as State;
 
-type Line = { p: string; what: string; allow: Who[]; state?: State | ((who: Who) => State); op?: [string, (who: Who, s: State) => Record<string, any>, string?, string?];
+export type Line = { p: string; what: string; allow: Who[]; state?: State | ((who: Who) => State); op?: [string, (who: Who, s: State) => Record<string, any>, string?, string?];
   call?: (server: Awaited<ReturnType<typeof permissionServer>>, who: Who) => Promise<unknown>; prepare?: (server: Awaited<ReturnType<typeof permissionServer>>) => Promise<unknown> | void };
 const op = (action: string, data: ((who: Who, s: State) => Record<string, any>) | Record<string, any> = {}, id?: string, at?: string): Line["op"] => [action, typeof data === "function" ? data as any : () => data, id, at];
 const POWER = { id: "exp_rec", name: "كهرباء", cost: 800, frequency: "monthly", startMonth: "2026-11", expenseKind: "operating", expenseCategory: "other", chargedTo: "stable", allocationScope: "all_active", horseIds: [], allocations: {} };
 /** نوفمبر مفتوح للتعديل وفيه كهرباء 800. */
 const reopenedPower = (): State => ({ ...BASE, expenses: [...BASE.expenses, POWER], financialPeriods: [...BASE.financialPeriods.filter((p) => p.id !== "2026-11"),
   { id: "2026-11", closed: false, reopened: true, reopenedAt: NOW, basis: { horses: BASE.horses, mealTypes: BASE.mealTypes, income: [], expensePayments: [], expenses: [POWER] } }] });
-const LINES: Line[] = [
+export const LINES: Line[] = [
   { p: "P-002", what: "يضيف خيل", allow: TEAM, op: op("horse.save", horse({ name: "جديد" })) },
   { p: "P-003", what: "يعدّل بيانات الخيل", allow: TEAM, op: op("horse.save", horse({ notes: "ملاحظة" }), "horse_main") },
   { p: "P-086", what: "يضع صورة خيله", allow: OWNER_SIDE, op: op("horse.photo", { photoURL: "data:image/jpeg;base64,AAAA" }, "horse_main") },

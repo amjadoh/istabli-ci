@@ -103,9 +103,10 @@ export function playSessions(seed: number, { days = 110, tail = 14 } = {}): Outc
     [2, () => { const h = r.pick(horses.filter((x) => x.price && !gone(x))); if (h) run("horse.services.save", { services: [] }, h.id, () => { h.price = 0; setPrice(h, null); }, () => true); }],
     // تسجيل يدوي لخيل لا جدول عليه: بحده، ولو أُوقفت الخدمة. ويغطي موعد يومه إن رُبط الجدول بعده.
     [5, () => { const h = r.pick(horses.filter((x) => !x.price && !gone(x))); if (!h) return; const free = room(h, mo(day)), d = r.pick([day, day, day, past(h.stays.at(-1)!.from)]), q = free > 0 && free < 4 && r.chance(0.5) ? free : r.pick([1, 1, 2]), price = priceOn(h, d) / 100;
+      // والشهر المرسل غير الذي يُحتسب فيه (شهره أُعيد فتحه والمعروض شهر اليوم): يُرفض (D-148، حكم 8؛ البذرة 123042).
       // D-112: شهره مقفل، أو بعده شهر مقفل: مبلغه في شهر تسجيله، وعدده في شهر الموعد. ويُقبل لمن عُرض عليه شهر الاحتساب. البذرة 2 كما كانت.
       const told = seed !== 2 && r2.chance(0.7), late = () => !openFrom(mo(d), closed);
-      run("service.record", { horseId: h.id, serviceId: service, quantity: q, date: d, expectedUnitPrice: price, ...(told ? { countedMonth: mo(day) } : {}) }, undefined, (id) => { reached.manual++; if (late()) reached.forgotten++; h.manual.push({ id, day: d, month: late() ? mo(day) : mo(d), q, c: cents(price), live: true }); }, () => (told || !late()) && q <= room(h, mo(d)));
+      run("service.record", { horseId: h.id, serviceId: service, quantity: q, date: d, expectedUnitPrice: price, ...(told ? { countedMonth: mo(day) } : {}) }, undefined, (id) => { reached.manual++; if (late()) reached.forgotten++; h.manual.push({ id, day: d, month: late() ? mo(day) : mo(d), q, c: cents(price), live: true }); }, () => (told ? late() || mo(d) === mo(day) : !late()) && q <= room(h, mo(d)));
       if (r.chance(0.8) && h.manual.at(-1)?.day === day) save(h); }],
     [4, () => { const h = r.pick(horses.filter((x) => x.manual.some((y) => y.live))); if (!h) return; const over = h.sessions.filter((x) => x.cover?.live).map((x) => x.cover!), m = r.pick(over.length && r.chance(0.7) ? over : h.manual.filter((x) => x.live));
       // موعد أكّده الفريق فوق ما غطّاه اليدوي: إلغاء اليدوي يعيد مبلغه كاملًا.

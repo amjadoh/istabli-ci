@@ -54,8 +54,9 @@ service cloud.firestore {
     }
 
     // إسطبلي (M2): عضوية يقرؤها الموظف: مالك خيل أو زائر فقط (لا مالك الإسطبل ونائبه ولا الموظفون ولا وكلاء الملاك).
+    // إسطبلي (D-130، P-057): وكلها لموظف فُتحت له «إدارة الأعضاء والموظفين».
     function employeeSeesMember(sid) {
-      return isSignedIn(sid) && getUserRole(sid) == 'employee' && resource.data.role in ['owner', 'visitor'];
+      return isSignedIn(sid) && getUserRole(sid) == 'employee' && (resource.data.role in ['owner', 'visitor'] || memberSwitch(sid, 'membersManage', false));
     }
 
     function isOwner(sid) {
@@ -84,6 +85,29 @@ service cloud.firestore {
 
     function isValidId(id) {
       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // إسطبلي (D-130، T-129): المفاتيح، مطابقة لـswitchOn في functions/src/switches.ts. المحفوظ { فئة: { مفتاح: true/false } } فرقًا عن الافتراضي، والوثيقة الغائبة = الافتراضي.
+    function savedSwitch(path, group, key, fallback) {
+      return exists(path) ? savedValue(savedRow(get(path).data.get('values', {}), group), key, fallback) : fallback;
+    }
+    // فئة أو قيمة تالفة = الافتراضي، كما في الخادم.
+    function savedRow(values, group) {
+      return values is map && values.get(group, {}) is map ? values.get(group, {}) : {};
+    }
+    function savedValue(row, key, fallback) {
+      return row.get(key, fallback) is bool ? row.get(key, fallback) : fallback;
+    }
+    function stableSwitch(sid, group, key, fallback) {
+      return savedSwitch(/databases/$(database)/documents/stables/$(sid)/switches/main, group, key, fallback);
+    }
+    // العام (مالك الإسطبل) ∩ الإسطبل ∩ مالك الخيل لوكيله. fallback = افتراضي فئة القارئ. لا تُستعمل للزائر.
+    function memberSwitch(sid, key, fallback) {
+      let member = get(memberPath(sid)).data;
+      let group = member.role == 'admin' ? 'deputy' : member.role;
+      return savedSwitch(/databases/$(database)/documents/platformPublic/switches, 'primary', key, true)
+        && ((member.role == 'admin' && member.get('primary', false) == true) || stableSwitch(sid, group, key, fallback))
+        && (group != 'viewer' || stableSwitch(sid, 'owner', key, true));
     }
 
     function incoming() {
@@ -160,16 +184,18 @@ service cloud.firestore {
         function memberAlert(kind) { return kind in ['app_update', 'management_message', 'feedback_resolved', 'request_update']; }
         function staffAlert(kind) { return memberAlert(kind) || kind in ['stock_low', 'stock_empty', 'collection_due', 'staff_request']; }
         function managerOnlyAlert(kind) { return kind in ['app_feedback', 'month_reclose', 'page_approved', 'page_rejected', 'page_hidden', 'stable_suspended', 'invite_used', 'employee_invite', 'employee_waiver']; }
-        allow get: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && !managerOnlyAlert(resource.data.get('kind', ''))) || memberAlert(resource.data.kind));
+        // إسطبلي (D-143، P-070): وتنبيه البلاغ للموظف ما دام صندوق البلاغات مفتوحًا له.
+        function inboxAlert(kind) { return kind == 'app_feedback' && getUserRole(sid) == 'employee' && isSignedIn(sid) && memberSwitch(sid, 'messages', false); }
+        allow get: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || inboxAlert(resource.data.get('kind', '')) || (isEmployee(sid) && !managerOnlyAlert(resource.data.get('kind', ''))) || memberAlert(resource.data.kind));
         // استعلام الموظف يحدد الأنواع المسموحة، فلا يقرأ تنبيه إدارة قديم بعد تغيّر عضويته.
-        allow list: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && staffAlert(resource.data.kind)) || memberAlert(resource.data.kind));
-        allow update: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && !managerOnlyAlert(existing().get('kind', ''))) || memberAlert(existing().kind)) && incoming().diff(existing()).affectedKeys().hasOnly(['read']) && incoming().read is bool;
+        allow list: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || (isEmployee(sid) && staffAlert(resource.data.kind)) || inboxAlert(resource.data.kind) || memberAlert(resource.data.kind));
+        allow update: if isSignedIn(sid) && request.auth.uid == userId && (isAdmin(sid) || inboxAlert(existing().get('kind', '')) || (isEmployee(sid) && !managerOnlyAlert(existing().get('kind', ''))) || memberAlert(existing().kind)) && incoming().diff(existing()).affectedKeys().hasOnly(['read']) && incoming().read is bool;
         allow create, delete: if false;
       }
       // إسطبلي (المرحلة ٣): صور الإسطبل وثائق يكتبها الخادم بعد فحصها. الشعار لأعضاء الإسطبل،
       // وصورة الغلاف (مسودة الصفحة العامة) لمديره. حالة الصفحة العامة عبر وظيفة الخادم stablePage فقط.
       match /files/{fileId} {
-        allow get: if (fileId == 'logo' && isSignedIn(sid)) || (fileId == 'cover' && isAdmin(sid));
+        allow get: if (fileId == 'logo' && isSignedIn(sid)) || (fileId == 'cover' && (isAdmin(sid) || (isEmployee(sid) && memberSwitch(sid, 'publicPage', false))));
         allow list, write: if false;
       }
       match /page/{docId} { allow read, write: if false; }
@@ -232,19 +258,19 @@ service cloud.firestore {
       match /expenses/{expenseId} {
         // إسطبلي (أمر ٥ ديسمبر: تكلفة التغذية والمستلزمات لمالك الإسطبل ونائبه والموظفين): المصروفات ومنها فواتير شراء المخزون
         // (التكلفة والكمية وسعر الوحدة) لا يقرؤها مالك الخيل ولا وكيله. ما يُحمَّل على المالك يصله في كشفه من الدخل والخادم.
-        allow read: if isAdmin(sid);
+        allow read: if isAdmin(sid) && memberSwitch(sid, 'financeReports', true);
         allow write: if false;
       }
       match /expensePayments/{paymentId} {
-        allow read: if isAdmin(sid);
+        allow read: if isAdmin(sid) && memberSwitch(sid, 'financeReports', true);
         allow write: if false;
       }
       match /financialPeriods/{periodId} {
-        allow read: if isAdmin(sid);
+        allow read: if isAdmin(sid) && memberSwitch(sid, 'financeReports', true);
         allow write: if false;
       }
       match /financialReports/{reportId} {
-        allow read: if isAdmin(sid);
+        allow read: if isAdmin(sid) && memberSwitch(sid, 'financeReports', true);
         allow write: if false;
       }
       // 4. Settings Collection (Stable Identity)
@@ -259,23 +285,29 @@ service cloud.firestore {
         allow read: if isSignedIn(sid) && !isVisitor(sid);
         allow write: if false;
       }
+      // إسطبلي (D-130): مفاتيح الإسطبل. يقرؤها أعضاؤه غير الزائر (الزائر بالعام وحده)، وتكتبها memberSwitches وحدها.
+      match /switches/{docId} {
+        allow get: if isSignedIn(sid) && !isVisitor(sid);
+        allow list, write: if false;
+      }
 
       // 9. Activities Collection
       match /activities/{activityId} {
-        allow list: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
-        allow get: if isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        // إسطبلي (D-143): كشف الخيل المنقول محفوظ هنا، وهو «كشفه وما عليه» (P-033): يُقرأ ولو أُوقف السجل.
+        allow list: if (isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid))) && (memberSwitch(sid, 'activityLog', true) || resource.data.action == 'horse.transfer.account');
+        allow get: if (isEmployee(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid))) && (memberSwitch(sid, 'activityLog', true) || resource.data.action == 'horse.transfer.account');
         // إسطبلي: سجل النشاط هو أيضاً إيصال منع التكرار للأوامر، ويكتبه الخادم وحده.
         allow create: if false;
       }
 
       // 10. Incomes Collection
       match /incomes/{incomeId} {
-        allow read: if isAdmin(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        allow read: if (isAdmin(sid) && memberSwitch(sid, 'financeReports', true)) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
         allow write: if false;
       }
 
       match /income/{incomeId} {
-        allow read: if isAdmin(sid) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
+        allow read: if (isAdmin(sid) && memberSwitch(sid, 'financeReports', true)) || ((isOwner(sid) || isViewer(sid)) && resource.data.ownerId == ownerRecordId(sid));
         allow write: if false;
       }
       // Services and bookings are written only by the server, inside one transaction.
@@ -310,7 +342,9 @@ service cloud.firestore {
       // بلاغات التطبيق: يقرأ المدير بلاغاته، والمدير الأساسي لهذا الإسطبل (عضويته تحمل primary) كل بلاغات إسطبله.
       // الكتابة والمرفقات عبر وظيفة الخادم appFeedback فقط.
       match /appFeedback/{feedbackId} {
-        allow read: if isAdmin(sid);
+        // إسطبلي (D-130، P-070): بمفتاح «إرسال الإشعارات والرد على البلاغات»، ويقرؤها الموظف إن فُتح له.
+        allow read: if isAdmin(sid) && memberSwitch(sid, 'messages', true);
+        allow read: if getUserRole(sid) == 'employee' && isEmployee(sid) && memberSwitch(sid, 'messages', false);
         allow write: if false;
         match /{nested=**} { allow read, write: if false; }
       }

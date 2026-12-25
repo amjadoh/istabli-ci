@@ -246,8 +246,8 @@ test("P-038 وP-039: كشف الموظف ومجموع دفعاته يطابقا�
   assert.deepEqual(Object.keys(employeeLedger(s)).sort(), ["expensePayments", "expenses", "income"]);
   const rules = readFileSync("firestore.rules", "utf8");
   for (const name of ["expenses/{expenseId}", "expensePayments/{paymentId}", "financialPeriods/{periodId}", "financialReports/{reportId}"])
-    assert.match(rules.slice(rules.indexOf("match /" + name)).split("allow write")[0], /allow read: if isAdmin\(sid\);/, name);
-  assert.match(rules.slice(rules.indexOf("match /incomes/")).split("allow write")[0], /if isAdmin\(sid\) \|\| \(\(isOwner/);
+    assert.match(rules.slice(rules.indexOf("match /" + name)).split("allow write")[0], /allow read: if isAdmin\(sid\) && memberSwitch\(sid, 'financeReports', true\);/, name);
+  assert.match(rules.slice(rules.indexOf("match /incomes/")).split("allow write")[0], /if \(isAdmin\(sid\) && memberSwitch\(sid, 'financeReports', true\)\) \|\| \(\(isOwner/);
 });
 
 /* ---------- P-058: الدعوات ---------- */
