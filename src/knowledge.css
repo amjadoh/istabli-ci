@@ -1,0 +1,18 @@
+/* إسطبلي: صفحة «معرفة الخيل» العامة (src/knowledge.tsx). صفحة جديدة لكل المقاسات: عمود واحد على الجوال،
+   والترتيب العريض (فهرس جانبي) في src/wide.css. كل القواعد خاصة بأصناف kn-، فلا تمس شاشة أخرى.
+   الألوان من متغيرات الهوية، والمقالات بطاقات بنمط بطاقات التطبيق نفسه (صنف card). */
+.kn-page { text-align: start; }
+.kn-lead { margin: 6px 0 16px; font-size: 14px; line-height: 2; }
+.kn-index { margin: 0 0 6px; }
+.kn-index h2 { margin: 0 0 8px; font-size: 15px; }
+.kn-index ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: kn; }
+.kn-index a { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.kn-index a b { font-size: 14px; font-weight: 800; line-height: 1.7; }
+.kn-index a small { font-size: 12px; line-height: 1.8; }
+.kn-index a:focus-visible { outline: 2px solid var(--brand-edge); outline-offset: 2px; }
+.kn-article { scroll-margin-top: 12px; }
+.kn-article h2 { margin: 0 0 10px; font-size: 19px; line-height: 1.7; }
+.kn-article p { margin: 0 0 10px; font-size: 14.5px; line-height: 2.05; overflow-wrap: anywhere; }
+.kn-article .kn-note { margin-top: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 13px; line-height: 1.9; }
+.kn-up { display: inline-flex; align-items: center; }
+#kn-top { scroll-margin-top: 12px; }

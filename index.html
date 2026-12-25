@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <!-- إسطبلي (الجولة ٣٠): «عرض نسخة الحاسب» في متصفح الجوال يُطبَّق هنا قبل أول رسم إن اختاره الزائر في هذا التبويب، بالشروط نفسها في
+         desktopViewRequest (src/wide-web.ts؛ يقارنهما tests/round30-web.test.ts): لا في غلاف أندرويد (WebView) ولا مع ‎?view=app‎ أو ‎?view=site‎. -->
+    <script>{ let stored = null; try { stored = sessionStorage.getItem("stables.view"); } catch {} const asked = new URLSearchParams(location.search).get("view"); if (stored === "desktop" && asked !== "app" && asked !== "site" && !/; wv\)/i.test(navigator.userAgent)) { document.querySelector('meta[name="viewport"]').setAttribute("content", "width=1280,viewport-fit=cover"); document.documentElement.classList.add("desktop-view"); } }</script>
+    <meta name="theme-color" content="__OPENING_light_paper__" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- معاينة الرابط العامة لإسطبلي. صفحة إسطبل منشور (/s/…) تأخذ وسوم ذلك الإسطبل من وظيفة الخادم stablePreview. -->
+    <meta name="description" content="إسطبلي: إدارة الإسطبل والخيل، ودليل الإسطبلات وصفحة عامة لكل إسطبل." />
+    <!-- إسطبلي (الجولة ٢٨): اسم الموقع في المعاينة بالاسمين المعتمدين، وهو نفسه في عنوان معاينة كل إسطبل منشور (functions/src/preview-text.ts). -->
+    <meta property="og:site_name" content="إسطبلي · Stably" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="إسطبلي | إدارة الإسطبل" />
+    <meta property="og:description" content="إسطبلي: إدارة الإسطبل والخيل، ودليل الإسطبلات وصفحة عامة لكل إسطبل." />
+    <meta property="og:image" content="/brand/stably-og.jpg" />
+    <meta name="twitter:card" content="summary" />
+    <!-- إسطبلي (الجولة ٣٠): أيقونة التبويب من العلامة وحدها (الحصان داخل الحذوة بلا كتابة) بمقاساتها الصغيرة؛ يولّدها scripts/make-identity-assets.py. -->
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/icons/favicon-16.png" sizes="16x16" type="image/png" />
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="icon" href="/icons/favicon-48.png" sizes="48x48" type="image/png" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" as="image" href="/brand/logo-light.webp" media="(prefers-color-scheme: light)" />
+    <link rel="preload" as="image" href="/brand/logo-dark.webp" media="(prefers-color-scheme: dark)" />
+    <!-- إسطبلي (الجولة ٢٨): المظهر «حسب الجوال» افتراضيًا، و«فاتح» أو «داكن» إن اختاره المستخدم (src/theme-preference.ts). -->
+    <script>{ let saved; try { saved = localStorage.getItem("stables.theme"); } catch {} let dark = false; try { dark = matchMedia("(prefers-color-scheme: dark)").matches; } catch {} const theme = saved === "light" || saved === "dark" ? saved : dark ? "dark" : "light"; document.documentElement.dataset.theme = theme; document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "__OPENING_dark_paper__" : "__OPENING_light_paper__"; }</script>
+    <style>
+      :root{--opening-paper:__OPENING_light_paper__;--opening-ink:__OPENING_light_ink__;--opening-line:__OPENING_light_line__}
+      :root[data-theme="dark"]{--opening-paper:__OPENING_dark_paper__;--opening-ink:__OPENING_dark_ink__;--opening-line:__OPENING_dark_line__}
+      html,body{margin:0;background:var(--opening-paper)}
+      #initial-opening{min-height:100dvh;display:grid;place-items:center;background:var(--opening-paper);color:var(--opening-ink);font-family:Tahoma,sans-serif}
+      #initial-opening section{display:flex;flex-direction:column;align-items:center;padding:24px;text-align:center}
+      #initial-opening img{box-sizing:border-box;width:150px;height:150px;object-fit:contain;margin-bottom:28px}
+      #initial-opening .visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+      #initial-opening h1{font-size:24px;line-height:1.65;margin:22px 0 0}
+      #initial-opening .initial-name{font:400 10px/1.5 Arial,sans-serif;letter-spacing:3.2px;text-transform:uppercase;color:inherit;margin:2px 0 32px}
+      #initial-opening .initial-track{width:188px;height:5px;border-radius:8px;background:var(--opening-line);overflow:hidden}
+      #initial-opening .initial-track span{display:block;width:10%;height:100%;background:var(--opening-ink);border-radius:8px}
+      #initial-opening .initial-caption{font-size:12px;line-height:1.8;color:inherit;margin:14px 0 0}
+    </style>
+    <title>إسطبلي | إدارة الإسطبل</title>
+  </head>
+  <body>
+    <div id="root"><main id="initial-opening" aria-label="فتح إسطبلي"><section>
+      <img src="/brand/logo-light.webp" alt="شعار إسطبلي" width="132" height="132" />
+      <!-- إسطبلي (الجولة ٢٨): الشعار فيه الاسمان، فالعنوان والاسم الإنجليزي لقارئ الشاشة فقط. -->
+      <h1 class="visually-hidden">إسطبلي</h1><p class="initial-name visually-hidden" lang="en" dir="ltr">__BRAND_LATIN__</p>
+      <div class="initial-track" role="progressbar" aria-label="تقدم فتح إسطبلي" aria-valuemin="0" aria-valuemax="100" aria-valuenow="10"><span></span></div>
+      <p class="initial-caption">جارٍ فتح إسطبلي…</p>
+    </section></main></div>
+    <script>
+      {
+        let saved;
+        try { saved = localStorage.getItem("stables.language"); } catch {}
+        const lang = saved === "ar" || saved === "en" ? saved : /^ar(?:-|$)/i.test(navigator.language) ? "ar" : "en";
+        document.documentElement.lang = lang;
+        document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+        // إسطبلي (الجولة ٢٨): شعار الفتح بلون المظهر المرسوم، وبيان التطبيق بالاسم الإنجليزي «Stably» لمن واجهته إنجليزية.
+        if (document.documentElement.dataset.theme === "dark") document.querySelector("#initial-opening img").src = "/brand/logo-dark.webp";
+        if (lang === "en") {
+          document.querySelector('link[rel="manifest"]').href = "/manifest.en.webmanifest";
+          const opening = document.getElementById("initial-opening");
+          const copy = __ENGLISH_OPENING__;
+          document.title = copy.title;
+          opening.setAttribute("aria-label",copy.opening);
+          opening.querySelector("img").alt = copy.seal;
+          opening.querySelector("h1").textContent = copy.brand;
+          opening.querySelector(".initial-name").hidden = true;
+          opening.querySelector(".initial-track").setAttribute("aria-label",copy.progress);
+          opening.querySelector(".initial-caption").textContent = copy.caption;
+        }
+      }
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

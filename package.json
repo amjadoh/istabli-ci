@@ -1,0 +1,55 @@
+{
+  "name": "stables-platform",
+  "version": "0.5.4",
+  "nativeVersionCode": 13,
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "functions"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "build:functions": "npm run build -w functions",
+    "test": "node scripts/test-all.mjs",
+    "demo:start": "node scripts/demo.mjs start",
+    "demo:reset": "node scripts/demo.mjs reset"
+  },
+  "dependencies": {
+    "@capacitor-firebase/authentication": "^8.6.0",
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/push-notifications": "8.1.2",
+    "@capacitor/share": "^8.0.3",
+    "@fontsource/noto-sans-arabic": "^5.2.0",
+    "exceljs": "^4.4.0",
+    "fflate": "^0.8.3",
+    "firebase": "^12.13.0",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^0.546.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2",
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.4",
+    "fast-check": "^5.0.1",
+    "firebase-tools": "^15.36.0",
+    "harfbuzzjs": "^1.6.4",
+    "playwright": "1.56.1",
+    "tsx": "^4.21.0",
+    "typescript": "~5.8.2",
+    "vite": "^6.2.3"
+  }
+}

@@ -1,0 +1,18 @@
+/* إسطبلي: شريط «بيئة تجربة» (istabli-qa بس). لسان صغير في منتصف أعلى الشاشة فوق كل شي، شفاف للمس،
+   وتحت شريط حالة الجوال. صغير عمداً عشان ما يغطي عناصر الرأس (الشعار يمين والقائمة يسار). */
+.qa-env-banner {
+  position: fixed;
+  top: var(--inset-top);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  pointer-events: none;
+  padding: 0 12px;
+  border-radius: 0 0 8px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(190, 30, 45, 0.9);
+}
