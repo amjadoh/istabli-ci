@@ -24,3 +24,9 @@ export function dayText(value: unknown): string {
   const day = businessDay(value);
   return day ? day.slice(8, 10) + "/" + day.slice(5, 7) + "/" + day.slice(0, 4) : String(value ?? "");
 }
+/** آخر يوم في شهر «YYYY-MM» (أو في شهر يوم)، وعدد أيامه. دالة واحدة بدل تسع نسخ (T-132 ب). */
+export function lastDayOf(month: string) {
+  const [y, m] = month.slice(0, 7).split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+export const daysIn = (month: string) => Number(lastDayOf(month).slice(8));

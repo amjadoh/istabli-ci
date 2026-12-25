@@ -3,7 +3,7 @@
  * the same Firestore transaction, so a booking, its place in the slot and any
  * charge it creates are saved together or not at all.
  */
-import { ensure, date, money, staff, statementHorizon, serviceCorrectionChangesAmount, type Actor, type Collection, type Command, type Row, type State } from "./domain";
+import { ensure, date, money, OPEN_REQUEST, staff, statementHorizon, serviceCorrectionChangesAmount, type Actor, type Collection, type Command, type Row, type State } from "./domain";
 import {missedSession,readSchedule,agreedSchedule,coveredQuantity,missingSchedule,subscribeSchedule} from "./service-schedule";
 import { assertOpenFrom, assertOpenPeriod, settledMonth } from "./periods";
 import { LAYER_LIMITS, riyadhDay, safeName } from "./layer-text";
@@ -316,6 +316,16 @@ function voidBookingLine(s: State, b: Row, kind: "session" | "no_show", reason: 
   acc.updatedAt = now;
 }
 
+/** الخدمة واليوم والوقت يقبلون حجزًا؟ شرط الإنشاء وتغيير الموعد معًا (T-132 ب). يعيد اليوم. */
+function ensureSlot(svc: Row, d: Record<string, any>, today: string, now: string) {
+  ensure(svc.kind === "booking" && svc.active !== false, "الخدمة غير متاحة للحجز");
+  const day = date(d.date);
+  ensure(day >= today && day <= addDays(today, BOOKING_WINDOW_DAYS - 1), `اختر يومًا خلال ${BOOKING_WINDOW_DAYS} يومًا`);
+  ensure(svc.days.includes(weekday(day)), "لا يوجد عمل في هذا اليوم");
+  ensure(generateSlots(svc as any).includes(d.time), "الموعد غير متاح");
+  ensure(slotStart(day, d.time) > Date.parse(now), "انتهى وقت هذا الموعد");
+  return day;
+}
 /** Returns the owner (or visitor) the activity belongs to. */
 export function applyServiceCommand(s: State, a: Actor, c: Command, now: string, today: string): string | undefined {
   const d = c.data ?? {};
@@ -332,7 +342,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       ensure(JSON.stringify(readSchedule(d.expectedSchedule))===JSON.stringify(readSchedule(svc.schedule)),"تغيّر جدول الخدمة. راجع المواعيد وأعد الطلب");
       ensure(price===Number(svc.price),"تغيّر سعر الخدمة. راجع السعر وأرسل الطلب مرة أخرى");
       ensure(!(h.services || []).some((e:Row)=>e.serviceId===svc.id && subscribedPrice(e,today.slice(0,7))!==null),"الخدمة مفعّلة لهذا الخيل");
-      const open=s.registrationRequests.filter(r=>r.ownerId===h.ownerId && ["pending","reviewing","awaiting_owner_approval"].includes(r.status));
+      const open=s.registrationRequests.filter(r=>r.ownerId===h.ownerId && OPEN_REQUEST.includes(r.status));
       ensure(open.length<LAYER_LIMITS.openRequestsPerOwner,"اكتمل عدد الطلبات المفتوحة");
       ensure(!open.some(r=>r.horseId===h.id && r.serviceId===svc.id),"يوجد طلب مفتوح لهذه الخدمة");
       s.registrationRequests.push({id:c.requestId,requestType:"service_add",horseId:h.id,horseName:h.name,ownerId:h.ownerId,ownerName:h.ownerName || a.displayName,
@@ -627,12 +637,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
     }
     case "booking.create": {
       const svc = find(s, "services", d.serviceId);
-      ensure(svc.kind === "booking" && svc.active !== false, "الخدمة غير متاحة للحجز");
-      const day = date(d.date);
-      ensure(day >= today && day <= addDays(today, BOOKING_WINDOW_DAYS - 1), `اختر يومًا خلال ${BOOKING_WINDOW_DAYS} يومًا`);
-      ensure(svc.days.includes(weekday(day)), "لا يوجد عمل في هذا اليوم");
-      ensure(generateSlots(svc as any).includes(d.time), "الموعد غير متاح");
-      ensure(slotStart(day, d.time) > Date.parse(now), "انتهى وقت هذا الموعد");
+      const day = ensureSlot(svc, d, today, now);
       ensure(d.acceptPolicy === true, "اطّلع على سياسة الحجز ووافق عليها");
       let who: "owner" | "visitor", booker: Record<string, any>;
       if (a.role === "visitor" || (staff(a) && d.who === "visitor")) {
@@ -768,12 +773,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       if (!staff(a) && b.status === "confirmed")
         ensure(!isLateCancellation(b, now), "انتهت مهلة التعديل المجاني؛ تواصل مع الإسطبل لتغيير الموعد");
       const svc = find(s, "services", b.serviceId);
-      ensure(svc.kind === "booking" && svc.active !== false, "الخدمة غير متاحة للحجز");
-      const day = date(d.date);
-      ensure(day >= today && day <= addDays(today, BOOKING_WINDOW_DAYS - 1), `اختر يومًا خلال ${BOOKING_WINDOW_DAYS} يومًا`);
-      ensure(svc.days.includes(weekday(day)), "لا يوجد عمل في هذا اليوم");
-      ensure(generateSlots(svc as any).includes(d.time), "الموعد غير متاح");
-      ensure(slotStart(day, d.time) > Date.parse(now), "انتهى وقت هذا الموعد");
+      const day = ensureSlot(svc, d, today, now);
       ensure(day !== b.date || d.time !== b.time, "اختر موعدًا مختلفًا");
       const mine = (x: Row) => x.id !== b.id && OPEN_BOOKING.includes(x.status) &&
         (b.who === "owner" ? x.horseId === b.horseId : x.visitorId === b.visitorId);

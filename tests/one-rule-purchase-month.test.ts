@@ -7,7 +7,7 @@ import { applyCommand, emptyState, type Actor, type State } from "../functions/s
 import { purchasePeriod } from "../functions/src/dates";
 import { consumeScheduledFeeding, returnedByExit } from "../functions/src/feeding-stock";
 import { expensePaid, financialSummary } from "../functions/src/finance";
-import { monthlyOverview } from "../functions/src/monthly-overview";
+import { unpaidExpenses } from "../functions/src/unpaid-expenses";
 import { stockQuantityAt } from "../functions/src/stock-values";
 import { ar } from "../src/i18n/ar";
 import { en } from "../src/i18n/en";
@@ -36,7 +36,7 @@ test("البند 5: سجل قديم فترته يناير وتاريخه ديس�
   const s = buy(barley(), 10, 100, "2026-12-24"), bill = s.inventoryTransactions[0].id;
   s.expenses[0].costPeriod = s.expensePayments[0].period = s.inventoryTransactions[0].costPeriod = JAN;
   assert.deepEqual([stock(s, DEC), stock(s, JAN)], [[0, 100, 100, 100, 100], [100, 0, 0, 0, 100]]);
-  assert.deepEqual([expensePaid(s, s.expenses[0].id, DEC), monthlyOverview(s, DEC, "2026-12-24").unpaid, F(s, DEC).unpaidExpenseCount], [100, 0, 0]);
+  assert.deepEqual([expensePaid(s, s.expenses[0].id, DEC), unpaidExpenses(s, DEC).length, F(s, DEC).unpaidExpenseCount], [100, 0, 0]);
   // تصحيح سُجّل بالقاعدة السابقة حفظ شهر التسوية يناير بلا إقفال: قيمته مع الشراء نفسه.
   const old = run(s, "stock.purchase.correct", { amount: 12, total: 120, reason: "فاتورة", expectedCorrectionId: bill }, "2026-12-24", bill);
   old.inventoryTransactions.at(-1)!.settlementPeriod = JAN;

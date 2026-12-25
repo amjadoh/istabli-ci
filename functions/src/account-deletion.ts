@@ -6,7 +6,7 @@ import {isPlatformAdmin} from "./layer-text";
 import {businessDay} from "./dates";
 import {unpaidExpenses} from "./unpaid-expenses";
 import {horseAccount, ownerPeriodsOf} from "./accounts";
-import {visitorBalance} from "./services";
+import {OPEN_BOOKING, visitorBalance} from "./services";
 import { emptyState,OPEN_REQUEST,collections,type State } from "./domain";
 import { normalizeRecord,storageCollection } from "./records";
 import { packStored, unpackStored } from "./stored-pack";
@@ -82,7 +82,7 @@ export async function requestDeletion(db: Firestore, uid: string, email: string,
         state[group]=snapshot.docs.map(doc=>normalizeRecord(group,doc.id,doc.data()));
       }
       const own=(id:string)=>ownerIds.has(id) || id===uid;
-      if(state.bookings.some(b=>(b.visitorId===uid || own(b.ownerId)) && ["pending","confirmed"].includes(b.status)))
+      if(state.bookings.some(b=>(b.visitorId===uid || own(b.ownerId)) && OPEN_BOOKING.includes(b.status)))
         throw new HttpsError("failed-precondition","لديك حجز لم يُحسم. افتح حجوزاتك لإلغائه أو تواصل مع الإسطبل.");
       if(state.registrationRequests.some(r=>(r.applicantId===uid || own(r.ownerId)) && OPEN_REQUEST.includes(r.status)))
         throw new HttpsError("failed-precondition","لديك طلب لم يُحسم. تواصل مع الإسطبل.");

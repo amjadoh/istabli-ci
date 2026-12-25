@@ -1,7 +1,7 @@
 import { accountingView, accountingStart } from './accounting-boundary';
 import { money, nextMonth } from "./domain";
 import type { State, Row } from "./domain";
-import { businessDay } from "./dates";
+import { businessDay, lastDayOf } from "./dates";
 import { boardingAmount, boardingTerms, billingStartDay, stayDays } from "./boarding";
 import { activeReceipt, receiptDay, receiptStands } from "./receipt-cash";
 import { monthlyServiceLines, recordedCharges, chargeLabel, isPrivateHorse } from "./services";
@@ -35,10 +35,7 @@ export type AccountItem = {
   /** إسطبلي (D-108): وقت إنشاء البند، لترتيب بندين بنفس الموعد (الأقدم إنشاء أول). */
   createdAt?: string;
 };
-export const endOfMonth = (day: string) => {
-  const [y, m] = day.slice(0, 7).split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-};
+export const endOfMonth = lastDayOf;
 const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
 export type PaymentTiming = "start" | "end";
 /** إسطبلي (الجولة ٢٦، ح-10): موعد الاستحقاق لشهر بعينه. تغيير الموعد يُحفظ بشهر سريانه في `timingHistory`،

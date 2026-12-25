@@ -53,7 +53,7 @@ function served(state: State, c: any, instant: string) {
 }
 const reports = (s: State, months: string[], day: string) => Object.fromEntries(months.map((m) => { const f = financialSummary(s, m, day); return [m, numbers({ ...f, movement: monthMovement(s, m, f) })]; }));
 /** ومعها توقع النقد ونظرة الشهر الجاري، وفيهما «أشهر سابقة». */
-const everything = (s: State, months: string[], day: string) => ({ ...reports(s, months, day), "توقع النقد": numbers(operationalFollowUp(s, day).forecast), "نظرة الشهر": numbers(monthlyOverview(s, months.at(-1)!, day)) });
+const everything = (s: State, months: string[], day: string) => ({ ...reports(s, months, day), "توقع النقد": numbers(operationalFollowUp(s, day).forecast), "نظرة الشهر": numbers(monthlyOverview(s, months.at(-1)!)) });
 
 function checkSums(s: State, months: string[], day: string) {
   const f = Object.fromEntries(months.map((m) => [m, financialSummary(s, m, day)])), over = (of: (x: (typeof f)[string], m: string) => number) => sum(months, (m) => cents(of(f[m], m)));

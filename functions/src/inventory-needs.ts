@@ -1,4 +1,5 @@
 import type { Row, State } from "./domain";
+import { lastDayOf } from "./dates";
 import { listedItem } from "./inventory";
 import { addFeedingDays, feedingAtDate, feedingMeasure, feedingOnDate, feedingSkipped, horsePresentOn, stockPrecision } from "./feeding";
 
@@ -7,8 +8,7 @@ import { addFeedingDays, feedingAtDate, feedingMeasure, feedingOnDate, feedingSk
 export function inventoryCycle(day: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day + "T12:00:00Z")) ||
       new Date(day + "T12:00:00Z").toISOString().slice(0, 10) !== day) throw new Error("التاريخ غير صحيح");
-  const date = new Date(day + "T12:00:00Z");
-  const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+  const end = lastDayOf(day);
   const start = day.slice(0, 8) + "01";
   return { today: day, start, end };
 }

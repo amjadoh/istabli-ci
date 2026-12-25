@@ -19,7 +19,7 @@ const actors: Actor[] = [
 const [founder, admin, employee, owner, viewer] = actors;
 // إسطبلي: النائب يشترك مع المدير الأساسي في هذه الأوامر المالية.
 const onlyAdmin = new Set([
-  "finance.setup", "finance.freeze-history", "expense.salary.settle-history",
+  "finance.setup", "expense.salary.settle-history",
   "finance.snapshot", "expense.start", "expense.delete", "expense.payment.void",
   "income.correct", "income.void", "stock.value",
 ]);
@@ -99,7 +99,7 @@ export const actions = [
   "expense.save", "expense.pay", "expense.payment.void", "expense.delete", "expense.start",
   "income.pay", "income.correct", "income.void", "income.collect",
   "service.save", "horse.services.save", "service.record", "service.record.cancel",
-  "finance.rollover", "finance.snapshot", "finance.setup", "finance.freeze-history",
+  "finance.rollover", "finance.snapshot", "finance.setup",
   "expense.salary.settle-history", "settings.save", "profile.save",
 ] as const;
 

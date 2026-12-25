@@ -1,7 +1,7 @@
 import { groupDues, upcomingDues, type DatedDue } from "./upcoming-dues";
-import { date, money, type Row, type State } from "./domain";
+import { date, money, OPEN_REQUEST, type Row, type State } from "./domain";
 import { horseAccount, incurredExpense, ownerViews, type AccountItem } from "./accounts";
-import { visitorBalanceAt } from "./services";
+import { isPrivateHorse, visitorBalanceAt } from "./services";
 import { receiptCash, activeReceipt } from "./receipt-cash";
 import { visitorCash } from "./receipt-cash";
 import { businessDay } from "./dates";
@@ -37,7 +37,6 @@ export type CollectionFollowUp = {
 };
 export type { UnpaidExpense as PayableFollowUp } from "./unpaid-expenses";
 const sum = (values: number[]) => money(values.reduce((total, value) => total + value, 0));
-const privateHorse = (h: Row) => h.status === "private" || h.status === "archived" && h.previousStatus === "private";
 const validAmount = (value: unknown) => (typeof value === "number" || typeof value === "string" && !!value.trim()) &&
   Number.isFinite(Number(value)) && Number(value) >= 0;
 /** تسوية شراء، أو ما بقي من شراء بعد تسوية في شهر مقفل (D-134، الحكم 3)، قد يكون بالسالب وهو صحيح. */
@@ -113,7 +112,7 @@ export function operationalFollowUp(state: State, today: string, role = "admin")
   const receivables = { total: 0, boarding: 0, extras: 0, priorMonthArrears: 0, overdueThisMonth: 0, dueToday: 0, upcoming: 0, incurred: 0 };
   let receivablesComplete = !observations.some(item => ["receipt_cash_incomplete", "receipt_link_missing"].includes(item.code));
   for (const horse of state.horses) {
-    if (privateHorse(horse)) continue;
+    if (isPrivateHorse(horse)) continue;
     if (horsePresentOn(horse, today) && (!businessDay(horse.accountAnchor || horse.dueDate) || !validAmount(horse.boardingFee))) {
       receivablesComplete = false;
       observe({ code: "boarding_terms_missing", entity: "horse", id: horse.id, name: horse.name,
@@ -244,7 +243,7 @@ export function operationalFollowUp(state: State, today: string, role = "admin")
   return {
     today, collections,
     collectionTotals: { dueToday: sum(collections.dueToday.map(row => row.amount)), overdue: sum(collections.overdue.map(row => row.amount)), upcoming: sum(collections.upcoming.map(row => row.amount)) },
-    pendingRequests: requestsToReview(state.registrationRequests, role, ["pending", "reviewing", "awaiting_owner_approval"])
+    pendingRequests: requestsToReview(state.registrationRequests, role, OPEN_REQUEST)
       .map(request => ({ id: request.id, requestType: String(request.requestType || ""), horseName: request.horseName || "خيل", ownerName: request.ownerName || "", status: request.status })),
     observations,
     forecast: {

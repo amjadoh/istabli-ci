@@ -1,3 +1,4 @@
+import { daysIn } from "./dates";
 type Meal = Record<string, any>;
 const westernDigits = (s: string) =>
   s.replace(/[٠-٩۰-۹]/g, (c) =>
@@ -103,8 +104,7 @@ export function validateFeedingSchedule(value: unknown, count: number): FeedingS
 
 export function scheduledFeedingDates(plan: Meal, month: string): string[] {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("الشهر غير صحيح");
-  const [year, number] = month.split("-").map(Number);
-  const length = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  const length = daysIn(month);
   if ((plan.frequency || "daily") === "daily")
     return Array.from({ length }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
   if (plan.frequency === "weekly") {

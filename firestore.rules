@@ -94,61 +94,6 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // --- Validation Helpers ---
-    function isValidUser(data) {
-      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt'])
-        && data.email is string && data.email.size() <= 200
-        && data.displayName is string && data.displayName.size() <= 100
-        && data.role in ['admin', 'employee', 'owner', 'viewer', 'visitor']
-        && (!('phoneNumber' in data) || data.phoneNumber is string)
-        && (data.createdAt == request.time || data.createdAt is timestamp);
-    }
-
-    function isValidHorse(data) {
-      return data.keys().hasAll(['name', 'ownerId', 'status', 'createdAt', 'updatedAt'])
-        && data.name is string && data.name.size() <= 100
-        && data.ownerId is string && data.ownerId.size() <= 128
-        && data.status in ['active', 'training', 'sick', 'sold', 'archived', 'boarding', 'boarding_breeding', 'private']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidMealType(data) {
-      return data.keys().hasAll(['name', 'unit', 'pricePerUnit', 'currentStock', 'minThreshold'])
-        && data.name is string && data.name.size() <= 100
-        && data.unit is string && data.unit.size() <= 20
-        && data.pricePerUnit is number && data.pricePerUnit >= 0
-        && data.currentStock is number
-        && data.minThreshold is number;
-    }
-
-    function isValidExpense(data) {
-      return data.keys().hasAll(['name', 'cost', 'frequency', 'createdAt'])
-        && data.name is string && data.name.size() <= 200
-        && data.cost is number && data.cost >= 0
-        && data.frequency in ['once', 'daily', 'weekly', 'monthly']
-        && data.createdAt is timestamp
-        && (!('horseIds' in data) || (data.horseIds is list && (data.horseIds.size() == 0 || data.horseIds[0] is string)));
-    }
-
-    function isValidIncome(data) {
-      return data.keys().hasAll(['horseId', 'amount', 'dueDate', 'status'])
-        && !data.keys().hasAny(['receiptAuditLocked','cashRecognitionAt','reversalAt','correctsReceiptId','replacedBy','changedAt','changedBy','changedByName','changeReason','correctionRootId'])
-        && data.horseId is string && data.horseId.size() <= 128
-        && data.amount is number && data.amount >= 0
-        && data.status in ['pending', 'collected']
-        && data.dueDate is timestamp;
-    }
-
-    function isValidRegistrationRequest(data) {
-      return data.keys().hasAll(['ownerId', 'horseName', 'status', 'createdAt', 'updatedAt'])
-        && data.ownerId is string && data.ownerId.size() <= 128
-        && data.horseName is string && data.horseName.size() <= 100
-        && data.status in ['pending', 'reviewing', 'awaiting_owner_approval', 'approved', 'rejected']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
     // --- خارج الإسطبلات ---
 
     // فهرس إسطبلات الحساب: يقرؤه صاحبه فقط، ويكتبه الخادم وحده مع كل تغيير في العضوية.

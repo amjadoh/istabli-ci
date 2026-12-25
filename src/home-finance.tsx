@@ -33,7 +33,7 @@ const percent = (n: number) => displayNumber(n) + "%";
 
 /** Month revenue against every cost of the month (salaries, purchases, other). */
 export function MonthResult({ state, month, report=false, onReports, onUnpriced }: { state: State; month: string; report?:boolean; onReports?:()=>void; /** يفتح المخزون على ما صُرف بلا سعر. */ onUnpriced?:()=>void }) {
-  const f = useMemo(() => monthlyOverview(state, month, today()), [state, month]);
+  const f = useMemo(() => monthlyOverview(state, month), [state, month]);
   const recorded = f.consumption;
   const {cost,visitors,net,revenue}=monthMovement(state,month,f);
   const lines: [string, number][] = [

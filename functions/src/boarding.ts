@@ -1,6 +1,6 @@
 import type { Row } from "./domain";
 import { money } from "./domain";
-import { businessDay } from "./dates";
+import { businessDay, daysIn, lastDayOf } from "./dates";
 
 /** إسطبلي (D-106، قرار أمجد ٢١ ديسمبر): يوم الدخول ينحسب ويوم الخروج لا. دخل 5 وطلع 20 = 15 يوم.
  *  آخر يوم إقامة = اليوم اللي قبل الخروج. بدون خروج: آخر الشهر. */
@@ -31,8 +31,7 @@ export function staysUntil(h: Row, exit: string): Row[] {
 }
 
 export function stayDays(h: Row, month: string) {
-  const [y, m] = month.split("-").map(Number),
-    last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const last = lastDayOf(month);
   if (h.stayPeriods?.length) {
     const days = new Set<number>();
     for (const period of h.stayPeriods) {
@@ -75,13 +74,12 @@ export function boardingAmount(
       : undefined;
   const terms = boardingTerms(h, month),
     rate = fee ?? frozen?.baseFee ?? frozen?.amount ?? terms.fee;
-  const days = stayDays(h, month),
-    [y, m] = month.split("-").map(Number);
+  const days = stayDays(h, month);
   return money(
     !days
       ? 0
       : (policy || frozen?.billingPolicy || terms.policy) === "per_day"
-        ? (rate * days) / new Date(Date.UTC(y, m, 0)).getUTCDate()
+        ? (rate * days) / daysIn(month)
         : rate,
   );
 }

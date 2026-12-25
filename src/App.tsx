@@ -1400,7 +1400,7 @@ function AppScreens() {
             billedOwner: e.billedOwner || "current",
             expenseCategory:e.expenseCategory || "other",
             allocationScope: expenseIsShared(e) ? "all_active" : "selected",
-            expenseKind: isFeedPurchase(s, e) ? "feed_purchase" : (e.chargedTo === "owner" || (!e.chargedTo && Object.keys(e.allocations || {}).length)) ? "owner_charge" : e.expenseCategory==="salary" ? "salary" : "operating",
+            expenseKind: isFeedPurchase(s, e) ? "feed_purchase" : ownerBilledExpense(e) ? "owner_charge" : e.expenseCategory==="salary" ? "salary" : "operating",
             mealTypeId: expenseFeedMeal(e, s.mealTypes)?.id || "",
             incurredAt: e.incurredAt || businessDay(e.createdAt) || today(),
             chargedTo:

@@ -6,7 +6,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { applyCommand, emptyState, type Actor, type State } from "../functions/src/domain";
 import { operationalFollowUp } from "../functions/src/follow-up";
-import { monthlyOverview } from "../functions/src/monthly-overview";
+import { unpaidExpenses } from "../functions/src/unpaid-expenses";
 
 mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00Z") });
 const NOV = "2026-11", DEC = "2026-12", TODAY = "2026-12-10";
@@ -27,7 +27,7 @@ test("البند 6: توقع النقد ونوفمبر مقفل أو مفتوح 
   assert.deepEqual([forecast(s), forecast(reopen(s))], [expected, expected]);
 });
 test("البند 6: مصروف متكرر حُذف بعد إقفال نوفمبر يبقى غير مسدد عن نوفمبر، مقفلًا أو مفتوحًا", () => {
-  const s = run(closed(), "expense.delete", {}, "2026-12-03", closedExpense()), prior = (x: State) => [forecast(x).prior, forecast(x).total, monthlyOverview(x, DEC, TODAY).oldUnpaid, monthlyOverview(x, DEC, TODAY).currentUnpaid];
+  const s = run(closed(), "expense.delete", {}, "2026-12-03", closedExpense()), prior = (x: State) => [forecast(x).prior, forecast(x).total, ...[true, false].map((old) => unpaidExpenses(x, DEC).filter((r) => r.historical === old).reduce((n, r) => n + r.remaining, 0))];
   assert.deepEqual([prior(s), prior(reopen(s))], [[800, 800, 800, 0], [800, 800, 800, 0]]);
 });
 const closedExpense = () => "osm_" + String(seq - 1).padStart(5, "0");

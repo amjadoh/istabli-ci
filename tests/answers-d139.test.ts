@@ -7,7 +7,6 @@ import { bookingPolicy, visitorBalance } from "../functions/src/services";
 import { attendanceUndoProblem, ATTENDANCE_PAID } from "../functions/src/service-commands";
 import { bookingEvent, bookingTransition } from "../functions/src/push-events";
 import { accountingStartProblem } from "../functions/src/accounting-start-shift";
-import { monthlyOverview } from "../functions/src/monthly-overview";
 import { unpaidExpenses } from "../functions/src/unpaid-expenses";
 import { operationalFollowUp } from "../functions/src/follow-up";
 import { ownerMonthDue, ownerMonthPaid } from "../src/owner-collection";
@@ -88,7 +87,7 @@ test("س1: شراء آجل: المخزون والتكلفة كالمدفوع، �
   const paid = run(base(), admin, "stock.purchase", { ...buy, payment: "now", method: "cash" }, "meal_hay"), later = run(base(), employee, "stock.purchase", buy, "meal_hay");
   const [p, l] = [financialSummary(paid, "2026-12", "2026-12-10"), financialSummary(later, "2026-12", "2026-12-10")];
   for (const k of ["invoicePurchases", "stockValue", "total", "purchases"] as const) assert.equal(l[k], p[k], k);
-  assert.deepEqual([p.paid, l.paid, supplierDues(later)[0].remaining, monthlyOverview(later, "2026-12", "2026-12-10").unpaid], [1000, 0, 1000, 1000]);
+  assert.deepEqual([p.paid, l.paid, supplierDues(later)[0].remaining, unpaidExpenses(later, "2026-12")[0].remaining], [1000, 0, 1000, 1000]);
   const bill = supplierDues(later)[0], part = run(later, employee, "expense.pay", { period: bill.period, amount: 600, expectedRemaining: 1000, paidAt: "2026-12-09" }, bill.bill.id);
   assert.deepEqual([supplierDues(part)[0].remaining, financialSummary(part, "2026-12", "2026-12-10").inventoryPaid], [400, 600]);
   assert.equal(said(() => run(later, admin, "stock.purchase", { ...buy, supplier: "" }, "meal_hay")), "اكتب اسم المورد؛ المبلغ مستحق له حتى تسجّل سداده");

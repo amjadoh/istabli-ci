@@ -8,7 +8,7 @@ import { chargeBookingId, ALL_OWNERS, horseAccount, itemMatcher, ownerPeriodsOf,
 import { accountingView } from "./accounting-boundary";
 import { billingStartDay, boardingTerms, stayDays } from "./boarding";
 import { amountText } from "./amount-text";
-import { businessDay } from "./dates";
+import { businessDay, daysIn as daysInMonth } from "./dates";
 import type { Row, State } from "./domain";
 import { money, statementHorizon } from "./domain";
 import { bookingFollowsHorse, isPrivateHorse, monthlyServiceCharge, recordedCharges } from "./services";
@@ -101,7 +101,6 @@ export function migrateOwnerPeriods(s: State) {
   }
 }
 const dayBefore = (day: string) => new Date(Date.parse(day + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
-const daysInMonth = (month: string) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 
 /** حجوزات الخيل اللي أموالها على كشفه أو بتصير عليه (نفس قاعدة «الحجز يتبع الخيل»)، والمعلّق برسوم لحساب السؤال. */
 export const transferBookings = (s: Pick<State, "bookings">, horseId: string) =>

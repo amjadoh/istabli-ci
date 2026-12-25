@@ -2,7 +2,7 @@ import { accountingView, boundedExpense } from './accounting-boundary';
 import { money, shares } from "./domain";
 import type { State, Row } from "./domain";
 import { previousFeedingDay, feedingMeasure, feedingUnitPrice, expenseFeedMeal, feedingAtDate, feedingOnDate, feedingSkipped, horsePresentOn } from "./feeding";
-import { businessDay, purchasePeriod } from "./dates";
+import { businessDay, daysIn, purchasePeriod } from "./dates";
 import { presentDays, privateInMonth } from "./month-state";
 import { ownerReceipts, receiptsTotal } from "./receipt-cash";
 import { costEntries } from "./recorded-consumption";
@@ -10,7 +10,8 @@ import { costEntries } from "./recorded-consumption";
 export function isFeedPurchase(s: State, e: Row) {
   return e.expenseKind === "feed_purchase" || !!expenseFeedMeal(e, s.mealTypes);
 }
-export const ownerExpense = (e:Row) => e.chargedTo==="owner" || (e.chargedTo==null && Object.keys(e.allocations || {}).length>0);
+/** بند «مصروفات على المالك» (والسند القديم بلا chargedTo وله توزيع على خيل). تعريف واحد للحساب والنموذج والخادم (T-132 ب). */
+export const ownerExpense = (e: Row) => e.chargedTo === "owner" || (!e.chargedTo && Object.keys(e.allocations || {}).length > 0);
 export function coveredFeedPlan(s: State, e: Row, month: string) {
   const meal = expenseFeedMeal(e, s.mealTypes);
   return (
@@ -27,8 +28,7 @@ export function coveredFeedPlan(s: State, e: Row, month: string) {
 
 export function monthDays(month: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("الشهر غير صحيح");
-  const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return daysIn(month);
 }
 
 export function monthlyExpense(e: Row, month: string) {

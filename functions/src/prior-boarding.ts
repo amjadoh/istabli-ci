@@ -86,7 +86,7 @@ export function priorBoardingPlan(s: State, old: Row | null, h: Row, today: stri
   const current = today.slice(0, 7);
   const past = view.financialPeriods.filter((p) => savedMonth(p) && p.id < current) as Row[];
   const periods = new Map(past.map((p) => [String(p.id), p]));
-  const isPrivate = h.status === "private" || (h.status === "archived" && h.previousStatus === "private");
+  const isPrivate = isPrivateHorse(h);
   // إسطبلي (الجولة ٣١، م١): بداية الاحتساب من الكشف والسندات معًا (billingStartDay مع السندات القديمة)، داخل horseAccount.
   const before = old ? horseAccount({ ...s, horses: s.horses.map((x) => (x.id === old.id ? old : x)) }, old, today, undefined, ALL_OWNERS).items : [];
   const after = isPrivate ? [] : horseAccount(s, h, today, undefined, ALL_OWNERS).items;

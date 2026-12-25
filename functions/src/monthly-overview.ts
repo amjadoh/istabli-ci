@@ -1,32 +1,12 @@
-import type {State} from './domain';
-import {money} from './domain';
-import {accountingView} from './accounting-boundary';
-import {financialSummary,monthEnd,cashCategory} from './finance';
-import {unpaidExpenses} from './unpaid-expenses';
-import {monthState} from './month-state';
-import {monthlyExpense,isFeedPurchase} from './estimates';
-import {horseAccount, ownerViews} from './accounts';
-import {businessDay} from './dates';
-import {activeReceipt} from './receipt-cash';
-import {isPrivateHorse} from './services';
+import type { State } from "./domain";
+import { money } from "./domain";
+import { accountingView } from "./accounting-boundary";
+import { cashCategory, financialSummary } from "./finance";
+import { isFeedPurchase, monthlyExpense } from "./estimates";
+import { monthState } from "./month-state";
 
-export function monthlyOverview(input:State,month:string,today:string){
- const s=accountingView(input),f=financialSummary(s,month),end=monthEnd(month),asOf=[end,today].sort()[0];
- let oldOwner=0,currentOwner=0;
- const owners=s.horses.filter(h=>!isPrivateHorse(h)).map(h=>{
-  let old=0,current=0;
-  // إسطبلي (D-021): خيل انتقلت ملكيته: المتبقي على المالك الحالي وعلى كل مالك سابق (مثل لوحة مستحقات الملاك في الرئيسية).
-  for(const view of ownerViews(s,h))for(const item of horseAccount(s,h,asOf,end,view.key).items){const m=item.dueDate.slice(0,7);if(m<month)old+=item.remaining;else if(m===month)current+=item.remaining;}
-  oldOwner+=old;currentOwner+=current;return {horse:h,old:money(old),current:money(current),remaining:money(old+current)};
- });
- const payables=unpaidExpenses(s,month),oldUnpaid=payables.filter(x=>x.period<month).reduce((n,x)=>n+x.remaining,0),currentUnpaid=payables.filter(x=>x.period===month).reduce((n,x)=>n+x.remaining,0);
- // Part of this month's cash that settled earlier months, so the dashboard can show it apart.
- let collectedArrears=0;
- for(const r of s.income.filter(r=>activeReceipt(r)&&businessDay(r.collectedAt).slice(0,7)===month)){
-  if(r.accountVersion)for(const x of r.allocations||[]){if(String(x.dueDate||'').slice(0,7)<month)collectedArrears+=Number(x.amount||0);}
-  else if(businessDay(r.dueDate).slice(0,7)<month)collectedArrears+=Number(r.amount||0);
- }
- collectedArrears=money(Math.min(Math.max(0,collectedArrears),f.collected));
- const basis=monthState(s,month),salaryPlan=money(basis.expenses.filter(e=>!isFeedPurchase(basis,e)&&cashCategory(e)==='salary').reduce((n,e)=>n+monthlyExpense(e,month),0));
- return {...f,collectedArrears,collectedCurrent:money(f.collected-collectedArrears),salaryPlan,otherPlan:money(f.other-salaryPlan),cost:money(f.plannedPayments),coverageDifference:money(f.collected-f.plannedPayments),oldOwner:money(oldOwner),currentOwner:money(currentOwner),ownerBalance:money(oldOwner+currentOwner),oldUnpaid:money(oldUnpaid),currentUnpaid:money(currentUnpaid),unpaid:money(oldUnpaid+currentUnpaid),owners,payables};
+/** «الحركة المالية للشهر»: ملخص الشهر، ومعه رواتبه المخططة لتقرير قديم حُفظ بلا رواتب مفصولة. */
+export function monthlyOverview(input: State, month: string) {
+  const s = accountingView(input), basis = monthState(s, month);
+  return { ...financialSummary(s, month), salaryPlan: money(basis.expenses.filter((e) => !isFeedPurchase(basis, e) && cashCategory(e) === "salary").reduce((n, e) => n + monthlyExpense(e, month), 0)) };
 }

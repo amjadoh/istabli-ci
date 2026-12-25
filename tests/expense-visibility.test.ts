@@ -20,7 +20,7 @@ test("المصروف لمرة واحدة لا يظهر في شهر لا تكلف
 test("بطاقة المصروف لا تقول «تم السداد بالكامل» لشهر بلا تكلفة", () => {
   const app = arabicSource("src/App.tsx");
   // إسطبلي (الجولة ٣٢، B-01 وB-39): البطاقة تحسب تكلفة الشهر والمدفوع مرة واحدة (plan وpaidNow) وتعرض الرقم البارز منهما؛ الشرط نفسه.
-  assert.match(app, /const plan = expensePlan\(s, e, month\), paidNow = expensePaid\(s, e\.id, month\)/);
+  assert.match(app, /const plan = expensePlan\(ms, e, month\), paidNow = expensePaid\(ms, e\.id, month\)/);
   assert.match(app, /plan<=0&&paidNow<=0\?<b>لا تكلفة في هذا الشهر<\/b>/);
-  assert.match(app, /expenseInMonth\(e\.frequency, expensePlan\(s,e,month\), expensePaid\(s,e\.id,month\), Number\(e\.cost\)\)/);
+  assert.match(app, /expenseInMonth\(e\.frequency, expensePlan\(ms,e,month\), expensePaid\(ms,e\.id,month\), Number\(e\.cost\)\)/);
 });

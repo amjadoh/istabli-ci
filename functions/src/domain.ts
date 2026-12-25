@@ -8,7 +8,7 @@ import { serviceHistoryFull } from "./service-history";
 import { dropSessionsAfterExit, missedSession, recordDueServices, returnSessions } from "./service-schedule";
 import { priceUnpricedUse, unpricedUse } from "./unpriced-use";
 import { correctedPurchaseStock, foldSettlements, latestBill } from "./purchase-correction";
-import { monthlyExpense } from "./estimates";
+import { monthlyExpense, ownerExpense as ownerBilledExpense } from "./estimates";
 import {
   expensePaid,
   expensePlan,
@@ -150,7 +150,7 @@ export const PAYMENT_ITEMS_EXCEEDED = "المبلغ يتجاوز متبقي ال
 export const MONTH_EDIT_ADMIN = "تعديل الشهر المقفل لمالك الإسطبل أو نائبه";
 export const MONTH_NOT_CLOSED = "الشهر غير مقفل";
 export const MONTH_NOT_REOPENED = "الشهر غير مفتوح للتعديل";
-export const EXPENSE_BELOW_PAID = "المبلغ أقل مما سُدّد منه في هذا الشهر";
+export const EXPENSE_BELOW_PAID = "المبلغ أقل مما دُفع منه في هذا الشهر";
 export const MONTHLY_SCHEDULER = "monthly-scheduler";
 /** إسطبلي (G-02): الإقفال التلقائي لشهر مفتوح للتعديل لا يسبق نهاية مهلته. */
 export const MONTH_AUTO_RECLOSE_EARLY = "لم تنتهِ مهلة تعديل هذا الشهر بعد";
@@ -234,8 +234,8 @@ export function expenseCancelProblem(s: State, e: Row) {
 }
 /** إسطبلي (T-132 ب): على المصروف دفعة مسجّلة من المالك (ولو أُلغيت): لا يُعدَّل ولا يُحذف. شرط expense.save وexpense.delete، وشرط الزرين. */
 export const expenseHasReceipt = (e: Row) => !!e.collectedHorseIds?.length || !!e.lockedForReceipts;
-/** بند «مصروفات على المالك» (والسند القديم بلا chargedTo وله توزيع على خيل)، كما يعرضه نموذج المصروف. */
-export const ownerBilledExpense = (e: Row) => e.chargedTo === "owner" || (!e.chargedTo && Object.keys(e.allocations || {}).length > 0);
+/** بند «مصروفات على المالك» كما يعرضه نموذج المصروف: تعريف الحساب نفسه (T-132 ب). */
+export { ownerExpense as ownerBilledExpense } from "./estimates";
 /** إسطبلي (العطل 68، D-131): صُرف من الصنف بلا سعر. */
 export const MEAL_USE_UNPRICED = "صُرف من هذا الصنف بلا سعر، فلا يُحذف قبل تحديد سعر ما صُرف. يحدده مالك الإسطبل أو نائبه من صفحة الصنف.";
 export const STOCK_USE_PRICED = "لا يوجد صرف بلا سعر من هذا الصنف. راجع آخر تحديث";
@@ -555,7 +555,7 @@ export function assertActionAllowed(a: Pick<Actor, "role">, action: string) {
   // إسطبلي (الجولة ٣٢، C-01، ثم D-128، P-031): «إلغاء رسوم عدم الحضور» لإدارة الإسطبل والموظف، قبل أي قراءة. إلغاء الموظف يصل مالك الإسطبل ونائبه.
   if (action === "booking.fee.waive") ensure(staff(a as Actor), FEE_WAIVE_STAFF);
   // إسطبلي (الجولة ٢٧): «جهّز إسطبلك» يُرفض للموظف قبل قراءة الإعدادات والدفعات.
-  if (a.role === "employee") ensure(!["finance.snapshot","finance.reopen","finance.reclose","finance.setup","finance.freeze-history","expense.salary.settle-history","stable.setup"].includes(action), "هذه العملية لمالك الإسطبل فقط");
+  if (a.role === "employee") ensure(!["finance.snapshot","finance.reopen","finance.reclose","finance.setup","expense.salary.settle-history","stable.setup"].includes(action), "هذه العملية لمالك الإسطبل فقط");
   if (!MEMBER_ACTIONS.includes(action) && !bookerActions.has(action))
     ensure(staff(a as Actor), "هذه العملية متاحة للإدارة والموظف فقط");
   // إسطبلي (المرحلة ٣): الزائر المنضم من الصفحة العامة يطلب إيواء خيله بنموذج التسجيل نفسه ويوافق على عرضه.
@@ -656,18 +656,6 @@ export function applyCommand(
           Object.assign(doc, { accountingStartDate: start, inventoryPurchasesFromExpenses: true, accountingConfiguredAt: now });
         }
       }
-      break;
-    }
-    case 'finance.freeze-history': {
-      ensure(a.role==='admin','تثبيت السجل الافتتاحي لمالك الإسطبل فقط');
-      const start=accountingStart(s);ensure(start,'حدد بداية الحسابات أولًا');
-      refreshPeriod(s,today);
-      const current=s.financialPeriods.find(p=>p.id===today.slice(0,7))!;
-      const oldIds=new Set(s.financialPeriods.filter(p=>p.closed).map(p=>p.id));
-      const first=start.slice(0,7);
-      if(first<today.slice(0,7)&&!s.financialPeriods.some(p=>p.id===first))s.financialPeriods.push({id:first,closed:false,basis:structuredClone(current.basis),createdAt:now,basisStartedAt:start});
-      closePeriods(s,today);
-      for(const p of s.financialPeriods)if(p.closed&&!oldIds.has(p.id)){p.source='opening_history';p.reconstructedAt=now;p.reconstructionNote='تقرير افتتاحي مثبت من البيانات المسجلة المتاحة، دون اختلاق عمليات دفع أو استهلاك تاريخية';}
       break;
     }
     case 'expense.start': {

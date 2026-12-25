@@ -1,6 +1,6 @@
 import { FINANCE } from "./finance-terms";
 import type { Row } from "./domain";
-import { bookingFollowsHorse, slotStart } from "./services";
+import { bookingFollowsHorse, OPEN_BOOKING, slotStart } from "./services";
 import { amountText } from "./amount-text";
 import { dayText } from "./dates";
 import { pushTopic, topicTag } from "./push-topics";
@@ -68,7 +68,7 @@ export function bookingTransition(before: Record<string, any> | undefined, after
   // إسطبلي (D-139): «إلغاء الحضور» يرجع الحجز مؤكدًا: ليس «تأكيد حجز» جديدًا. بلا مبلغ: لا إشعار.
   if (after.attendanceUndone && after.attendanceUndone.at !== before?.attendanceUndone?.at) return Number(after.attendanceUndone.amount || 0) > 0 ? "attendance_undone" : undefined;
   if (before && (before.date !== after.date || before.time !== after.time)) {
-    if (after.lastMoveByStaff && ["pending","confirmed"].includes(after.status)) return "booking_moved";
+    if (after.lastMoveByStaff && OPEN_BOOKING.includes(after.status)) return "booking_moved";
     if (before.status === "confirmed" && after.status === "pending") return "booking_new";
   }
   if (before?.status === after.status) return;

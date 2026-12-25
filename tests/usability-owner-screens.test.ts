@@ -50,7 +50,7 @@ test("A-23: من له خيل، أو بقي عليه شيء من خيل خرج، 
 
 test("A-25: مالك الخيل يختار «شهر الحساب» داخل البطاقة المفتوحة فوق أرقامها، والفريق فوق القائمة كما كان", () => {
   const card = between("const renderHorseDetail =", "<HorseFinancialPanel");
-  assert.match(card, /\{!isStaff && horseMonth\}\s*$/);
+  assert.match(card, /\{!isStaff && horseMonth\}\s*\{staffMonthWaiting \? <p className="muted" role="status">[^\n]*<\/p> : $/);
   const list = between('{tab === "horses" && (', '{tab === "requests" && (');
   assert.match(list, /\{isStaff && horseMonth\}/);
   assert.doesNotMatch(list, /<MonthSelect/, "لا منتقي للشهر فوق قائمة مالك الخيل");

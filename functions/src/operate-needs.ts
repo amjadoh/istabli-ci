@@ -1,6 +1,7 @@
 // المجموعات التي يقرؤها كل أمر من أوامر operate داخل معاملته (كلها تحت مسار الإسطبل المطلوب).
 // القائمة مغلقة: أي أمر ليس هنا يُرفض. اختبار العزل بين الإسطبلات يمر على كل مفاتيحها.
 import type { Collection } from "./domain";
+import { FINANCIAL_ACTIONS } from "./financial-actions";
 export const needs: Record<string, Collection[]> = {
   "service.add.request":["horses","services","registrationRequests"],
   "service.add.review":["services","registrationRequests"],
@@ -93,45 +94,7 @@ export const needs: Record<string, Collection[]> = {
   "visitor.payment.void": ["visitorAccounts","financialPeriods"],
 };
 // Financial mutations and rollover must see one transactional basis.
-for (const action of [
-  "finance.setup",
-  "finance.freeze-history",
-  "expense.start",
-  "expense.salary.settle-history",
-  "stock.purchase",
-  "stock.purchase.correct",
-  "stock.reconcile",
-  "stock.value",
-  "feeding.skip",
-  "finance.rollover",
-  "finance.snapshot",
-  "finance.reopen",
-  "finance.reclose",
-  "horse.save",
-  "horse.checkout",
-  "horse.restore",
-  "request.accept",
-  "meal.save",
-  "meal.delete",
-  "expense.save",
-  "expense.delete",
-  "expense.pay",
-  "expense.payment.void",
-  "income.pay",
-  "income.correct",
-  "income.void",
-  "income.collect",
-  "service.performance", "service.add.review", "service.add.respond",
-  "timing.change.review",
-  "horse.services.save",
-  "horse.service.pause",
-  "horse.service.resume",
-  "service.record",
-  "service.record.cancel",
-  "booking.cancel",
-  "booking.attendance",
-  "booking.fee.waive",
-])
+for (const action of ["finance.setup", "expense.start", "expense.salary.settle-history", ...FINANCIAL_ACTIONS])
   needs[action] = [
     ...new Set([
       ...(needs[action] || []),

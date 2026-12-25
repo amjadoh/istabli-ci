@@ -65,7 +65,6 @@ test("٢ B-06: نص التأكيد لا يدّعي إقفال الشهر، وس�
   const reports = app.slice(app.indexOf('{isAdmin && tab==="reports" && <>'), app.indexOf("<MonthResult state={s} month={month} report/>"));
   assert.match(reports, /monthReportOpen\(s, month\) && <p className="small muted report-auto-lock">/);
   assert.match(reports, /\{monthReportOpen\(s, month\) &&\s*<Button kind="outline" onClick=\{saveMonthReport\}>/);
-  assert.match(read("src/finance-ui.tsx"), /: monthReportOpen\(state, month\) \? t\("theCurrentMonthIsOpenItWill"\) : null\}/);
 });
 
 test("٣ ملاحظة 0.5.4: الإخراج يلغي حجوزاته المؤكدة والمعلّقة (كما EXIT_CANCELS_BOOKING)", () => {

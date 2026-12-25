@@ -335,7 +335,6 @@ async function main() {
       "finance.setup": { data: { expectedStartDate: T.entry } },
       // إسطبلي (الجولة ٢٧): «جهّز إسطبلك» بلا شهر بداية الحسابات، فلا يغيّر بداية «أ» التي تعتمد عليها الأقسام التالية.
       "stable.setup": { data: { boardingDueTiming: "end", boardingBasis: "full_month" } },
-      "finance.freeze-history": { data: {} },
       "expense.start": { id: T.expense, data: { startDate: today, reason: "تصحيح البداية" } },
       "expense.salary.settle-history": { id: T.expense, data: { through: lastMonth } },
       "finance.rollover": { data: {} },
@@ -709,12 +708,10 @@ async function main() {
     await refusedUntouched("موظف «أ» يطلب إيواء كمالك", () => operate("dual", A, "request.create", "x-dual-request-2", { data: { horseName: "x", age: "1", requestType: "boarding", notes: "" } }), /إضافة خيل/);
     await refusedUntouched("مالك «ب» يدير الأعضاء", () => call("manageMember", "dual", { stableId: B, action: "disable", id: TB.employee }), /لمالك الإسطبل فقط/);
     // إسطبلي: النائب ينفذ العمليات المالية داخل إسطبله والموظف يُرفض من الخادم لكل عملية.
-    for (const action of ["finance.setup", "expense.salary.settle-history", "finance.freeze-history"]) {
+    for (const action of ["finance.setup", "expense.salary.settle-history"]) {
       const args = payloads(TA)[action];
       if (action === "expense.salary.settle-history") args.data.reason = "مطابقة السجل التجريبي";
       await refusedUntouched("رفض الموظف " + action, () => operate("dual", A, action, "x-staff-" + action.replace(/\./g, "-"), args), /لمالك الإسطبل فقط/);
-      // تجميد السجل يغلق الأشهر السابقة في «أ»، فتنفيذ النائب له يُؤجَّل لآخر الفحص حتى لا يغيّر الأقسام التالية.
-      if (action === "finance.freeze-history") continue;
       await operate("roamer", A, action, "x-deputy-" + action.replace(/\./g, "-"), args);
       await onlyInside("النائب " + action, A);
     }
@@ -901,10 +898,6 @@ async function main() {
     // حدث واحد لكل إسطبل أُنشئ عبر الخادم (createStable)؛ الإسطبلات المصطنعة المكتوبة مباشرة في هذا الفحص بلا أحداث.
     const made = (await db.collection("stables").get()).docs.map((d) => d.id).filter((id) => /^st[a-f0-9]{24}$/.test(id));
     assert.deepEqual(everything.filter((p) => p.startsWith("platformInbox/stable_")), made.map((id) => `platformInbox/stable_${id}`).sort(), "حدث واحد في وارد المشرف لكل إسطبل أُنشئ عبر الخادم");
-    // النائب يجمّد السجل المالي داخل «أ» وحدها (مؤجَّل من قسم «صفات مختلفة» لأنه يغلق الأشهر السابقة).
-    await section("النائب يجمّد السجل");
-    await operate("roamer", A, "finance.freeze-history", "x-deputy-finance-freeze-history", { data: {} });
-    await onlyInside("النائب finance.freeze-history", A);
     let total = 0;
     for (const [name, n] of Object.entries(counts)) { total += n; console.log(`  ${String(n).padStart(4)} فحص · ${name}`); }
     console.log(`PASS stable isolation on the real handlers: ${total} assertions, ${actions.length} operate actions × 2 (other stable, other stable's ids), ${everything.length} documents all inside their stables`);
@@ -916,5 +909,5 @@ async function main() {
 // العمليات التي لا تشير إلى وثيقة قائمة (إنشاء جديد أو على مستوى الإسطبل كله أو ملف العضو نفسه): تعمل داخل «أ» وحده.
 // service.save منها: الحفظ بمعرّف غير موجود ينشئ خدمة جديدة بهذا المعرّف داخل الإسطبل نفسه (هكذا تُنشأ خدمة «الإيواء» الثابتة).
 const OWNER_ONLY_ACTIONS = new Set(["horse.photo", "request.withdraw", "service.add.request", "service.add.respond", "timing.change.request", "timing.change.cancel"]);
-const LOCAL_ACTIONS = new Set(["finance.freeze-history", "finance.reclose", "finance.reopen", "finance.rollover", "finance.setup", "finance.snapshot", "profile.save", "request.create", "service.save", "settings.save", "stable.setup"]);
+const LOCAL_ACTIONS = new Set(["finance.reclose", "finance.reopen", "finance.rollover", "finance.setup", "finance.snapshot", "profile.save", "request.create", "service.save", "settings.save", "stable.setup"]);
 main().catch((e) => { console.error(e); process.exitCode = 1; });

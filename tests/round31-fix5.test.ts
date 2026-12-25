@@ -172,7 +172,7 @@ test("الحكم ٨ (Cx٤-١): الموظف لا يغيّر من يتحمل مص
 test("الحكم ٨ والحكم ١ في الواجهة: زر التعديل على بند «مصروفات على المالك» للموظف الذي سجّله في يومه وحده (D-128، P-044)، والنموذج يحمل بصمة حقوله لحظة فتحه", async () => {
   const { readFileSync } = await import("node:fs");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-  assert.ok(app.includes("{!expenseProblem(e) && <Button kind=\"outline\" onClick={() => expenseForm(e)}>") && app.includes("staffOwnerBilledProblem(s, a, "), "زر التعديل مشروط");
+  assert.ok(app.includes("{!expenseProblem(e) && <Button kind=\"outline\" onClick={() => editExpense(e)}>") && app.includes("staffOwnerBilledProblem(s, a, "), "زر التعديل مشروط");
   assert.ok(app.includes("...(!e || isAdmin ? [[\"owner_charge\", message(\"ownerBilledExpenses\")]"), "لا تحويل إلى «مصروفات على المالك» عند تعديل الموظف");
   assert.ok(app.includes("formRevision: horseFormRevision(h) }"), "بصمة النموذج لحظة فتحه");
 });

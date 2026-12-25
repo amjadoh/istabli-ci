@@ -3,45 +3,12 @@ import { ensure } from "./domain";
 import { accountingStart } from "./accounting-boundary";
 import {movementDay, stockWindow} from "./stock-values";
 import { financialSummary } from "./finance";
-import { businessDay } from "./dates";
+import { businessDay, lastDayOf } from "./dates";
+import { FINANCIAL_ACTIONS } from "./financial-actions";
 import { withServiceRecords } from "./month-state";
 import { fitsStored } from "./stored-pack";
 
-export const financialActions = new Set([
-  "stock.purchase",
-  "stock.purchase.correct",
-  "stock.reconcile",
-  "stock.value",
-  "feeding.skip",
-  "finance.rollover",
-  "finance.snapshot",
-  "finance.reopen",
-  "finance.reclose",
-  "horse.save",
-  "horse.checkout",
-  "horse.restore",
-  "request.accept",
-  "meal.save",
-  "meal.delete",
-  "expense.save",
-  "expense.delete",
-  "expense.pay",
-  "expense.payment.void",
-  "income.pay",
-  "income.correct",
-  "income.void",
-  "income.collect",
-  "service.performance", "service.add.review", "service.add.respond",
-  "timing.change.review",
-  "horse.services.save",
-  "horse.service.pause",
-  "horse.service.resume",
-  "service.record",
-  "service.record.cancel",
-  "booking.cancel",
-  "booking.attendance",
-  "booking.fee.waive",
-]);
+export const financialActions = new Set<string>(FINANCIAL_ACTIONS);
 /** ما تحفظه لقطة الشهر. يقرؤه فحص الفترة الفارغة ومسح البيانات التجريبية (sample-data.ts). */
 export const PERIOD_SOURCES = [
   "horses",
@@ -76,8 +43,7 @@ export function basis(s: State) {
 export function reopenDeadline(p: Row) {
   const opened = businessDay(p.reopenedAt);
   if (p.closed || !p.reopened || !/^\d{4}-\d{2}-\d{2}$/.test(opened)) return "";
-  const [y, m] = followingMonth(opened.slice(0, 7)).split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  return lastDayOf(followingMonth(opened.slice(0, 7)));
 }
 /** الأشهر المفتوحة للتعديل التي انتهت مهلتها قبل اليوم. */
 export const expiredReopened = (periods: Row[], today: string) =>

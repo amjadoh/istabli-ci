@@ -14,7 +14,7 @@ test("D-015: بطاقة الخيل عند الموظف فيها «التغذية
   assert.deepEqual(staff.find(([label]) => label === ar.feedAndSupplies2), [ar.feedAndSupplies2, 640]);
   assert.ok(!staff.some(([label]) => label === FINANCE.care));
   // البطاقة بأرقامها للإدارة والموظف بس (isStaff)، ومالك الخيل ما توصله.
-  assert.match(readFileSync("src/App.tsx", "utf8"), /\{isStaff && \(\(\) => \{[\s\S]{0,400}horseCardFigures\(f, month, isAdmin\)/);
+  assert.match(readFileSync("src/App.tsx", "utf8"), /isStaff && \(\(\) => \{[\s\S]{0,400}horseCardFigures\(f, month, isAdmin\)/);
 });
 
 test("D-015: أصناف العلف بأسعارها توصل الموظف، وما توصل مالك الخيل", () => {

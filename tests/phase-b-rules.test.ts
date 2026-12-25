@@ -2,14 +2,17 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { stableOwes } from "../functions/src/account-deletion";
-import { applyCommand, emptyState, visibleState, type Actor, type State } from "../functions/src/domain";
+import { daysIn, lastDayOf } from "../functions/src/dates";
+import { applyCommand, emptyState, ownerBilledExpense, visibleState, type Actor, type State } from "../functions/src/domain";
 import { currentAlerts } from "../functions/src/alerts";
+import { ownerExpense } from "../functions/src/estimates";
 import { expenseFeedMeal } from "../functions/src/feeding";
 import { expensePlan } from "../functions/src/finance";
 import { operationalFollowUp } from "../functions/src/follow-up";
 import { listedItem } from "../functions/src/inventory";
 import { inventoryNeeds } from "../functions/src/inventory-needs";
-import { inClosedMonth, openFromProblem } from "../functions/src/periods";
+import { needs } from "../functions/src/operate-needs";
+import { financialActions, inClosedMonth, openFromProblem } from "../functions/src/periods";
 import { staffMonthsToLoad, unpaidExpenses } from "../functions/src/unpaid-expenses";
 
 mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00Z") });
@@ -56,7 +59,7 @@ test("مصروف متكرر وشهر مفتوح للتعديل: نوفمبر و�
   assert.deepEqual(plans(run(s, "expense.save", { ...power(280), frequency: "weekly", monthScope: "now" }, "2026-12-07", e)), [800, 1240]);
   // سُدّد من نوفمبر 500: لا ينزل مبلغه عن المسدد، وفوقه يُقبل.
   const paid = run(s, "expense.pay", { amount: 500, paidAt: "2026-12-07", period: NOV, expectedRemaining: 800 }, "2026-12-07", e);
-  assert.throws(() => run(paid, "expense.save", { monthScope: "month", month: NOV, cost: 400 }, "2026-12-07", e), /أقل مما سُدّد/);
+  assert.throws(() => run(paid, "expense.save", { monthScope: "month", month: NOV, cost: 400 }, "2026-12-07", e), /أقل مما دُفع/);
   assert.deepEqual(plans(run(paid, "expense.save", { monthScope: "month", month: NOV, cost: 600 }, "2026-12-07", e)), [600, 1000]);
   assert.throws(() => run(s, "expense.save", { monthScope: "month", month: DEC, cost: 850 }, "2026-12-07", e), /غير مفتوح للتعديل/);
   assert.throws(() => run(s, "expense.save", { monthScope: "month", month: NOV, cost: 850 }, "2026-12-07", e, staff), /لمالك الإسطبل أو نائبه/);
@@ -109,4 +112,11 @@ test("غير المسدد عند الموظف: بمبلغ شهره كمالك ا
   let paid = s;
   for (const r of unpaidExpenses(mine, DEC)) paid = run(paid, "expense.pay", { amount: r.remaining, paidAt: TODAY, period: r.period, expectedRemaining: r.remaining }, TODAY, r.expenseId, staff);
   assert.deepEqual([rows(paid), rows(visibleState(paid, staff)), staffMonthsToLoad({ ...visibleState(paid, staff), staffMonths: [] }, DEC)], [[], [], [NOV]]);
+});
+test("القواعد المكررة صارت واحدة: آخر الشهر، و«على المالك»، والأوامر المالية تقرأ كل مجموعات الحساب", () => {
+  assert.deepEqual(["2026-12", "2028-02", "2026-02-10", "2100-02"].map((m) => [lastDayOf(m), daysIn(m)]), [["2026-12-31", 31], ["2028-02-29", 29], ["2026-02-28", 28], ["2100-02-28", 28]]);
+  assert.equal(ownerBilledExpense, ownerExpense);
+  assert.deepEqual([{ chargedTo: "owner" }, { allocations: { h: 100 } }, { chargedTo: "stable", allocations: { h: 100 } }, {}].map((e) => ownerExpense({ id: "e", ...e })), [true, true, false, false]);
+  for (const action of financialActions) for (const group of ["horses", "mealTypes", "expenses", "income", "expensePayments", "financialPeriods", "inventoryTransactions", "settings"] as const)
+    assert.ok(needs[action].includes(group), action + " · " + group);
 });

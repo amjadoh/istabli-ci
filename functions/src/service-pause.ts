@@ -4,7 +4,7 @@
 // الإيقاف محفوظ على اشتراك الخيل (`services[].pauses`)، فيدخل أساس الشهر المقفل وكشف الحساب كبقية بيانات الخيل.
 // دوال خالصة: الخادم (horse.service.pause) والكشف (monthlyServiceLines) والنموذج.
 import type { Row } from "./domain";
-import { businessDay } from "./dates";
+import { businessDay, daysIn, lastDayOf as monthEnd } from "./dates";
 import { lastStayDay } from "./boarding";
 
 export type PauseRule = "full" | "deduct";
@@ -19,11 +19,7 @@ const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2
   new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
 export const nextDay = (d: string, n = 1) => new Date(Date.parse(d + "T00:00:00Z") + n * DAY).toISOString().slice(0, 10);
 export const dayCount = (from: string, to: string) => Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / DAY) + 1;
-const monthEnd = (month: string) => {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-};
-export const monthDaysOf = (month: string) => Number(monthEnd(month).slice(8, 10));
+export const monthDaysOf = daysIn;
 
 /** أيام إقامة الخيل في الشهر بتواريخها (كدالة stayDays في boarding.ts): يوم الخروج ما ينحسب (D-106). */
 export function stayDates(h: Row, month: string): Set<string> {

@@ -363,7 +363,7 @@ test("إسطبلي: role is checked before any collection read; requestId is a r
     else if (action === "request.withdraw") assert.throws(() => assertActionAllowed({role:"employee"},action), /سحب الطلب لصاحبه/);
     // إسطبلي (الجولة ٢٧): «جهّز إسطبلك» (stable.setup) لمالك الإسطبل وحده كتهيئة الحسابات.
     // إسطبلي (D-011): فتح الشهر المقفل للتعديل وإقفاله لمالك الإسطبل أو نائبه.
-    else if (["finance.snapshot","finance.reopen","finance.reclose","finance.setup","finance.freeze-history","expense.salary.settle-history","stable.setup"].includes(action))
+    else if (["finance.snapshot","finance.reopen","finance.reclose","finance.setup","expense.salary.settle-history","stable.setup"].includes(action))
       assert.throws(() => assertActionAllowed({ role: "employee" }, action), /لمالك الإسطبل/);
     // D-128: مراجعة طلب الخدمة وموعد الدفع (P-017 وP-020) وإلغاء رسوم عدم الحضور (P-031) صارت للموظف كذلك؛ كانت تُرفض هنا.
     else assert.doesNotThrow(() => assertActionAllowed({ role: "employee" }, action));

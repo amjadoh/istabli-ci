@@ -8,7 +8,6 @@ import { horseAccount, accountRevision, ALL_OWNERS, ownerPeriodsOf } from "../fu
 import { transferredAccounts } from "../src/transferred-horses";
 import { ownerReceivablesToDate } from "../functions/src/home-summary";
 import { operationalFollowUp } from "../functions/src/follow-up";
-import { monthlyOverview } from "../functions/src/monthly-overview";
 import { ownerChangeWarning } from "../src/billing-start";
 
 const admin: Actor = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" };
@@ -93,7 +92,6 @@ test("مراجعة D-021: بعد «keep» المبلغ اللي على الما�
   const follow = operationalFollowUp(s, day);
   assert.equal(follow.forecast.receivables.priorMonthArrears, 2000);
   assert.deepEqual(follow.collections.overdue.map((r) => [r.ownerId, r.ownerName, r.amount]), [["o1", "فهد", 2000]]);
-  assert.equal(monthlyOverview(s, "2026-12", day).oldOwner, 2000);
 });
 
 test("مراجعة T-036: تنبيه «keep» يعرض اللي يبقى على القديم فعلًا (بالأيام 1,466.67، ونقل أول الشهر 1,000)، مو كل المتبقي 2,000", () => {

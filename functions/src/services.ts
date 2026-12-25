@@ -9,7 +9,7 @@
  * figures and the account keeps the same partial payment, advance credit and
  * arrears rules as boarding. Existing horses keep `boardingFee` untouched.
  */
-import type { Actor, Row, State } from "./domain";
+import type { Actor, Row } from "./domain";
 import { businessDay } from "./dates";
 import { billingStartDay, boardingTerms } from "./boarding";
 import { monthCents, standsOn, voidableEntries } from "./settlement";
@@ -66,10 +66,6 @@ export const EXIT_CANCELS_BOOKING: BookingStatus[] = ["confirmed", "pending"];
 
 export const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
 const fromCents = (n: number) => n / 100;
-export const servicesOf = (s: Partial<State>) => ((s as any).services || []) as Row[];
-export const bookingsOf = (s: Partial<State>) => ((s as any).bookings || []) as Row[];
-export const visitorAccountsOf = (s: Partial<State>) => ((s as any).visitorAccounts || []) as Row[];
-export const bookingSlotsOf = (s: Partial<State>) => ((s as any).bookingSlots || []) as Row[];
 
 export const unitLabel = (unit: unknown) => SERVICE_UNITS[unit as ServiceUnit]?.label || "مرة";
 

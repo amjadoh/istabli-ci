@@ -17,13 +17,13 @@ import { DecimalInput } from "./decimal-input";
 import {scheduleLabel,BOOKING_STATUS,DAY_NAMES,DAY_SHORT,DURATION_LABELS,SERVICE_UNITS,chargeLabel,zeroChargeNote,timeLeftText,unitLabel,unitText,priceText,policyDisplay} from "./service-copy";
 import {ServiceDayPanel} from "./service-day";
 import { bookingMessage, bookingPhone, whatsappShareUrl } from "./whatsapp-messages";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { staff, type Actor, type Row, type State } from "../functions/src/domain";
 import { staffServiceCancelProblem } from "../functions/src/staff-rules";
 import { inClosedMonth, openFromProblem } from "../functions/src/periods";
 import { businessDay } from "../functions/src/dates";
 import {
-  BOARDING_SERVICE_ID, BOOKING_WINDOW_DAYS, BREAK_OPTIONS, 
+  BOARDING_SERVICE_ID, BOOKING_WINDOW_DAYS, BREAK_OPTIONS, OPEN_BOOKING,
   FREE_HOURS_OPTIONS, PERCENT_OPTIONS, SESSION_DURATIONS, addDays,
   bookingFee, bookingPolicy, bookingPrice, generateSlots, hoursUntil, isLateCancellation, perUsePrice,
   placesTaken, slotStart, subscribedPrice, upcomingServiceBookings, upcomingVisitorAmount, visitorBalance, weekday,
@@ -561,7 +561,7 @@ export function MyBookings({ state, act, markVisits = false }: { state: State; a
       {list.map((b) => {
         const shown = doneLabel(done, b);
         // إسطبلي (الجولة ٣١، الإصلاح الحادي عشر، د٨-ع٢): حجز خيل لم يعد للعضو: لا «إلغاء» ولا «تغيير موعد»، والسبب بنص الخادم.
-        const notYours = !shown && ["pending", "confirmed"].includes(b.status) && bookingOwnerChanged(state, b);
+        const notYours = !shown && OPEN_BOOKING.includes(b.status) && bookingOwnerChanged(state, b);
         const upcoming = upcomingBooking(b);
         const canCancel = !shown && !notYours && upcoming;
         const canMove = canCancel && !blocked && !(b.status === "confirmed" && isLateCancellation(b, nowIso()));
@@ -639,7 +639,7 @@ export function StaffBookingRow({ b, state, act, withDate, stableName, role }: {
         {b.status === "confirmed" && b.date <= today && started && <AttendanceButtons onAsk={(attended) => open(attended ? "attended" : "no_show")} />}
         {waivable && <button type="button" className="button outline svc-small" onClick={() => open("waive")}>{message("waiveFeeButton")}</button>}
         {undoable && <button type="button" className="button outline svc-small" onClick={() => open("undo")}>{message("undoAttendanceButton")}</button>}
-        {["pending", "confirmed"].includes(b.status) && !started && !cancel && !move && <>
+        {OPEN_BOOKING.includes(b.status) && !started && !cancel && !move && <>
           <button type="button" className="button outline svc-small" onClick={() => setMove(true)}>{message("reschedule")}</button>
           <button type="button" className="button outline svc-small" onClick={() => setCancel(true)}>{message("cancel")}</button></>}
       </div>}
@@ -1134,8 +1134,3 @@ export function RequestServicesSummary({ request }: { request: Row }) {
 export const requestServicesText = (r: Row) => ((r.services || []) as Row[])
   .map((x) => message("servicesuiText14", {value1: x.name, value2: money(x.price), value3: unitText(x), value4: x.schedule?" · "+scheduleLabel(x.schedule):""})).join(message("label"));
 
-export function useServiceCounts(state: State) {
-  return useMemo(() => ({
-    pendingBookings: (state.bookings || []).filter((b) => b.status === "pending").length,
-  }), [state.bookings]);
-}

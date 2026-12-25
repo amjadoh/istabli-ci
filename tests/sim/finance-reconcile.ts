@@ -3,6 +3,7 @@ import { accountRevision, horseAccount } from "../../functions/src/accounts";
 import { collectionHistory } from "../../functions/src/collection-history";
 import { horseFinance } from "../../functions/src/finance";
 import { monthlyOverview } from "../../functions/src/monthly-overview";
+import { unpaidExpenses } from "../../functions/src/unpaid-expenses";
 import { inventorySufficiency, incomeStatement, ownerReceivablesToDate } from "../../functions/src/home-summary";
 import { operationalFollowUp } from "../../functions/src/follow-up";
 import { bookingPolicy } from "../../functions/src/services";
@@ -164,8 +165,10 @@ export class Reconciliation {
     // النائب مدير غير أساسي. المساران يمران ببوابة الصفة نفسها في التطبيق.
     const deputy = visibleState(s, { ...manager, uid: "audit-deputy" });
     for (const [label, state] of [["المدير", adminView], ["النائب", deputy]] as const) {
-      const f = monthlyOverview(state, m, day);
-      subset(label, f, expected);
+      const f = monthlyOverview(state, m), rows = unpaidExpenses(state, m), part = (old: boolean) => rows.filter((x) => x.historical === old).reduce((n, x) => n + Math.round(x.remaining * 100), 0) / 100;
+      // حقول شيلت من النظرة الشهرية لأن ما تعرضها شاشة (T-132 ب). وغير المسدد يُقارن بدالته الواحدة، وأرصدة الملاك بـ«تحصيل الرئيسية» تحته.
+      const { collectedArrears: _a, collectedCurrent: _b, otherPlan: _c, cost: _d, coverageDifference: _e, oldOwner: _f, currentOwner: _g, ownerBalance: _h, ...shown } = expected;
+      subset(label, { ...f, oldUnpaid: part(true), currentUnpaid: part(false), unpaid: part(true) + part(false) }, shown);
       const net = incomeStatement(state, m, m);
       // إسطبلي: صافي الشهر بعد الاستهلاك الفعلي. تغطية المشتريات ما زالت مفحوصة في fundingBalance.
       // إسطبلي: دفتر الاختبار يضم الصرف اليدوي بالفعل في نتيجة التشغيل.

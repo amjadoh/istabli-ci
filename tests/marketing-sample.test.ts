@@ -60,7 +60,7 @@ function verify(s:State,lang:"ar"|"en") {
     assert.deepEqual(reportData(s,m,saved,lang).lines,report.lines);
     const statement=incomeStatement(s,m,m);
     assert.equal(cents(statement.net),cents(movement.net!));
-    assert.equal(cents(monthMovement(s,m,monthlyOverview(s,m,day)).net!),cents(statement.net));
+    assert.equal(cents(monthMovement(s,m,monthlyOverview(s,m)).net!),cents(statement.net));
     assert.equal(cents(Object.fromEntries(report.lines)[lang==="ar"?"صافي الشهر":"Monthly net"]!),cents(statement.net));
     const end=monthEnd(m);
     // Use the closing ledger for that month, so later payments cannot settle an earlier statement retrospectively.

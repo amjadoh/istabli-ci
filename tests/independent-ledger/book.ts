@@ -205,9 +205,11 @@ export class Book {
   }
   of(m: string, today: string) { return this.closed.has(m) ? this.frozen.get(m) : this.figures(m, today); }
   unpaidFor(m: string) { return [...this.exps.values()].reduce((k, e) => k + Math.max(0, this.amount(e, m) - this.pays.filter((p) => p.exp === e.id && p.period === m && !p.gone).reduce((a, p) => a + p.c, 0)), 0) + this.lots.filter((l) => l.later && l.month === m).reduce((n, l) => n + this.billDue(l), 0); }
+  // D-141، الحكم 4: كل شهر من أول شهر لأي مصروف إلى اليوم، حُفظ أو لم يُحفظ. كان الدفتر يعد المتكرر في الأشهر المحفوظة وحدها: 450 شهريًا من يناير، وفبراير لم يُقفل بعد
+  // (لا أمر مالي في مارس): 900 بدل 1,350.
   payables(today: string) {
-    const saved = new Set<string>([...this.closed, ...this.reopened, mo(today)]), all = new Set(saved); for (const e of this.exps.values()) if (e.freq === "once" && mo(e.day) < mo(today)) all.add(mo(e.day));
-    return [...all].reduce((n, m) => n + [...this.exps.values()].filter((e) => saved.has(m) || e.freq === "once").reduce((k, e) => k + Math.max(0, this.amount(e, m) - this.pays.filter((p) => p.exp === e.id && p.period === m && !p.gone && p.day <= today).reduce((a, p) => a + p.c, 0)), 0), 0) + this.lots.filter((l) => l.later).reduce((n, l) => n + this.billDue(l, today), 0);
+    const from = [mo(today), ...this.closed, ...this.reopened, ...[...this.exps.values()].map((e) => e.freq === "once" ? mo(e.day) : e.start).filter(Boolean)].sort()[0];
+    return months(from, mo(today)).reduce((n, m) => n + [...this.exps.values()].reduce((k, e) => k + Math.max(0, this.amount(e, m) - this.pays.filter((p) => p.exp === e.id && p.period === m && !p.gone && p.day <= today).reduce((a, p) => a + p.c, 0)), 0), 0) + this.lots.filter((l) => l.later).reduce((n, l) => n + this.billDue(l, today), 0);
   }
 }
 export { cents, nextM, prevM };

@@ -11,7 +11,7 @@ import {
   isFeedPurchase,
   coveredFeedPlan,ownerExpense,
 } from "./estimates";
-import { businessDay, purchasePeriod } from "./dates";
+import { businessDay, lastDayOf, purchasePeriod } from "./dates";
 import { ALL_OWNERS, billedExpenses, horseAccount, monthOwnership, ownerViews } from "./accounts";
 import { ownerReceipts, receiptsTotal, visitorCash, visitorRevenue } from "./receipt-cash";
 import { revenueOfMonth } from "./prior-boarding";
@@ -29,8 +29,7 @@ export function cashCategory(e: Record<string, any>) {
 }
 export function monthEnd(month: string) {
   monthlyExpense({ id: "validation", cost: 0 }, month); // Shared month validation.
-  const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  return lastDayOf(month);
 }
 /** شهر المصروف الذي تخصه الدفعة: ما حُفظ معها، وشراء المخزون شهر تاريخه (D-134، الحكم 5). */
 export const paymentPeriod = (p: Row) => p.stockTransactionId ? purchasePeriod(p.paidAt) : String(p.period || "");

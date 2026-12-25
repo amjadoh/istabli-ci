@@ -65,6 +65,8 @@ const a: Actor = {
 if (!/^tour/.test(new URLSearchParams(location.search).get("scenario") || "")) try { localStorage.setItem("stables.tour.guest", "99"); } catch {}
 const qaTourSaves: number[] = [];
 (window as any).__tourQA = () => [...qaTourSaves];
+/** أشهر الموظف المحفوظة تصل هنا مع الحالة نفسها (visibleState: staffMonths)، فلا تُطلب. */
+export async function loadStaffMonth(_month: string) {}
 export async function saveTourVersion(_uid: string, version: number) { qaTourSaves.push(version); a.tourVersion = version; }
 s.settings = [{ id: "main", stableName: "إسطبلي · فحص محلي" }];
 s.users = [

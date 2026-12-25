@@ -130,7 +130,7 @@ test("٢: المالك الحالي يلغي حجزه وينقله كما كان
   assert.deepEqual([fahadView.bookings.some((x) => x.id === id), bookingOwnerChanged(moved, b), bookingOwnerChanged(visibleState(moved, saad), b)], [false, false, false]);
   assert.equal(visibleState(moved, saad).bookings.some((x) => x.id === id), true, "الحجز يتبع الخيل إلى مالكه الجديد");
   const ui = readFileSync("src/services-ui.tsx", "utf8");
-  assert.ok(ui.includes(`const notYours = !shown && ["pending", "confirmed"].includes(b.status) && bookingOwnerChanged(state, b);`));
+  assert.ok(ui.includes(`const notYours = !shown && OPEN_BOOKING.includes(b.status) && bookingOwnerChanged(state, b);`));
   assert.ok(ui.includes("const canCancel = !shown && !notYours &&") && ui.includes("{serverText(BOOKING_HORSE_NOT_YOURS)}"));
 });
 

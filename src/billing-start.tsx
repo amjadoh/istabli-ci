@@ -5,7 +5,7 @@ import type { Row, State } from "../functions/src/domain";
 import { applyCommand, prepareFinancialCommand, HORSE_CHANGED_SINCE_OPENED, HORSE_OWNER_LOCKED_STAFF, horseOwnerLockedForStaff, statementHorizon } from "../functions/src/domain";
 import { hasReceipts } from "../functions/src/accounts";
 import { ownerTransferNeed, pendingTransferRequests, transferEffect, transferOutcome } from "../functions/src/owner-transfer";
-import { businessDay } from "../functions/src/dates";
+import { businessDay, daysIn } from "../functions/src/dates";
 import { feeFromValue, termsChanged } from "./fee-from";
 import { horseAccount, cycleDueDate, endOfMonth } from "../functions/src/accounts";
 import { accountingStart } from "../functions/src/accounting-boundary";
@@ -125,7 +125,7 @@ export function billingPreview(state: State, values: Vals, today: string) {
     const startItem = horseAccount(preview, horse, today, endOfMonth(values.dueDate)).items
       .find((x) => x.kind === "boarding" && String(x.cycleKey).slice(0, 7) === start);
     if (startItem && boardingTerms(horse, start).policy === "per_day" && start === values.entryDate.slice(0, 7) && startItem.amount < feeIn(start)) {
-      const [y, m] = start.split("-").map(Number), monthDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const monthDays = daysIn(start);
       lines.push(t("boardingPreviewDays", { date: dayName(values.entryDate), amount: amount(startItem.amount),
         days: daysText(monthDays - Number(values.entryDate.slice(8)) + 1), month: formatMonthName(start).replace(/ \d{4}$/, ""), fee: amount(feeIn(monthAfter(start))) }));
     } else lines.push(t("boardingPreviewFuture", { month: formatMonthName(start), fee: amount(feeIn(start)), date: dayName(cycleDueDate(horse, values.dueDate)) }));
@@ -141,7 +141,7 @@ export function billingPreview(state: State, values: Vals, today: string) {
   const firstMonth = String(first.cycleKey).slice(0, 7);
   const partial = boardingTerms(horse, firstMonth).policy === "per_day" && firstMonth === values.entryDate.slice(0, 7) && first.amount < feeIn(firstMonth);
   if (!prior.length && partial) {
-    const [y, m] = start.split("-").map(Number), monthDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const monthDays = daysIn(start);
     lines.push(t("boardingPreviewDays", { date: dayName(values.entryDate), amount: amount(first.amount),
       days: daysText(monthDays - Number(values.entryDate.slice(8)) + 1), month: formatMonthName(start).replace(/ \d{4}$/, ""), fee: amount(feeIn(monthAfter(start))) }));
   } else if (!prior.length) lines.push(t("boardingPreviewMonthly", { month: formatMonthName(start), fee: amount(feeIn(start)) }));

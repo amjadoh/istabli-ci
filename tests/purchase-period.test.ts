@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {purchasePeriod} from '../functions/src/dates';
 import {applyCommand,emptyState,type State} from '../functions/src/domain';
 import {expensePaid,financialSummary} from '../functions/src/finance';
-import {monthlyOverview} from '../functions/src/monthly-overview';
+import {unpaidExpenses} from '../functions/src/unpaid-expenses';
 const actor={uid:'admin',role:'admin' as const,displayName:'مدير'};
 function seed(){const s=emptyState();s.mealTypes=[{id:'feed',name:'رودس',unit:'ربطة',currentStock:0,pricePerUnit:20}];return s;}
 function buy(s:State,paidAt:string,costPeriod?:string){return applyCommand(s,actor,{action:'stock.purchase',id:'feed',requestId:'purchase_one',data:{amount:10,total:200,paidAt,costPeriod,method:'cash'}},'2026-10-28T10:00:00Z');}
@@ -25,7 +25,7 @@ test('purchase paid October 27 with a November period sent by an older app stays
  const s=buy(seed(),'2026-10-27','2026-11');assert.equal(s.mealTypes[0].currentStock,10);assert.equal(s.expenses.length,1);assert.equal(s.expensePayments.length,1);
  assert.equal(financialSummary(s,'2026-10').purchases,200);assert.equal(financialSummary(s,'2026-10').inventoryPaid,200);
  assert.equal(financialSummary(s,'2026-11').purchases,0);assert.equal(financialSummary(s,'2026-11').inventoryPaid,0);
- assert.equal(expensePaid(s,s.expenses[0].id,'2026-10'),200);assert.equal(monthlyOverview(s,'2026-10','2026-10-28').unpaid,0);
+ assert.equal(expensePaid(s,s.expenses[0].id,'2026-10'),200);assert.equal(unpaidExpenses(s,'2026-10').length,0);
 });
 // إسطبلي: شراء يوم 28 كان يُنسب تلقائيًا إلى الشهر التالي؛ الآن يبقى في شهره.
 test('October 28 purchase defaults to October like the 27th; the cost month matches the cash month',()=>{

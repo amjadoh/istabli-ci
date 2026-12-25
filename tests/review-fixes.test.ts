@@ -78,5 +78,5 @@ test("every operate command and member action has its own name in the activity l
   const missing = [...Object.keys(needs), "member.join", "member.visit", "member.leave", "member.create", "member.update", "member.disable", "member.enable", "member.delete"]
     .filter((action) => actionLabel(action) === "تحديث سجل");
   // أوامر الصيانة الداخلية التي لا يطلقها المستخدم تبقى بالاسم العام.
-  assert.deepEqual(missing.filter((x) => !["finance.freeze-history", "expense.start", "expense.salary.settle-history"].includes(x)), []);
+  assert.deepEqual(missing.filter((x) => !["expense.start", "expense.salary.settle-history"].includes(x)), []);
 });

@@ -9,7 +9,7 @@ export const serverMessages = {
   mealUseUnpriced: { ar: "صُرف من هذا الصنف بلا سعر، فلا يُحذف قبل تحديد سعر ما صُرف. يحدده مالك الإسطبل أو نائبه من صفحة الصنف.", en: "Some of this item was used without a price. Set the price of what was used before deleting it. The stable owner or deputy stable owner sets it on the item page." },
   stockUsePriced: { ar: "لا يوجد صرف بلا سعر من هذا الصنف. راجع آخر تحديث", en: "This item has no unpriced use. Check the latest update." },
   expenseCostRequired: { ar: "أدخل مبلغ المصروف، ويكون أكبر من صفر", en: "Enter the expense amount. It must be more than zero." },
-  expenseBelowPaid: { ar: "المبلغ أقل مما سُدّد منه في هذا الشهر", en: "The amount is less than what was already paid for this month." },
+  expenseBelowPaid: { ar: "المبلغ أقل مما دُفع منه في هذا الشهر", en: "The amount is less than what was already paid for this month." },
   expenseInClosedMonth: { ar: "المصروف محسوب في شهر مقفل ولا يمكن إلغاؤه", en: "This expense is counted in a closed month and can't be canceled." },
   staffOwnToday: { ar: "هذا الإجراء لمالك الإسطبل أو نائبه؛ ويستطيع الموظف إجراءه على ما سجّله بنفسه في يوم تسجيله فقط.", en: "Only the stable owner or deputy stable owner can do this. Staff can do it only for their own records, on the day they were recorded." },
   staffRecordOnly: { ar: "يلغي الموظف الخدمة المسجّلة حسب عدد المرات فقط؛ إلغاء هذا البند لمالك الإسطبل أو نائبه.", en: "Staff can cancel only services recorded per use. Only the stable owner or deputy stable owner can cancel this item." },
@@ -176,14 +176,6 @@ export const serverMessages = {
   "thisPaymentWasAlreadyChanged": {
     "ar": "السداد سبق تعديله",
     "en": "This payment was already changed."
-  },
-  "onlyTheStableOwnerCanConfirmTheOpeningRecord": {
-    "ar": "تثبيت السجل الافتتاحي لمالك الإسطبل فقط",
-    "en": "Only the stable owner can confirm the opening record."
-  },
-  "setTheAccountingStartDateFirst": {
-    "ar": "حدد بداية الحسابات أولًا",
-    "en": "Set the accounting start date first."
   },
   "onlyTheStableOwnerCanChangeTheAccrualStart": {
     "ar": "تعديل بداية الاحتساب لمالك الإسطبل فقط",

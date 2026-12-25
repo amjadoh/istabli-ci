@@ -60,13 +60,6 @@ test("خروج بتاريخ في نوفمبر المفتوح وديسمبر مق
   assert.throws(() => run(s, "horse.checkout", { exitDate: "2026-11-20", exitReason: "customer_request" }, "2027-01-06", s.horses[0].id), { message: text });
   assert.deepEqual(["ar", "en"].map((x) => renderServerMessage(describeServerMessage(text), x as "ar" | "en")), [text, "Month 12/2026 after this date is saved and closed. Reopen it for editing first."]);
 });
-test("تثبيت السجل الافتتاحي لا يستبدل شهرًا مفتوحًا للتعديل، ولا يضيع سجل تعديله", () => {
-  let s: State = { ...emptyState(), owners, settings: [{ id: "main", ...start }] as any };
-  s = run(run(s, "expense.save", cost("كهرباء", 800, "2026-11"), "2026-11-05"), "finance.rollover", {}, "2026-12-01");
-  s = run(run(s, "finance.reopen", { month: "2026-11", reason: "تصحيح" }, "2026-12-05"), "finance.freeze-history", {}, "2026-12-06");
-  assert.deepEqual(s.financialPeriods.filter((p) => p.id === "2026-11").map((p) => [p.closed, p.reopened, p.edits.length]), [[false, true, 1]]);
-  assert.equal(run(s, "finance.reclose", { month: "2026-11" }, "2026-12-07").financialPeriods.find((p) => p.id === "2026-11")!.closed, true);
-});
 test("حقل ناقص في سجل قديم لا يوقف حفظ العملية", async () => {
   process.env.GCLOUD_PROJECT = "demo-stables";
   process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: "demo-stables" });

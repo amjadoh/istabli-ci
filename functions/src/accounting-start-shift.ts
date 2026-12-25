@@ -9,7 +9,7 @@ import { amountText } from "./amount-text";
 import { accountingStart } from "./accounting-boundary";
 import { ALL_OWNERS, horseAccount, ownerViews } from "./accounts";
 import { businessDay } from "./dates";
-import { receiptCash } from "./receipt-cash";
+import { activeReceipt, receiptCash } from "./receipt-cash";
 import { savedMonth } from "./month-state";
 import { supplierDues } from "./finance";
 import { missedBefore } from "./service-schedule";
@@ -35,7 +35,7 @@ export const accountingStartClosedDrops = (horse: string, amount: number) =>
  */
 export function recordedPaymentDays(s: State): string[] {
   return [
-    ...s.income.filter((r) => !["pending", "void", "replaced"].includes(r.status) && r.collectedAt).map((r) => businessDay(r.collectedAt)),
+    ...s.income.filter((r) => activeReceipt(r) && r.collectedAt).map((r) => businessDay(r.collectedAt)),
     ...receiptCash(s).filter((r) => r.collectedAt).map((r) => businessDay(r.collectedAt)),
     ...s.expensePayments.filter((p) => p.status !== "void" && p.paidAt).map((p) => businessDay(p.paidAt)),
     ...((s.visitorAccounts || []) as Row[]).flatMap((v) => (v.payments || []) as Row[]).filter((p) => !p.void && p.paidAt).map((p) => businessDay(p.paidAt)),
