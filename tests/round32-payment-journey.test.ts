@@ -122,7 +122,7 @@ test("B-27: «تجاهل ما كتبته؟» بزرين قبل ترك مدخلا
   assert.match(source, /guard\(\(\) => \{ setView\("statement"\)/);
   // إغلاق الكشف وتبديل الخيل من المنتقي يسألان قبل ترك المدخلات.
   assert.match(app, /if \(accountDirty && !discard\) \{ setAccountLeave\(""\); return false; \}/);
-  assert.match(app, /accountDirty \? setAccountLeave\(e\.target\.value\) : setAccountHorseId\(e\.target\.value\)/);
+  assert.match(app, /if \(accountDirty\) return setAccountLeave\(e\.target\.value\);\s*setAccountHorseId\(e\.target\.value\);/);
 });
 
 test("V-07: تنبيه المتأخر لا يطلب تحديد شهر الاستلام وهو مسدد", () => {
