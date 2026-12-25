@@ -31,7 +31,7 @@ test("A-23: مالك بلا خيل: بطاقة واحدة «لا خيل بعد»
   const html = plain(renderToStaticMarkup(createElement(OwnerNoHorses, { onRequest: () => {} })));
   assert.match(html, /^<section [^>]*><p>لا خيل بعد<\/p><button type="button" class="button">طلب إيواء<\/button><\/section>$/);
   // كان: «المتبقي حتى نهاية الشهر 0.00».
-  assert.match(plain(renderToStaticMarkup(createElement(OwnerDueCard, { rows: [], onStatement: () => {}, day: DAY }))), /0\.00 ر\.س/);
+  assert.match(plain(renderToStaticMarkup(createElement(OwnerDueCard, { rows: [], onStatement: () => {}, day: DAY }))), /0\.00<small>\sر\.س<\/small>/);
   const home = between('{a.dataReady !== false && tab === "dashboard" && (', '{tab === "horses" && (');
   assert.match(home, /\{ownerId && noHorses && <OwnerNoHorses onRequest=\{\(\) => newRequest\(\)\}\/>\}/);
   for (const card of ["OwnerDueCard", "OwnerToday", "OwnerHorseCards"]) assert.match(home, new RegExp(`&& !noHorses && <${card} `), card);

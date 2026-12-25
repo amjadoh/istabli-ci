@@ -13,7 +13,7 @@ TOPS = {
   "home":    ("brand/mare.jpg", 108, -30, 32, False, "black", 70, 100),
   "horses":  ("brand/hero.jpg", 97, -10, -12, True, "sepia", 40, 80),
   "finance": ("horses/bay-standing-930.webp", 120, -16, 14, False, "warm", 46, 86),
-  "stock":   ("horses/grey-head-800.webp", 70, -9, 8, False, "warm", 40, 60),
+  "stock":   ("horses/grey-head-800.webp", 84, -8, -12, False, "warm", 34, 74),
   "owner":   ("horses/bay-trot-1280.webp", 106, -33, 26, False, "warm", 52, 72),
 }
 def ramp(size, a, b, turn=False):

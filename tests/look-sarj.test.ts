@@ -44,3 +44,15 @@ test("سرج: الدليل وحسابي تبويبان، فلهما رأس ال�
   assert.match(layers, /<div className="section-heading"><div>\s*<p className="eyebrow">[^\n]*\s*<h1>\{t\("stableDirectory"\)\}<\/h1>/);
   for (const page of ["directory", "more"]) assert.match(css, new RegExp(`\\.content\\[data-page="${page}"\\]\\{--sj-photo:url`));
 });
+test("سرج: يوم «بلا تسجيل حضور» يتميز بأكثر من اللون وينطقه القارئ، وأول الشهر تحت اسم يومه", () => {
+  const services = readFileSync("src/services-ui.tsx", "utf8");
+  assert.match(services, /\{late && <><span aria-hidden="true">!<\/span><span className="visually-hidden"> \{message\("attendanceMissing"\)\}<\/span><\/>\}/);
+  assert.match(css, /\.svc-days \.has-late\{border:1px dashed/);
+  assert.match(services, /"--day-col": weekday\(d\) \+ 1/);
+  assert.match(css, /\.svc-cal\[data-week="yes"\] > button\{grid-column-start:var\(--day-col,auto\)\}/);
+});
+test("سرج: الأحجام الكبيرة وأسماء الشريط تقف عند 1.3 من خط الجوال (عطل 109)", () => {
+  assert.match(css, /--sj-cap:max\(1,var\(--text-zoom,1\)\/1\.3\)/);
+  for (const name of [".sj-l", ".sj-m", ".sj-s", ".sj-name h2", ".bottom-nav > button span"]) assert.match(css, new RegExp(name.replace(/[.]/g, "\\.") + "\\{font-size:calc\\([^}]*var\\(--(?:sj-cap|text-zoom)"), name);
+  assert.match(readFileSync("src/main.tsx", "utf8"), /^watchTextZoom\(\);$/m);
+});
