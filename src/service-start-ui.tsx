@@ -15,7 +15,7 @@ const entryOf = (horse: Row | undefined, serviceId = "") => ((horse?.services ||
 /** رسوم شهر البدء لو بدأت الخدمة في `start` (للمعاينة قبل الحفظ)، ومعها أيام قُدّمت في الشهر نفسه قبل إيقافها (T-123). */
 export const serviceStartPreview = (horse: Row, price: number, start: string, today = serviceStartToday(), serviceId = "") =>
   /^\d{4}-\d{2}-\d{2}$/.test(start) && Number.isFinite(price)
-    ? monthlyServiceCharge(horse, { id: "", billing: "monthly", pauses: entryOf(horse, serviceId)?.pauses, history: startedHistory(entryOf(horse, serviceId)?.history || [], price, start, today) }, start.slice(0, 7)).cents / 100 : null;
+    ? monthlyServiceCharge(horse, { id: "", serviceId, billing: "monthly", pauses: entryOf(horse, serviceId)?.pauses, history: startedHistory(entryOf(horse, serviceId)?.history || [], price, start, today) }, start.slice(0, 7)).cents / 100 : null;
 /** إسطبلي (T-123): رسوم الشهر لو أُوقفت الخدمة اليوم: الأيام التي قُدّمت إلى أمس. */
 export const serviceStopPreview = (horse: Row, entry: Row, today = serviceStartToday(), billingFrom = billingStartDay(horse)) => {
   const month = today.slice(0, 7), served = servedUntil(entry, month, today);
