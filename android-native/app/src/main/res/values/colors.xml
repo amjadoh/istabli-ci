@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- إسطبلي (الجولة ٢٨): هوية Stably، المظهر الفاتح «كريمي». الليلي في values-night. -->
+    <color name="app_background">#FAF6F1</color>
+    <color name="colorPrimary">#FAF6F1</color>
+    <color name="colorPrimaryDark">#FAF6F1</color>
+    <color name="colorAccent">#3A2516</color>
+    <!-- شاشة الفتح: لون خلفية العلامة نفسها حتى لا يظهر حدها. -->
+    <color name="splash_background">#F9F4EC</color>
+</resources>

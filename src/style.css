@@ -1,0 +1,1757 @@
+/* إسطبلي (العطل 36): هوامش شريط الحالة وشريط التنقّل. Capacitor يكتب ‎--safe-area-inset-*‎ على الصفحة (env وحدها تبقى صفرًا في WebView قديم أو قبل أول
+   رسم)، والمتصفح env. */
+:root {
+  --inset-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --inset-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+:root {
+  font-family: "Noto Sans Arabic", sans-serif;
+  color: #21160e;
+  background: #ede3d7;
+  font-synthesis: none;
+  --paper: #f6efe6;
+  --ink: #21160e;
+  --gold: #b8a28c;
+  --muted: #7c6858;
+  --line: #ded4c9;
+}
+.startup-screen {
+  box-sizing: border-box;
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  min-height: 100dvh;
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+  padding: max(24px, var(--inset-top)) 24px max(24px, var(--inset-bottom));
+}
+.startup-content { width: min(100%, 340px); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.startup-logo { width: 132px; height: 132px; border-radius: 28px; background: transparent; object-fit: contain; margin-bottom: 28px; }
+/* إسطبلي (الجولة ٢٨): نص لقارئ الشاشة فقط (مثل عنوان شاشة الفتح الذي يكرر اسم الشعار). */
+.visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
+.startup-content h1 { margin: 22px 0 0; font-size: 24px; line-height: 1.65; font-weight: 800; }
+.startup-english { margin: 2px 0 32px; color: var(--muted); font: 400 10px/1.5 Arial, sans-serif; letter-spacing: 3.2px; text-transform: uppercase; }
+/* إسطبلي (الجولة ٢٨): شاشة الفتح خارج .app، فلونا الشريط من متغيرات الفتح (index.html و applyTheme) ليتبعا المظهر كشاشة index.html قبلها. */
+.startup-track { width: min(188px, 78%); height: 5px; border-radius: 8px; background: var(--opening-line); overflow: hidden; display: flex; direction: inherit; }
+.startup-track span { height: 100%; border-radius: inherit; background: var(--opening-ink); transition: width 160ms ease-out; }
+.startup-caption { margin: 14px 0 0; font-size: 12px; line-height: 1.8; color: var(--muted); }
+.startup-recovery { margin-top: 18px; width: 100%; display: grid; gap: 12px; }
+.startup-recovery .notice { margin: 0; text-align:start; overflow-wrap: anywhere; }
+.inventory-runway { background: #ede3d8; border-radius: 16px; padding: 16px; margin: 14px 0; }
+.inventory-runway.short { background: #f4e5dd; }
+.inventory-runway h3 { margin: 0 0 12px; font-size: 15px; }
+.inventory-runway > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.inventory-runway strong { direction: ltr; unicode-bidi: isolate; }
+.inventory-runway > p:last-child { margin-bottom: 0; }
+@media (prefers-reduced-motion: reduce) { .startup-track span { transition: none; } }
+.value-negative {
+  color: #a43d32 !important;
+}
+.value-positive {
+  color: #346746 !important;
+}
+/* إسطبلي (الجولة ٣٢، DC-15): لون التنبيه من brand.json بدل الذهبي (الصف 116). */
+.value-warning {
+  color: var(--status-warn) !important;
+}
+.finance-headline {
+  background: #21160e;
+  color: #f6efe6;
+  border-radius: 24px;
+  padding: 26px 22px;
+  margin: 16px 0;
+}
+.finance-headline h2 {
+  font-size: 22px;
+}
+.finance-headline .muted,
+.finance-headline .eyebrow {
+  color: #c7b4a2;
+}
+.finance-headline .value-positive {
+  color: #a9d2ad !important;
+}
+.finance-headline .value-negative {
+  color: #ffb2a7 !important;
+}
+/* إسطبلي (الجولة ٣٢، B-33): لا ذهبي في المصدر (الصف 116)؛ لون التنبيه من brand.json. */
+.finance-headline .value-warning {
+  color: var(--status-warn) !important;
+}
+.headline-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 15px 0 0;
+}
+.headline-amount strong {
+  font-size: 46px;
+  line-height: 1.4;
+}
+.headline-amount svg {
+  align-self: center;
+}
+/* إسطبلي (العطل 80، D-133): مربعان في السطر، ولا يضيق مربع عن مبلغه كاملًا: كان ينقسم «1,234,567.8» و«9». */
+.finance-mini-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0;
+}
+.finance-mini-grid > div {
+  flex: 1 1 40%;
+  min-width: min-content;
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.finance-mini-grid span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.finance-mini-grid b {
+  display: block;
+  font-size: 23px;
+  margin-top: 4px;
+}
+.finance-mini-grid small {
+  font-size: 10px;
+}
+.profit-banner {
+  border-radius: 15px;
+  padding: 13px 15px;
+  margin: 15px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.profit-banner.positive {
+  background: #e8efe5;
+  color: #31573e;
+}
+.profit-banner.negative {
+  background: #f7e8e1;
+  color: #973c30;
+}
+.profit-banner.incomplete {
+  background: #f3ecd7;
+  color: #826018;
+}
+.profit-banner span {
+  font-size: 12px;
+}
+.profit-banner strong {
+  font-size: 26px;
+  white-space: nowrap;
+}
+.profit-banner small {
+  font-size: 11px;
+}
+.finance-followup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 13px 0;
+  text-align:start;
+  border-bottom: 1px solid var(--line);
+}
+.finance-followup small {
+  display: block;
+  color: var(--muted);
+}
+.text-button {
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  font-size: 12px;
+}
+.operations-strip {
+  display: flex;
+  gap: 8px;
+  margin: 20px 0;
+}
+.operations-strip button {
+  flex: 1;
+  padding: 9px 5px;
+  background: #ece2d7;
+  border: 0;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.horse-photo {
+  flex: 0 0 78px;
+  width: 78px;
+  height: 100px;
+  border-radius: 16px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #ece2d7;
+  color: #796555;
+}
+.horse-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.horse-photo svg {
+  width: 50px;
+  height: 50px;
+}
+.horse-photo.large {
+  width: 100%;
+  height: 210px;
+  margin: 10px 0 20px;
+  border-radius: 20px;
+}
+.horse-photo.large svg {
+  width: 88px;
+  height: 88px;
+}
+.financial-horse-card {
+  gap: 12px;
+  padding: 15px;
+  align-items: flex-start;
+}
+.financial-horse-card > div:nth-child(2) {
+  min-width: 0;
+}
+.financial-horse-card > svg {
+  flex-shrink: 0;
+  width: 16px;
+  margin-top: 4px;
+}
+.financial-horse-card .spread {
+  flex-wrap: wrap;
+}
+/* إسطبلي (الجولة ٣٠، قرار أمجد ٢ ديسمبر): بطاقة الخيل في القائمة: اسم الشهر مرة واحدة فوق الأرقام، والأرقام شبكة عمودين:
+   التسمية صغيرة فوق والمبلغ تحتها في سطر واحد. حين تضيق البطاقة (٣٢٠) عمود واحد: التسمية يمينًا تلتف، والمبلغ لا ينكسر. */
+.horse-finance-line {
+  display: block;
+  container-type: inline-size;
+  font-size: 11px;
+  line-height: 1.4;
+  margin: 7px 0;
+}
+.horse-finance-month {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+/* إسطبلي (العطل 80، D-133): العمود لا يضيق عن مبلغه مع خط الجوال المكبّر؛ ينزل ما بعده سطرًا. */
+.horse-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.horse-figure {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 40%;
+  min-width: min-content;
+}
+.horse-figure-label {
+  color: var(--muted);
+}
+.horse-figure-amount {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* إسطبلي (الجولة ٣٠): عمودان من عرض ١٧٦ بكسل (جوال ٣٩٠)، وعمود واحد دونه (جوال ٣٢٠ و٣٦٠). */
+@container (max-width: 175px) {
+  .horse-figures { gap: 4px; }
+  /* إسطبلي: التسمية وحدها تلتف، والمبلغ على سطرها الأخير. */
+  .horse-figure { flex-basis: 100%; min-width: 0; flex-direction: row; align-items: flex-end; align-items: last baseline; justify-content: space-between; gap: 8px; }
+  .horse-figure-label { flex: 1 1 auto; min-width: 0; }
+  .horse-figure-amount { flex: none; }
+}
+.payment-summary {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0;
+  font-size: 12px;
+}
+.payment-record {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.void-payment {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.photo-field {
+  padding: 12px 0;
+}
+.photo-field input[type="file"] {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  position: absolute;
+}
+.photo-field .button {
+  width: 100%;
+}
+.finance-grid .stat strong {
+  font-size: clamp(25px, 6.5vw, 36px);
+}
+@media (max-width: 380px) {
+  .profit-banner {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .headline-amount strong {
+    font-size: 38px;
+  }
+  .horse-photo {
+    flex-basis: 60px;
+    width: 60px;
+    height: 90px;
+  }
+}
+.update-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: max(28px, var(--inset-top)) 22px
+    max(28px, var(--inset-bottom));
+  background: var(--paper);
+}
+.update-panel {
+  width: min(100%, 480px);
+  text-align: center;
+  padding: 32px 24px;
+}
+.update-panel .button {
+  width: 100%;
+  margin-top: 16px;
+}
+.update-logo {
+  width: 88px;
+  height: 88px;
+  border-radius: 24px;
+  margin-bottom: 24px;
+}
+.update-notes {
+  white-space: pre-line;
+}
+.update-error {
+  color: #a23728;
+}
+/* إسطبلي (الجولة ٣٢، DC-15): لون مربعات الاختيار وأشرطة التقدم من قاعدة واحدة في brand.css (var(--ink)). */
+.update-panel progress {
+  width: 100%;
+}
+.update-card .button {
+  width: 100%;
+}
+.update-channel {
+  border: 0;
+  margin: 16px 0;
+  padding: 0;
+}
+.update-channel legend {
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+.update-channel-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.update-channel-options.single {
+  grid-template-columns: 1fr;
+}
+.update-channel-option {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+  font-weight: 800;
+  padding: 11px 12px;
+  text-align: center;
+}
+.update-channel-option.selected {
+  background: #f2e9de;
+  border-color: #796555;
+  color: #564233;
+  box-shadow: 0 0 0 1px #796555 inset;
+}
+.update-channel p {
+  margin: 7px 2px 0;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+button {
+  color: inherit;
+}
+input,
+select,
+textarea {
+  color: #21160e;
+  min-width: 0;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #8a7564;
+  outline-offset: 3px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.55;
+  letter-spacing: -1.2px;
+}
+h2 {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.6;
+}
+h3 {
+  font-size: 15px;
+  margin-top: 18px;
+}
+p {
+  line-height: 1.9;
+  margin: 8px 0;
+}
+small,
+.small {
+  font-size: 11px;
+}
+svg {
+  flex-shrink: 0;
+}
+.app {
+  max-width: 620px;
+  height: 100dvh;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  position: relative;
+  box-shadow: 0 0 100px #21160e12;
+}
+.app > header {
+  /* إسطبلي (العطل 36، D-131): ارتفاع الرأس يزيد بقدر شريط حالة الجوال. كان ثابتًا 83 وحشوته العليا بقدر الشريط، فيبقى للشعار ودائرة الحساب 46
+     من 63 ويخرجان فوق الساعة. في المتصفح الهامش صفر، فالارتفاع 83 كما كان. */
+  min-height: calc(73px + max(10px, var(--inset-top)));
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 22px;
+  /* إسطبلي (العطل 72): 4 بكسل بين شريط الحالة ودائرة الحساب، والرأس يكبر مع خط الجوال بدل أن تخرج منه. المتصفح كما كان. */
+  padding-top: max(10px, calc(var(--inset-top) + 4px));
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand img {
+  width: 49px;
+  height: 49px;
+  object-fit: contain;
+  background: transparent;
+  border-radius: 13px;
+}
+.icon-button {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.icon-button i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: #887463;
+  top: 9px;
+  inset-inline-start: 10px;
+  border-radius: 50%;
+}
+.header-login {
+  background: none;
+  border: 0;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  min-height: 44px;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* إسطبلي (D-135، أمجد ٢٤ ديسمبر): زر الإسطبل في نهاية الرأس: مربع شعاره عند الحافة، واسمه بجانبه وتحته العضو وعضويته.
+   بعيد عن شعار إسطبلي ومختلف عنه في الشكل: هذا داخل مربع بحد، وذاك رسم حر بلا إطار. */
+.account-menu-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  max-width: 262px;
+  padding: 0;
+  padding-inline-start: 11px;
+  border: 0;
+  border-inline-start: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  text-align: end;
+}
+.stable-id { display: grid; min-width: 0; line-height: 1.35; }
+/* العضوية تظهر كاملة: اسم طويل أو خط مكبّر ينزل بها إلى سطر ثانٍ، ولا تُقص. */
+.stable-id small { overflow-wrap: anywhere; font-size: 11.5px; --text-color: var(--muted); }
+.stable-line { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
+.stable-line svg { flex: none; }
+.stable-name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+  min-width: 0; font-size: 14px; font-weight: 800;
+}
+.account-menu-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  background: transparent;
+  border: 0;
+}
+.account-popover {
+  position: absolute;
+  top: max(79px, calc(var(--inset-top) + 70px));
+  inset-inline-end: 14px;
+  width: 260px;
+  max-width: calc(100% - 28px);
+  z-index: 46;
+  padding: 16px;
+  border-radius: 18px;
+  background: #fdfbf9;
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 30px #21160e22;
+}
+.account-popover > strong,
+.account-popover > small {
+  display: block;
+  margin-bottom: 6px;
+}
+.account-popover > small {
+  color: var(--muted);
+}
+.account-popover > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 0;
+  text-align:start;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.app > main {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.content {
+  padding: 25px 22px 30px;
+}
+.hero {
+  height: 385px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.hero > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hero-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #1c130cc9, transparent 75%);
+}
+.hero > span {
+  position: absolute;
+  inset-inline-end: 14px;
+  top: 14px;
+  color: #fff;
+  background: #21160e77;
+  font-size: 9px;
+  padding: 4px 7px;
+  border-radius: 6px;
+}
+.hero-copy {
+  position: absolute;
+  bottom: 28px;
+  inset-inline-start: 25px;
+  color: var(--paper);
+}
+.hero-copy p {
+  font-size: 12px;
+  color: var(--gold);
+}
+.hero-copy h1 {
+  font-size: 51px;
+  line-height: 1.35;
+  letter-spacing: -2px;
+}
+.welcome {
+  padding: 27px 22px;
+}
+.welcome h2 {
+  font-size: 25px;
+  letter-spacing: -0.8px;
+}
+.eyebrow {
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.2px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.muted {
+  color: var(--muted);
+}
+.services {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 24px 0;
+}
+.services > div {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 13px;
+  background: #fdfbf8;
+}
+.services span {
+  font-size: 10px;
+  color: #735f4f;
+  display: block;
+}
+.services b {
+  font-size: 13px;
+}
+.button {
+  width: 100%;
+  min-height: 49px;
+  border: 0;
+  border-radius: 13px;
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  margin-top: 10px;
+}
+.button.gold {
+  background: var(--gold);
+  color: var(--ink);
+}
+.button.outline {
+  background: #fdfbf8;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.button.danger {
+  background: #f3dfd8;
+  color: #842b23;
+}
+/* إسطبلي (الجولة ٢٩، D65): «+» لشهر مقفل يبقى قابلًا للضغط ليقول السبب، وشكله يدل على أنه غير متاح. */
+.round-add.is-locked { opacity: 0.55; cursor: not-allowed; }
+.round-add {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--gold);
+  border: 0;
+  flex-shrink: 0;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+/* إسطبلي (C-41): زر مكتوب أعلى الصفحة بعرض كلمته، وعلى الشاشة الضيقة تنزل كلمته سطرًا ولا يخرج. */
+.section-heading > .button {
+  width: auto;
+  margin: 0;
+}
+.section-heading.compact {
+  margin: 23px 0 12px;
+}
+.section-heading.compact h2 {
+  font-size: 16px;
+}
+.compact .muted {
+  font-size: 10px;
+}
+.period {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 20px;
+}
+.period input {
+  border: 0;
+  background: #ece2d6;
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 12px;
+  max-width: 200px;
+  min-height: 38px;
+}
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+}
+.stat {
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  min-height: 181px;
+  background: #fdfbf8;
+  text-align:start;
+  padding: 17px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.stat > svg {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 12px;
+}
+.stat > span {
+  font-size: 11px;
+}
+.stat > strong {
+  font-size: 31px;
+  line-height: 1.6;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.stat > small {
+  font-size: 9px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  color: inherit;
+  opacity: 0.7;
+}
+.stat.dark {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.stat.dark > svg {
+  color: var(--gold);
+}
+.stat.gold {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.card {
+  background: #fdfbf9;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 19px;
+  margin: 13px 0;
+}
+.card > h2 {
+  margin-bottom: 10px;
+}
+.card .section-heading {
+  margin-top: 0;
+}
+.big-number {
+  /* إسطبلي (D-133): على الجوال الضيق يصغر، فيبقى مبلغ من 7 أرقام سطرًا واحدًا حتى مع خط الجوال 1.3. */
+  font-size: min(32px, 8.2vw);
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1.7;
+  margin: 5px 0;
+}
+.big-number small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.spread {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+.spread > span {
+  font-size: 11px;
+}
+.spread > h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* إسطبلي (العطل 92): اسم بجانبه شارة: الكلمة لا تنقسم («ياقو / ت»)؛ تنزل الشارات تحته حين لا تتسع أطول كلمة معها، وإلا فالسطر كما كان. */
+.spread:has(> h2):has(> :is(.pill, .pills)) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.spread:has(> h2):has(> :is(.pill, .pills)) > h2 {
+  flex: 1 1 min-content;
+  overflow-wrap: break-word;
+}
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+/* إسطبلي (الجولة ٢٩، D64): عنوان بجانبه شارة (مثل «Send notification» و«Your notifications»): الكلمة لا تنقسم حرفًا حرفًا،
+   والشارة تنزل تحت العنوان إن لم يتسعا في سطر واحد. */
+.spread.heading-with-pill {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.spread.heading-with-pill > h2 {
+  overflow-wrap: break-word;
+}
+.cost-bar {
+  height: 9px;
+  background: var(--ink);
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 10px 0;
+}
+.cost-bar i {
+  height: 100%;
+  background: var(--gold);
+  display: block;
+}
+.ledger {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+  margin-top: 17px;
+  font-size: 11px;
+}
+.quick-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.quick-actions .button {
+  flex: 1;
+  font-size: 10px;
+  margin: 0;
+  padding: 9px 6px;
+  min-width: 90px;
+  flex-direction: column;
+  background: #ece2d6;
+  color: var(--ink);
+  border-radius: 15px;
+}
+.quick-actions .button.gold {
+  background: var(--gold);
+  flex-direction: row;
+}
+.list-link {
+  width: 100%;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  text-align:start;
+  gap: 12px;
+  padding: 15px 0;
+  min-height: 55px;
+  border-bottom: 1px solid #ebe1d6;
+}
+.list-link:last-child {
+  border-bottom: 0;
+}
+.list-link > span:first-of-type {
+  flex: 1;
+  font-size: 12px;
+}
+.list-link small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+.list-link > svg {
+  width: 19px;
+}
+.warning {
+  color: #95601f;
+  font-size: 12px;
+}
+.chart {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  /* إسطبلي (العطل 80، D-133): عمود الشهر لا يضيق عن مبلغه؛ ستة مبالغ كبيرة تنزل صفين بترتيبها بدل أن تخرج عن الشاشة. */
+  flex-wrap: wrap;
+  min-height: 148px;
+  padding-top: 20px;
+  direction: ltr;
+  gap: 14px 6px;
+}
+.chart > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  flex: 1 1 0;
+  min-width: min-content;
+}
+.chart i {
+  display: block;
+  background: var(--gold);
+  width: 75%;
+  max-width: 90px;
+  border-radius: 7px 7px 2px 2px;
+  min-height: 3px;
+}
+.chart span,
+.chart small {
+  font-size: 9px;
+  color: var(--muted);
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  /* إسطبلي (الجولة ٣٣، أمر أمجد ٥ ديسمبر): ما لا يتسع ينزل زرًا كاملًا إلى سطر جديد. */
+  flex-wrap: wrap;
+}
+.actions > * {
+  flex: 1;
+  /* إسطبلي: كان min-width: 0 مع overflow-wrap: anywhere حتى لا تخرج الأزرار الثلاثة عن الشاشة بالإنجليزية على 320، فصارت تنكسر
+     داخل الكلمة («الصفحـ/ـة»، «الشارا/ت» في بطاقات الإسطبلات عند مشرف المنصة على سامسونج).
+     إسطبلي (الجولة ٣٣، أمر أمجد ٥ ديسمبر): الزر لا يضيق عن أطول كلمة فيه (min-width التلقائي) ولا يتجاوز عرض الصف، والصف يلتف؛
+     فيلتف النص بين الكلمات فقط. break-word لا يكسر إلا كلمة واحدة أطول من الصف كله (اسم يكتبه المستخدم بلا مسافات). */
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+/* إسطبلي: أزرار مالك الخيل الثلاثة («طلب إيواء» بأيقونته، «طلباتي»، «كشف الحساب والدفعات») كانت بالإنجليزية تكسر الكلمات داخلها
+   (Reques·t boardi·ng) لأن ثلث العرض لا يتسع. الزر الرئيسي بعرض الصف، والآخران تحته نصفين. */
+.actions.owner-actions { flex-wrap: wrap; }
+.actions.owner-actions > :first-child { flex-basis: 100%; }
+/* أول شريط فوق الرأس يأخذ هامش شريط الحالة، والرأس بعده لا يكرره. */
+.app > :is(.offline, .sample-banner):first-child { padding-top: calc(7px + var(--inset-top)); }
+.app > .construction-banner:first-child { padding-top: calc(8px + var(--inset-top)); }
+.app > :is(.construction-banner, .offline, .sample-banner) ~ header { --inset-top: 0px; }
+/* في التطبيق: صفحة بلا شريط تنقّل سفلي (إدارة المنصة) آخرها فوق شريط الجوال. */
+html.native-app .app:not(:has(> .bottom-nav)) > main:not(.stable-gate) { padding-bottom: var(--inset-bottom); }
+.app > .bottom-nav {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: space-around;
+  padding: 8px 7px max(10px, var(--inset-bottom));
+  border-top: 1px solid var(--line);
+  background: #fdfbf9;
+  box-shadow: 0 -6px 20px #21160e04;
+}
+.app > .bottom-nav > button {
+  border: 0;
+  background: transparent;
+  color: #917c6a;
+  min-width: 0;
+  flex: 1;
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  position: relative;
+}
+.app > .bottom-nav > button span {
+  font-size: 10px;
+  font-weight: 600;
+}
+.app > .bottom-nav > button.active {
+  color: var(--ink);
+}
+.app > .bottom-nav > button.active:before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 26px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--gold);
+}
+.search {
+  background: #ece2d7;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 13px;
+  margin: 15px 0;
+}
+.search input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  outline: 0;
+  min-height: 31px;
+  font-size: 12px;
+}
+.search svg {
+  color: var(--muted);
+}
+/* إطار التركيز على الخانة كلها، لا على النص داخلها. */
+.search:focus-within {
+  outline: 3px solid var(--brand-edge);
+  outline-offset: 2px;
+}
+.app .search input:focus-visible {
+  outline: 0;
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  background: #ece2d7;
+  padding: 4px;
+  border-radius: 13px;
+  margin: 18px 0;
+}
+.tabs button {
+  flex: 1;
+  min-height: 41px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 12px;
+  background: none;
+  color: var(--muted);
+}
+.tabs .selected {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 800;
+}
+.horse-card {
+  width: 100%;
+  text-align:start;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.horse-card > div:nth-child(2) {
+  flex: 1;
+}
+.horse-card p {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 2px 0 6px;
+}
+.horse-avatar {
+  width: 65px;
+  height: 78px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: #ece2d7;
+  color: #796555;
+}
+.pill {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 9px;
+  padding: 4px 9px;
+  border-radius: 15px;
+  background: #ebe1d5;
+  color: #655142;
+  white-space: nowrap;
+}
+.pill.red {
+  background: #f6e3db;
+  color: #943f29;
+}
+.income-summary {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 20px;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+}
+.income-summary > span {
+  font-size: 11px;
+  color: #c5b19e;
+}
+.income-summary strong {
+  font-size: 32px;
+  line-height: 1.8;
+}
+.income-summary small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--gold);
+}
+.text-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+.text-actions button,
+.danger-text {
+  background: none;
+  border: 0;
+  font-size: 11px;
+  min-height: 40px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.danger-text {
+  color: #963a29;
+}
+.empty {
+  padding: 50px 15px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.empty svg {
+  width: 38px;
+  height: 38px;
+  opacity: 0.4;
+}
+.record {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.record small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.record p {
+  font-size: 11px;
+  margin: 3px 0;
+}
+.account-card {
+  text-align: center;
+  border-radius: 20px; /* العطل 67: سطحها ظاهر في الداكن، فكانت زواياها حادة بين بطاقات مستديرة. */
+  padding: 12px 0 20px;
+}
+.profile-icon {
+  width: 78px;
+  height: 78px;
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--gold);
+  display: grid;
+  place-items: center;
+  margin: 0 auto 12px;
+  font-size: 36px;
+  font-weight: 800;
+}
+.center {
+  text-align: center;
+}
+.ltr {
+  direction: ltr;
+  text-align:start;
+  overflow-wrap: anywhere;
+}
+.notice {
+  background: #ebe1d5;
+  padding: 13px;
+  border-radius: 11px;
+  font-size: 11px;
+  line-height: 1.9;
+}
+.qr {
+  text-align: center;
+  padding: 20px;
+  background: #fff;
+  border-radius: 12px;
+  margin-top: 16px;
+}
+.qr small {
+  display: block;
+  color: var(--muted);
+  margin-top: 12px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-size: 12px;
+  margin: 18px 0;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  text-align:end;
+}
+.dl-row {
+  display: contents;
+}
+.demo-banner {
+  font-size: 9px;
+  line-height: 1.8;
+  padding: 5px 10px;
+  background: #d4c7b9;
+  color: #443225;
+  text-align: center;
+}
+.demo-banner button {
+  font-size: 9px;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  padding: 3px 9px;
+}
+.offline {
+  font-size: 10px;
+  padding: 7px;
+  background: #f3dfd8;
+  color: #842b23;
+  text-align: center;
+}
+.toast,
+.error-banner {
+  position: fixed;
+  z-index: 30;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 32px);
+  max-width: 560px;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 14px 18px;
+  border-radius: 14px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 10px 25px #0002;
+}
+.error-banner {
+  background: #862f22;
+  bottom: auto;
+  /* إسطبلي (الجولة الخامسة، البند 16): تحت الرأس وشريط حالة الجهاز، فلا يغطي الجرس والقائمة. */
+  top: calc(var(--inset-top) + 92px);
+  z-index: 100;
+}
+.error-banner > span {
+  flex: 1;
+}
+.error-banner > button {
+  background: none;
+  border: 0;
+  color: white;
+  min-width: 44px;
+  min-height: 44px;
+}
+.busy {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #21160e77;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  z-index: 90;
+  backdrop-filter: blur(2px);
+}
+dialog {
+  border: 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 24px 24px 0 0;
+  width: min(100%, 620px);
+  max-width: 620px;
+  max-height: min(92dvh, 100dvh - var(--inset-top) - 8px);
+  margin: auto auto 0;
+  box-shadow: 0 -10px 70px #0003;
+  overflow: hidden;
+}
+dialog::backdrop {
+  background: #1b120ccc;
+  backdrop-filter: blur(3px);
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.modal-heading {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--line);
+  gap: 10px;
+}
+/* إسطبلي (العطل 88): «→ رجوع» سطر واحد مع اسم طويل. */
+.modal-heading > button {
+  flex: none;
+  white-space: nowrap;
+}
+.modal-heading h2 {
+  font-size: 18px;
+}
+.modal-body {
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding: 20px 22px max(25px, var(--inset-bottom));
+  overflow: auto;
+  max-height: calc(min(92dvh, 100dvh - var(--inset-top) - 8px) - 73px);
+}
+.modal-body > p {
+  font-size: 13px;
+}
+.release-notes {
+  direction: inherit;
+  text-align:start;
+  font-size: 14px;
+  line-height: 2;
+  overflow-wrap: anywhere;
+}
+.release-notes > section {
+  padding-block: 14px;
+  border-block-end: 1px solid var(--line);
+}
+.release-notes > section:first-child {
+  padding-block-start: 4px;
+}
+.release-notes > section:last-child {
+  border: 0;
+}
+.release-notes h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--gold);
+}
+.release-notes ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  padding-inline-end: 0;
+}
+.release-notes li + li {
+  margin-block-start: 8px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 15px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.field > span > b {
+  color: #7c6858;
+}
+.field input,
+.field select,
+.field textarea,
+.feeding-row input,
+.feeding-row select {
+  width: 100%;
+  border: 1px solid #d5c7b9;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fdfbf9;
+  min-height: 46px;
+  font-size: 13px;
+  outline-color: #8a7564;
+}
+.field textarea {
+  height: 100px;
+  resize: vertical;
+}
+.field input[type="date"],
+.field input[type="tel"],
+.field input[type="email"] {
+  direction: ltr;
+  text-align:start;
+}
+fieldset {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 20px 0;
+}
+legend {
+  font-size: 12px;
+  font-weight: 800;
+}
+.account-cycle,
+.account-receipt {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.account-receipt summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+.account-balance {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 20px;
+  border-radius: 18px;
+  margin: 16px 0;
+}
+.account-totals {
+  display: flex;
+  gap: 16px;
+  margin: 18px 0;
+  flex-wrap: wrap;
+}
+.account-totals b {
+  display: block;
+  font-size: 1.3em;
+}
+.account-types {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.account-types .button {
+  flex: 1;
+  min-width: 100px;
+  padding: 10px;
+}
+.feeding-item {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.feeding-row {
+  display: grid;
+  grid-template-columns: 1fr 75px 32px;
+  gap: 5px;
+  margin: 9px 0;
+  align-items: center;
+}
+.feeding-row .icon-button {
+  width: 32px;
+}
+.feeding-row select,
+.feeding-row input {
+  padding: 7px;
+  font-size: 11px;
+}
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  min-height: 44px;
+}
+.check-field input {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+/* إسطبلي (الجولة ٣٣، ورقة العين): أزرار الاختيار داخل fieldset.field.field-choice كانت تأخذ قاعدة .field input (min-height:46px والحشوة والزوايا) فتظهر بيضاوية؛ تعود دائرة 19px. */
+.field.field-choice .check-field input {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+}
+.login-logo {
+  /* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): الشعار الكامل الطولي، بالارتفاع وعرضه تلقائي (كانت العلامة المربعة ١٠٠×١٠٠ بزوايا مستديرة). */
+  width: auto;
+  height: 104px;
+  object-fit: contain;
+  border-radius: 0;
+  display: block;
+  margin: 0 auto 22px;
+}
+@media (min-width: 640px) {
+  .app {
+    border-inline-end: 1px solid var(--line);
+    border-inline-start: 1px solid var(--line);
+  }
+  .content {
+    padding: 28px;
+  }
+  .stat {
+    min-height: 180px;
+  }
+  dialog {
+    border-radius: 24px;
+    margin: auto;
+    max-height: 86dvh;
+  }
+  .modal-body {
+    max-height: calc(86dvh - 73px);
+  }
+}
+@media (max-width: 350px) {
+  .content,
+  .welcome {
+    padding: 20px 15px;
+  }
+  .app > header {
+    padding-inline-end: 14px;
+    padding-inline-start: 14px;
+  }
+  .stat {
+    padding: 13px;
+    min-height: 172px;
+  }
+  .stat > strong {
+    font-size: 27px;
+  }
+  h1 {
+    font-size: 27px;
+  }
+  .card {
+    padding: 15px;
+  }
+  .spread {
+    gap: 7px;
+  }
+  .pill {
+    font-size: 8px;
+  }
+  .hero {
+    height: 330px;
+  }
+  .header-login {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    animation: none !important;
+  }
+}
+
+/* The account popover has its own layout, independent of bottom navigation. */
+.account-popover{display:block;direction:inherit;text-align:start;width:300px;max-height:calc(100dvh - 115px);overflow-y:auto;overscroll-behavior:contain}
+.account-menu-profile{display:flex;align-items:center;gap:10px;margin-bottom:12px;min-width:0}
+.account-menu-profile>div{flex:1;min-width:0}.account-menu-profile strong{display:block;font-size:15px;overflow-wrap:anywhere}.account-menu-profile small{display:block;color:var(--muted);font-size:11px;margin-top:5px}
+.account-profile-avatar{width:38px;height:38px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;background:#ece2d6;overflow:hidden}.account-profile-avatar img{width:100%;height:100%;object-fit:cover}
+.account-close{border:0;background:none;min-height:44px;min-width:44px;display:grid;place-items:center;color:var(--muted);flex-shrink:0}
+.account-popover>button{display:grid;grid-template-columns:20px minmax(0,1fr) 16px;gap:10px;min-height:49px;direction:inherit}.account-popover>button>span{min-width:0;line-height:1.7}.account-popover>button>svg{width:18px;height:18px}.account-popover>button>svg:last-child{width:15px;height:15px;color:var(--muted)}
+.session-note{font-size:11px;display:flex;align-items:center;gap:8px;padding:11px 7px;color:#346746;background:#f3ebe1;border-radius:10px;margin-top:10px}
+.notification-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0;border-bottom:1px solid var(--line);font-size:13px}.notification-toggle input{width:22px;height:22px}.notification-page .button{margin-top:16px}
+.notification-row{display:flex;align-items:flex-start;gap:12px;width:100%;padding:16px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;text-align:start}.notification-row>svg{flex-shrink:0;margin-top:4px}.notification-row>span{min-width:0;flex:1}.notification-row b,.notification-row span span,.notification-row small{display:block}.notification-row span span{font-size:12px;line-height:1.9;margin-top:5px}.notification-row small{font-size:11px;color:var(--muted);margin-top:6px}.notification-row.unread b:before{content:'•';color:var(--status-warn);margin-inline-end:7px}
+/* إسطبلي (العطل 89): زر لا يتسع لاسمه بخط الجوال المكبّر ينزل سطرًا داخل الصندوق. */
+.management-message-composer .tabs{flex-wrap:wrap}.management-message-composer .tabs button{flex:1 1 0;min-width:min-content}
+.management-message-composer{position:relative}.primary-only{display:inline-flex;align-items:center;gap:5px}.recipient-picker-button{width:100%;min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #d5c7b9;border-radius:10px;padding:10px 12px;background:#fdfbf9;color:var(--ink);text-align:start}.recipient-picker{border:1px solid var(--line);border-radius:13px;padding:10px;margin:-8px 0 14px;background:#fdfbf9;box-shadow:0 12px 25px #291b1314}.recipient-search{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:0 10px;margin-bottom:6px}.recipient-search input{width:100%;min-height:43px;border:0;background:transparent;outline:0;font-size:13px}.recipient-option{display:flex;align-items:center;gap:10px;padding:11px 3px;border-bottom:1px solid var(--line);font-size:12px}.recipient-option:last-child{border-bottom:0}.recipient-option input{width:19px;height:19px;flex-shrink:0}.recipient-option span{min-width:0}.recipient-option b,.recipient-option small{display:block;overflow-wrap:anywhere}.recipient-option small{color:var(--muted);margin-top:3px}.recipient-option.all{background:#f1e7db;border-radius:9px;padding-inline:8px}.recipient-chips{display:flex;flex-wrap:wrap;gap:6px;margin:-5px 0 13px}.recipient-chips>span{display:inline-flex;align-items:center;gap:4px;background:#ebe1d5;color:#594536;border-radius:999px;padding:5px 8px;font-size:11px}.recipient-chips button{display:grid;place-items:center;border:0;background:transparent;color:inherit;padding:0}.field-label{display:block;font-size:12px;font-weight:600;margin:13px 0 6px}.management-message-title{display:flex;align-items:center;gap:8px;background:#ebe1d5;border-radius:10px;padding:12px;font-size:13px;margin-bottom:14px}.message-length{text-align:end;margin:-10px 0 0}.message-actions{display:grid;grid-template-columns:1fr 1.25fr;gap:8px}.message-actions .button{margin-top:10px}.management-message-preview{display:flex;align-items:flex-start;gap:10px;background:#f8f2ea;border:1px solid var(--line);border-radius:13px;padding:13px;margin-bottom:14px}.management-message-preview>span{min-width:0}.management-message-preview b,.management-message-preview span span{display:block}.management-message-preview span span{font-size:12px;line-height:1.9;margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere}.notice.success{background:#e3f0e6;color:#554132}.notice.error{background:#f3dfd8;color:#842b23}.management-message-composer>.notice{margin-top:12px}
+@media(max-width:380px){.message-actions{grid-template-columns:1fr}.message-actions .button{margin-top:7px}}
+.big-number,.headline-amount strong,.finance-mini-grid b,.profit-banner strong,.ledger dd{font-variant-numeric:tabular-nums}.finance-mini-grid b{white-space:nowrap}
+.session-restoring{max-width:460px;margin:48px auto;padding:28px;text-align:start;overflow-wrap:anywhere}.session-restoring h1{font-size:23px;line-height:1.7}.session-restoring p{font-size:14px;line-height:1.9}.session-restoring .button{margin:8px 0 0 8px}
+.inventory-dashboard{direction:inherit;text-align:start;margin:0 0 20px}
+.inventory-period{background:var(--ink);color:var(--paper);border-radius:20px;padding:18px;margin-bottom:12px}
+.inventory-period>span,.inventory-period>small{font-size:12px;display:block;color:#d5c8ba}.inventory-period h2{font-size:20px;line-height:1.8;margin:5px 0;overflow-wrap:anywhere}
+.inventory-metrics,.inventory-quantities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.inventory-metrics>div{background:#fefcfa;border:1px solid var(--line);padding:13px;border-radius:16px;min-width:0}.inventory-metrics span,.inventory-quantities span{font-size:12px;color:var(--muted);display:block}.inventory-metrics strong,.inventory-quantities strong{display:block;font-size:24px;line-height:1.8;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.inventory-metrics small,.inventory-quantities small{font-size:12px;font-weight:400}
+.inventory-quantities{margin:12px 0}.inventory-coverage{height:5px;border-radius:5px;background:#ebe1d6;overflow:hidden;margin-bottom:14px}.inventory-coverage>span{display:block;height:100%;background:var(--ink)}
+.inventory-shortage{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;font-size:13px;overflow-wrap:anywhere}.inventory-shortage strong{font-variant-numeric:tabular-nums}.inventory-shortage.short{background:#f5e6df;color:#923d31}.inventory-shortage.enough{background:#f2e9de;color:#604c3d}
+.inventory-breakdown>summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;list-style:none;color:var(--muted);font-size:13px;cursor:pointer}.inventory-breakdown>summary::-webkit-details-marker{display:none}.inventory-breakdown>summary:after{content:'＋';font-size:18px}.inventory-breakdown[open]>summary:after{content:'−'}
+.inventory-breakdown dl{display:block;margin:0}.inventory-breakdown dl>div,.inventory-horse{border-top:1px solid var(--line);padding:10px 0;font-size:12px}.inventory-breakdown dl>div,.inventory-horse>div{display:flex;justify-content:space-between;align-items:start;gap:12px}.inventory-breakdown dt,.inventory-breakdown dd{margin:0;overflow-wrap:anywhere}.inventory-breakdown dd{text-align:end}.inventory-horse small{display:block;color:var(--muted);line-height:1.9;margin-top:5px;overflow-wrap:anywhere}.inventory-horse strong{font-variant-numeric:tabular-nums;white-space:normal}.inventory-need .notice{font-size:12px}
+.demo-logins {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+/* الدخول بالبصمة (تطبيق أندرويد المستقل): زر نافذة الدخول، شاشة تجديد الجلسة، وبطاقة الإعداد */
+.biometric-login,
+.biometric-renew {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+}
+.biometric-login {
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--line);
+}
+.biometric-renew .button {
+  width: 100%;
+}
+.biometric-renew-icon {
+  color: var(--muted, #796555);
+}
+.biometric-account {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 13px;
+}
+.biometric-button {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  min-width: 132px;
+  min-height: 76px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.biometric-button:disabled {
+  opacity: 0.55;
+}
+.biometric-login .link-button {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.biometric-card .button {
+  margin-top: 10px;
+}
+/* بطاقة «تحديث التطبيق» في الإعدادات (تطبيق أندرويد المستقل) */
+.update-card progress {
+  width: 100%;
+}
+.update-card .button {
+  margin-top: 10px;
+}
+
+html[dir="ltr"] :is(.lucide-chevron-left,.lucide-chevron-right,.lucide-arrow-left,.lucide-arrow-right,.lucide-arrow-up-left) {scale:-1 1;}
+/* إسطبلي (الجولة ٢٦): سؤال بداية احتساب رسوم الإيواء، وسطر نتيجته، وزر ⓘ، وسطر التوضيح تحت الحقل. */
+.billing-start{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px}
+/* إسطبلي (الجولة ٢٦): العنوان عائم بعرض الإطار كله، فيُرسم الإطار فوق السؤال لا عند منتصفه، ولا يمر خطه خلف شرح ⓘ المفتوح. */
+.billing-start legend{float:left;width:100%;font-size:12px;font-weight:600;padding:0;margin:0 0 4px}
+.billing-start legend + *{clear:both}
+.billing-start legend .info-tip{margin-block:-12px}
+.billing-start .month-stepper{margin:4px 0 8px}
+.billing-preview{display:grid;gap:8px;margin-top:8px}
+.billing-result{border-inline-start:3px solid var(--brand-edge);font-size:12px}
+.billing-warning{border-inline-start:3px solid currentColor;font-size:12px}
+.info-tip{border:0;background:transparent;color:inherit;font:inherit;padding:0 4px;cursor:pointer;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
+.info-tip-text{display:block;margin:6px 0;font-weight:400}
+/* إسطبلي (الجولة ٢٧): خيار فيه ⓘ داخل .check-field: الدائرة لا تنكمش، والنص يأخذ ما بقي من السطر، والشرح المفتوح سطر كامل تحته. */
+.check-field-info{flex-wrap:wrap}
+.check-field-info input{flex:none}
+.check-field-info .check-field-text{flex:1 1 0;min-width:0}
+.check-field-info .info-tip-text{flex:1 0 100%;margin:0 0 6px}
+.field-hint{display:block;color:var(--muted);font-size:11px;margin-top:4px}
+/* إسطبلي (الجولة ٢٩): حقل التاريخ بصيغة التطبيق (src/date-input.tsx). النص الأصلي يُخفى خارج التحرير، والتاريخ فوقه
+   بموضع النص الأصلي نفسه (من اليسار، بحشو الحقل وخطه)، ولا يلتقط اللمس فيفتح المنتقي كما كان. */
+.date-input { position: relative; display: block; }
+/* الفاتح يفرض لون النص بـ!important (brand.css: .clear-light :where(*))، فيُخفى النص الأصلي بلون التعبئة الذي لا يفرضه. */
+.date-input.has-value:not(:focus-within) > input { color: transparent; -webkit-text-fill-color: transparent; }
+.date-input-text {
+  position: absolute; inset-block: 0; left: 13px; display: flex; align-items: center;
+  direction: ltr; pointer-events: none; color: var(--ink); font-size: 13px; white-space: nowrap;
+}
+.date-input:focus-within > .date-input-text { visibility: hidden; }
+/* إسطبلي (الجولة ٣٢، V-05): المبلغ لا ينفصل عن «ر.س». المفتاح sar2 صار بمسافة غير منكسرة، وهذه العناصر تحمل المبلغ وعملته معًا. */
+.movement-line strong, .hf-tiles b, .amount-components li > :last-child, .svc-price { white-space: nowrap; }
+/* إسطبلي (الجولة ٣٢، E-25 وA-04): الرسالة والخطأ ومؤشر التنفيذ popover في الطبقة العليا فوق النافذة المفتوحة.
+   تُلغى قيم المتصفح الافتراضية لـ[popover] (inset:0 وهامش تلقائي وإطار وخلفية Canvas) فتبقى أماكنها كما كانت. */
+.toast[popover], .error-banner[popover], .busy[popover] { margin: 0; border: 0; overflow: visible; }
+.toast[popover] { top: auto; right: auto; height: auto; }
+.error-banner[popover] { right: auto; height: auto; }
+/* إسطبلي (D-127): إشارة ما وصل والتطبيق مفتوح: أعلى الشاشة تحت الرأس، فلا تغطي رسالة الحفظ ولا شريط التنقل. */
+.arrival-notice, .arrival-notice[popover] { top: calc(var(--inset-top) + 72px); bottom: auto; }
+.arrival-notice > span { flex: 1; min-width: 0; line-height: 1.7; }
+.arrival-notice b, .arrival-notice span span { display: block; overflow-wrap: anywhere; }
+.arrival-notice span span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.arrival-notice button { flex: none; min-width: 44px; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; }
+.busy[popover] { width: auto; height: auto; padding: 0; }
+/* إسطبلي (الجولة ٣٢، B-01 وB-39): بطاقة المصروف: «غير مسدد {المبلغ} ر.س» وبجانبه زر السداد بحجم عادي. */
+.expense-unpaid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.expense-month-cost, .one-line { white-space: nowrap; }
+.confirm-actions { flex-wrap: wrap; }
+/* إسطبلي (الجولة ٣٣، B-40 وV-18): صف أزرار يلتف أزرارًا كاملة (أزرار «شراء <صنف>»، وبطاقة الإسطبل عند مشرف المنصة)، كـ.owner-actions:
+   كل زر لا يضيق عن 140px، فينزل ما لا يتسع سطرًا جديدًا بدل أن تنكسر الكلمات حرفًا حرفًا. */
+.actions.wrap { flex-wrap: wrap; }
+.actions.wrap > * { flex: 1 1 140px; overflow-wrap: normal; word-break: normal; }
+/* إسطبلي (الجولة ٣٣، أمر أمجد ٥ ديسمبر): بطاقة الإسطبل عند مشرف المنصة: على الجوال الضيق (حتى 359px) كل زر بعرض البطاقة في عمود،
+   ومن 360px زران في كل صف؛ والتسمية لا تنكسر داخل الكلمة أبدًا (scripts/mobile-design-check.cjs، brokenWords). */
+.actions.wrap.platform-stable-actions > * { flex-basis: 120px; white-space: normal; overflow-wrap: normal; word-break: normal; hyphens: none; }
+@media (max-width: 359px) { .actions.wrap.platform-stable-actions > * { flex-basis: 100%; } }
+/* إسطبلي (D-127): لوحة المفاتيح مفتوحة: شريط التنقل السفلي لا يصعد فوق أزرار النموذج (src/keyboard.ts). */
+html.keyboard-open .app > .bottom-nav { display: none; }
