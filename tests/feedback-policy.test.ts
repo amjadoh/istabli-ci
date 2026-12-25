@@ -28,7 +28,7 @@ test("reports are scoped to management membership and never grant access by emai
   const rules=readFileSync(new URL("../firestore.rules",import.meta.url),"utf8");
   const block=rules.slice(rules.indexOf("match /appFeedback/{feedbackId}"),rules.indexOf("match /feedbackUsage/"));
   // إسطبلي: تشمل الإدارة النائب داخل إسطبله وتبقى الكتابة عبر الخادم.
-  assert.ok(block.includes("allow read: if isAdmin(sid);"));
+  assert.ok(block.includes("allow read: if isAdmin(sid) && memberSwitch(sid, 'messages', true);"));
   assert.ok(rules.includes("get(memberPath(sid)).data.get('primary', false) == true"));
   // لا عنوان بريد في القواعد كلها، ولا في كود الخادم والواجهة (لا صلاحية عامة لبريد).
   assert.equal(rules.match(/[\w.+-]+@[\w-]+\.[\w.]+/g),null);

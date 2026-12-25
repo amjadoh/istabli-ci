@@ -4,6 +4,8 @@ const failed=[];
 for(const script of ['scripts/rules-check.cjs','scripts/feedback-backend-check.cjs','scripts/feed-batches-backend-check.cjs','scripts/services-rules-check.cjs',
   // إسطبلي (مراجعة الأمان ٥ ديسمبر): العزل بين ملاك الإسطبل الواحد (خيل، دفعات، نشاط، طلبات، وجبات، collectionGroup).
   'scripts/owner-isolation-rules-check.cjs',
+  // إسطبلي (D-130): القراءة المباشرة تتبع مفاتيح «التحكم بالأعضاء».
+  'scripts/switches-rules-check.cjs',
   // إسطبلي (M2، ٥ ديسمبر): الموظف لا يقرأ من العضويات إلا مالكي الخيل والزوار.
   'scripts/member-privacy-rules-check.cjs','scripts/isolation-rules-check.cjs','scripts/isolation-server-check.cjs',
   // إسطبلي (المرحلة ٣): طبقات ما قبل الدخول — القواعد (العام يقرأ النسخة العامة وحدها) ووظائف الخادم الحقيقية.

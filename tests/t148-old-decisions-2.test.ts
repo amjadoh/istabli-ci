@@ -137,7 +137,7 @@ test("سجل العلاج: المالك الجديد لا يرى ما قبل م�
 });
 test("سجل العلاج: قواعد المصروفات ما انفتحت لمالك الخيل", () => {
   const rules = readFileSync("firestore.rules", "utf8").split("match /expenses/{expenseId}")[1].slice(0, 700);
-  assert.match(rules, /allow read: if isAdmin\(sid\);/);
+  assert.match(rules, /allow read: if isAdmin\(sid\) && memberSwitch\(sid, 'financeReports', true\);/);
 });
 const vet = (extra: object = {}) => ({ name: "زيارة بيطري", cost: 350, frequency: "once", allocationScope: "selected", horseIds: ["najma_horse"], expenseKind: "operating", expenseCategory: "other", chargedTo: "owner", incurredAt: "2026-12-10", ...extra });
 const horseData = (ownerId: string, extra: object = {}) => ({ name: "نجمة", ownerId, status: "boarding", entryDate: "2026-12-01", dueDate: "2027-01-01", boardingFee: 0, billingPolicy: "per_day", paymentTiming: "end", feeding: [], ...extra });

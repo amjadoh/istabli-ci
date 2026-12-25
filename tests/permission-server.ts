@@ -81,7 +81,7 @@ export async function permissionServer(t: Mock) {
   let n = 0;
   const operate = (who: string, action: string, data: Data = {}, id?: string, at = "2026-12-10T09:00:00.000Z", requestId = `perm_${++n}_req`) =>
     api.operateRequest({ auth: auth(who), data: { stableId: SID, action, id, data, requestId } } as any, at);
-  const call = (who: string, fn: "stableInvites" | "inviteAccept" | "stableImage" | "stablePage" | "stableTerms" | "manageMember" | "platformAdmin" | "sendManagementMessage" | "createStable" | "appFeedback" | "sampleData" | "ensureProfile", data: Data = {}) =>
+  const call = (who: string, fn: "stableInvites" | "inviteAccept" | "stableImage" | "stablePage" | "stableTerms" | "manageMember" | "platformAdmin" | "sendManagementMessage" | "createStable" | "appFeedback" | "sampleData" | "ensureProfile" | "memberSwitches", data: Data = {}) =>
     (api[fn] as any).run({ auth: auth(who), data: { stableId: SID, ...data } });
   const dump = () => JSON.stringify([...rows].map(([k, v]) => [k, plain(v)]).sort());
   const alerts = (who: string, sid = SID) => list(`stables/${sid}/users/${who}/staffAlerts`, []).docs.map((d) => ({ id: d.id, ...d.data()! }) as Data);

@@ -10,6 +10,7 @@ import { HttpsError } from "./localized-error";
 import { onCall } from "firebase-functions/v2/https";
 import { ensure } from "./domain";
 import { resolveAccess, type AccountIdentity } from "./access";
+import { ensureSwitch } from "./switches-server";
 import { stableIdOf, stablePath, memberPath, termsPath, termsVersionPath, termsAcceptancePath } from "./stables";
 import {
   InputError, TERMS_KINDS, TERMS_LABEL, cleanTermsText, readTermsDoc, termsKindFor, safeName, safePhone,
@@ -51,8 +52,10 @@ export function termsFunctions(db: Firestore, options: Record<string, any>, veri
     try {
       const admin = async (tx: Transaction) => {
         const snap = await tx.get(db.doc(memberPath(stableId, who.u.uid)));
-        resolveAccess(who.identity, snap.exists ? snap.data() : undefined);
-        ensure(snap.data()!.role === "admin", "شروط الإسطبل لمالك الإسطبل فقط");
+        const role = resolveAccess(who.identity, snap.exists ? snap.data() : undefined), only = "شروط الإسطبل لمالك الإسطبل فقط";
+        // إسطبلي (D-130، P-066): بمفتاح «تجهيز الحسابات وكتابة الشروط».
+        ensure(role === "admin" || role === "employee", only);
+        await ensureSwitch(tx, db, stableId, snap.data()!, "stableSetup", only);
         return snap.data()!;
       };
       if (action === "save") {

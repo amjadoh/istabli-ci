@@ -146,7 +146,7 @@ test("الإصلاح التاسع (أ وج): لا payerId في الكود؛ وا
   const save = index.slice(index.indexOf(`c.action === "horse.save") {`), index.indexOf(`c.action === "horse.save") {`) + 1200);
   assert.ok(save.includes(`for (const status of HORSE_SAVE_BOOKING_STATUSES)`) && save.includes(`ref.where("horseId", "==", c.id).where("status", "==", status)`),
     "حفظ الخيل يقرأ حجوزاته المؤكدة أيًّا كان تاريخها");
-  assert.ok(readFileSync("functions/src/domain.ts", "utf8").includes("ensure(!horseOwnerLockedForStaff(s, old, today), HORSE_OWNER_LOCKED_STAFF)"));
+  assert.ok(readFileSync("functions/src/domain.ts", "utf8").includes("ensure(!horseOwnerLockedForStaff(s, old, today), why(a, \"horsesWithBalance\", HORSE_OWNER_LOCKED_STAFF))"));
   assert.ok(readFileSync("src/billing-start.tsx", "utf8").includes(`role !== "employee" || !horseOwnerLockedForStaff(state, h, today)`));
   // الدالة المشتركة: الحجز المفتوح (معلّق أو مؤكد) برسوم وحده.
   // إسطبلي (الجولة ٣١، الإصلاح العاشر، د٧-ع١): المعلّق برسوم صار يقفل (كان false).

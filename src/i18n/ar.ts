@@ -3192,6 +3192,7 @@ export const ar = {
   "doneExpenseCancelled": "أُلغي المصروف",
   "expenseCancelledNote": "أُلغي المصروف نفسه",
   "logExpenseCancelled": "إلغاء مصروف",
+  "logControlsSet": "تغيير مفاتيح الأعضاء",
   "ownerTransferStartsWith": "ويُحتسب على {newOwner} من يوم النقل {amount} ر.س: رسوم أيامه وما سُجّل اليوم من خدمات أو مصروفات.",
   "ownerTransferCovered": "وتغطي الدفعة المقدّمة لدى {newOwner} على هذا الخيل {covered} ر.س من ذلك، والمتبقي عليه {left} ر.س.",
   "noResultsWithFilters": "غيّر الخدمة المكتوبة، أو ألغِ خيار «{spaces}».",

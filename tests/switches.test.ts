@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { needs } from "../functions/src/operate-needs";
-import { ACTION_SWITCHES, BY_BOOKER, FREE_ACTIONS, SWITCHES, SWITCH_GROUPS, SWITCH_KEYS, can, memberSwitches, stopped, switchCell, switchDefault, switchOn, switchOwner, withChanges,
+import { assertActionAllowed } from "../functions/src/domain";
+import { ACTION_SWITCHES, BY_BOOKER, actionSwitch, stoppedText, FREE_ACTIONS, SWITCHES, SWITCH_GROUPS, SWITCH_KEYS, can, memberSwitches, stopped, switchCell, switchDefault, switchOn, switchOwner, withChanges,
   type SwitchDoc, type SwitchGroup, type SwitchKey, type SwitchSection, type SwitchValues } from "../functions/src/switches";
 
 const MEMBER: Record<SwitchGroup, { role: string; primary?: boolean }> = { primary: { role: "admin", primary: true }, deputy: { role: "admin" }, employee: { role: "employee" },
@@ -81,4 +82,35 @@ test("المحفوظ فرق عن الافتراضي وحده، والرجوع ل
   const values = withChanges({}, [{ group: "employee", key: "paymentsRecord", on: false }, { group: "employee", key: "paymentsCorrect", on: true }]);
   assert.deepEqual(values, { employee: { paymentsRecord: false, paymentsCorrect: true } });
   assert.deepEqual(withChanges(values, [{ group: "employee", key: "paymentsRecord", on: true }, { group: "employee", key: "paymentsCorrect", on: false }]), {});
+});
+// من يصل إلى كل أمر قبل المفاتيح (حفظ bd951cd): ثابت مكتوب هنا، لا يُحسب من الكود. ما يُرفض بعده داخل الأمر: permissions-matrix.
+const TEAM = "primary deputy employee", ALL = TEAM + " owner viewer visitor", BEFORE: Record<string, string> = {
+  ...Object.fromEntries(["service.add.request", "service.add.respond", "timing.change.request", "timing.change.cancel", "horse.photo"].map((x) => [x, "owner viewer"])),
+  ...Object.fromEntries(["finance.snapshot", "finance.reopen", "finance.reclose", "stable.setup", "finance.setup", "expense.salary.settle-history"].map((x) => [x, "primary deputy"])),
+  ...Object.fromEntries(["request.accept", "request.create", "profile.save", "booking.cancel", "booking.move"].map((x) => [x, ALL])),
+  "request.withdraw": "owner viewer visitor", "booking.create": TEAM + " visitor",
+  ...Object.fromEntries(["service.add.review", "timing.change.review", "owner.save", "horse.save", "horse.checkout", "horse.restore", "meal.save", "meal.delete", "stock.move", "stock.purchase", "stock.purchase.correct", "stock.reconcile",
+    "stock.value", "feeding.skip", "expense.save", "expense.delete", "expense.pay", "expense.payment.void", "expense.start", "income.collect", "income.pay", "income.correct", "income.void", "settings.save", "request.review", "service.save",
+    "horse.services.save", "horse.service.pause", "horse.service.resume", "service.record", "service.record.cancel", "service.performance", "booking.review", "booking.attendance", "booking.fee.waive", "visitor.payment", "visitor.payment.void",
+    "finance.rollover"].map((x) => [x, TEAM])),
+};
+const passes = (who: { role: string }, action: string) => { try { assertActionAllowed(who as Parameters<typeof assertActionAllowed>[0], action); return true; } catch { return false; } };
+test("الافتراضي لا يغيّر شيئًا: كل أمر × كل فئة كما كان قبل المفاتيح، بلا مفاتيح محمّلة وبها", () => {
+  assert.deepEqual(Object.keys(BEFORE).sort(), Object.keys(needs).sort(), "أمر جديد: اكتب من يصل إليه");
+  for (const action of Object.keys(needs)) for (const group of SWITCH_GROUPS) {
+    const was = BEFORE[action].split(" ").includes(group), loaded = { ...MEMBER[group], switches: memberSwitches(MEMBER[group]) };
+    assert.equal(passes(MEMBER[group], action), was, `${action} ${group}`);
+    assert.equal(passes(loaded, action), was, `${action} ${group}: ومفاتيحه محمّلة`);
+    assert.equal(stopped(loaded, action), false, `${action} ${group}: لم يوقفه أحد`);
+  }
+});
+test("كل أمر × كل فئة بمفتاحه: إيقافه يرفض قبل القراءة برسالة الإيقاف، ولا يوقف غيره", () => {
+  for (const action of Object.keys(needs)) for (const group of SWITCH_GROUPS) {
+    const key = actionSwitch(action, group);
+    if (!key || !switchDefault(key, group) || !BEFORE[action].split(" ").includes(group)) continue;
+    const map = doc(one(group, key, false)), general = switchOwner(key, group) === "platform";
+    const me = { ...MEMBER[group], switches: general ? memberSwitches(MEMBER[group], map) : memberSwitches(MEMBER[group], undefined, map) };
+    assert.throws(() => assertActionAllowed(me as Parameters<typeof assertActionAllowed>[0], action), (e: Error) => e.message === stoppedText(group), `${action} ${group}`);
+    for (const other of Object.keys(needs)) if (actionSwitch(other, group) !== key) assert.equal(stopped(me, other), false, `${key} أوقف ${other} عن ${group}`);
+  }
 });

@@ -3193,6 +3193,7 @@ export const en = {
   "doneExpenseCancelled": "Expense canceled",
   "expenseCancelledNote": "The expense itself was canceled",
   "logExpenseCancelled": "Cancel expense",
+  "logControlsSet": "Change member controls",
   "ownerTransferStartsWith": "From the transfer day, {newOwner} is charged SAR {amount}: the fees for their days and any services or expenses recorded today.",
   "ownerTransferCovered": "{newOwner}’s advance payment on this horse covers {covered} SAR of it, leaving {left} SAR outstanding.",
   "noResultsWithFilters": "Change the service you typed, or turn off “{spaces}”.",

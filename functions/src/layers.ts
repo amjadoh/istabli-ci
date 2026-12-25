@@ -14,6 +14,8 @@ import { onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { ensure } from "./domain";
 import { termsGate } from "./terms";
 import { activeMember, canInvite, resolveAccess, type AccountIdentity } from "./access";
+import { ensureSwitch, platformSwitches } from "./switches-server";
+import type { SwitchKey } from "./switches";
 import {
   stableIdOf, stablePath, suspensionPath, memberPath, membershipPath, membershipIndex, filePath, pagePath, publicPath, termsPath,
   publicImagePath, reviewPath, reviewImagePath, invitePath, inboxPath, isSuspended,
@@ -64,19 +66,22 @@ const dataUrl = (file: Record<string, any> | undefined) =>
   file?.data ? `data:${file.contentType};base64,${Buffer.from(file.data).toString("base64")}` : "";
 
 export function layerFunctions(db: Firestore, options: Record<string, any>, verify: Verify) {
-  /** مدير في هذا الإسطبل (عضوية معتمدة غير معطلة). غير العضو يأخذ نفس رفض الإسطبل غير الموجود. */
-  async function requireAdmin(tx: Transaction, who: Verified, stableId: string, message: string) {
-    const snap = await tx.get(db.doc(memberPath(stableId, who.u.uid)));
-    resolveAccess(who.identity, snap.exists ? snap.data() : undefined);
-    ensure(snap.data()!.role === "admin", message);
-    return snap.data()!;
-  }
   /** إسطبلي (D-128): إدارة الإسطبل أو موظفه. ما يخص نوعًا بعينه (دعوة، صورة) يُفحص بعدها. */
   async function requireTeam(tx: Transaction, who: Verified, stableId: string, message: string) {
     const snap = await tx.get(db.doc(memberPath(stableId, who.u.uid)));
     ensure(["admin", "employee"].includes(resolveAccess(who.identity, snap.exists ? snap.data() : undefined)), message);
     return snap.data()!;
   }
+  /** إسطبلي (D-130): إدارة الإسطبل أو موظف فُتح له المفتاح. المتوقف افتراضيًا يُرفض برسالته المعتادة، وغير العضو برفض الإسطبل غير الموجود. */
+  async function requireSwitch(tx: Transaction, who: Verified, stableId: string, key: SwitchKey, message: string) {
+    const member = await requireTeam(tx, who, stableId, message);
+    await ensureSwitch(tx, db, stableId, member, key, message);
+    return member;
+  }
+  /** مفتاح الدعوة حسب نوعها: الموظف من «إدارة الأعضاء والموظفين»، ومالك الخيل ووكيله من «دعوة مالك خيل أو وكيل»، والنائب (P-060) بلا مفتاح: لمالك الإسطبل وحده. */
+  const ensureInvite = async (tx: Transaction, stableId: string, sender: Record<string, any>, role: string) => {
+    if (role !== "admin") await ensureSwitch(tx, db, stableId, sender, role === "employee" ? "membersManage" : "invites", INVITES_TEAM);
+  };
   /** مالك الإسطبل ونائبه الفعّالون، لتنبيهات تُكتب مع العملية نفسها. */
   const activeManagers = async (tx: Transaction, stableId: string) =>
     (await tx.get(db.collection(`${stablePath(stableId)}/users`).where("role", "==", "admin"))).docs.filter((doc) => activeMember(doc.data()));
@@ -116,8 +121,8 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       const kind = kindOf(request.data?.kind);
       const image = request.data?.image == null || request.data.image === "" ? null : decodeImage(request.data.image);
       return await db.runTransaction(async (tx) => {
-        const by = kind === "logo" ? await requireTeam(tx, who, stableId, "شعار الإسطبل لإدارة الإسطبل والموظف فقط")
-          : await requireAdmin(tx, who, stableId, "صورة الغلاف لمالك الإسطبل أو نائبه");
+        const by = kind === "logo" ? await requireSwitch(tx, who, stableId, "stableDetails", "شعار الإسطبل لإدارة الإسطبل والموظف فقط")
+          : await requireSwitch(tx, who, stableId, "publicPage", "صورة الغلاف لمالك الإسطبل أو نائبه");
         const page = kind === "cover" ? readPage((await tx.get(db.doc(pagePath(stableId)))).data()) : null;
         const now = new Date(), version = image ? now.getTime() : 0;
         // إسطبلي (العطل 48): تغيير الشعار يُسجَّل (الموظف يغيّره كذلك، P-064). الغلاف مسودة، ونشره هو المسجّل.
@@ -158,6 +163,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
         const created = await db.runTransaction(async (tx) => {
           const sender = await requireTeam(tx, who, stableId, INVITES_TEAM);
           ensure(canInvite(sender, role), sender.role === "employee" ? INVITES_STAFF : "دعوة نائب مالك الإسطبل لمالك الإسطبل فقط");
+          await ensureInvite(tx, stableId, sender, role);
           // إسطبلي (D-128): كل دعوة ينشئها موظف تصل مالك الإسطبل ونائبه، في المعاملة نفسها.
           const managers = sender.role === "employee" ? await activeManagers(tx, stableId) : [];
           // إسطبلي (M3، أمر ٥ ديسمبر): دعوة النائب لا تُنشأ بلا بريد، فلا يقبلها إلا صاحب البريد المكتوب.
@@ -211,6 +217,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           ensure(invite.exists && invite.data()!.stableId === stableId, "الدعوة غير موجودة");
           // إسطبلي (D-128): دعوة موظف أو نائب غير معروضة للموظف، فردّها كدعوة غير موجودة.
           ensure(canInvite(sender, String(invite.data()!.role)), sender.role === "employee" ? "الدعوة غير موجودة" : "إدارة دعوة النائب لمالك الإسطبل فقط");
+          await ensureInvite(tx, stableId, sender, String(invite.data()!.role));
           if (invite.data()!.status === "open") {
             tx.update(invite.ref, { status: "revoked", revokedAt: Timestamp.now() });
             logAction(tx, stableId, `invite_cancel_${id.slice(0, 24)}`, "invite.revoke", who, sender.displayName);
@@ -219,7 +226,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
         });
       }
       if (action === "list") {
-        const viewer = await db.runTransaction((tx) => requireTeam(tx, who, stableId, INVITES_TEAM));
+        const viewer = await db.runTransaction((tx) => requireSwitch(tx, who, stableId, "invites", INVITES_TEAM));
         const snapshot = await db.collection("invites").where("stableId", "==", stableId).where("status", "in", ["open", "used"]).limit(200).get();
         const now = Date.now();
         // إسطبلي (D-128): الموظف يرى دعوات مالك الخيل ووكيله وحدها. ومالك الإسطبل ونائبه القائمة كما كانت.
@@ -369,7 +376,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
     try {
       if (action === "get")
         return await db.runTransaction(async (tx) => {
-          await requireAdmin(tx, who, stableId, only);
+          await requireSwitch(tx, who, stableId, "publicPage", only);
           const stable = (await tx.get(db.doc(base))).data() || {},
             settings = (await tx.get(db.doc(`${base}/settings/main`))).data() || {},
             page = readPage((await tx.get(db.doc(pagePath(stableId)))).data()),
@@ -395,7 +402,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
           ...(request.data?.mapUrl === undefined ? {} : { mapUrl: cleanMapUrl(request.data.mapUrl) }),
         };
         return await db.runTransaction(async (tx) => {
-          await requireAdmin(tx, who, stableId, only);
+          await requireSwitch(tx, who, stableId, "publicPage", only);
           const page = readPage((await tx.get(db.doc(pagePath(stableId)))).data()),
             live = options.publishWhatsapp ? null : await tx.get(db.doc(publicPath(stableId)));
           // إسطبلي: إلغاء «أظهر رقم واتساب» يسحب الرقم من الصفحة المنشورة فوراً (كان يبقى ظاهراً حتى اعتماد نسخة جديدة).
@@ -409,7 +416,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       }
       if (action === "submit")
         return await db.runTransaction(async (tx) => {
-          const by = await requireAdmin(tx, who, stableId, only);
+          const by = await requireSwitch(tx, who, stableId, "publicPage", only);
           const stable = (await tx.get(db.doc(base))).data() || {},
             settings = (await tx.get(db.doc(`${base}/settings/main`))).data() || {},
             page = readPage((await tx.get(db.doc(pagePath(stableId)))).data()),
@@ -474,7 +481,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       if (action === "withdraw")
         // سحب الصفحة فوراً دون انتظار مراجعة، وإلغاء أي طلب نشر سابق.
         return await db.runTransaction(async (tx) => {
-          const by = await requireAdmin(tx, who, stableId, only);
+          const by = await requireSwitch(tx, who, stableId, "publicPage", only);
           const page = readPage((await tx.get(db.doc(pagePath(stableId)))).data());
           logAction(tx, stableId, `page_withdraw_${Date.now()}`, "page.withdraw", who, by.displayName);
           removePublic(tx, stableId);
@@ -489,7 +496,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       if (action === "withdrawContact")
         // سحب رقم التواصل من الصفحة العامة فوراً، وإلغاء أي طلب نشر سابق كي لا يعود الرقم باعتماد قديم.
         return await db.runTransaction(async (tx) => {
-          await requireAdmin(tx, who, stableId, only);
+          await requireSwitch(tx, who, stableId, "publicPage", only);
           const page = readPage((await tx.get(db.doc(pagePath(stableId)))).data()),
             live = await tx.get(db.doc(publicPath(stableId)));
           if (live.exists) tx.update(live.ref, { whatsapp: "" });
@@ -548,7 +555,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
   const unread = (type: string) => count(db.collection("platformInbox").where("read", "==", false).where("type", "==", type));
 
   // كل إجراء يعيد حقولاً تشغيلية محددة صراحة. لا خيل ولا ملاك ولا حسابات ولا أي مجموعة داخلية.
-  const admin: Record<string, (data: any) => Promise<Record<string, unknown>>> = {
+  const admin: Record<string, (data: any, uid: string) => Promise<Record<string, unknown>>> = {
     /** هل الحساب مشرف المنصة؟ الوصول هنا يعني نعم (الفحص فوق). يستخدمه التطبيق ليُظهر رابط «إدارة المنصة». */
     async whoami() { return { admin: true }; },
     /** عدادات الوارد: إسطبلات جديدة، صفحات بانتظار المراجعة، بلاغات جديدة. تُحسب عند الفتح. */
@@ -779,6 +786,8 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
       await db.doc("platformPublic/about").set({ transparency, updatedAt: new Date().toISOString() });
       return { transparency, fallback: DEFAULT_TRANSPARENCY };
     },
+    // إسطبلي (D-130): المفاتيح العامة: switches للعرض وعدد الإسطبلات، وswitchesSave للحفظ.
+    ...platformSwitches(db, count),
   };
 
   /** لوحة مشرف المنصة: صفة مستقلة من إعداد الخادم PLATFORM_ADMIN_EMAILS، لا من الواجهة ولا من قاعدة البيانات. */
@@ -791,7 +800,7 @@ export function layerFunctions(db: Firestore, options: Record<string, any>, veri
     const name = request.data?.action;
     const action = typeof name === "string" && Object.hasOwn(admin, name) ? admin[name] : null;
     if (!action) throw new HttpsError("invalid-argument", "إجراء غير معروف");
-    try { return { ok: true, ...(await action(request.data)) }; }
+    try { return { ok: true, ...(await action(request.data, who.u.uid)) }; }
     catch (e) { refuse(e, "تعذر تنفيذ الإجراء"); }
   });
 

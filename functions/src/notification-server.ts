@@ -43,6 +43,7 @@ import { queueAppointment, retentionExpiry } from "./push-server";
 import { resolveAccess } from "./access";
 import { stableIdOf, stablePath, memberPath } from "./stables";
 import { messageRecipient, validateManagementMessage } from "./management-message";
+import { ensureSwitch } from "./switches-server";
 import { safeName } from "./layer-text";
 
 const digest = (s: string) =>
@@ -232,14 +233,16 @@ export function notificationFunctions(
     resolveAccess(identity, membership.exists ? membership.data() : undefined);
     if(request.data.action==="history") return db.runTransaction(async tx=>{
       const sender=await tx.get(senderRef);
-      ensure(resolveAccess(identity,sender.data())==="admin","سجل الإشعارات لمالك الإسطبل ونائبه فقط");
+      const only="سجل الإشعارات لمالك الإسطبل ونائبه فقط";
+      ensure(["admin","employee"].includes(resolveAccess(identity,sender.data())),only);
+      await ensureSwitch(tx,db,stableId,sender.data()!,"messages",only);
       const sent=await tx.get(db.collection(base+"/staffAlertEvents").where("kind","==","management_message").orderBy("createdAt","desc").limit(50));
       return {items:sent.docs.map(doc=>{
         const row=doc.data();
         return {id:doc.id,body:String(row.body||""),createdAt:String(row.createdAt||""),recipientCount:Number(row.recipientCount||0)};
       })};
     });
-    const input = validateManagementMessage(request.data, membership.data()),
+    const input = validateManagementMessage(request.data, membership.data(), ["admin", "employee"].includes(String(membership.data()?.role))),
       now = new Date().toISOString(),
       eventId = digest(`management_${senderId}_${input.requestId}`),
       eventRef = db.doc(`${base}/staffAlertEvents/${eventId}`);
@@ -250,7 +253,9 @@ export function notificationFunctions(
         ...input.recipientIds.map((id) => tx.get(db.doc(memberPath(stableId, id)))),
       ]);
       resolveAccess(identity, sender.exists ? sender.data() : undefined);
-      validateManagementMessage(request.data, sender.data());
+      // إسطبلي (D-130، P-069): العضوية من جديد والمفتاح، قبل أي كتابة.
+      validateManagementMessage(request.data, sender.data(), ["admin", "employee"].includes(String(sender.data()?.role)));
+      await ensureSwitch(tx, db, stableId, sender.data()!, "messages", "إرسال رسائل الإدارة متاح لمالك الإسطبل ونائبه فقط");
       if (existing.exists)
         return {
           ok: true,

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Firestore } from "firebase-admin/firestore";
+import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { HttpsError } from "./localized-error";
 import { onCall } from "firebase-functions/v2/https";
 import { FEEDBACK_LIMITS as L, FEEDBACK_ACCOUNT_DAY, feedbackManifest } from "./feedback-policy";
@@ -8,6 +8,7 @@ import { feedbackResolvedAlert, alertTexts, storedAlertText } from "./alerts";
 import { resolveAccess } from "./access";
 import { stableIdOf, stablePath, memberPath } from "./stables";
 import { trackingCode } from "./layer-rules";
+import { ensureSwitch } from "./switches-server";
 // إسطبلي: يعالج مالك الإسطبل ونائبه بلاغاته. يصل صاحب البلاغ تنبيه عند حلّه أول مرة.
 const digest = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
 const validId = (id: any) => typeof id === "string" && /^[a-zA-Z0-9_-]{6,100}$/.test(id);
@@ -34,8 +35,21 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
       }
       throw new HttpsError("permission-denied", "ملاحظات التطبيق لمالك الإسطبل ونائبه فقط");
     }
-    requireManager(user.data());
+    // إسطبلي (D-130، P-070): صندوق البلاغات بمفتاح «إرسال الإشعارات والرد على البلاغات»، ويقدر يُفتح للموظف.
+    async function requireInbox(tx: Transaction, profile?: Record<string, any>) {
+      const only = "ملاحظات التطبيق لمالك الإسطبل ونائبه فقط";
+      try {
+        const role = resolveAccess(identity, profile);
+        if (role !== "admin" && role !== "employee") throw new Error(only);
+        await ensureSwitch(tx, db, stableId, profile!, "messages", only);
+      } catch (error) {
+        throw new HttpsError("permission-denied", error instanceof Error ? error.message : only);
+      }
+    }
     const { action, id, stableId: _stable, ...data } = request.data || {};
+    // بلاغ الإدارة لمدير المنصة (create وupload وsubmit) حق ثابت (P-071)؛ والرد وتنزيل المرفق من الصندوق.
+    if (action === "status" || action === "download") await db.runTransaction(async tx => requireInbox(tx, (await tx.get(member)).data()));
+    else requireManager(user.data());
     check(validId(id), "معرف الملاحظة غير صحيح");
     const ref = notes.doc(id), now = new Date().toISOString();
     if (action === "create") {
@@ -115,7 +129,7 @@ export function feedbackFunctions(db: Firestore, verifiedAccount: (request: any)
       const resolution=String(data.resolution||"").trim().slice(0,2000);
       check(data.status!=="resolved"||resolution,note.inquiry?"اكتب الرد على السؤال":"اكتب ملاحظة الحل");
       await db.runTransaction(async tx=>{
-        requireManager((await tx.get(member)).data());
+        await requireInbox(tx, (await tx.get(member)).data());
         const current=await tx.get(ref);check(current.exists,"الملاحظة غير موجودة");const old=current.data()!;
         const changed=old.status!==data.status || (old.resolution||'')!==resolution;
         // Tell the reporter once, the first time the report becomes resolved.
