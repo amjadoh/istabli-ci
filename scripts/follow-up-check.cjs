@@ -164,13 +164,13 @@ async function fits(page,locator,width){
     });
     await context.close();
   }
-  await check("Incomplete historical commitments are disclosed before expanding the forecast",async()=>{
+  await check("Incomplete commitments are disclosed before expanding the forecast",async()=>{
     const context=await browser.newContext({locale:"ar-SA", viewport:{width:320,height:844},isMobile:true,hasTouch:true});
     await context.route("**/*",route=>new URL(route.request().url()).origin===new URL(base).origin?route.continue():route.abort());
     const page=await context.newPage();page.on("pageerror",e=>report.errors.push(e.message));
     await page.clock.install({time:new Date("2026-10-21T12:00:00Z")});
     await page.addInitScript(version=>localStorage.setItem("stables.release.read."+version,"yes"),require("../package.json").version);
-    await page.goto(base+"/tests/ui/app.html?scenario=follow-up&incomplete=1");
+    await page.goto(base+"/tests/ui/app.html?scenario=follow-up&incomplete=1&review=1");
     await page.getByRole("navigation",{name:"التنقل الرئيسي"}).getByRole("button",{name:"المالية",exact:true}).click();
     await page.getByRole("group",{name:"أقسام المالية"}).getByRole("button",{name:"التقارير",exact:true}).click();
     const panel=page.getByRole("region",{name:"توقع النقد",exact:true});await panel.waitFor();

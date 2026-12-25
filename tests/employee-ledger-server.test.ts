@@ -14,7 +14,8 @@ test("the employee income refresh reads no expenses or salary payments and check
   // إسطبلي: لا يحصل الموظف على أي مبلغ من الفترات المحفوظة، وتُقرأ أسماء العلف فقط.
   const projected:string[]=[];
   const collection=(path:string)=>({
-    limit:()=>({path}),
+    path,limit:()=>({path}),
+    where:(field:string,op:string,value:string)=>{assert.deepEqual([field,op,value],["expenseCategory","==","salary"]);return {select:()=>({path})};},
     select:(...fields:string[])=>{projected.push(path+":"+fields.join(","));return {path};},
     orderBy:(field:string)=>{assert.equal(field,"basis");return {startAfter:(v:unknown)=>{assert.equal(v,null);return {select:(...fields:string[])=>{projected.push(path+":"+fields.join(","));return {path};}};}};},
   });
@@ -28,15 +29,15 @@ test("the employee income refresh reads no expenses or salary payments and check
   const call=(stableId:string,part:string)=>ensureProfile.run({auth:{uid,token:{auth_time:Math.floor(Date.now()/1000),
     email_verified:true,firebase:{sign_in_provider:"google.com"}}},data:{stableId,view:"employeeLedger",part}} as any);
   assert.deepEqual(await call("stable-a","income"),{income:[]});
-  assert.deepEqual(reads,["stables/stable-a/users/staff","stables/stable-a/incomes"]);
+  assert.deepEqual(reads,["stables/stable-a/users/staff","stables/stable-a/incomes","stables/stable-a/expenses"]);
   reads.length=0;
   const costs=await call("stable-a","costs") as any;
   // إسطبلي (الجولة ٣١، الإصلاح الرابع B والخامس الحكم ٣): الرد يحمل معرّفات الأشهر المقفلة والمفتوحة وحدها (closedMonths وopenMonths).
-  // ولا رقم من التقارير: القراءة بحقلي closed وreopened وحدهما (projected أدناه)، والمفاتيح كما هي بلا ملخص ولا basis.
-  assert.deepEqual(costs,{expenses:[],expensePayments:[],closedMonths:[],openMonths:[]});
+  // ولا رقم من التقارير: الملخص لا يُقرأ (projected أدناه)، ولقطة المصروفات تُقرأ لمعرفة الأشهر غير المسددة ولا تُرسل.
+  assert.deepEqual(costs,{expenses:[],expensePayments:[],closedMonths:[],openMonths:[],unpaidMonths:[]});
   assert.ok(!/summary|basis|revenue|total/.test(JSON.stringify(costs)),"لا رقم من التقارير في رد الموظف");
-  assert.deepEqual(projected,["stables/stable-a/financialPeriods:closed,reopened"]);
-  assert.deepEqual(reads,["stables/stable-a/users/staff","stables/stable-a/expenses","stables/stable-a/expensePayments","stables/stable-a/financialPeriods"]);
+  assert.deepEqual(projected,["stables/stable-a/financialPeriods:closed,reopened,basis.accountingStart,basis.expenses,basis.mealTypes,basis.packed"]);
+  assert.deepEqual(reads,["stables/stable-a/users/staff","stables/stable-a/expenses","stables/stable-a/expensePayments","stables/stable-a/financialPeriods","stables/stable-a/settings"]);
   reads.length=0;
   await assert.rejects(call("stable-b","income"));
   assert.deepEqual(reads,["stables/stable-b/users/staff"]);

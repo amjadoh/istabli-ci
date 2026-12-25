@@ -15,12 +15,13 @@ import {
   financialSummary, monthMovement,
   cashCategory,
   monthEnd,
+  paymentPeriod,
   isSupplierBill,
   supplierBill,
   supplierPaid,
 } from "./finance";
 import { businessDay, purchasePeriod } from "./dates";
-import { horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ownerCopies, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
+import { HIDDEN_CHARGE, hideSalaryNames, horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ownerCopies, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { keepMonthEdits, monthState, reopenedState, savedMonth } from "./month-state";
@@ -39,7 +40,7 @@ import { horseFormRevision } from "./horse-revision";
 import { addMonths, feeChangeBasis, feeFromProblem, nextBoardingHistory } from "./fee-change";
 import { accountingStartProblem } from "./accounting-start-shift";
 import { bookingFollowsHorse, isPrivateHorse, OPEN_BOOKING } from "./services";
-import { itemKey, listedItem, relist, similarItems } from "./inventory";
+import { archivedTwin, itemKey, listedItem, relist, similarItems } from "./inventory";
 import { accountingStart } from './accounting-boundary';
 import { prepaidExit, applyPrepaidExit, PREPAID_EXIT_CHOICES, PREPAID_EXIT_CHOOSE, PREPAID_EXIT_ADMIN } from "./prepaid-exit";
 import { DUE_TIMINGS, BASES, stableSetup, openingBalanceAllowed, openingBalanceDate, type BoardingDueTiming } from "./stable-setup";
@@ -75,7 +76,7 @@ export const collections = [
   "ownerPeriods",
 ] as const;
 export type Collection = (typeof collections)[number];
-export type State = Record<Collection, Row[]> & { closedMonths?: string[]; openMonths?: string[]; staffMonths?: Row[] };
+export type State = Record<Collection, Row[]> & { closedMonths?: string[]; openMonths?: string[]; staffMonths?: Row[]; /** أشهر محفوظة عليها مصروف متكرر غير مسدد، بمعرّفاتها وحدها (unpaidSavedMonths). */ unpaidMonths?: string[] };
 export type Actor = {
   uid: string;
   role: Role;
@@ -150,7 +151,8 @@ export const PAYMENT_ITEMS_EXCEEDED = "المبلغ يتجاوز متبقي ال
 export const MONTH_EDIT_ADMIN = "تعديل الشهر المقفل لمالك الإسطبل أو نائبه";
 export const MONTH_NOT_CLOSED = "الشهر غير مقفل";
 export const MONTH_NOT_REOPENED = "الشهر غير مفتوح للتعديل";
-export const EXPENSE_BELOW_PAID = "المبلغ أقل مما دُفع منه في هذا الشهر";
+export const EXPENSE_KEEPS_KIND = "لهذا المصروف أشهر محفوظة، فلا يتغير تكراره ولا كونه راتبًا. احذف هذا المصروف وسجّل مصروفًا جديدًا.";
+export const EXPENSE_START_PAID = "سُجّل سداد لهذا المصروف في شهر تتغير تكلفته بهذا التاريخ. ألغِ السداد أولًا، ثم غيّر بداية الاحتساب.";
 export const MONTHLY_SCHEDULER = "monthly-scheduler";
 /** إسطبلي (G-02): الإقفال التلقائي لشهر مفتوح للتعديل لا يسبق نهاية مهلته. */
 export const MONTH_AUTO_RECLOSE_EARLY = "لم تنتهِ مهلة تعديل هذا الشهر بعد";
@@ -232,12 +234,23 @@ export function expenseCancelProblem(s: State, e: Row) {
   if (payments.some((p) => p.status !== "void")) return EXPENSE_HAS_PAYMENTS;
   return s.financialPeriods.some((p) => p.closed && expensePlan(s, e, String(p.id)) > 0) ? EXPENSE_IN_CLOSED_MONTH : "";
 }
+/** إسطبلي (D-141): مصروف متكرر دخل شهرًا محفوظًا: لا يتغير تكراره ولا كونه راتبًا، فلا يصير للسجل الواحد تعريفان. شرط expense.save، وقفل الخانتين في النموذج. */
+export const expenseHasSavedMonth = (s: Pick<State, "financialPeriods">, id: string) => s.financialPeriods.some((p) => savedMonth(p) && ((p.basis?.expenses || []) as Row[]).some((x) => x.id === id && x.frequency !== "once"));
+/** سداد المصروف القائم في أشهر تتبع تعريفه الحالي أو المفتوح للتعديل. شهر مقفل أو اختير مبلغه وحده لا يتغير بتغيير البداية. */
+const paidOpenMonths = (s: State, id: string) => [...new Set(s.expensePayments.filter((p) => p.expenseId === id && p.status !== "void").map((p) => String(p.period)))].flatMap((month) => {
+  const p = s.financialPeriods.find((x) => x.id === month && savedMonth(x)), saved = ((p?.basis?.expenses || []) as Row[]).find((x) => x.id === id);
+  return p?.closed || saved?.monthOnly ? [] : [{ month, saved }];
+});
+/** بداية احتساب تغيّر تكلفة شهر عليه سداد؟ يُخفى زرها إن كان على المصروف سداد في شهر مفتوح: أي تاريخ بعده يغيّره. */
+export const expenseStartLocked = (s: State, e: Row) => paidOpenMonths(s, e.id).length > 0;
 /** إسطبلي (T-132 ب): على المصروف دفعة مسجّلة من المالك (ولو أُلغيت): لا يُعدَّل ولا يُحذف. شرط expense.save وexpense.delete، وشرط الزرين. */
 export const expenseHasReceipt = (e: Row) => !!e.collectedHorseIds?.length || !!e.lockedForReceipts;
 /** بند «مصروفات على المالك» كما يعرضه نموذج المصروف: تعريف الحساب نفسه (T-132 ب). */
 export { ownerExpense as ownerBilledExpense } from "./estimates";
 /** إسطبلي (العطل 68، D-131): صُرف من الصنف بلا سعر. */
 export const MEAL_USE_UNPRICED = "صُرف من هذا الصنف بلا سعر، فلا يُحذف قبل تحديد سعر ما صُرف. يحدده مالك الإسطبل أو نائبه من صفحة الصنف.";
+export const ITEM_ARCHIVED = "حُذف هذا الصنف. سجّله من جديد باسمه، أو سجّل شراءه، قبل إضافة كمية إليه.";
+export const ITEM_NAME_ARCHIVED = "هذا اسم صنف محذوف له مشتريات سابقة. لاستعماله، أضفه صنفًا جديدًا بالاسم والوحدة نفسيهما.";
 export const STOCK_USE_PRICED = "لا يوجد صرف بلا سعر من هذا الصنف. راجع آخر تحديث";
 /** «تأكيد المتوفر» أو إضافة كمية لصنف لم يُشترَ بعد: السعر المكتوب (أو «بدون تكلفة») يُحفظ معها، فما يُصرف منها له قيمة. كانت الكمية تُضاف بلا سعر ولا
  *  سؤال فيختفي صافي الشهر بعد أول صرف. طلب بلا هذا الحقل (نسخة أقدم): كما كان. وما كان في المخزن بلا سعر يعتمده مالك الإسطبل أو نائبه وحدهما (P-055). */
@@ -449,20 +462,22 @@ export function employeeLedger(s: State) {
   // A one-off charge billed to a horse remains collectible even when its source is private.
   // Project only the liability, never the payroll definition or its disbursements.
   const charges = s.expenses.filter(e => !visible.has(e.id) && e.frequency === "once" && Object.keys(e.allocations || {}).length).map(e => ({
-    id:e.id, name:"مبلغ محمّل على حساب الخيل", accountChargeOnly:true, frequency:"once",
+    id:e.id, name:HIDDEN_CHARGE, accountChargeOnly:true, frequency:"once",
     allocations:e.allocations, incurredAt:e.incurredAt || e.createdAt, collectedHorseIds:e.collectedHorseIds || [],
   }));
-  return { expenses:[...expenses,...charges], expensePayments, income: s.income };
+  return { expenses:[...expenses,...charges], expensePayments, income: hideSalaryNames(s.income, s.expenses) };
 }
 /** شهر محفوظ واحد كما يصل للموظف (T-132 ب، D-134): اللقطة التي حُسب منها، فتعطيه الدوال نفسها رقم مالك الإسطبل. بلا رواتب ولا ملخص ولا صافي ولا سجل
  *  تعديل (P-047، P-048)، ومصروف راتب محمّل على خيل يبقى مبلغه بلا اسمه. سجل خدمات الخيل ليس فيها، ويصل مع الخيل نفسه (withServiceRecords، D-140).
- *  شهر غير محفوظ أو بلا لقطة: null. */
-export function employeeMonth(p: Row | undefined): Row | null {
+ *  `payments`: سداد مصروفاته من السجل الحي، ولو حُذف المصروف بعد إقفاله (P-046). شهر غير محفوظ أو بلا لقطة: null. */
+export function employeeMonth(p: Row | undefined, payments: Row[] = []): Row | null {
   const basis = p && savedMonth(p) ? p.basis as Record<string, any> | undefined : undefined;
   if (!p || !basis?.horses || !basis.expenses || !basis.mealTypes) return null;
+  const { expenses } = employeeLedger({ ...emptyState(), expenses: basis.expenses }), allowed = new Set(expenses.filter((e) => !(e as Row).accountChargeOnly).map((e) => String(e.id)));
   return { id: String(p.id), closed: p.closed === true, reopened: p.closed !== true,
-    basis: { ...(basis.accountingStart === undefined ? {} : { accountingStart: basis.accountingStart }), horses: basis.horses, mealTypes: basis.mealTypes,
-      income: basis.income || [], expenses: employeeLedger({ ...emptyState(), expenses: basis.expenses }).expenses } };
+    payments: payments.filter((x) => allowed.has(String(x.expenseId)) && paymentPeriod(x) === String(p.id) && x.cashCategory !== "salary" && cashCategory(x) !== "salary"),
+    basis: { ...(basis.accountingStart === undefined ? {} : { accountingStart: basis.accountingStart }), horses: hideSalaryNames(basis.horses, basis.expenses), mealTypes: basis.mealTypes,
+      income: hideSalaryNames(basis.income || [], basis.expenses), expenses } };
 }
 export function visibleState(s: State, a: Actor): State {
   // إسطبلي (الجولة ٣١، الإصلاح الرابع، B): الموظف يعرف أي الأشهر مقفلة (المعرّفات وحدها، بلا أي رقم من التقارير)، لتطابق معاينة
@@ -472,7 +487,7 @@ export function visibleState(s: State, a: Actor): State {
     // إسطبلي (الجولة ٣١، الإصلاح الخامس، الحكم ٣): والأشهر المفتوحة (المعرّفات وحدها)، ليقفل تجهيز المعاينة ما انقضى منها كما يقفله الخادم.
     openMonths: s.financialPeriods.length ? s.financialPeriods.filter((p) => !p.closed).map((p) => String(p.id)).sort() : s.openMonths || [],
     // إسطبلي (T-132 ب): والأشهر المحفوظة بلا رواتب ولا ملخص. في التطبيق يصل ما يُعرض منها من الخادم (employeeMonth).
-    staffMonths: s.financialPeriods.length ? s.financialPeriods.map((p) => employeeMonth(p) || { id: String(p.id) }) : s.staffMonths || [] };
+    staffMonths: s.financialPeriods.length ? s.financialPeriods.map((p) => employeeMonth(p, s.expensePayments) || { id: String(p.id) }) : s.staffMonths || [] };
   if (staff(a))
     return {
       ...s,
@@ -578,7 +593,8 @@ export function applyCommand(
     d = c.data ?? {},
     today = businessDay(now);
   let ownerId: string | undefined;
-  const id = c.id || c.requestId;
+  const revived = c.action === "meal.save" && !c.id ? archivedTwin(s.mealTypes, c.data?.name, c.data?.unit) : undefined;
+  const id = c.id || revived?.id || c.requestId;
   // The activity document is also the idempotency receipt, created in the same transaction.
   if (s.activities.some((x) => x.id === c.requestId && x.performedBy === a.uid))
     return s;
@@ -663,6 +679,8 @@ export function applyCommand(
       const e=find(s,'expenses',id);ensure(e.frequency!=='once','المصروف غير متكرر');
       const start=date(d.startDate);ensure(start<=today,'لا يمكن بدء الاحتساب بتاريخ مستقبلي');
       const reason=required(d.reason,'سبب تعديل بداية الاحتساب');
+      const books={accountingStartDate:accountingStart(s)},next={...e,...books,accrualStartDate:start,startMonth:start.slice(0,7)};
+      ensure(paidOpenMonths(s,e.id).every(({month,saved})=>monthlyExpense({...(saved||e),...books},month)===monthlyExpense(next,month)),EXPENSE_START_PAID);
       e.accrualHistory=[...(e.accrualHistory||[]),{previousStartDate:e.accrualStartDate||e.startMonth||'',startDate:start,reason,at:now,by:a.uid}];
       e.accrualStartDate=start;e.startMonth=start.slice(0,7);e.updatedAt=now;
       break;
@@ -1243,7 +1261,9 @@ export function applyCommand(
       break;
     }
     case "meal.save": {
-      const old = c.id ? find(s, "mealTypes", id) : null;
+      const old = c.id || revived ? find(s, "mealTypes", id) : null;
+      if (revived) relist(old!);
+      else ensure(archivedTwin(s.mealTypes.filter((m) => m.id !== id), d.name, d.unit) === undefined, ITEM_NAME_ARCHIVED);
       const name = required(d.name, "اسم الصنف");
       ensure(
         !s.mealTypes.some(
@@ -1474,6 +1494,7 @@ export function applyCommand(
     }
     case "stock.reconcile": {
       const meal = find(s, "mealTypes", id);
+      ensure(listedItem(meal), ITEM_ARCHIVED);
       const actual = num(d.actualQuantity, "الكمية الفعلية");
       const reason = required(d.reason, "سبب فرق الجرد");
       const activating = !meal.autoFeedingFrom;
@@ -1545,6 +1566,7 @@ export function applyCommand(
     case "stock.move": {
       const m = find(s, "mealTypes", id),
         amount = num(d.amount, "الكمية", 0.01);
+      ensure(listedItem(m), ITEM_ARCHIVED);
       ensure(["add", "remove"].includes(d.type), "حدد نوع الحركة");
       const balance = stockPrecision(
         m.currentStock + (d.type === "add" ? amount : -amount),
@@ -1614,6 +1636,11 @@ export function applyCommand(
     case "expense.save": {
       const old = c.id ? find(s, "expenses", id) : null;
       ensure(!old?.payLater, PURCHASE_FROM_STOCK);
+      if (a.role === "employee") ensure((!old || cashCategory(old) !== "salary") && cashCategory(d) !== "salary", "الرواتب لمالك الإسطبل فقط");
+      ensure(
+        !old || !s.expensePayments.some((p) => p.expenseId === id),
+        "المصروف مرتبط بسداد؛ أنشئ مصروفًا جديدًا للتغييرات",
+      );
       // إسطبلي (T-132 ب، P-043): مصروف متكرر وشهر مفتوح للتعديل. «month»: مبلغ ذلك الشهر وحده، في لقطته، والسجل وبقية الأشهر كما هي.
       // «now»: السجل من الآن، والأشهر المفتوحة للتعديل كما هي (keepMonthEdits لا يلمسها، آخر الدالة).
       if (d.monthScope === "month") {
@@ -1625,11 +1652,9 @@ export function applyCommand(
         // هذا الفرع يخرج قبل حرّاس الأمر تحته، فدفعة مسجّلة من المالك تمنع هنا أيضًا (D-132)، في السجل أو في لقطة الشهر.
         ensure(!expenseHasReceipt(old!) && !expenseHasReceipt(saved!), "لا يمكن تعديل مصروف استُلم جزء منه");
         const cost = money(num(d.cost, "التكلفة", 0.01));
-        ensure(expensePaid(s, id!, month) <= monthlyExpense({ ...saved!, cost }, month), EXPENSE_BELOW_PAID);
-        p!.basis = { ...p!.basis, expenses: (p!.basis.expenses as Row[]).map((x) => x.id === id ? { ...x, cost, updatedAt: now } : x) };
+        p!.basis = { ...p!.basis, expenses: (p!.basis.expenses as Row[]).map((x) => x.id === id ? { ...x, cost, monthOnly: true, updatedAt: now } : x) };
         break;
       }
-      if (a.role === "employee") ensure((!old || cashCategory(old) !== "salary") && cashCategory(d) !== "salary", "الرواتب لمالك الإسطبل فقط");
       if (old?.frequency === "once")
         assertOpenPeriod(s, businessDay(old.incurredAt || old.createdAt));
       if (d.frequency === "once")
@@ -1642,10 +1667,6 @@ export function applyCommand(
               today,
           ),
         );
-      ensure(
-        !old || !s.expensePayments.some((p) => p.expenseId === id),
-        "المصروف مرتبط بسداد؛ أنشئ مصروفًا جديدًا للتغييرات",
-      );
       ensure(
         !old || !expenseHasReceipt(old),
         "لا يمكن تعديل مصروف استُلم جزء منه",
@@ -1669,6 +1690,8 @@ export function applyCommand(
         "اختر الخيل المرتبطة بالمصروف",
       );
       ids.forEach((i) => find(s, "horses", i));
+      ensure(!old || old.frequency === "once" || !expenseHasSavedMonth(s, id!) || (d.frequency === old.frequency &&
+        (cashCategory({ ...old, ...d, expenseCategory: d.expenseCategory || old.expenseCategory }) === "salary") === (cashCategory(old) === "salary")), EXPENSE_KEEPS_KIND);
       const cost = money(num(d.cost, "التكلفة")); // إسطبلي: المبالغ بالهللة
       const expenseCategory =
         d.expenseCategory ||
@@ -1681,7 +1704,7 @@ export function applyCommand(
         "حدد تصنيف المصروف",
       );
       const matchedFeed = expenseFeedMeal(d, s.mealTypes);
-      ensure(old || (d.expenseKind!=='feed_purchase' && !s.mealTypes.some(m=>listedItem(m) &&
+      ensure(old || (d.expenseKind!=='feed_purchase' && !s.mealTypes.some(m=>
         [itemKey(m.name),itemKey('شراء '+m.name)].includes(itemKey(d.name)))),
         'شراء المخزون يسجل من مشتريات المخزون في المصروفات، لمنع تكرار الفاتورة');
       const expenseKind =
@@ -1699,7 +1722,8 @@ export function applyCommand(
         (d.frequency === "once" && ids.length && expenseKind === "operating"
           ? "owner"
           : "stable");
-      const startMonth = d.startMonth || old?.startMonth || "";
+      // إسطبلي (D-141): مصروف لمرة واحدة شهره تاريخ وقوعه وحده. كان شهر البداية المخفي في النموذج يجعل فاتورة نوفمبر المسجلة من ديسمبر صفرًا.
+      const startMonth = d.frequency === "once" ? "" : d.startMonth || old?.startMonth || "";
       if (startMonth) monthlyExpense({ id: "validation", cost: 0 }, startMonth);
       ensure(["stable", "owner"].includes(chargedTo), "حدد من يتحمل المصروف");
       // إسطبلي (الجولة ٣١، الإصلاح الخامس، الحكم ٨): بعد تسجيل المصروف لا يغيّر الموظف من يتحمله (الإسطبل ↔ المالك)، ولا يعدّل بند
@@ -1717,7 +1741,7 @@ export function applyCommand(
       // حساب المبلغ على الأشهر (التكرار وشهر البداية والتاريخ). الاسم والتوزيع يعدّلهما كما كان.
       if (a.role === "employee" && old && !billedByStaff)
         ensure(Math.round(cost * 100) === Math.round(Number(old.cost || 0) * 100) && d.frequency === old.frequency &&
-          startMonth === String(old.startMonth || "") && (d.frequency !== "once" || !d.incurredAt || businessDay(d.incurredAt).slice(0, 7) === businessDay(old.incurredAt || old.createdAt).slice(0, 7)),
+          (d.frequency === "once" || startMonth === String(old.startMonth || "")) && (d.frequency !== "once" || !d.incurredAt || businessDay(d.incurredAt).slice(0, 7) === businessDay(old.incurredAt || old.createdAt).slice(0, 7)),
           EXPENSE_AMOUNT_STAFF);
       ensure(
         chargedTo !== "owner" ||
@@ -1763,6 +1787,9 @@ export function applyCommand(
         ...(paidBy ? { paidBy } : {}),
         ...(ownerChoice === "previous" ? { billedOwner: "previous" } : {}),
         startMonth,
+        // إسطبلي (D-141): بداية الاحتساب بيومها تبقى ما بقي شهرها، وسجل تغييراتها يبقى دائمًا. كان تعديل الاسم وحده يجعل 400 (من 16 نوفمبر) 800.
+        ...(old?.accrualStartDate && d.frequency !== "once" && startMonth === String(old.accrualStartDate).slice(0, 7) ? { accrualStartDate: old.accrualStartDate } : {}),
+        ...(old?.accrualHistory ? { accrualHistory: old.accrualHistory } : {}),
         incurredAt:
           d.frequency === "once"
             ? date(

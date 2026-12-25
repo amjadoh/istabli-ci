@@ -133,6 +133,14 @@ export function assertOpenFrom(s: State, day: string) {
 }
 /** يوم في شهر مقفل؟ شرط الخادم (assertOpenPeriod) وشرط الأزرار، فلا يظهر زر يرفضه (T-132 ب). */
 export const inClosedMonth = (s: Pick<State, "financialPeriods">, day: string) => s.financialPeriods.some((p) => p.id === day.slice(0, 7) && p.closed);
+/** الأشهر كما ستكون قبل تنفيذ الأمر التالي: ما انقضى ولم يُفتح للتعديل يُقفل أولًا (closePeriods). به تُقاس الأزرار، فلا يظهر أول الشهر زر يرفضه الخادم. */
+export function afterClosing<T extends Pick<State, "financialPeriods">>(s: T, today: string): T {
+  const current = today.slice(0, 7), first = s.financialPeriods.filter((p) => !p.closed && !p.reopened && p.id < current).map((p) => String(p.id)).sort()[0];
+  if (!first) return s;
+  const kept = s.financialPeriods.filter((p) => p.closed || p.reopened || p.id >= current), known = new Set(kept.map((p) => p.id)), closing: Row[] = [];
+  for (let m = first; m < current; m = followingMonth(m)) if (!known.has(m)) closing.push({ ...s.financialPeriods.find((p) => p.id === m), id: m, closed: true });
+  return { ...s, financialPeriods: [...kept, ...closing] };
+}
 export const DAY_IN_CLOSED_MONTH = "هذا الشهر محفوظ ومقفل؛ اختر تاريخًا في شهر مفتوح";
 /** سبب رفض تعديل يغيّر الأشهر من `day` إلى اليوم (assertOpenFrom)، أو "". */
 export function openFromProblem(s: Pick<State, "financialPeriods">, day: string) {

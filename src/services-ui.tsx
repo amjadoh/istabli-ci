@@ -20,7 +20,7 @@ import { bookingMessage, bookingPhone, whatsappShareUrl } from "./whatsapp-messa
 import { useEffect, useState, type ReactNode } from "react";
 import { staff, type Actor, type Row, type State } from "../functions/src/domain";
 import { staffServiceCancelProblem } from "../functions/src/staff-rules";
-import { inClosedMonth, openFromProblem } from "../functions/src/periods";
+import { afterClosing, inClosedMonth, openFromProblem } from "../functions/src/periods";
 import { businessDay } from "../functions/src/dates";
 import {
   BOARDING_SERVICE_ID, BOOKING_WINDOW_DAYS, BREAK_OPTIONS, OPEN_BOOKING,
@@ -849,8 +849,9 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   const admin = actor.role === "admin";
   const now = new Date().toISOString();
   // إسطبلي (D-128، P-025): الموظف يلغي ما سجّله هو في يومه؛ بعدها يظهر أن الإلغاء لمالك الإسطبل أو نائبه.
+  const settled = afterClosing(state, todayKey());
   // إسطبلي (T-132 ب): وللإدارة شرط الخادم: خدمة في شهر مقفل، أو بعدها شهر مقفل، لا تُلغى.
-  const cancelProblem = (c: Row) => admin ? openFromProblem(state, String(c.date)) : staffServiceCancelProblem(state, actor, horse, c, now);
+  const cancelProblem = (c: Row) => admin ? openFromProblem(settled, String(c.date)) : staffServiceCancelProblem(state, actor, horse, c, now);
   const month = todayKey().slice(0, 7);
   const [editing, setEditing] = useState(false);
   const [record, setRecord] = useState<{ serviceId: string; quantity: string; date: string } | null>(null);
@@ -959,7 +960,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
                 <button type="button" className="svc-link" onClick={() => { setCancelId(c.id); setReason(""); }}>{message("cancelEntry")}</button>
               )}
               {!admin && staffView && !c.cancelled && c.source === "record" && c.createdBy === actor.uid && !!cancelProblem(c) && <small className="muted staff-limit">{message("staffChangeOwnerOnly")}</small>}
-              {admin && staffView && !c.cancelled && c.source === "record" && !!cancelProblem(c) && <small className="muted staff-limit">{inClosedMonth(state, String(c.date)) ? message("serviceInClosedMonth") : serverText(cancelProblem(c))}</small>}
+              {admin && staffView && !c.cancelled && c.source === "record" && !!cancelProblem(c) && <small className="muted staff-limit">{inClosedMonth(settled, String(c.date)) ? message("serviceInClosedMonth") : serverText(cancelProblem(c))}</small>}
               {cancelId === c.id && (
                 <div className="svc-confirm">
                   <label className="field"><span>{message("reasonForCancellation")}</span><input value={reason} onChange={(e) => setReason(e.target.value)} /></label>

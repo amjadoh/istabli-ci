@@ -3206,5 +3206,9 @@ export const ar = {
   "recurringTwoAmounts": "التكلفة في {month}: {then}، والتكلفة الحالية: {now}. أيهما تعدّل؟",
   "onlyThisMonth": "{month} وحده",
   "fromNowOn": "التكلفة الحالية من الآن",
-  "monthCostTitle": "{name}: التكلفة في {month}"
+  "monthCostTitle": "{name}: التكلفة في {month}",
+  "expenseKindFixed": "لهذا المصروف أشهر محفوظة، فلا يتغير نوعه ولا تكراره. لتغييرهما احذفه وسجّل مصروفًا جديدًا.",
+  "accrualStartPaid": "سُجّل سداد لهذا المصروف في شهر مفتوح، فلا تتغير بداية احتسابه.",
+  "loadIncomplete": "لم يكتمل التحميل",
+  "noMealToSkip": "لا موعد متبقٍ لهذا الصنف في الشهر الحالي لتخطيه."
 } as const;

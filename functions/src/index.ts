@@ -2,6 +2,8 @@ import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import {onSchedule} from "firebase-functions/v2/scheduler";
 import { purgeExpiredAccounts,finishDeletion, requestDeletion, requireActiveAccount } from "./account-deletion";
 import { businessDay } from "./dates";
+import { hideSalaryNames } from "./accounts";
+import { unpaidSavedMonths } from "./unpaid-expenses";
 import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -269,7 +271,8 @@ export const ensureProfile = onCall(options, async (request) => {
         const month = String(request.data?.month ?? "");
         ensure(/^\d{4}-(0[1-9]|1[0-2])$/.test(month), "الشهر غير صحيح");
         const saved = await tx.get(db.doc(`${stablePath(stableId)}/${storageCollection("financialPeriods")}/${month}`));
-        return { month, saved: saved.exists ? employeeMonth(normalizeRecord("financialPeriods", month, saved.data()!)) : null };
+        const payments = await tx.get(db.collection(`${stablePath(stableId)}/${storageCollection("expensePayments")}`).where("period", "==", month));
+        return { month, saved: saved.exists ? employeeMonth(normalizeRecord("financialPeriods", month, saved.data()!), payments.docs.map((d) => normalizeRecord("expensePayments", d.id, d.data()))) : null };
       }
       if (request.data?.view === "employeeLedger") {
         ensure(member.role === "employee", "كشف التشغيل للموظف فقط");
@@ -282,17 +285,26 @@ export const ensureProfile = onCall(options, async (request) => {
           ensure(rows.size <= 4000, "تجاوز الكشف حد العرض؛ تواصل مع مالك الإسطبل");
           state[name] = rows.docs.map(d => normalizeRecord(name, d.id, d.data()));
         }
-        if (part === "income") return {income:state.income};
+        // إسطبلي (P-047): توزيع السند قد يحمل اسم راتب محمّل على خيل: تُعرف الرواتب من وثائقها.
+        if (part === "income") {
+          const salaries = await tx.get(db.collection(stablePath(stableId) + "/expenses").where("expenseCategory", "==", "salary").select("name", "expenseCategory"));
+          return { income: hideSalaryNames(state.income, salaries.docs.map((d) => ({ id: d.id, ...d.data() }))) };
+        }
         const ledger = employeeLedger(state);
         const base = db.doc(stablePath(stableId));
-        const saved = await tx.get(base.collection("financialPeriods").orderBy("basis").startAfter(null).select("closed", "reopened"));
+        const saved = await tx.get(base.collection("financialPeriods").orderBy("basis").startAfter(null).select("closed", "reopened", "basis.accountingStart", "basis.expenses", "basis.mealTypes", "basis.packed"));
+        // إسطبلي (D-141): أي الأشهر المحفوظة عليها غير مسدد يراه، بتعريف كل شهر: مصروف حُذف بعد إقفاله أو نقص يبقى. لا يخرج من هنا إلا معرّف الشهر.
+        const settings = await tx.get(base.collection("settings"));
+        state.settings = settings.docs.map((d) => normalizeRecord("settings", d.id, d.data()));
+        state.financialPeriods = saved.docs.map((d) => { const p = normalizeRecord("financialPeriods", d.id, d.data()); return { ...p, basis: { ...p.basis, horses: [], income: [], mealTypes: p.basis?.mealTypes || [], expenses: p.basis?.expenses || [] } }; });
+        const unpaidMonths = unpaidSavedMonths(state, businessDay(new Date().toISOString()).slice(0, 7));
         const closedIds = saved.docs.filter(doc => doc.get("closed") === true).map(doc => doc.id).sort();
-        // إسطبلي (الجولة ٣١، الإصلاح الرابع، B): معرّفات الأشهر المقفلة وحدها (القراءة بحقل closed فقط، بلا أي رقم من التقارير)، لتطابق
+        // إسطبلي (الجولة ٣١، الإصلاح الرابع، B): معرّفات الأشهر المقفلة وحدها (بلا أي رقم من التقارير)، لتطابق
         // معاينة الموظف عند تسجيل خيل جديد ما يحفظه الخادم في «أشهر سابقة».
         // إسطبلي (الجولة ٣١، الإصلاح الخامس، الحكم ٣): والأشهر المفتوحة (المعرّفات وحدها)، ليقفل تجهيز المعاينة ما انقضى منها كالخادم.
         const openIds = saved.docs.filter(doc => doc.get("closed") !== true).map(doc => doc.id).sort();
-        return part === "costs" ? {expenses:ledger.expenses,expensePayments:ledger.expensePayments,closedMonths:closedIds,openMonths:openIds}
-          : {...ledger,closedMonths:closedIds,openMonths:openIds};
+        return part === "costs" ? {expenses:ledger.expenses,expensePayments:ledger.expensePayments,closedMonths:closedIds,openMonths:openIds,unpaidMonths}
+          : {...ledger,closedMonths:closedIds,openMonths:openIds,unpaidMonths};
       }
       const stable = await tx.get(db.doc(stablePath(stableId))),
         indexRef = db.doc(membershipPath(u.uid, stableId)),

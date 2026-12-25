@@ -31,9 +31,9 @@ test("خدمة مسجّلة في شهر مقفل: لا «إلغاء التسجي
 });
 test("المصروفات وبطاقة الخيل: كل زر بشرط الخادم، ومكانه سببه", () => {
   const app = readFileSync("src/App.tsx", "utf8");
-  assert.match(app, /inClosedMonth\(s, businessDay\(p\.paidAt\)\)\s*\? <p className="muted small">\{message\("paymentInClosedMonth"\)\}<\/p>/);
+  assert.match(app, /inClosedMonth\(closing, businessDay\(p\.paidAt\)\)\s*\? <p className="muted small">\{message\("paymentInClosedMonth"\)\}<\/p>/);
   assert.match(app, /expenseMonthClosed \|\| !live \|\|\s*expenseHasReceipt\(e\) \|\|/);
-  assert.match(app, /isStaff && month === today\(\)\.slice\(0,7\) && <button className="button outline" onClick=\{\(\)=>skipFeeding\(h,meal\)\}/);
-  assert.match(app, /const skipFeeding = [\s\S]{0,300}const current = today\(\)\.slice\(0, 7\);/);
+  assert.match(app, /isStaff && month === today\(\)\.slice\(0,7\) && \(skipDates\(h,meal\)\.length \? <button className="button outline" onClick=\{\(\)=>skipFeeding\(h,meal\)\}/);
+  assert.match(app, /const skipDates = [\s\S]{0,300}const current = today\(\)\.slice\(0, 7\);/);
   assert.match(app, /if \(!s\.mealTypes\.some\(\(m\) => m\.id === t\.mealTypeId\)\) return <p className="muted small">\{message\("purchaseItemDeleted"\)\}/);
 });

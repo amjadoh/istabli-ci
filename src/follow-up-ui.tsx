@@ -17,19 +17,21 @@ type Payable = UnpaidExpense;
 /** إسطبلي (D-139، قرار أمجد ٢٥ ديسمبر): ما على الإسطبل سداده، منفصلًا عن مستحقاته عند الملاك. بنوده من حسابات الشهر (unpaidExpenses)،
  *  ومنها الأشهر السابقة. الموظف لا تصله الرواتب (P-047)، فاسم السطر عنده «مصروفات» وحدها. لا يظهر إن سُدّد كل شيء. */
 export const unpaidTitle = (admin: boolean) => t(admin ? "unpaidSalariesAndExpenses" : "unpaidExpensesOnly");
-export function UnpaidLink({ rows, admin, onOpen }: { rows: Payable[]; admin: boolean; onOpen: () => void }) {
-  if (!rows.length) return null;
-  return <button type="button" className="follow-up-link" onClick={onOpen}><span>{unpaidTitle(admin)}</span><b className="follow-up-count">{displayNumber(rows.length)}</b><ChevronLeft size={16} aria-hidden="true"/></button>;
+/** `incomplete`: تعذّر تحميل شهر، فالعدد ليس كاملًا ولا يُكتب. */
+export function UnpaidLink({ rows, admin, onOpen, incomplete }: { rows: Payable[]; admin: boolean; onOpen: () => void; incomplete?: boolean }) {
+  if (!rows.length && !incomplete) return null;
+  return <button type="button" className="follow-up-link" onClick={onOpen}><span>{unpaidTitle(admin)}</span>{incomplete ? <small>{t("loadIncomplete")}</small> : <b className="follow-up-count">{displayNumber(rows.length)}</b>}<ChevronLeft size={16} aria-hidden="true"/></button>;
 }
 /** صفحته: كل بند باسمه وشهره والباقي عليه، ويُسدَّد من مكانه (P-046). «الكل» تعيد المصروفات بشهرها. */
-export function UnpaidExpenses({ rows, admin, onPay, onAll }: { rows: Payable[]; admin: boolean; onPay: (row: Payable) => void; onAll: () => void }) {
+export function UnpaidExpenses({ rows, admin, onPay, onAll, incomplete, onRetry }: { rows: Payable[]; admin: boolean; onPay: (row: Payable) => void; onAll: () => void; /** سبب تعذّر تحميل شهر: ما وصل يظهر، بلا مجموع. */ incomplete?: string; onRetry?: () => void }) {
   const id = useId();
   return <>
     <div className="tabs late-filter" role="group" aria-label={unpaidTitle(admin)}>
       <button type="button" className="selected" aria-pressed="true">{unpaidTitle(admin)}</button>
       <button type="button" aria-pressed="false" onClick={onAll}>{t("all")}</button>
     </div>
-    {rows.length ? <p className="unpaid-total"><b>{t("unpaidAmount", { amount: displayAmount(rows.reduce((n, x) => n + Math.round(x.remaining * 100), 0) / 100) })}</b></p> : <section className="card"><p>{t("everyExpensePaid")}</p></section>}
+    {incomplete ? <div className="notice warning" role="alert"><p><b>{t("loadIncomplete")}</b> {incomplete}</p><button type="button" className="button outline" onClick={onRetry}>{t("retry")}</button></div>
+      : rows.length ? <p className="unpaid-total"><b>{t("unpaidAmount", { amount: displayAmount(rows.reduce((n, x) => n + Math.round(x.remaining * 100), 0) / 100) })}</b></p> : <section className="card"><p>{t("everyExpensePaid")}</p></section>}
     {rows.map((row, n) => <section className="card" key={row.period + ":" + row.expenseId}>
       <div className="spread"><h2 id={`${id}${n}h`}><bdi dir="auto">{row.name}</bdi></h2><b className="expense-month-cost" id={`${id}${n}c`}>{displayAmount(row.remaining)}{t("sar2")}</b></div>
       <p className="muted small"><span id={`${id}${n}m`}>{displayMonthName(row.period)}</span>{row.paid > 0 && <> · {t("paid")}: {displayAmount(row.paid)}{t("sar2")}</>}</p>

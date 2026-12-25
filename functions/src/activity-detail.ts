@@ -71,7 +71,7 @@ export function activityDetail(before: State, after: State, c: Command): Activit
   // إسطبلي (B-29): الصنف والمالك باسمهما في السجل. الشراء بلا مبلغ (D-127): الموظف يقرأ السجل.
   if (group === "meal" || group === "stock") {
     const itemId = c.action === "stock.purchase.correct" ? row(after.inventoryTransactions, id)?.mealTypeId : id;
-    const item = row(after.mealTypes, itemId) || row(before.mealTypes, itemId);
+    const item = row(after.mealTypes, itemId) || row(before.mealTypes, itemId) || (c.action === "meal.save" ? (after.mealTypes || []).find((m) => m.name === String(d.name || "").trim()) : undefined);
     return item ? { itemName: String(item.name) } : {};
   }
   if (c.action === "owner.save") return detail("", "", undefined, row(after.owners, id)?.displayName);

@@ -1,5 +1,6 @@
 import { migrateOwnerPeriods } from "./owner-transfer";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { ledgerMarker } from "./ledger-refresh";
 import {
   FieldPath,
   FieldValue,
@@ -65,11 +66,12 @@ export function notificationFunctions(
     names: readonly Collection[],
   ) {
     let count = 0;
+    const changed: string[] = [];
     for (const name of names) {
       const old = new Map(before[name].map((x) => [x.id, JSON.stringify(x)]));
       for (const row of after[name])
         if (old.get(row.id) !== JSON.stringify(row)) {
-          count++;
+          count++; changed.push(`${name}/${row.id}`);
           const { id, ...data } = row;
           for (const k of ["createdAt", "updatedAt"])
             if (typeof data[k] === "string")
@@ -80,6 +82,9 @@ export function notificationFunctions(
         }
     }
     ensure(count <= 450, "حجم المزامنة يحتاج تقسيمًا؛ لم تُحفظ حركة جزئية");
+    // إسطبلي (D-141): إقفال شهر أو إعادة إقفاله من المهمة المجدولة يجدد كشف الموظف، كأوامر الأعضاء (index.ts): كان يبقى على أرقام ما قبل الإقفال.
+    const marker = ledgerMarker(changed, randomUUID(), riyadhClock(new Date().toISOString()).day.slice(0, 7));
+    if (marker) tx.set(db.doc(`${base}/operationUpdates/ledger`), marker, { merge: true });
   }
   function createAlerts(
     tx: Transaction,

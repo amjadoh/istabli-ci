@@ -453,7 +453,7 @@ export function connect(callback: typeof emit) {
             const part = ledgerChanges(loaded,marker);
             if (!part) { gate.snapshot("ledger",true); gate.synchronize(); return; }
             try {
-              const result = await httpsCallable<unknown, Partial<Pick<State, "expenses" | "expensePayments" | "income" | "closedMonths" | "openMonths">>>(functions!, "ensureProfile")({ stableId, view: "employeeLedger", part });
+              const result = await httpsCallable<unknown, Partial<Pick<State, "expenses" | "expensePayments" | "income" | "closedMonths" | "openMonths" | "unpaidMonths">>>(functions!, "ensureProfile")({ stableId, view: "employeeLedger", part });
               if (stale() || actor !== a || request !== revision) return;
               loaded = marker;
               if (part !== "income") staffMonthsEpoch++;
@@ -786,8 +786,13 @@ export async function loadStaffMonth(month: string): Promise<void> {
   const { data } = await httpsCallable<unknown, { month: string; saved: Row | null }>(functions, "ensureProfile")({ stableId, view: "employeeMonth", month });
   if (currentStable !== stableId || actor?.uid !== asked.uid || actor.role !== "employee") return;
   if (epoch !== staffMonthsEpoch) return loadStaffMonth(month);
-  state.staffMonths = [...(state.staffMonths || []).filter((p) => p.id !== month), data.saved || { id: month }];
+  // شهر انقضى ولم يُقفل بعد: يُعرض بالحساب الحالي ويُعاد طلبه (recheckStaffMonths)، فلا يبقى على أرقام ما قبل إقفاله.
+  state.staffMonths = [...(state.staffMonths || []).filter((p) => p.id !== month), data.saved || { id: month, unsettled: true }];
   publish(authError);
+}
+/** عند فتح شهر أو صفحة: الأشهر التي لم تكن محفوظة حين طُلبت. الأرقام المعروضة تبقى حتى يصل الرد، وتعذّره لا يغيّر شيئًا. */
+export function recheckStaffMonths() {
+  for (const p of state.staffMonths || []) if (p.unsettled) void loadStaffMonth(String(p.id)).catch(() => {});
 }
 export async function execute(
   c: Omit<Command, "requestId"> & { requestId?: string },

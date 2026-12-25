@@ -99,6 +99,7 @@ import {
   selectStable,
   createStable,
   loadStaffMonth,
+  recheckStaffMonths,
   biometricLogin,
   forgetDeviceLogin,
   biometricLoginEnabled,
@@ -161,8 +162,8 @@ import { collectionStatements, transferredStatements, horseStatement, ownerOutst
 import { DateInput } from "./date-input";
 import { OwnerHorseCards, OwnerNoHorses, OwnerToday, OwnerDueCard, CollectionCard, ownerWithoutHorses } from "./owner-collection";
 import { financialSummary, monthEnd } from "../functions/src/finance";
-import { emptyState, expenseCancelProblem, expenseHasReceipt, ownerBilledExpense } from "../functions/src/domain";
-import { inClosedMonth } from "../functions/src/periods";
+import { emptyState, expenseCancelProblem, expenseHasReceipt, expenseHasSavedMonth, expenseStartLocked, ownerBilledExpense } from "../functions/src/domain";
+import { afterClosing, inClosedMonth } from "../functions/src/periods";
 import { STABLE_DETAIL_FIELDS, STAFF_OWN_TODAY, monthLockedForStaff, staffOwnerBilledProblem, staffPurchaseProblem } from "../functions/src/staff-rules";
 import { horseFormRevision } from "../functions/src/horse-revision";
 import { expenseIsShared, isFeedPurchase, coveredFeedPlan } from "../functions/src/estimates";
@@ -708,13 +709,13 @@ function AppScreens() {
   const [staffMonthErrors, setStaffMonthErrors] = useState<Record<string, string>>({});
   const staffMonthError = staffMonthErrors[month] || "", unpaidWaiting = unpaidMonths.length > 0, unpaidError = unpaidMonths.map((m) => staffMonthErrors[m]).find(Boolean) || "";
   const staffMonthNext = [...(staffMonthWaiting ? [month] : []), ...unpaidMonths].find((m) => !staffMonthErrors[m]);
-  useEffect(() => setStaffMonthErrors({}), [month, tab]);
+  useEffect(() => { setStaffMonthErrors({}); recheckStaffMonths(); }, [month, tab]);
   useEffect(() => {
     if (staffMonthNext) loadStaffMonth(staffMonthNext).catch((e) => setStaffMonthErrors((x) => ({ ...x, [staffMonthNext]: errorText(e) })));
   }, [staffMonthNext, a?.uid, stables.current]);
   const ms = useMemo(() => withStaffMonths(s), [s]);
   const followUp = useMemo(() => a?.dataReady && staff(a) ? operationalFollowUp(s, inventoryDay, a.role) : undefined, [s, inventoryDay, a?.dataReady, a?.role]);
-  // حتى تصل كل أشهره لا يظهر عدد ناقص.
+  // حتى تصل كل أشهره لا يظهر مجموع ولا عدد ناقص؛ وإن تعذّر شهر فما وصل يظهر بلا مجموع، ومعه «إعادة المحاولة».
   const unpaid = useMemo(() => a?.dataReady && staff(a) && (!unpaidWaiting || unpaidError) ? unpaidExpenses(s, inventoryDay.slice(0, 7)) : [], [s, inventoryDay, a?.dataReady, a?.role, unpaidWaiting, unpaidError]);
   const reportForecast = month === inventoryDay.slice(0, 7) ? followUp?.forecast : undefined;
   const stockRunway = useMemo(() => a?.dataReady && staff(a) ? inventoryRunway(s, inventoryDay) : undefined, [s, inventoryDay, a?.dataReady, a?.role]);
@@ -734,7 +735,8 @@ function AppScreens() {
     expenseSummary = isAdmin && tab === "expenses" ? financialSummary(s, month) : null,
     expenseState = monthState(ms, month),
     // إسطبلي (A-05، P-049): للموظف قاعدة الخادم نفسها: مقفل، أو فتحه مالك الإسطبل للتعديل، أو انقضى ويقفله الأمر التالي.
-    expenseMonthClosed = isAdmin ? s.financialPeriods.some((p) => p.id === month && p.closed)
+    closing = isAdmin ? afterClosing(s, inventoryDay) : s,
+    expenseMonthClosed = isAdmin ? inClosedMonth(closing, month)
       : isStaff && monthLockedForStaff(s, month, new Date().toISOString()),
     expenseHorseCount = expenseState.horses.filter(
       (h) => presentDays(h, month) > 0,
@@ -1267,11 +1269,16 @@ function AppScreens() {
         : message("confirmStockOnHandToStartScheduled"),
       submit: (d) => execute({ action: "stock.reconcile", id: m.id, data: d }),
     });
-  const skipFeeding = (h: Row, meal: Row) => {
+  /** مواعيد وجبة الشهر الحالي التي لم تُتخطَّ: بلا موعد لا زر. */
+  const skipDates = (h: Row, meal: Row) => {
     // إسطبلي (T-132 ب): الخادم يقبل الشهر الحالي وحده (feeding.skip). كانت الأيام من الشهر المعروض: 30 يومًا من نوفمبر كلها مرفوضة.
     const current = today().slice(0, 7);
     const dates = Array.from({ length: Number(monthEnd(current).slice(8)) }, (_, i) => `${current}-${String(i + 1).padStart(2, "0")}`)
       .filter((day) => horsePresentOn(h,day) && !feedingSkipped(h,meal.id,day) && feedingAtDate(h, day).some((plan: any) => plan.mealTypeId === meal.id && feedingOnDate(plan, day)) && !h.feedingSkips?.some((skip: any) => skip.mealTypeId === meal.id && skip.date === day));
+    return dates;
+  };
+  const skipFeeding = (h: Row, meal: Row) => {
+    const dates = skipDates(h, meal);
     setDetail(null);
     setForm({
       title: message("AppText23", {value1: h.name, value2: meal.name}),
@@ -1303,6 +1310,8 @@ function AppScreens() {
     return t.performedBy === a?.uid ? <p className="muted small staff-limit">{message("staffChangeOwnerOnly")}</p> : null;
   };
   const recorded = (e?: Row) => e && !isAdmin && !ownerBilledExpense(e) ? { lock: () => message("recordedExpenseStaffLock") } : {};
+  // إسطبلي (D-141): مصروف متكرر له شهر محفوظ: النوع والتكرار ثابتان (شرط expense.save).
+  const fixedKind = (e?: Row) => e && isAdmin && e.frequency !== "once" && expenseHasSavedMonth(s, e.id) ? { lock: () => message("expenseKindFixed") } : {};
   const recordedMonth = (e?: Row) => {
     const month = e && !isAdmin && !ownerBilledExpense(e) ? businessDay(e.incurredAt || e.createdAt).slice(0, 7) : "";
     return month ? { min: month + "-01", max: monthEnd(month) } : {};
@@ -1338,6 +1347,7 @@ function AppScreens() {
           name: "expenseKind",
           label: message("expenseType"),
           hintFor: stockPurchaseHint,
+          ...fixedKind(e),
           options: e && !isAdmin && ownerBilledExpense(e) ? [["owner_charge", message("ownerBilledExpenses")]] : [
             ["operating", message("operations2")],
             ...(isAdmin ? [["salary",message("salaries2")] as [string,string]] : []),
@@ -1366,7 +1376,7 @@ function AppScreens() {
           required: true,
           ...recorded(e),
         },
-        { name: "frequency", label: message("frequency"), options: frequencies, ...recorded(e) },
+        { name: "frequency", label: message("frequency"), options: frequencies, ...recorded(e), ...fixedKind(e) },
 
         {
           name: "incurredAt",
@@ -1586,7 +1596,7 @@ function AppScreens() {
           {a && <HorseServicesPanel state={s} horse={h} actor={a} act={act} />}
           <p>{h.notes || message("noNotes2")}</p>
           <h3>{message("feedingPlanAndHorseSupplies")}</h3>
-          {h.feeding?.length ? h.feeding.map((f:any,i:number)=>{const meal=(shownFeedItem(h,s.mealTypes,f.mealTypeId) as Row|undefined)||{id:f.mealTypeId,name:message("feedItem")};return <div key={i}><FeedingPlanSummary plan={f} meal={meal} month={month}/>{isStaff && <SkippedMeals horse={h} mealTypeId={meal.id} month={month}/>}{isStaff && month === today().slice(0,7) && <button className="button outline" onClick={()=>skipFeeding(h,meal)}>{message("skipDate")}</button>}</div>;}) : <p className="muted">{message("noFeedingPlanSet")}</p>}
+          {h.feeding?.length ? h.feeding.map((f:any,i:number)=>{const meal=(shownFeedItem(h,s.mealTypes,f.mealTypeId) as Row|undefined)||{id:f.mealTypeId,name:message("feedItem")};return <div key={i}><FeedingPlanSummary plan={f} meal={meal} month={month}/>{isStaff && <SkippedMeals horse={h} mealTypeId={meal.id} month={month}/>}{isStaff && month === today().slice(0,7) && (skipDates(h,meal).length ? <button className="button outline" onClick={()=>skipFeeding(h,meal)}>{message("skipDate")}</button> : <p className="muted small">{message("noMealToSkip")}</p>)}</div>;}) : <p className="muted">{message("noFeedingPlanSet")}</p>}
           {isStaff && h.feeding?.length > 0 && month !== today().slice(0,7) && <p className="muted small">{message("skipCurrentMonthOnly")}</p>}
           <div className="qr">
             <QRCodeSVG
@@ -2196,7 +2206,7 @@ function AppScreens() {
                       onInventory={id => { go("inventory"); setStockItem(id); }}
                       onRequests={() => go("requests")} />
                   </details>
-                  <UnpaidLink rows={unpaid} admin={isAdmin} onOpen={() => { go("expenses"); setUnpaidOnly(true); }} />
+                  <UnpaidLink rows={unpaid} incomplete={!!unpaidError} admin={isAdmin} onOpen={() => { go("expenses"); setUnpaidOnly(true); }} />
                   <AccountReview followUp={followUp} onObservation={item => {
                     if (item.entity === "horse") {
                       const horse = s.horses.find(row => row.id === item.id);
@@ -2682,8 +2692,7 @@ function AppScreens() {
             {tab === "expenses" && isStaff && unpaidOnly && followUp && (
               <>
                 {heading(message("recordOperatingExpenses"))}
-                {unpaidWaiting && <p className={unpaidError ? "notice warning" : "muted"} role={unpaidError ? "alert" : "status"}>{unpaidError || message("loading")}</p>}
-                {(!unpaidWaiting || unpaid.length > 0) && <UnpaidExpenses rows={unpaid} admin={isAdmin} onAll={() => setUnpaidOnly(false)}
+                {unpaidWaiting && !unpaidError ? <p className="muted" role="status">{message("loading")}</p> : <UnpaidExpenses rows={unpaid} incomplete={unpaidError} onRetry={() => setStaffMonthErrors({})} admin={isAdmin} onAll={() => setUnpaidOnly(false)}
                   onPay={(row) => payExpense(s.expenses.find((e) => e.id === row.expenseId) || { id: row.expenseId, name: row.name }, row.period)} />}
               </>
             )}
@@ -2741,8 +2750,8 @@ function AppScreens() {
                       {t.latestCorrectionId&&<p className="small">{message("correctedTheOriginalRecordAndReasonAre")}</p>}
 {t.payLater && s.expensePayments.filter((p) => p.expenseId === t.expenseId && !p.purchaseAdjustment).map((p) => <p className={"small" + (p.status === "void" ? " void-payment" : " muted")} key={p.id}>
   {message("supplierPaid", { amount: money(p.amount), date: displayDate(p.paidAt) })}
-  {isAdmin && p.status !== "void" && inClosedMonth(s, businessDay(p.paidAt)) && <span className="muted"> · {message("paymentInClosedMonth")}</span>}
-  {isAdmin && p.status !== "void" && !inClosedMonth(s, businessDay(p.paidAt)) && <button className="danger-text" onClick={() => setForm({ title: message("cancelRecordedPayment"),
+  {isAdmin && p.status !== "void" && inClosedMonth(closing, businessDay(p.paidAt)) && <span className="muted"> · {message("paymentInClosedMonth")}</span>}
+  {isAdmin && p.status !== "void" && !inClosedMonth(closing, businessDay(p.paidAt)) && <button className="danger-text" onClick={() => setForm({ title: message("cancelRecordedPayment"),
     fields: [{ name: "reason", label: message("reasonForCancellation"), required: true }], values: {}, note: message("AppText7", { value1: money(p.amount), value2: p.expenseName }),
     submit: (d) => execute({ action: "expense.payment.void", id: p.id, data: d }) })}>{message("cancelPayment")}</button>}</p>)}
 {due && supplierPayment(due)}
@@ -2820,11 +2829,11 @@ function AppScreens() {
                         {message("aRecordedStockPurchaseCoversThisPlanned")}
                       </p>
                     )}
-                    {isAdmin && live && e.frequency !== "once" && <ExpenseStartButton
+                    {isAdmin && live && e.frequency !== "once" && (expenseStartLocked(s, e) ? <p className="muted small">{message("accrualStartPaid")}</p> : <ExpenseStartButton
                       expense={s.expenses.find(row => row.id === e.id)!}
                       defaultMonth={accountingStart(s).slice(0, 7) || today().slice(0, 7)}
                       openForm={setForm} execute={execute}
-                    />}
+                    />)}
                     {expenseMonthClosed || !live ||
                     expenseHasReceipt(e) ||
                     s.expensePayments.some((p) => p.expenseId === e.id) ? (<>
@@ -2869,7 +2878,7 @@ function AppScreens() {
                 })}
                 <section className="card">
                   <h2>{message("expensePayments")} {displayMonth(month)}</h2>
-                  {s.expensePayments
+                  {ms.expensePayments
                     .filter(
                       (p) =>
                         p.cashCategory !== "inventory" && p.expenseKind !== "feed_purchase" && (p.period === month ||
@@ -2902,7 +2911,7 @@ function AppScreens() {
                           </p>
                         ) : (
                           isAdmin &&
-                          !p.stockTransactionId && (inClosedMonth(s, businessDay(p.paidAt))
+                          !p.stockTransactionId && (inClosedMonth(closing, businessDay(p.paidAt))
                             ? <p className="muted small">{message("paymentInClosedMonth")}</p>
                             : <button
                               className="danger-text"
@@ -2934,7 +2943,7 @@ function AppScreens() {
                         )}
                       </div>
                     ))}
-                  {!s.expensePayments.some(
+                  {!ms.expensePayments.some(
                     (p) =>
                       p.cashCategory !== "inventory" && p.expenseKind !== "feed_purchase" && (p.period === month ||
                       String(p.paidAt).slice(0, 7) === month),

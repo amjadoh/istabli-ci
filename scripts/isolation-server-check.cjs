@@ -447,8 +447,9 @@ async function main() {
       const ledger = await call("ensureProfile","a_employee",{stableId:A,view:"employeeLedger",part});
       // إسطبلي (الجولة ٣١، الإصلاح الرابع B والإصلاح الخامس الحكم ٣): جزء المصروفات يحمل أيضًا معرّفات الأشهر المقفلة والمفتوحة وحدها
       // (closedMonths وopenMonths)، لتطابق معاينة الموظف ما يحفظه الخادم. معرّفات أشهر «أ» وحدها، بلا أي رقم من التقارير.
-      assert.deepEqual(Object.keys(ledger).sort(),part==="income"?["income"]:["closedMonths","expensePayments","expenses","openMonths"]);
+      assert.deepEqual(Object.keys(ledger).sort(),part==="income"?["income"]:["closedMonths","expensePayments","expenses","openMonths","unpaidMonths"]);
       if(part==="costs") for (const key of ["closedMonths","openMonths"]) {
+        assert.ok(ledger.unpaidMonths.every((id)=>[...ledger.closedMonths,...ledger.openMonths].includes(id)),"unpaidMonths: من أشهر «أ» وحدها");
         assert.ok(Array.isArray(ledger[key]) && ledger[key].every((id)=>typeof id==="string" && /^\d{4}-\d{2}$/.test(id)),key+": معرّفات أشهر فقط");
         const periods=(await db.collection(`stables/${A}/financialPeriods`).get()).docs
           .filter((doc)=>doc.get("basis")!=null && (key==="closedMonths")===(doc.get("closed")===true)).map((doc)=>doc.id).sort();

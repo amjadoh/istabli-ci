@@ -437,7 +437,7 @@ console.log("━━ الجولة ٣١: كشف الموظف، وقفل المال
   for (const part of [undefined, "costs"]) {
     const label = `كشف الموظف${part ? " (المصروفات)" : ""}`;
     const got = await staff.call("ensureProfile", { view: "employeeLedger", ...(part ? { part } : {}) });
-    const keys = ["closedMonths", "expensePayments", "expenses", ...(part ? [] : ["income"]), "openMonths"];
+    const keys = ["closedMonths", "expensePayments", "expenses", ...(part ? [] : ["income"]), "openMonths", "unpaidMonths"];
     if (!isDeepStrictEqual(Object.keys(got).sort(), keys)) r31Fail(`${label}: الحقول ${Object.keys(got).sort().join("،")}`);
     if (!isDeepStrictEqual(got.closedMonths, closedIds) || !isDeepStrictEqual(got.openMonths, openIds)
       || ![...got.closedMonths, ...got.openMonths].every((m: unknown) => /^\d{4}-\d{2}$/.test(String(m))))

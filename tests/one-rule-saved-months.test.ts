@@ -37,7 +37,7 @@ test("البند 6: كشف التشغيل للموظف: شهر مفتوح للت
   const db = getFirestore(), email = "employee@example.test", uid = "staff", period = { closed: false, reopened: true };
   const doc = (id: string, data: any) => ({ id, data: () => data, get: (key: string) => data[key] });
   const docs: Record<string, any[]> = { expenses: [doc("power", { name: "كهرباء", cost: 800, frequency: "monthly", startMonth: NOV, expenseKind: "operating", horseIds: [] })], financialPeriods: [doc(NOV, period)] };
-  const collection = (path: string) => { const at = { path }; return { limit: () => at, select: () => at, orderBy: () => ({ startAfter: () => ({ select: () => at }) }) }; };
+  const collection = (path: string) => { const at = { path }; return { path, limit: () => at, select: () => at, orderBy: () => ({ startAfter: () => ({ select: () => at }) }) }; };
   t.mock.method(getAuth(), "getUser", async () => ({ uid, email, emailVerified: true, providerData: [{ providerId: "google.com" }] }));
   t.mock.method(db, "doc", (path: string) => ({ path, collection: (child: string) => collection(path + "/" + child) }));
   t.mock.method(db, "collection", collection);

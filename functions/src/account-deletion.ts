@@ -77,7 +77,7 @@ export async function requestDeletion(db: Firestore, uid: string, email: string,
         }
       }
       const day=businessDay(new Date().toISOString()), state=emptyState();
-      for(const group of ["horses","ownerPeriods","income","expenses","settings","visitorAccounts","registrationRequests","bookings","expensePayments","financialPeriods"] as const) {
+      for(const group of ["horses","ownerPeriods","income","expenses","settings","visitorAccounts","registrationRequests","bookings","expensePayments","financialPeriods","inventoryTransactions"] as const) {
         const snapshot=await tx.get(base.collection(storageCollection(group)));
         state[group]=snapshot.docs.map(doc=>normalizeRecord(group,doc.id,doc.data()));
       }

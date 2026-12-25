@@ -143,6 +143,8 @@ test("G-02 على الخادم: مهمة المساء تنبّه مرة واحد
   assert.equal(p.closed, true);
   assert.equal(p.reopened, false);
   assert.equal(p.edits.at(-1).auto, true);
+  // D-141: الإقفال يجدد كشف الموظف في المعاملة نفسها.
+  assert.ok(f.rows.get(f.base + "/operationUpdates/ledger")?.costsRevision, "إشارة كشف الموظف");
   const once = JSON.stringify(p);
   await f.monthStart("2026-12-31T21:00:00.000Z");
   assert.equal(JSON.stringify(f.rows.get(f.base + "/financialPeriods/2026-10")), once, "إعادة المهمة لا تغيّر شيئًا");
@@ -153,4 +155,5 @@ test("G-02 على الخادم: لو فاتت مهمة أول الشهر، مه�
   await f.night("2027-01-02");
   assert.equal(f.rows.get(f.base + "/financialPeriods/2026-10").closed, true);
   assert.equal(f.alerts("admin").length, 0, "لا تنبيه بعد انتهاء المهلة");
+  assert.ok(f.rows.get(f.base + "/operationUpdates/ledger")?.costsRevision);
 });

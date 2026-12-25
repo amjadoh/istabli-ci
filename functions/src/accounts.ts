@@ -233,11 +233,24 @@ export function billedExpenses(s: State, h: Row, receipts = s.income.filter((r) 
   const start = accountingStart(s);
   return chargedExpenses(s, h, receipts).filter((x) => x.incurredAt && x.incurredAt >= start);
 }
+/** اسم بند راتب محمّل على خيل، حيثما وصل غير الإدارة (P-047): الكشف، والسند، وفترات الملكية، وسجل النشاط، وملف الخيل. المبلغ مطالبة قائمة فيبقى. */
+export const HIDDEN_CHARGE = "مبلغ محمّل على حساب الخيل";
+export const chargeName = (e: Record<string, any>) => cashCategory(e) === "salary" ? HIDDEN_CHARGE : String(e.name || "");
+type Shares = { salaries: Set<string>; known: Set<string> };
+const sharesOf = (expenses: Row[]): Shares => ({ salaries: new Set(expenses.filter((e) => cashCategory(e) === "salary").map((e) => String(e.id))), known: new Set(expenses.map((e) => String(e.id))) });
+/** سجلات حُفظت قبل التعمية، قبل إرسالها للموظف: توزيع السندات، ونسخ الخيل ولقطته. مصروف لا تصل وثيقته يُعرف من اسمه. */
+export function hideSalaryNames(rows: Row[], expenses: Row[]): Row[] {
+  const { salaries, known } = sharesOf(expenses);
+  const hide = (list: unknown) => (list as Row[]).map((x) => x.expenseId && (known.has(String(x.expenseId)) ? salaries.has(String(x.expenseId)) : chargeName({ name: x.name }) === HIDDEN_CHARGE) ? { ...x, name: HIDDEN_CHARGE } : x);
+  const clean = (r: Row): Row => ({ ...r, ...Object.fromEntries(["allocations", "expenseShares", "accountExtras", "items"].filter((k) => Array.isArray(r[k])).map((k) => [k, hide(r[k])])),
+    ...(Array.isArray(r.ownerPeriods) ? { ownerPeriods: (r.ownerPeriods as Row[]).map(clean) } : {}), ...(r.priorOwnerShares ? { priorOwnerShares: clean(r.priorOwnerShares as Row) } : {}) });
+  return rows.map(clean);
+}
 /** كل مصروف على مالك الخيل: من وثائق المصروفات، وما لا تصل وثيقته من النسخة المحفوظة في ملف الخيل. */
 function chargedExpenses(s: State, h: Row, receipts: Row[]): Row[] {
   const known = new Set(s.expenses.map((e) => String(e.id)));
   const rows = s.expenses.filter((e) => e.frequency === "once" && Number(e.allocations?.[h.id] || 0)).map((e): Row => ({
-    id: "expense_" + e.id, expenseId: e.id, name: e.name, amount: money(Number(e.allocations[h.id])), incurredAt: businessDay(e.incurredAt || e.createdAt), ...(e.createdAt ? { createdAt: String(e.createdAt) } : {}),
+    id: "expense_" + e.id, expenseId: e.id, name: chargeName(e), amount: money(Number(e.allocations[h.id])), incurredAt: businessDay(e.incurredAt || e.createdAt), ...(e.createdAt ? { createdAt: String(e.createdAt) } : {}),
     settled: !h.accountVersion && !!e.collectedHorseIds?.includes(h.id) && !receipts.some((r) => !r.accountVersion && r.expenseShares?.some((x: Row) => x.expenseId === e.id)) }));
   const kept = ((h.accountExtras || []) as Row[]).filter((x) => !known.has(String(x.expenseId))).map((x): Row => ({ ...x, incurredAt: businessDay(x.incurredAt || x.dueDate) }));
   return [...rows, ...kept];
@@ -245,9 +258,8 @@ function chargedExpenses(s: State, h: Row, receipts: Row[]): Row[] {
 /** نسخة المالك من مصروفاته (`accountExtras` في ملف الخيل)، فهو لا يقرأ وثائق المصروفات. كلها أيًّا كان تاريخها. إسطبلي (الدفتر المستقل، ٢٤ ديسمبر): كانت كل دفعة تعيد بناءها من بنود
  *  الكشف حتى نهاية الشهر، فعلاج بتاريخ 1 فبراير سُجّل في يناير يسقط من شاشة المالك وحده بعد أول دفعة، والإدارة تراه عليه. */
 export function ownerCopies(s: State, h: Row): Row[] {
-  const salaries = new Set(s.expenses.filter((e) => cashCategory(e) === "salary").map((e) => String(e.id)));
   return chargedExpenses(s, h, s.income.filter((r) => r.horseId === h.id && activeReceipt(r))).filter((x) => !x.settled)
-    .map(({ settled: _settled, ...x }): Row => ({ ...x, dueDate: x.incurredAt, name: salaries.has(String(x.expenseId)) ? "مبلغ محمّل على حساب الخيل" : x.name }) as Row);
+    .map(({ settled: _settled, ...x }): Row => ({ ...x, dueDate: x.incurredAt }) as Row);
 }
 /** An unpaid legacy dueDate is the opening boundary, never a guessed entry-date debt.
  *  إسطبلي (D-021): `owner` يحدد صاحب الكشف لخيل انتقلت ملكيته: بدونه المالك الحالي، ومعرّف مالك سابق يرجّع بنود فترته

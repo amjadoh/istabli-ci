@@ -21,8 +21,10 @@ export const privateInMonth = (h: Row, month: string) => presenceOf(h, month)?.p
 export const absentFrom = (h: Row, month: string) => !!presenceOf(h, month)?.absent;
 const presence = (h: Row | undefined, month: string): Presence => ({ month, days: h ? presentDays(h, month) : 0, private: !!h && privateInMonth(h, month), ...(!h || absentFrom(h, month) ? { absent: true } : {}) });
 
-/** ما يحدد مبلغ مصروف متكرر في الشهر ومن يتحمله. الاسم وعلامات السداد من السجل الحالي. */
+/** ما يحدد مبلغ مصروف متكرر في الشهر ومن يتحمله. علامات السداد من السجل الحالي. `monthOnly`: مبلغ اختير لهذا الشهر وحده (D-141، الحكم 2). */
 const EXPENSE_TERMS = ["cost", "frequency", "startMonth", "accrualStartDate", "incurredAt", "allocationScope", "horseIds", "expenseKind", "expenseCategory", "chargedTo", "allocations", "mealTypeId"];
+/** واسمه من تعريف شهره: لا يظهر اسم اليوم على مبلغ شهر محفوظ. تغييره وحده ليس تعديلًا للشهر. */
+const SAVED_EXPENSE = [...EXPENSE_TERMS, "name", "monthOnly"];
 const PRICE_TERMS = ["pricePerUnit", "autoFeedingFrom", "batchCostFrom", "legacyFeedPrice", "feedBatches"];
 /** `row` بقيم `keys` من `from`؛ وما ليس في `from` يُحذف (اللقطة تُحفظ في Firestore، ولا تقبل undefined). */
 function withTerms(row: Row, from: Row | undefined, keys: string[]): Row {
@@ -45,7 +47,7 @@ export function reopenedState(s: State, month: string): State {
   const expenses = s.expenses.flatMap((e): Row[] => {
     const plan = plans.get(e.id);
     plans.delete(e.id);
-    return plan ? [withTerms(e, plan, EXPENSE_TERMS)] : recurring(e) ? [] : [e];
+    return plan ? [withTerms(e, plan, SAVED_EXPENSE)] : recurring(e) ? [] : [e];
   });
   // سعر الشهر من آخر شراء حتى نهايته وتصحيحه، وإلا سعره وقت الإقفال.
   const priced = (m: Row): Row => ({ ...m, pricePerUnit: purchasePriceAt(s, m.id, month) ?? m.pricePerUnit });
@@ -69,7 +71,10 @@ export function keepRemovedRecords(basis: Row | undefined, removed: Map<string, 
 /** الموظف تصله الأشهر المحفوظة وحدها بلقطاتها (staffMonths، employeeMonth في domain.ts): الحالة التي يحسب منها أرقام تلك الأشهر، كمالك الإسطبل. */
 export function withStaffMonths(s: State): State {
   const saved = s.financialPeriods?.length ? [] : (s.staffMonths || []).filter((p) => p.basis);
-  return saved.length ? { ...s, financialPeriods: saved } : s;
+  if (!saved.length) return s;
+  // وسداد مصروف حُذف بعد إقفال شهره يصل مع الشهر، لا مع المصروفات الحالية.
+  const known = new Set(s.expensePayments.map((p) => p.id)), paid = saved.flatMap((p) => (p.payments || []) as Row[]).filter((p) => !known.has(p.id));
+  return { ...s, financialPeriods: saved, ...(paid.length ? { expensePayments: [...s.expensePayments, ...paid] } : {}) };
 }
 export function monthState(input: State, month: string): State {
   const s = accountingView(input), basis = withServiceRecords(s, s.financialPeriods?.find((p) => p.id === month && p.closed)?.basis, month);
@@ -97,7 +102,7 @@ export function keepMonthEdits(before: State, after: State, locked: Set<string>,
       for (const id of ids) if (now.has(id)) rows.set(id, structuredClone(kept(now.get(id)!, rows.get(id), was.get(id)))); else rows.delete(id);
       if (ids.length) basis[name] = [...rows.values()];
     };
-    edit("expenses", (was, now) => [was, now].some((e) => e && recurring(e)) && !same(values(was, EXPENSE_TERMS), values(now, EXPENSE_TERMS)), (now) => now);
+    edit("expenses", (was, now) => [was, now].some((e) => e && recurring(e)) && !same(values(was, EXPENSE_TERMS), values(now, EXPENSE_TERMS)), (now, saved) => saved?.monthOnly ? saved : now);
     edit("mealTypes", (was, now) => !same(values(was, PRICE_TERMS.slice(0, 4)), values(now, PRICE_TERMS.slice(0, 4))) && (PRICE_EDITS.has(action) || moved.some((t) => t.mealTypeId === now?.id && movementDay(t).startsWith(month))), (now, saved) => saved ? withTerms(saved, now, PRICE_TERMS) : now);
     // وجود الخيل في هذا الشهر ورصيده السابق وحدهما: خروج في شهر بعده لا يغيّر شهره. والتقرير يبقى باسم صاحب الخيل فيه (D-129).
     const stay = (h: Row | undefined) => ({ ...presence(h, month), absent: false });

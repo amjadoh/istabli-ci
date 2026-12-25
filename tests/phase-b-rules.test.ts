@@ -13,7 +13,7 @@ import { listedItem } from "../functions/src/inventory";
 import { inventoryNeeds } from "../functions/src/inventory-needs";
 import { needs } from "../functions/src/operate-needs";
 import { financialActions, inClosedMonth, openFromProblem } from "../functions/src/periods";
-import { staffMonthsToLoad, unpaidExpenses } from "../functions/src/unpaid-expenses";
+import { staffMonthsToLoad, unpaidExpenses, unpaidSavedMonths } from "../functions/src/unpaid-expenses";
 
 mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00Z") });
 const NOV = "2026-11", DEC = "2026-12", TODAY = "2026-12-10";
@@ -55,16 +55,14 @@ test("مصروف متكرر وشهر مفتوح للتعديل: نوفمبر و�
   const later = run(s, "expense.save", { ...power(1200), monthScope: "now" }, "2026-12-07", e);
   assert.deepEqual(plans(later), [800, 1200]);
   assert.equal("monthScope" in later.expenses[0], false, "المدى لا يُحفظ في السجل");
-  // «من الآن» بتكرار ثانٍ: أسبوعي 280 في ديسمبر = 280 × 31 ÷ 7 = 1,240، ونوفمبر المفتوح شهري 800 كما هو.
-  assert.deepEqual(plans(run(s, "expense.save", { ...power(280), frequency: "weekly", monthScope: "now" }, "2026-12-07", e)), [800, 1240]);
-  // سُدّد من نوفمبر 500: لا ينزل مبلغه عن المسدد، وفوقه يُقبل.
+  // D-141: عليه سداد (500 من 800): لا يتعدل مبلغه بأي نطاق، لا زيادة ولا نقصًا.
   const paid = run(s, "expense.pay", { amount: 500, paidAt: "2026-12-07", period: NOV, expectedRemaining: 800 }, "2026-12-07", e);
-  assert.throws(() => run(paid, "expense.save", { monthScope: "month", month: NOV, cost: 400 }, "2026-12-07", e), /أقل مما دُفع/);
-  assert.deepEqual(plans(run(paid, "expense.save", { monthScope: "month", month: NOV, cost: 600 }, "2026-12-07", e)), [600, 1000]);
+  for (const cost of [400, 600, 1200]) for (const data of [{ monthScope: "month", month: NOV, cost }, { ...power(cost), monthScope: "now" }])
+    assert.throws(() => run(paid, "expense.save", data, "2026-12-07", e), /مرتبط بسداد/);
   assert.throws(() => run(s, "expense.save", { monthScope: "month", month: DEC, cost: 850 }, "2026-12-07", e), /غير مفتوح للتعديل/);
   assert.throws(() => run(s, "expense.save", { monthScope: "month", month: NOV, cost: 850 }, "2026-12-07", e, staff), /لمالك الإسطبل أو نائبه/);
 });
-test("حذف صنف له حركات: يختفي من القوائم، ويُصحَّح شراؤه، وينضاف صنف بنفس الاسم", () => {
+test("حذف صنف له حركات: يختفي من القوائم، ويُصحَّح شراؤه، وتسجيل اسمه من جديد يعيده", () => {
   let s = run(start(), "meal.save", { name: "شعير", unit: "كيس", minThreshold: 1 }, "2026-12-02"); const id = s.mealTypes[0].id;
   assert.equal(run(s, "meal.delete", {}, "2026-12-02", id).mealTypes.length, 0, "بلا حركات يُحذف");
   s = run(s, "stock.purchase", { amount: 10, total: 100, paidAt: "2026-12-03", method: "cash" }, "2026-12-03", id);
@@ -74,11 +72,10 @@ test("حذف صنف له حركات: يختفي من القوائم، ويُصح
   assert.equal(run(s, "stock.purchase.correct", { amount: 10, total: 120, reason: "فاتورة", expectedCorrectionId: buy }, "2026-12-06", buy).expenses.find((x) => x.stockTransactionId)!.cost, 120);
   const more = run(s, "stock.purchase.correct", { amount: 12, total: 120, reason: "فاتورة", expectedCorrectionId: buy }, "2026-12-06", buy);
   assert.equal(listedItem(more.mealTypes[0]), true, "صار له متوفر 2، فيرجع يظهر");
-  const two = run(s, "meal.save", { name: "شعير", unit: "كيس", minThreshold: 1 }, "2026-12-07"), fresh = two.mealTypes.find((m) => !m.archived)!;
-  assert.equal(two.mealTypes.length, 2);
-  assert.equal(expenseFeedMeal({ id: "old_bill", name: "شعير" }, two.mealTypes)?.id, fresh.id, "الاسم للصنف المعروض لا المؤرشف");
-  const bought = run(two, "stock.purchase", { amount: 5, total: 50, paidAt: "2026-12-08", method: "cash" }, "2026-12-08", fresh.id);
-  assert.deepEqual([fresh.id, id].map((x) => bought.mealTypes.find((m) => m.id === x)!.currentStock), [5, 0]);
+  // D-141: الاسم والوحدة نفسهما يعيدان الصنف نفسه بمعرّفه وسعره، لا صنفًا ثانيًا.
+  const back = run(s, "meal.save", { name: "شعير", unit: "كيس", minThreshold: 3 }, "2026-12-07");
+  assert.deepEqual(back.mealTypes.map((m) => [m.id, "archived" in m, m.minThreshold, m.currentStock]), [[id, false, 3, 0]]);
+  assert.equal(expenseFeedMeal({ id: "old_bill", name: "شعير" }, [{ ...s.mealTypes[0] }, { id: "other", name: "شعير", unit: "طن" }])?.id, "other", "الاسم للصنف المعروض لا المؤرشف");
   // تنبيه «نفد» القديم، والاحتياج، وبرنامج التغذية: لا يظهر فيها المؤرشف.
   const alert = { id: "a1", kind: "stock_empty", mealTypeId: id, createdAt: "2026-12-04T09:00:00Z" };
   assert.equal(currentAlerts([alert], s.mealTypes).length, 0); assert.equal(currentAlerts([alert], [{ ...s.mealTypes[0], archived: false }]).length, 1);
@@ -104,14 +101,14 @@ test("غير المسدد: كل شهر من أول المصروف، في الت�
 });
 test("غير المسدد عند الموظف: بمبلغ شهره كمالك الإسطبل، وقبل وصول لقطته لا يُعد بمبلغ اليوم (كهرباء نوفمبر 800 وصارت 1,000)", () => {
   const shut = run(start(), "finance.rollover", {}, "2026-12-01"), s = run(shut, "expense.save", power(1000), "2026-12-05", shut.expenses[0].id);
-  const rows = (x: State) => unpaidExpenses(x, DEC).map((r) => [r.period, r.remaining]), mine = visibleState(s, staff), waiting: State = { ...mine, staffMonths: [] };
+  const rows = (x: State) => unpaidExpenses(x, DEC).map((r) => [r.period, r.remaining]), mine = visibleState(s, staff), waiting: State = { ...mine, staffMonths: [], unpaidMonths: unpaidSavedMonths(s, DEC) };
   assert.deepEqual(rows(s), [[NOV, 800], [DEC, 1000]], "مالك الإسطبل");
   assert.deepEqual([staffMonthsToLoad(waiting, DEC), rows(waiting)], [[NOV], [[DEC, 1000]]], "الموظف قبل وصول نوفمبر");
   assert.deepEqual([staffMonthsToLoad(mine, DEC), rows(mine)], [[], [[NOV, 800], [DEC, 1000]]], "وبعده");
-  // كل مبلغ يراه يقبله الخادم. ونوفمبر يُطلب لأن 1,000 اليوم أكثر من 800 المسددة، ثم يظهر مسددًا.
+  // كل مبلغ يراه يقبله الخادم.
   let paid = s;
   for (const r of unpaidExpenses(mine, DEC)) paid = run(paid, "expense.pay", { amount: r.remaining, paidAt: TODAY, period: r.period, expectedRemaining: r.remaining }, TODAY, r.expenseId, staff);
-  assert.deepEqual([rows(paid), rows(visibleState(paid, staff)), staffMonthsToLoad({ ...visibleState(paid, staff), staffMonths: [] }, DEC)], [[], [], [NOV]]);
+  assert.deepEqual([rows(paid), rows(visibleState(paid, staff)), unpaidSavedMonths(paid, DEC)], [[], [], []]);
 });
 test("القواعد المكررة صارت واحدة: آخر الشهر، و«على المالك»، والأوامر المالية تقرأ كل مجموعات الحساب", () => {
   assert.deepEqual(["2026-12", "2028-02", "2026-02-10", "2100-02"].map((m) => [lastDayOf(m), daysIn(m)]), [["2026-12-31", 31], ["2028-02-29", 29], ["2026-02-28", 28], ["2100-02-28", 28]]);

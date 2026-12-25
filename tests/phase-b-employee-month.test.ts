@@ -103,21 +103,22 @@ test("الشهر الذي يصل للموظف بلا راتب ولا ملخص و
   }
   assert.equal(employeeMonth({ id: "2026-12", closed: false, basis: { horses: [], expenses: [], mealTypes: [] } } as Row), null);
 });
-test("ensureProfile employeeMonth: للموظف في إسطبله فقط، ويقرأ وثيقة شهر واحد", async (t) => {
+test("ensureProfile employeeMonth: للموظف في إسطبله فقط، ويقرأ وثيقة شهر واحد وسداد مصروفاته", async (t) => {
   process.env.GCLOUD_PROJECT = "demo-stables"; process.env.FIREBASE_CONFIG = JSON.stringify({ projectId: "demo-stables" });
   const { ensureProfile } = await import("../functions/src/index");
   const db = getFirestore(), email = "employee@example.test", uid = "staff", reads: string[] = [], member: Row = { email, role: "employee", disabled: false, membershipApproved: true } as any;
   const period = closed().financialPeriods.find((p) => p.id === NOV)!;
   t.mock.method(getAuth(), "getUser", async () => ({ uid, email, emailVerified: true, providerData: [{ providerId: "google.com" }] }));
   t.mock.method(db, "doc", (path: string) => ({ path }));
+  t.mock.method(db, "collection", (path: string) => ({ where: (...by: unknown[]) => ({ path: path + "?" + by.join(" ") }) }));
   t.mock.method(db, "runTransaction", async (fn: any) => fn({ get: async (ref: { path: string }) => { reads.push(ref.path);
-    return ref.path === "stables/stable-a/users/" + uid ? { exists: true, data: () => member } : ref.path.endsWith("/financialPeriods/" + NOV) ? { exists: true, id: NOV, data: () => period } : { exists: false, data: () => undefined }; } }));
+    return ref.path === "stables/stable-a/users/" + uid ? { exists: true, data: () => member } : ref.path.endsWith("/financialPeriods/" + NOV) ? { exists: true, id: NOV, data: () => period } : { exists: false, data: () => undefined, docs: [] }; } }));
   const call = (stableId: string, month: string) => ensureProfile.run({ auth: { uid, token: { auth_time: Math.floor(Date.now() / 1000), email_verified: true, firebase: { sign_in_provider: "google.com" } } },
     data: { stableId, view: "employeeMonth", month } } as any) as any;
   const got = await call("stable-a", NOV);
   assert.equal(got.saved.basis.expenses.find((e: Row) => e.name === "كهرباء").cost, 800);
   assert.doesNotMatch(JSON.stringify(got), /راتب|summary/);
-  assert.deepEqual(reads, ["stables/stable-a/users/staff", "stables/stable-a/financialPeriods/" + NOV]);
+  assert.deepEqual(reads, ["stables/stable-a/users/staff", "stables/stable-a/financialPeriods/" + NOV, "stables/stable-a/expensePayments?period == " + NOV]);
   assert.equal((await call("stable-a", "2026-10")).saved, null);
   await assert.rejects(call("stable-a", "../income")); await assert.rejects(call("stable-b", NOV));
   member.role = "owner"; await assert.rejects(call("stable-a", NOV));

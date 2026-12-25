@@ -33,6 +33,8 @@ export function similarItems(items: Row[], name: unknown, except?: string) {
 }
 /** صنف يظهر في القوائم (T-132 ب، P-051): غير مؤرشف. ومؤرشف صُحّح شراؤه فصار له متوفر يرجع يظهر، فلا تختفي كمية ولا قيمة. */
 export const listedItem = (m: Row) => !m.archived || Number(m.currentStock || 0) !== 0;
+/** صنف مؤرشف بالاسم والوحدة نفسيهما: تسجيله من جديد يعيده هو بمعرّفه وحركاته، فلا يصير صنفان باسم واحد (D-141، الحكم 3). */
+export const archivedTwin = (items: Row[], name: unknown, unit: unknown) => items.find((m) => !listedItem(m) && itemKey(m.name) === itemKey(name) && itemKey(m.unit) === itemKey(unit));
 /** شراء جديد للصنف أو إضافته لبرنامج تغذية: يرجع صنفًا عاديًا. */
 export function relist(m: Row) {
   delete m.archived; delete m.archivedAt; delete m.archivedBy;

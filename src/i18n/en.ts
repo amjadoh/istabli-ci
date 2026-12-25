@@ -3207,5 +3207,9 @@ export const en = {
   "recurringTwoAmounts": "Cost in {month}: {then}. Current cost: {now}. Which one do you want to change?",
   "onlyThisMonth": "{month} only",
   "fromNowOn": "Current cost, from now on",
-  "monthCostTitle": "{name}: cost in {month}"
+  "monthCostTitle": "{name}: cost in {month}",
+  "expenseKindFixed": "This expense has saved months, so its type and frequency can't change. To change them, delete it and record a new expense.",
+  "accrualStartPaid": "A payment is recorded for this expense in an open month, so its start date can't change.",
+  "loadIncomplete": "Loading is incomplete",
+  "noMealToSkip": "No remaining date for this item this month to skip."
 } satisfies Record<keyof typeof ar, string>;

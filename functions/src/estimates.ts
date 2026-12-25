@@ -34,13 +34,14 @@ export function monthDays(month: string) {
 export function monthlyExpense(e: Row, month: string) {
   const days = monthDays(month),
     cost = Number(e.cost || 0);
-  const bound=boundedExpense(e,month,days);
-  if(bound.blocked) return 0;
-  if (e.startMonth && e.startMonth > month) return 0;
+  // إسطبلي (D-141): مصروف لمرة واحدة بتاريخ وقوعه وحده، ولو حُفظ معه شهر بداية.
   if (e.frequency === "once")
     return businessDay(e.incurredAt || e.createdAt).slice(0, 7) === month && (!e.accountingStartDate || businessDay(e.incurredAt || e.createdAt)>=e.accountingStartDate)
       ? money(cost)
       : 0;
+  const bound=boundedExpense(e,month,days);
+  if(bound.blocked) return 0;
+  if (e.startMonth && e.startMonth > month) return 0;
   return money(
     cost *
       (e.frequency === "daily"

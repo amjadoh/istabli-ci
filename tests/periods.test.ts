@@ -388,12 +388,10 @@ test("late expense settlement uses the frozen name and category, while later def
   const base = seed();
   base.expenses[0].expenseCategory = "salary";
   let s = run(base, "2026-09-15");
-  s = run(s, "2026-10-02", "expense.save", "salary", {
-    ...s.expenses[0],
-    name: "مصروف آخر",
-    expenseCategory: "other",
-    cost: 200,
-  });
+  // D-141 يمنع تغيير النوع بعد شهر محفوظ؛ سجل غُيّر قبله يبقى شهره بتعريفه.
+  const changed = { name: "مصروف آخر", expenseCategory: "other", cost: 200 };
+  assert.throws(() => run(s, "2026-10-02", "expense.save", "salary", { ...s.expenses[0], ...changed }), /احذف هذا المصروف/);
+  s = structuredClone(run(s, "2026-10-02", "finance.rollover", undefined, {})); Object.assign(s.expenses.find((e) => e.id === "salary")!, changed);
   const before = structuredClone(
     s.financialPeriods.find((p) => p.id === "2026-09"),
   );

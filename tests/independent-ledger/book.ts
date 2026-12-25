@@ -6,7 +6,7 @@ export const dim = (m: string) => Number(lastDay(m).slice(8));
 const round = Math.round;
 type Horse = { id: string; name: string; priv: boolean; from: string; policy: string; fees: { m: string; c: number }[]; stays: { from: string; to: string }[]; late: Map<string, { r: string; c: number }>; override: Map<string, { keep?: number; walk?: { c: number; price: number; exit: string; least: number }; perDay?: boolean }>;
   spans: { from: string; until: string; prices: { m: string; c: number }[] }[]; pauses: { id: string; from: string; to: string; rule: string }[]; charges: { id: string; c: number; day: string; gone?: boolean; settled?: string }[]; opening: { c: number; day: string } | null; openShut: Set<string>; timing: string };
-type Exp = { id: string; c: number; freq: string; start: string; day: string; owner: boolean; horses: string[]; shares: Record<string, number>; salary: boolean; saved: Map<string, number>; gone: boolean };
+type Exp = { id: string; c: number; freq: string; start: string; day: string; owner: boolean; horses: string[]; shares: Record<string, number>; salary: boolean; saved: Map<string, number>; gone: boolean; /** شهر تسجيله. */ made: string; /** أشهر اختير مبلغها وحدها. */ alone: Set<string> };
 type Lot = { id: string; month: string; qty: number; total: number; parts: { id: string; qty: number; day: string }[]; posts: { m: string; kind: "buy" | "use"; useMonth: string; c: number }[]; priced: boolean; later?: boolean };
 export class Book {
   first = ""; closed = new Set<string>(); reopened = new Set<string>(); j: Record<string, Record<string, number>> = {};
@@ -103,7 +103,10 @@ export class Book {
     return e.freq === "monthly" ? e.c : e.freq === "daily" ? e.c * dim(m) : round((e.c * dim(m)) / 7);
   }
   amount(e: Exp, m: string) { return this.closed.has(m) || this.reopened.has(m) ? e.saved.get(m) || 0 : this.def(e, m); }
-  setExp(e: Exp) { this.exps.set(e.id, e); for (const m of this.reopened) { const c = this.def(e, m); if (c) e.saved.set(m, c); else e.saved.delete(m); } }
+  /** D-141، الحكم 2: «من الآن» لا يلمس شهرًا محفوظًا، وتعديل بلا اختيار يدخل الشهر المفتوح للتعديل إلا شهرًا اختير مبلغه وحده. والحذف يشملها. */
+  setExp(e: Exp, now = false) { this.exps.set(e.id, e); if (!now) for (const m of this.reopened) if (e.gone || !e.alone.has(m)) { const c = this.def(e, m); if (c) e.saved.set(m, c); else e.saved.delete(m); } }
+  /** «هذا الشهر وحده»: مبلغه في شهر واحد مفتوح للتعديل، والسجل وبقية الأشهر كما هي. */
+  onlyIn(e: Exp, m: string, cost: number) { e.saved.set(m, this.def({ ...e, c: cost }, m)); e.alone.add(m); }
   shares(m: string) {
     const out: Record<string, number> = {}, here = this.closed.has(m) || this.reopened.has(m) ? this.presence.get(m)! : new Map([...this.horses.values()].map((h) => [h.id, this.days(h, m)]));
     for (const e of this.exps.values()) {
@@ -205,11 +208,17 @@ export class Book {
   }
   of(m: string, today: string) { return this.closed.has(m) ? this.frozen.get(m) : this.figures(m, today); }
   unpaidFor(m: string) { return [...this.exps.values()].reduce((k, e) => k + Math.max(0, this.amount(e, m) - this.pays.filter((p) => p.exp === e.id && p.period === m && !p.gone).reduce((a, p) => a + p.c, 0)), 0) + this.lots.filter((l) => l.later && l.month === m).reduce((n, l) => n + this.billDue(l), 0); }
-  // D-141، الحكم 4: كل شهر من أول شهر لأي مصروف إلى اليوم، حُفظ أو لم يُحفظ. كان الدفتر يعد المتكرر في الأشهر المحفوظة وحدها: 450 شهريًا من يناير، وفبراير لم يُقفل بعد
-  // (لا أمر مالي في مارس): 900 بدل 1,350.
+  // D-141، الحكم 4، من نص القاعدة: كل شهر، حُفظ أو لم يُحفظ، من أول شهر للمصروف إلى اليوم. أول شهره: بدايته، وإلا بداية الحسابات، وإلا شهر تسجيله. ولمرة واحدة: شهر تاريخه.
+  // وفاتورة المورد في شهر شرائها: ما بعد الشهر المطلوب، وما قبل بداية الحسابات، ليس منه.
   payables(today: string) {
-    const from = [mo(today), ...this.closed, ...this.reopened, ...[...this.exps.values()].map((e) => e.freq === "once" ? mo(e.day) : e.start).filter(Boolean)].sort()[0];
-    return months(from, mo(today)).reduce((n, m) => n + [...this.exps.values()].reduce((k, e) => k + Math.max(0, this.amount(e, m) - this.pays.filter((p) => p.exp === e.id && p.period === m && !p.gone && p.day <= today).reduce((a, p) => a + p.c, 0)), 0), 0) + this.lots.filter((l) => l.later).reduce((n, l) => n + this.billDue(l, today), 0);
+    const until = mo(today), books = this.start ? mo(this.start) : "", since = (e: Exp) => e.freq === "once" ? mo(e.day) : e.start || books || e.made;
+    let sum = 0;
+    for (const e of this.exps.values()) for (const m of months(since(e), until)) {
+      const paid = this.pays.filter((p) => p.exp === e.id && p.period === m && !p.gone && p.day <= today).reduce((n, p) => n + p.c, 0);
+      sum += Math.max(0, this.amount(e, m) - paid);
+    }
+    for (const l of this.lots) if (l.later && l.month <= until && l.month >= books) sum += this.billDue(l, today);
+    return sum;
   }
 }
 export { cents, nextM, prevM };

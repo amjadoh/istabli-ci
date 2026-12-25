@@ -4,7 +4,7 @@
 //   «keep»: المبلغ يبقى على المالك القديم، والجديد يبدأ معه من صفر من يوم النقل (والحجوزات الجاية تبقى باسم القديم).
 // ما فيه خدمة نقل فلوس بين الملاك: مالك الإسطبل يصفّي مع المالك، والتطبيق يسجّل اختياره بس.
 // التنفيذ: فترة للمالك القديم في مجموعة `ownerPeriods` (وثيقة بمعرّف الخيل) فيها حصته من كل بند وقت النقل، وكشف كل مالك يقرأ حصته (horseAccount).
-import { chargeBookingId, ALL_OWNERS, horseAccount, itemMatcher, ownerPeriodsOf, priorOwnerShares, wholeItemId, wholeItems, type AccountItem } from "./accounts";
+import { chargeBookingId, chargeName, ALL_OWNERS, horseAccount, itemMatcher, ownerPeriodsOf, priorOwnerShares, wholeItemId, wholeItems, type AccountItem } from "./accounts";
 import { accountingView } from "./accounting-boundary";
 import { billingStartDay, boardingTerms, stayDays } from "./boarding";
 import { amountText } from "./amount-text";
@@ -69,7 +69,7 @@ export function assignExpenseOwner(s: State, expense: Row, choice: string, now: 
         delete h.ownerPeriods;
       }
       const period = (row.periods as Row[]).find((p) => String(expense.incurredAt) < String(p.from || ""))!;
-      period.items = [...(period.items || []).filter((x: Row) => x.id !== key), { id: key, kind: "expense", dueDate: String(expense.incurredAt), name: String(expense.name || ""),
+      period.items = [...(period.items || []).filter((x: Row) => x.id !== key), { id: key, kind: "expense", dueDate: String(expense.incurredAt), name: chargeName(expense),
         amount: amount / 100, expenseId: expense.id, assigned: true }];
       touched.add(horseId);
     }
