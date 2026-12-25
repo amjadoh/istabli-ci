@@ -36,6 +36,7 @@ import { TERMS } from "./terms";
 import { NotificationsPanel,useStaffNotifications } from "./notifications";
 import { activeHorsesText, countPhrase, displayPhone, displayAmount, displayNumber, displayQuantity, displayPrice, displayDate, displayMonth, displayDateTime, displayIdentifier, displayMonthName } from "./format";
 import { prepaidExit } from "../functions/src/prepaid-exit";
+import { earliestDue } from "../functions/src/domain";
 import { unpaidExpenses } from "../functions/src/monthly-overview";
 import { ownerOnDate } from "../functions/src/owner-transfer";
 import { FeedingEditor, FeedingFormError, FeedingPlanSummary, feedingFormError } from "./feeding-editor";
@@ -148,7 +149,7 @@ import { tourSteps, tourAudience, needsTour, markTourSeen, tourWaits, TOUR_VERSI
 import { HorseAccount, HorseCardAccountActions, LeaveAsk, ReceiptDetails, canRecordPayment, statementExportOwner, statementHorses } from "./account-ui";
 import { FeedbackLauncher, FeedbackPanel } from "./feedback";
 import { HelpPanel } from "./help";
-import { cycleDueDate, paymentTiming, hasReceipts, ownerViews } from "../functions/src/accounts";
+import { paymentTiming, hasReceipts, ownerViews } from "../functions/src/accounts";
 import { monthReceipts, ownerReceiptSummary } from "../functions/src/receipt-cash";
 import { monthPurchases } from "../functions/src/purchase-correction";
 import { returnedByExit } from "../functions/src/feeding-stock";
@@ -1503,6 +1504,7 @@ function AppScreens() {
           <HorseFinancialPanel
             state={s}
             horse={h}
+            mine={!!ownerId}
             month={month}
             staff={isAdmin}
             onOpenInventory={(name) => { setDetail(null); go("inventory"); setSearch(name); }}
@@ -1522,7 +1524,7 @@ function AppScreens() {
               <dt>{message("boardingStartRow")}</dt>
               <dd>{h.accountAnchor || h.dueDate ? displayMonthName(businessDay(h.accountAnchor || h.dueDate).slice(0, 7)) : "—"}</dd>
               <dt>{message("earliestDueDate")}</dt>
-              <dd>{h.dueDate ? displayDate(cycleDueDate(h, h.dueDate)) : "—"}</dd>
+              <dd>{displayDate(earliestDue(s, h, today())) || "—"}</dd>
               <dt>{message("boardingFeeDueDate")}</dt>
               <dd>{paymentTiming(h) === "start" ? message("boardingFeeDueStart") : message("boardingFeeDueEnd")}</dd>
               <dt>{message("currentBoardingFees")}</dt>
@@ -2141,7 +2143,8 @@ function AppScreens() {
                     <button onClick={()=>go("requests")}><b>{displayNumber(requestCount)}</b><span className="chip-label">{message("requests")}</span></button>
                     <button onClick={()=>{go("services");setPushTab("today");}}><b>{displayNumber(pendingServicesThrough(s,inventoryDay).length)}</b><span className="chip-label">{message("servicesToConfirm")}</span></button>
                   </div>
-                  <details className="follow-up-group">
+                  {/* الجولة تفتحها: خطوتها تشير إلى بطاقات المهام نفسها. */}
+                  <details className="follow-up-group" open={tourOpen || undefined}>
                     <summary>{message("todaySTaskDetails")}</summary>
                     <TodayActions followUp={followUp}
                       stockItems={urgentStock.map(item => ({ id:item.id, name:item.name,
@@ -2919,7 +2922,7 @@ function AppScreens() {
                         <span className="pill">
                           {linked
                             ? linked.disabled
-                              ? message("signInDisabled")
+                              ? message("disabled")
                               : message("signInAccountLinked")
                             : message("recordOnly")}
                         </span>

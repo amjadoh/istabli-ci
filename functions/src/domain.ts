@@ -203,6 +203,11 @@ export function statementHorizon(s: State, h: Row, today: string) {
   const latest = dates[dates.length - 1];
   return latest.slice(0, 7) > today.slice(0, 7) ? endOfMonth(nextMonth(latest)) : endOfMonth(today);
 }
+/** «أقرب استحقاق» في بطاقة الخيل: أول موعد لبند متبقٍ على مالكه الحالي (إيواء أو خدمة أو مصروف أو «رصيد سابق»)، وإلا موعد دورة الإيواء القادمة. */
+export function earliestDue(s: State, h: Row, today: string) {
+  const open = horseAccount(s, h, today, statementHorizon(s, h, today)).items.filter((x) => x.remaining > 0).map((x) => x.dueDate).sort()[0];
+  return open || (h.dueDate ? cycleDueDate(h, h.dueDate) : "");
+}
 /** إسطبلي (الجولة ٣١، الإصلاح الخامس، حكم المدير ٨ / Cx٤-١): «الموظف يسجل، والتصحيح والإلغاء للمدير ونائبه» في المصروفات. */
 /** إسطبلي (العطل 8، D-032). */
 export const EXPENSE_AMOUNT_STAFF = "تعديل مبلغ مصروف مسجّل أو شهره أو تكراره لمالك الإسطبل أو نائبه.";

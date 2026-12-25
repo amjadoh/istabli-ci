@@ -96,6 +96,7 @@ export function HorseFinancialPanel({
   horse,
   month,
   staff,
+  mine = !staff,
   figures,
   onOpenInventory,
 }: {
@@ -103,6 +104,8 @@ export function HorseFinancialPanel({
   horse: Row;
   month: string;
   staff: boolean;
+  /** مالك الخيل أو وكيله يقرأ بطاقته: «دفعاتي». الموظف يرى البطاقة نفسها ولا تخصه. */
+  mine?: boolean;
   figures?: ReturnType<typeof horseFinance>;
   onOpenInventory?: (itemName: string) => void;
 }) {
@@ -146,7 +149,7 @@ export function HorseFinancialPanel({
           )}
           {!f.privateHorse && (
             <div>
-              <span>{t("myPaymentsThisMonth")}</span>
+              <span>{t(mine ? "myPaymentsThisMonth" : "paymentsReceivedThisMonth")}</span>
               <b>{amount(f.cash)} <small>{t("currency")}</small></b>
             </div>
           )}

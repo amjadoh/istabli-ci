@@ -391,7 +391,7 @@ export function HorseAccount({
         </button>
         <button
           className={view === "pay" ? "selected" : ""}
-          disabled={busy}
+          disabled={busy || !!editing}
           onClick={() => guard(openPay)}
         >
           {t(editing ? "correctPayment2" : "recordPayment")}

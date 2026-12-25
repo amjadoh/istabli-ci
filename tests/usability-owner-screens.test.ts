@@ -23,7 +23,7 @@ const owned = () => applyCommand({ ...emptyState(), owners: [{ id: "fahd", displ
 test("A-12: بطاقة خيل «ملك الإسطبل» بلا الاستحقاق ولا موعد الرسوم ولا الرسوم ولا أساسها، كنموذجه؛ وخيل الإيواء كما كان", () => {
   const card = between("const renderHorseDetail =", "<TimingChangePanel state={s}"), boarding = card.slice(card.indexOf("{!isPrivateHorse(h) && <>"), card.indexOf("</>}"));
   const rows = (text: string) => [...text.matchAll(/<dt>\{message\("(\w+)"\)\}<\/dt>/g)].map((m) => m[1]);
-  assert.deepEqual(rows(boarding), ["boardingStartRow", "dueDate", "boardingFeeDueDate", "currentBoardingFees", "boardingFeeBasis"]);
+  assert.deepEqual(rows(boarding), ["boardingStartRow", "earliestDueDate", "boardingFeeDueDate", "currentBoardingFees", "boardingFeeBasis"]);
   assert.deepEqual(rows(card.replace(boarding, "")), ["owner", "status", "registration", "entry"], "ما يظهر لكل خيل");
 });
 

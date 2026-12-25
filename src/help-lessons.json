@@ -119,13 +119,13 @@
       "css:.account-menu-toggle",
       "حسابي"
     ],
-    "target": "إظهار صفحة الإسطبل في دليل الإسطبلات",
+    "target": "الصفحة العامة",
     "alt": "زر إعداد الصفحة العامة في قائمة الحساب",
     "en": {
       "title": "Public page",
       "body": "Open My account, then the stable page to review what the directory will show.",
       "alt": "Public page settings in the account menu",
-      "target": "Show the stable in the directory",
+      "target": "Public page",
       "steps": [
         "css:.account-menu-toggle",
         "My account"

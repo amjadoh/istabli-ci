@@ -1453,7 +1453,6 @@ export const ar = {
   "disableMember": "إيقاف العضو",
   "enableMember": "تفعيل العضو",
   "signInAccountLinked": "حساب دخول مرتبط",
-  "signInDisabled": "دخول معطل",
   "cancelRecordedPayment": "إلغاء سداد مسجل",
   "awaitingActiveHorsesForAllocation": "بانتظار إضافة خيل نشطة لتوزيعه",
   "horseBoardingRecords": "سجل إيواء الخيل",

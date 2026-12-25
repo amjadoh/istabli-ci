@@ -10,7 +10,8 @@ import { tourSteps } from "../src/tour-steps";
 import { guidesForRole } from "../src/help-content";
 import { RELEASE_NOTES } from "../src/release-notes";
 import { FREE_OWNER_TEXT } from "../functions/src/services";
-import { emptyState, visibleState } from "../functions/src/domain";
+import { Sim } from "./independent-ledger/kit";
+import { earliestDue, emptyState, visibleState } from "../functions/src/domain";
 import { activityDetail } from "../functions/src/activity-detail";
 const words = Object.entries(ar) as [string, string][];
 const source = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
@@ -69,5 +70,16 @@ test("اسم المالك في السجل يصل لصاحبه وحده، ولا 
   const activities = [line("owner.save", "o1", "o1"), line("owner.save", "o2", "o2"), line("meal.save", "m1")];
   const seen = visibleState({ ...emptyState(), activities } as any, { uid: "u1", role: "owner", ownerRecordId: "o1", displayName: "فهد" } as any).activities;
   assert.deepEqual(seen.map((x: any) => x.personName || x.itemName), ["فهد"]);
+});
+test("«أقرب استحقاق»: إيواء ديسمبر مدفوع وعليه خدمة 100 تستحق 31/12: موعد الخدمة لا يناير، وبعد سدادها دورة الإيواء القادمة", () => {
+  const k = new Sim("wd"), h = k.horse("2026-12-01", "برق", "fahd", { paymentTiming: "end" });
+  k.do("2026-12-01", "service.save", { kind: "horse", name: "قص حوافر", billing: "per_use", unit: "time", price: 100 }, undefined, "10:00:00");
+  k.pay("2026-12-02", h, 1000); k.do("2026-12-03", "service.record", { serviceId: k.s.services[0].id, horseId: h, date: "2026-12-03", quantity: 1, expectedUnitPrice: 100 });
+  assert.equal(earliestDue(k.s, k.h(h), "2026-12-03"), "2026-12-31");
+  k.pay("2026-12-04", h, 100); assert.equal(earliestDue(k.s, k.h(h), "2026-12-04"), "2027-01-31");
+});
+test("أثناء تصحيح دفعة لا يفتح التبويب نفسه دفعة جديدة، والموظف لا يقرأ «دفعاتي»", () => {
+  assert.match(source("src/account-ui.tsx"), /disabled=\{busy \|\| !!editing\}\s*onClick=\{\(\) => guard\(openPay\)\}/);
+  assert.match(source("src/App.tsx"), /mine=\{!!ownerId\}/);
 });
 // <<< wording.test
