@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "types": [
+      "vite/client",
+      "node"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@capacitor/core": [
+        "src/web/capacitor-core.ts"
+      ],
+      "@capacitor/app": [
+        "src/web/capacitor-app.ts"
+      ],
+      "@capacitor/filesystem": [
+        "src/web/capacitor-filesystem.ts"
+      ],
+      "@capacitor/share": [
+        "src/web/capacitor-share.ts"
+      ],
+      "@capacitor-firebase/authentication": [
+        "src/web/capacitor-firebase-auth.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "functions/src/domain.ts",
+    "tests",
+    "vite.config.ts"
+  ]
+}

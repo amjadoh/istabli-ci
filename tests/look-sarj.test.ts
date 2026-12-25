@@ -1,0 +1,46 @@
+// إسطبلي (T-141، D-144): شكل «سرج»: تباينه، وقواعد الأرقام، وألسنة المالية، وكل تبويب بصورة وعنوان.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { bigSize, Stitch } from "../src/look-sarj";
+const css = readFileSync("src/look-sarj.css", "utf8"), app = readFileSync("src/App.tsx", "utf8");
+const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+test("سرج: كل زوج نص وخلفية ٤٫٥ فأكثر في المظهرين", () => {
+  const pairs = [["#6E5A4B", "#FAF6F1"], ["#6E5A4B", "#F3EBE1"], ["#BFA993", "#1E140D"], ["#BFA993", "#302116"], ["#8A5A1E", "#FAF6F1"], ["#D2A55A", "#1E140D"],
+    ["#F4ECE3", "#3A2516"], ["#DCCBB9", "#3A2516"], ["#D2A55A", "#3A2516"], ["#8CCB98", "#3A2516"], ["#F6A98F", "#3A2516"], ["#D3C1AF", "#2A1A10"], ["#2A1A10", "#D2A55A"], ["#2B1A10", "#EADCCB"], ["#E6D8C6", "#3A2516"]];
+  for (const [fg, bg] of pairs) {
+    assert.ok(ratio(fg, bg) >= 4.5, `${fg} على ${bg}: ${ratio(fg, bg).toFixed(2)}`);
+    assert.ok(css.toUpperCase().includes(fg), "لون الاختبار غير مستعمل: " + fg);
+  }
+});
+test("سرج: النص بـ--text-color، ولا حجم خط يتبع عرض المربع (D-133)", () => {
+  assert.doesNotMatch(css, /[;{]\s*color\s*:/);
+  assert.doesNotMatch(css, /font-size:[^;}]*cq/);
+  assert.doesNotMatch(css, /color-mix\(|grayscale\(/);
+});
+test("سرج: درجة الرقم الكبير بعدد خاناته", () => {
+  assert.equal(bigSize("4,370.00"), "sj-l"); assert.equal(bigSize("12,400.00"), "sj-m"); assert.equal(bigSize("124,000.00"), "sj-m");
+  assert.equal(bigSize("1,234,567.89"), "sj-s"); assert.equal(bigSize("−1,234,567.89"), "sj-s");
+});
+test("سرج: الخياطة زخرفة لا تُقرأ، وواحدة في كل شاشة", () => {
+  assert.match(renderToStaticMarkup(createElement(Stitch)), /aria-hidden="true"/);
+  assert.equal((app.match(/<Stitch \/>/g) || []).length, 2, "المصروفات والدفعات فقط في App.tsx");
+});
+test("سرج: صور الرأس والأرقام موجودة وخفيفة", () => {
+  for (const name of ["home", "horses", "finance", "stock", "owner"]) { const f = `public/look/top-${name}.webp`; assert.ok(existsSync(f), f); assert.ok(statSync(f).size < 130_000, f); assert.ok(css.includes(`/look/top-${name}.webp`)); }
+  assert.ok(existsSync("public/fonts/readex-digits.woff2"));
+});
+test("سرج: ألسنة المالية بترتيبها، والتقارير للمالك ونائبه وحدهما (P-048)", () => {
+  assert.match(app, /sj-flaps[\s\S]{0,200}can\("expensesRecord"\)\?\[\["expenses"[\s\S]{0,80}can\("statementsView"\)\?\[\["income"[\s\S]{0,80}isAdmin && can\("financeReports"\)\?\[\["reports"/);
+  assert.equal((app.match(/financeFlaps/g) || []).length, 5, "التعريف، والمصروفات بعرضيها، والدفعات، والتقارير");
+});
+test("سرج: الدليل وحسابي تبويبان، فلهما رأس الصفحات بصورة وعنوان (D-144)", () => {
+  const layers = readFileSync("src/layers-ui.tsx", "utf8");
+  assert.match(layers, /page=\{route\.name === "stables" \? "directory" : undefined\}/);
+  assert.match(layers, /<div className="section-heading"><div>\s*<p className="eyebrow">[^\n]*\s*<h1>\{t\("stableDirectory"\)\}<\/h1>/);
+  for (const page of ["directory", "more"]) assert.match(css, new RegExp(`\\.content\\[data-page="${page}"\\]\\{--sj-photo:url`));
+});
