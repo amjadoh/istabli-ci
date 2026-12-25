@@ -162,3 +162,21 @@ test("الرجوع من نموذج في الصفحة إلى الدليل: يسأ
   typed = false; asked[1](); assert.equal(at.list[at.i].url, "/stables");
   const free = publicLeave(() => at.list[at.i].url, history); at.i = 1; free.set({ typed: () => false, ask: () => assert.fail("بلا كتابة") }); at.i = 0; free.pop(); assert.equal(at.list[at.i].url, "/stables");
 });
+
+test("المسار كاملًا: نموذج فيه كتابة، ونافذة السؤال لها علامة في السجل: «تجاهل» يصل الدليل برجوع واحد بعد زوال العلامة، ولا يبقى أثر يتخطى السؤال التالي", async () => {
+  const { publicLeave } = await import("../src/router");
+  const list = [{ url: "/stables", state: {} as any }, { url: "/", state: {} as any }], queue: number[] = []; let i = 1;
+  const history = { get state() { return list[i].state; }, replaceState(state: unknown) { list[i] = { ...list[i], state }; },
+    pushState(state: unknown, _: string, url = list[i].url) { list.splice(i + 1, list.length, { url, state }); i++; }, back() { queue.push(1); } };
+  let typed = true, windows = 0, leave = () => {}; const inApp = () => list[i].url === "/";
+  const back = browserBack(history as any, { scope: () => (inApp() ? "u|s|admin" : ""), page: () => "services", home: () => "dashboard", closeTop: () => { windows = 0; return true; }, show: () => {} });
+  const guard = publicLeave(() => list[i].url, history as any);
+  guard.set({ typed: () => typed, ask: (go) => { back.note(); windows = 1; leave = go; } });
+  const settle = () => { back.sync(windows); while (queue.length) { queue.pop(); i--; guard.pop(); back.pop(list[i].state); back.sync(windows); } };
+  back.note();
+  history.back(); settle(); assert.deepEqual([list[i].url, windows], ["/", 1], "سُئل والنموذج باقٍ");
+  typed = false; windows = 0; leave(); settle(); assert.equal(list[i].url, "/stables");
+  // عاد وكتب من جديد: يُسأل كأول مرة.
+  history.pushState({}, "", "/"); guard.set({ typed: () => typed, ask: (go) => { back.note(); windows = 1; leave = go; } }); back.note(); typed = true;
+  history.back(); settle(); assert.deepEqual([list[i].url, windows], ["/", 1]);
+});

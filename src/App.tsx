@@ -1043,7 +1043,7 @@ function AppScreens() {
       // ولا من الموظف (م٩)، فيبقى المحفوظ.
       // إسطبلي (الجولة ٣١، الإصلاح الثالث): الطلب من horseFormPayload، وهو نفسه الذي يفحصه النموذج قبل الحفظ (horseFormCheck).
       // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-٥): الطلب من الحالة الحية عند الإرسال، كما تعاين المعاينة؛ وبصمة الفتح (formRevision) في القيم كما هي.
-      submit: (d) => execute({ action: "horse.save", id: h?.id, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), a?.role), ...newOwnerData(newOwnerId, d) } }),
+      submit: (d) => execute({ action: "horse.save", id: h?.id, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), a?.role), ...newOwnerData(newOwnerId, d), ...(h ? {} : { formId: newOwnerId }) } }),
     });
   };
   // إسطبلي (العطل 38، D-043): «جهّز إسطبلك» قبل أول خيل، ثم يفتح نموذج الخيل بإعداداته حين تصل.

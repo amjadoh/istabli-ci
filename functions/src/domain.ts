@@ -165,7 +165,7 @@ export const monthFigures = (f: Record<string, any> | undefined, movement: Recor
 export const RETURN_DATE_REQUIRED = "حدد تاريخ رجوع الخيل إلى الإسطبل";
 export const RETURN_DATE_RANGE = "تاريخ الرجوع يجب أن يكون بين تاريخ الخروج واليوم";
 export const EXIT_BEFORE_RETURN = "رجع الخيل إلى الإسطبل بعد هذا التاريخ. اختر تاريخ خروج في يوم رجوعه أو بعده";
-export const NEW_OWNER_ALREADY_SAVED = "حُفظ الخيل ومالكه في محاولة سابقة؛ أغلق النموذج وراجع قائمة الخيل قبل أي تعديل";
+export const HORSE_FORM_SAVED = "حُفظ هذا الخيل في محاولة سابقة؛ أغلق النموذج وراجع قائمة الخيل قبل أي تعديل";
 export const HORSE_ID_EXISTS = "يوجد خيل بهذا المعرّف؛ افتح الخيل وعدّله بدل إضافته من جديد";
 /** إسطبلي (الجولة ٣١، الإصلاح السابع، الحكم ٦): معرّف عملية يساوي معرّف وثيقة قائمة (الرسالة القائمة actionIdAlreadyUsed). */
 export const REQUEST_ID_IN_USE = "معرف عملية مستخدم";
@@ -829,10 +829,13 @@ export function applyCommand(
     }
     case "horse.save": {
       const old = c.id ? find(s, "horses", id) : null;
+      // نموذج خيل جديد له معرّف واحد طوال فتحه: محاولة حُفظت وضاع ردها ثم عُدّل النموذج (أي حقل، ولو المالك) لا تضيف خيلًا ثانيًا.
+      const formId = old ? old.formId : typeof d.formId === "string" && /^[a-zA-Z0-9_-]{6,100}$/.test(d.formId) ? d.formId : undefined;
+      if (!old && formId) ensure(!s.horses.some((x) => x.formId === formId), HORSE_FORM_SAVED);
       // إسطبلي (A-11، D-139): «تسجيل مالك جديد» من نموذج الخيل: السجلان معًا أو لا شيء. محاولة سابقة حُفظت وضاع ردها، ثم عُدّل النموذج: لا خيل ثانٍ ولا تعديل يضيع بصمت.
       if (d.newOwner) {
         ensure(typeof d.newOwner === "object" && d.newOwner.id === d.ownerId && typeof d.ownerId === "string" && /^[a-zA-Z0-9_-]{6,100}$/.test(d.ownerId), "بيانات المالك الجديد غير صحيحة");
-        ensure(![...s.owners, ...s.users].some((x) => x.id === d.ownerId), NEW_OWNER_ALREADY_SAVED);
+        ensure(![...s.owners, ...s.users].some((x) => x.id === d.ownerId), HORSE_FORM_SAVED);
         saveOwner(s, d.ownerId, d.newOwner, null, now);
       }
       // إسطبلي (الجولة ٣١، الإصلاح الرابع، D): الإنشاء (بلا معرّف خيل) لا يقع على معرّف قائم في الإسطبل، أيًّا كان الفاعل؛ كان `put`
@@ -1040,6 +1043,7 @@ export function applyCommand(
       const { previousStatus: _archivedStatus, openingBalance: _oldOpening, ...current } = old || ({} as Row);
       put(s, "horses", {
         ...current,
+        ...(formId ? { formId } : {}),
         ...(openingBalance ? { openingBalance } : {}),
         billingPolicy,
         paymentTiming,

@@ -23,7 +23,7 @@ export const serverMessages = {
   requestTimingCancel: { ar: "افتح طلب تغيير موعد الدفع لإلغائه", en: "Open the due date change request to cancel it." },
   withdrawOwnBoardingOnly: { ar: "يمكنك سحب طلب الإيواء الذي أرسلته فقط", en: "You can only withdraw a boarding request you sent." },
   newOwnerInvalid: { ar: "بيانات المالك الجديد غير صحيحة", en: "The new owner’s details aren’t valid." },
-  newOwnerAlreadySaved: { ar: "حُفظ الخيل ومالكه في محاولة سابقة؛ أغلق النموذج وراجع قائمة الخيل قبل أي تعديل", en: "The horse and its owner were saved in an earlier attempt. Close the form and check the horse list before making changes." },
+  horseFormSaved: { ar: "حُفظ هذا الخيل في محاولة سابقة؛ أغلق النموذج وراجع قائمة الخيل قبل أي تعديل", en: "This horse was saved in an earlier attempt. Close the form and check the horse list before making changes." },
   requestWithdrawOwnerOnly: { ar: "سحب الطلب لصاحبه؛ يمكنك رفضه من «الطلبات»", en: "Only the person who sent a request can withdraw it. You can decline it under Requests." },
   requestAlreadyReviewed: { ar: "لا يمكن سحب الطلب بعد مراجعته. راجع آخر تحديث", en: "You can't withdraw a request after it has been reviewed. Check the latest update." },
   questionAnswerRequired: { ar: "اكتب الرد على السؤال", en: "Enter your answer to the question." },

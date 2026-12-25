@@ -45,7 +45,7 @@ function stable(state: State, actor = admin) {
   };
   /** زر «حفظ» في النموذج (كما في App.tsx، والنص يُفحص أدناه). */
   const save = (v: Record<string, any> = VALUES, id?: string) =>
-    send({ action: "horse.save", id, data: { ...horseFormPayload(withNewOwner(at.live, NEW, v), id ? at.live.horses.find((h) => h.id === id) : undefined, v, DAY, actor.role), ...newOwnerData(NEW, v) } });
+    send({ action: "horse.save", id, data: { ...horseFormPayload(withNewOwner(at.live, NEW, v), id ? at.live.horses.find((h) => h.id === id) : undefined, v, DAY, actor.role), ...newOwnerData(NEW, v), ...(id ? {} : { formId: NEW }) } });
   return Object.assign(at, { save, actions: () => at.sent.map((c) => c.action) });
 }
 const people = (s: State) => s.owners.map((o) => [o.id, o.displayName, o.phoneNumber, o.email]);
@@ -79,9 +79,10 @@ test("A-11: رُفض الخيل: لا يبقى مالك بلا خيل، وإعا
 test("A-11: حُفظا وضاع الرد: الإعادة نفسها لا تكرر، والإعادة بعد تعديل تُرفض بسببها ولا تضيف خيلًا ثانيًا", async () => {
   const at = stable(emptyState());
   at.fail = "lost"; await assert.rejects(at.save(), /انقطع الاتصال/);
-  for (const change of [{ newOwnerName: "بدر" }, { boardingFee: "1600" }]) await assert.rejects(at.save({ ...VALUES, ...change }), /حُفظ الخيل ومالكه في محاولة سابقة/);
+  at.state.owners.push({ id: "badr", displayName: "بدر" }); at.live = { ...at.live, owners: [{ id: "badr", displayName: "بدر" }] } as State;
+  for (const change of [{ newOwnerName: "بدر" }, { boardingFee: "1600" }, { ownerId: "badr" }, { status: "private" }]) await assert.rejects(at.save({ ...VALUES, ...change }), /حُفظ هذا الخيل في محاولة سابقة/, JSON.stringify(change));
   await at.save();
-  assert.deepEqual([at.state.owners.length, at.state.horses.length, at.state.horses[0].ownerName], [1, 1, "فهد العتيبي"]);
+  assert.deepEqual([at.state.owners.length, at.state.horses.length, at.state.horses[0].ownerName], [2, 1, "فهد العتيبي"]);
 });
 test("A-11: الخادم لا يقبل مالكًا جديدًا بمعرّف غير مالك الخيل، ولا بمعرّف عضو قائم", () => {
   const send = (state: State, newOwner: object) => applyCommand(state, admin, { action: "horse.save", requestId: "request_x1", data: { ...VALUES, newOwner } }, NOW);
@@ -125,7 +126,7 @@ test("A-11 وD-139: النموذج: «مالك مسجّل» من القائمة 
   assert.match(horseForm, /const newOwnerId = crypto\.randomUUID\(\);/);
   assert.match(horseForm, /ownerId: horseOwnerOptions\(s, String\)\.length \? "" : newOwnerId,/);
   assert.deepEqual([horseOwnerOptions(emptyState(), String).length, horseOwnerOptions({ ...emptyState(), owners: [{ id: "a", displayName: "سعد" }] } as State, String).length], [0, 1]);
-  assert.match(horseForm, /submit: \(d\) => execute\(\{ action: "horse\.save", id: h\?\.id, data: \{ \.\.\.horseFormPayload\(withNewOwner\(liveState\.current, newOwnerId, d\), h, d, today\(\), a\?\.role\), \.\.\.newOwnerData\(newOwnerId, d\) \} \}\),/);
+  assert.match(horseForm, /submit: \(d\) => execute\(\{ action: "horse\.save", id: h\?\.id, data: \{ \.\.\.horseFormPayload\(withNewOwner\(liveState\.current, newOwnerId, d\), h, d, today\(\), a\?\.role\), \.\.\.newOwnerData\(newOwnerId, d\), \.\.\.\(h \? \{\} : \{ formId: newOwnerId \}\) \} \}\),/);
 });
 
 test("A-11: اسم مالك مسجّل يُسأل عنه قبل الحفظ كنموذج المالك (D-132)، ومالك حُفظ من محاولة سابقة لا يُسأل عن نفسه", () => {

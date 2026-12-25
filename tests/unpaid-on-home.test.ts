@@ -69,6 +69,25 @@ test("مصروف شهري بدأ من أكتوبر: كل شهر لم يُسدَ�
   s = run(s, staff, "expense.pay", { amount: 640, paidAt: DAY, period: "2026-10", expectedRemaining: 640 }, power);
   assert.deepEqual([items(s, staff), payables(s, admin).total], [[], 9000]);
 });
+test("تأخير بداية المصروف بعد إقفال أشهر لم تُسدَّد لا يخفيها، وبداية حسابات قديمة لا تخفي الشهر الحالي", () => {
+  // كهرباء 640 من أكتوبر، أُقفل أكتوبر ونوفمبر، ثم صارت البداية ديسمبر وسُدّد: يبقى 1,280 عن الشهرين المقفلين.
+  let s = run(emptyState(), admin, "expense.save", cost("كهرباء", 640, { startMonth: "2026-10" }), undefined, "2026-10-02T09:00:00Z");
+  for (const at of ["2026-10-20", "2026-11-01", "2026-12-01"]) s = run(s, admin, "finance.rollover", {}, undefined, at + "T00:30:00Z");
+  assert.deepEqual(s.financialPeriods.filter((p) => p.closed).map((p) => p.id).sort(), ["2026-10", "2026-11"]);
+  const e = s.expenses[0]; s = run(s, admin, "expense.save", { ...e, startMonth: "2026-12" }, e.id);
+  s = run(s, admin, "expense.pay", { amount: 640, paidAt: DAY, period: "2026-12", expectedRemaining: 640 }, e.id);
+  assert.deepEqual(items(s, admin), [["كهرباء", "2026-10", 640], ["كهرباء", "2026-11", 640]]);
+  const old = run(emptyState(), admin, "expense.save", cost("كهرباء", 640, { startMonth: "2026-12" })); old.settings = [{ id: "main", accountingStartDate: "2010-01-01" }] as any;
+  assert.deepEqual(items(old, admin), [["كهرباء", "2026-12", 640]]);
+});
+test("مصروف شهري مُسحت بدايته وبداية الحسابات أكتوبر: أكتوبر ونوفمبر عليه كما يقبلهما الخادم", () => {
+  let s = emptyState(); s.settings = [{ id: "main", accountingStartDate: "2026-10-01" }] as any;
+  s = run(s, admin, "expense.save", cost("كهرباء", 640, { startMonth: "" })); const id = s.expenses[0].id;
+  s = run(s, admin, "expense.pay", { amount: 640, paidAt: DAY, period: "2026-12", expectedRemaining: 640 }, id);
+  assert.deepEqual(items(s, admin), [["كهرباء", "2026-10", 640], ["كهرباء", "2026-11", 640]]);
+  for (const period of ["2026-10", "2026-11"]) s = run(s, admin, "expense.pay", { amount: 640, paidAt: DAY, period, expectedRemaining: 640 }, id);
+  assert.deepEqual(items(s, admin), []);
+});
 test("المربع للملاك وحدهم باسمه الجديد، والضغطة على السطر تفتح ما لم يُسدَّد وحده، وأي تنقل يعيد المصروفات بشهرها", () => {
   assert.equal(ar.ownersOverdue, "مستحقات الملاك المتأخرة");
   const app = readFileSync("src/App.tsx", "utf8");

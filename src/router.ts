@@ -22,10 +22,11 @@ export function publicLeave(where: () => string, history: { readonly state: any;
     set: (next: LeaveGuard | null) => { guard = next; app = inApp(where()) ? where() : ""; },
     /** قبل أن يقرأ أحد العنوان الجديد. */
     pop() {
-      if (inApp(where())) { app = where(); return; }
+      if (inApp(where())) { app = where(); if (passing) history.back(); return; }
       if (passing || !guard || !app || !guard.typed()) { passing = false; app = ""; return; }
       history.pushState({ stablesDepth: (Number(history.state?.stablesDepth) || 0) + 1 }, "", app);
-      guard.ask(() => { passing = true; history.back(); });
+      // نافذة السؤال نفسها لها علامة في السجل يزيلها إغلاقها (browser-back): الرجوع بعد زوالها، فلا رجوعان معًا.
+      guard.ask(() => { passing = true; if (!history.state?.stablesOverlay) history.back(); });
     },
   };
 }
