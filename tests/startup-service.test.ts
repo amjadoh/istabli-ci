@@ -851,3 +851,25 @@ test("تعذر دخول Google في التطبيق يرشد المستخدم إ�
     assert.deepEqual(h.credentialSignIns, []);
   } finally { h.dispose(); }
 });
+
+test("5: رد ضاع آخر الشهر: إعادة المحاولة بعد منتصف الليل ترسل الطلب نفسه بشهره، ومبلغ واحد؛ وما لم يُحفظ يُرفض ثم يُرسل بالشهر الجديد", async () => {
+  const lost = () => Object.assign(new Error("network"), { code: "functions/unavailable" }), closed = () => Object.assign(new Error("هذا الشهر محفوظ ومقفل"), { code: "functions/failed-precondition" });
+  for (const [action, data] of [["service.record", { horseId: "h", serviceId: "hoof", quantity: 1, date: "2026-11-10", expectedUnitPrice: 100 }], ["expense.save", { name: "بيطري", cost: 100, incurredAt: "2026-11-10" }]] as const) for (const first of [{ countedMonth: "2026-12" }, {}]) for (const kept of [true, false]) {
+    const h = harness(); await h.start(); h.deliverProfile(); h.deliver(fixture()); h.synchronize(); await flush();
+    /** خادم يحفظ بالمعرّف ويرفض شهرًا غير شهر اليوم، كما في operate. */
+    const saved = new Map<string, string>(); let month = "2026-12", drops = true;
+    h.setOperate(async (c: any) => { if (c.action !== action) return { data: {} }; if (saved.has(c.requestId)) return { data: {} };
+      if (!drops || kept) { if ((c.data.countedMonth || "2026-12") !== month) throw closed(); saved.set(c.requestId, month); }
+      if (drops) throw lost(); return { data: {} }; });
+    await assert.rejects(h.api.execute({ action, data: { ...data, ...first } }));
+    [month, drops] = ["2027-01", false];
+    const again = () => h.api.execute({ action, data: { ...data, countedMonth: "2027-01" } });
+    if (!kept) await assert.rejects(again(), /مقفل/);
+    await again();
+    const name = `${action} ${JSON.stringify(first)} ${kept}`;
+    assert.deepEqual([...saved.values()], [kept ? "2026-12" : "2027-01"], name); const sent = h.calls.filter((c: any) => c.data.action === action).map((c: any) => c.data);
+    assert.equal(sent[0].requestId === sent[1].requestId && JSON.stringify(sent[0].data) === JSON.stringify(sent[1].data), true, name + ": الطلب نفسه");
+    // وبعد النجاح: طلب مثله عملية جديدة.
+    await again(); assert.equal(saved.size, 2, name); h.dispose();
+  }
+});

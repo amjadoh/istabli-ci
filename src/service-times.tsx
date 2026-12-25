@@ -5,6 +5,7 @@ import { lineTotal } from "../functions/src/services";
 import { maxTimes } from "../functions/src/service-times";
 import type { Schedule } from "../functions/src/service-schedule";
 import { DAY_NAMES } from "./service-copy";
+import { toggleDay } from "./day-picker";
 import { countPhrase, displayAmount } from "./format";
 import { t } from "./i18n";
 
@@ -35,16 +36,18 @@ export function ServiceTimesField({ service, price = Number(service.price), valu
 export const offeredTimes = (x: Row) => !x.times ? "" : x.proposed ? t("proposedByStable", { count: timesText(x.times), amount: displayAmount(lineTotal(Number(x.price), Number(x.times))) }) : timesText(x.times);
 /** سبب عودة العرض إلى الإسطبل، أو "". */
 export const returnedText = (r: Row) => r.returned ? t(r.returned.change === "days" ? "offerReturnedDays" : "offerReturnedStopped", { name: String(r.returned.name || "") }) : "";
-/** الأيام المختارة تكفي العدد؟ (حد الخادم نفسه في horseSchedule). */
-export const daysEnough = (days: number[], times?: number) => days.length > 0 && maxTimes({ days }) >= (times || 1);
+/** الأيام المختارة تكفي العدد؟ (حد الخادم نفسه في horseSchedule). `offered`: أيام الخدمة الآن؛ يوم من جدول سابق لا يُعدّ. */
+export const daysEnough = (days: number[], times?: number, offered = days) => { const own = days.filter((d) => offered.includes(d)); return own.length > 0 && maxTimes({ days: own }) >= (times || 1); };
 export const daysShort = (times?: number) => times ? t("horseServiceDaysShort", { count: countPhrase(times, "time", true) }) : t("chooseServiceDays");
-export function HorseDaysField({ schedule, times, value, onChange }: { schedule: Schedule; times?: number; value: number[]; onChange: (days: number[]) => void }) {
-  // أيام الخدمة وحدها، ومعها يوم قديم ما زال على الخيل حتى يُلغى: الخادم يرفض غيرها (horseSchedule).
-  const shown = DAY_NAMES.map((_, i) => i).filter((i) => schedule.days.includes(i) || value.includes(i));
+export function HorseDaysField({ schedule, times, value, check = true, onChange }: { schedule: Schedule; times?: number; value: number[]; /** false: لم تُلمس الأيام ولا العدد، فلا يُطلب إكمالها. */ check?: boolean; onChange: (days: number[]) => void }) {
+  // أيام الخدمة وحدها (D-148). ويوم من جدول سابق ما زال على الخيل: في تنبيه وحده، ويُحذف منه.
+  const shown = DAY_NAMES.map((_, i) => i).filter((i) => schedule.days.includes(i));
   return <fieldset className="field horse-days"><legend>{t("horseServiceDays")}</legend>
     <div className="svc-chips">{shown.map((i) => <button type="button" key={i} aria-pressed={value.includes(i)}
-      onClick={() => onChange(value.includes(i) ? value.filter((d) => d !== i) : [...value, i].sort((a, b) => a - b))}>{DAY_NAMES[i]}</button>)}</div>
-    {!daysEnough(value, times) ? <p className="notice error" role="alert">{daysShort(times)}</p>
+      onClick={() => onChange(toggleDay(value, i))}>{DAY_NAMES[i]}</button>)}</div>
+    {value.filter((i) => !schedule.days.includes(i)).map((i) => <p className="notice" role="status" key={i}>{t("horseOldDay", { day: DAY_NAMES[i] })}{" "}
+      <button type="button" className="text-link" onClick={() => onChange(toggleDay(value, i))}>{t("horseOldDayRemove", { day: DAY_NAMES[i] })}</button></p>)}
+    {check && !daysEnough(value, times, schedule.days) ? <p className="notice error" role="alert">{daysShort(times)}</p>
       : times ? <small className="muted">{t("horseServiceDaysHint")}</small> : null}
   </fieldset>;
 }

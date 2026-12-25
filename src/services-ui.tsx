@@ -34,6 +34,7 @@ import {
 } from "../functions/src/services";
 import { DayPicker } from "./day-picker";
 import { lateEntry, LateEntryNotice } from "./late-entry";
+import { ownerCharges } from "../functions/src/accounts";
 import { ownerOnDate } from "../functions/src/owner-transfer";
 import { LeaveAsk } from "./leave-ask";
 import { bookingMissing, recordableServices, requestMissing, slotNote } from "./service-rules";
@@ -870,7 +871,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   const [reason, setReason] = useState("");
   const catalogue = (state.services || []).filter((x) => x.kind === "horse" && x.id !== BOARDING_SERVICE_ID);
   const current = ((horse.services || []) as Row[]).map((e) => ({ e, price: subscribedPrice(e, month) })).filter((x) => x.price !== null);
-  const charges = [...((horse.serviceCharges || []) as Row[])].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
+  const charges = [...(staffView ? (horse.serviceCharges || []) as Row[] : ownerCharges(horse))].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
   // إسطبلي (العطل 31): خدمة لها جدول على هذا الخيل يُسجَّل تنفيذها من موعدها، والخادم يرفض تسجيلها هنا، فلا تُعرض.
   const perUse = recordableServices(catalogue, horse);
   const billable = ["boarding", "boarding_breeding"].includes(horse.status);
@@ -891,7 +892,9 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
     // الأيام تُقترح مع العدد لجدول يُربط الآن أو اشتراك بلا عدد بعد. وخيل له عدد وجدول تبقى أيامه كما اختارها الإسطبل.
     return { agreed, times, schedule, days: p?.days || (!live || (p && !agreed) ? suggestedDays(own, timesValue(times)) : own), sent: !!p || (!live && agreed > 0) };
   };
-  const planReady = (x: Row) => { const p = planOf(x); return !p.schedule || daysEnough(p.days, timesValue(p.times)); };
+  /** هل يُرسل الحفظ أيام هذه الخدمة أو عددها، فيلزم أن تكفي؟ خدمة لم تُلمس تبقى كما هي. */
+  const planChecked = (x: Row) => planOf(x).sent || applied.includes(x.id) || !entryOf(x);
+  const planReady = (x: Row) => { const p = planOf(x); return !p.schedule || daysEnough(p.days, timesValue(p.times), p.schedule.days); };
   /** ما يُرسل: العدد (null = كل المواعيد)، والأيام لخدمة لها مواعيد. */
   const sentPlan = (x: Row) => { const p = planOf(x); return !p.sent ? {} : { times: timesValue(p.times) ?? null, ...(p.schedule ? { days: p.days } : {}) }; };
   const editPlan = (x: Row, patch: { times?: string; days?: number[] }) => setPlans((all) => ({ ...all, [x.id]: { ...all[x.id], ...patch } }));
@@ -906,7 +909,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   const recSvc = record ? perUse.find((x) => x.id === record.serviceId) : undefined;
   // إسطبلي (D-142): شرط الخادم نفسه: لا مرة فوق عدد الشهر.
   const recFull = !!recSvc && !!record && Number(record.quantity) > maxRecorded(horse, recSvc.id, record.date.slice(0, 7));
-  const recPrice = recSvc && record ? perUsePrice(horse, recSvc, record.date.slice(0, 7)) : 0;
+  const recPrice = recSvc && record ? perUsePrice(horse, recSvc, record.date) : 0;
   // إسطبلي (T-109، D-112 وD-121): خدمة منسية: تُحتسب اليوم إن كان شهرها مقفلًا، وتاريخها قبل نقل الملكية يُسأل عن مالكه.
   const late = record ? lateEntry(state, actor.role, record.date, true) : null, recOwner = record ? ownerOnDate(state, horse, record.date) : null;
   return (
@@ -933,7 +936,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
                 {!entryOf(x) && !!planOf(x).agreed && <small className="muted">{message("timesKept", { count: countPhrase(planOf(x).agreed, "time") })}</small>}
                 {planOf(x).times !== String(planOf(x).agreed) && reducedFrom(horse, x.id, month, timesValue(planOf(x).times) || 0) !== month &&
                   <p className="notice" role="status">{message("timesFromNextMonth", { month: displayMonthName(reducedFrom(horse, x.id, month, timesValue(planOf(x).times)!)) })}</p>}
-                {planOf(x).schedule && <HorseDaysField schedule={planOf(x).schedule} times={timesValue(planOf(x).times)} value={planOf(x).days} onChange={(days) => editPlan(x, { days })} />}
+                {planOf(x).schedule && <HorseDaysField schedule={planOf(x).schedule} times={timesValue(planOf(x).times)} value={planOf(x).days} check={planChecked(x)} onChange={(days) => editPlan(x, { days })} />}
               </>}
               {/* إسطبلي (T-123): إيقاف خدمة شهرية نهائيًا: رسوم ما قُدّم منها هذا الشهر تبقى، وتظهر قبل الحفظ. */}
               {draft[x.id] === undefined && x.billing === "monthly" && current.filter(({ e }) => e.serviceId === x.id).map(({ e }) => (
@@ -942,7 +945,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
           ))}
           <div className="svc-acts">
             <button type="button" className="button outline svc-small" onClick={() => setEditing(false)}>{message("cancel")}</button>
-            <button type="button" className="button gold svc-small" disabled={catalogue.some((x) => draft[x.id] !== undefined && x.billing === "per_use" && x.active !== false && (planOf(x).sent || applied.includes(x.id) || !entryOf(x)) && !planReady(x))} onClick={async () => {
+            <button type="button" className="button gold svc-small" disabled={catalogue.some((x) => draft[x.id] !== undefined && x.billing === "per_use" && x.active !== false && planChecked(x) && !planReady(x))} onClick={async () => {
               const services = Object.entries(draft).map(([serviceId, price]) => ({ serviceId, price: Number(price),
                 ...(added(catalogue.find((x) => x.id === serviceId) || {} as Row) ? { startDate: starts[serviceId] ?? serviceStartToday() } : {}),
                 ...(applied.includes(serviceId) ? { applySchedule: true } : {}),
@@ -1148,7 +1151,7 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
     if (stopped) { setMissing(serverText(changedServiceText(stopped))); return; }
     const uncounted = options.find((x) => proposes(x) && !timesOf(x));
     if (uncounted) { setMissing(serverText(`اكتب عدد مرات الخدمة «${uncounted.name}» في الشهر`)); return; }
-    const short = options.find((x) => planned(x) && !daysEnough(daysOf(x), timesOf(x)));
+    const short = options.find((x) => planned(x) && !daysEnough(daysOf(x), timesOf(x), x.schedule?.days));
     if (short) { setMissing(`${short.name}: ${daysShort(timesOf(short))}`); return; }
     setMissing("");
     if (Number(fee) === 0 && !askFree) { setAskFree(true); return; }

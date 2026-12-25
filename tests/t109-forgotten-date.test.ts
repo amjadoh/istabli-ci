@@ -130,8 +130,8 @@ test("خيل كان يومها على مالك آخر: الاختيار نفسه
   edited = run(edited, "expense.save", { ...vet({ name: "كشف", incurredAt: saved.incurredAt }), billedOwner: "previous" }, saved.id);
   assert.deepEqual([owed(edited, "fahd"), owed(edited, "saad"), edited.expenses[0].originalDate], [400, 0, "2026-11-10"]);
   assert.match(readFileSync("src/App.tsx", "utf8"), /expensePreviousOwners\(\{ \.\.\.d, countedAt \}\)/);
-  // بلا اختيار (نسخة أقدم): على المالك الحالي كما كان.
-  assert.deepEqual(((s) => [owed(s, "fahd"), owed(s, "saad")])(run(moved(), "service.record", shoe(DEC))), [0, 200]);
+  // بلا اختيار: يُطلب، ولا يقع على المالك الحالي (D-148، أحكام المراجعة، 7).
+  assert.throws(() => run(moved(), "service.record", shoe(DEC)), /اختر المالك/);
   // سُجّل ثم نُقل الخيل في اليوم نفسه: ما وقع في نوفمبر على من كان الخيل باسمه.
   let s = run(run(base(), "expense.save", vet(DEC)), "service.record", shoe(DEC));
   s = run(s, "horse.save", horse({ ownerId: "saad", ownerTransfer: "keep" }), H); assert.deepEqual([owed(s, "fahd"), owed(s, "saad")], [600, 0]);

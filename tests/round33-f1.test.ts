@@ -78,8 +78,8 @@ test("E-27: كل نافذة مسجّلة والجولة وقائمة الحسا�
 });
 
 test("«من دفع قيمة الفاتورة للطبيب أو الجهة؟» أزرار اختيار بالخيارات والقيم نفسها؛ V-09: النوع قبل الاسم؛ V-08: الكمية قبل الجداول", () => {
-  assert.match(app, /fields: horseExpenseFields\(h, \(day\) => ownerOnDate\(s, h, day\)\?\.name \|\| ""\)\.map\(\(f\) => f\.name === "paidBy" \? \{ \.\.\.f, choice: true \} : f\),/);
-  assert.match(app, /execute\(\{ action: "expense\.save", data: horseExpensePayload\(h\.id, d, \(day\) => ownerOnDate\(s, h, day\)\?\.name \|\| ""\) \}\)/);
+  assert.match(app, /fields: horseExpenseFields\(h, previousOwnerOf\(h\), \(\) => String\(liveHorse\(h\)\.ownerName \|\| ""\)\)\.map\(\(f\) => f\.name === "paidBy" \? \{ \.\.\.f, choice: true \} : f\),/);
+  assert.match(app, /execute\(\{ action: "expense\.save", data: horseExpensePayload\(h\.id, d, previousOwnerOf\(h\)\) \}\)/);
   const view = between(app, "function FormView(", "\n}\n");
   assert.match(view, /f\.choice && f\.options && !f\.readOnly && !locks\[f\.name\] \? \(/);
   assert.match(view, /<fieldset className="field field-choice" key=\{f\.name\}>/);

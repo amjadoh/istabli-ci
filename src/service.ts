@@ -776,7 +776,8 @@ export async function createStable(name: string, details: { city?: string; distr
     throw error;
   }
 }
-const pendingCommands = new Map<string, string>();
+/** أمر أُرسل ولم يُعرف أحُفظ أم لا: إعادة المحاولة ترسله هو نفسه، بمعرّفه وبياناته. */
+const pendingCommands = new Map<string, { requestId: string; data?: Command["data"] }>();
 /** يزيد كلما مُسحت أشهر الموظف: رد طُلب قبل المسح يحمل مبلغ ما قبل التعديل، فلا يُحفظ. */
 let staffMonthsEpoch = 0;
 /** إسطبلي (T-132 ب): لقطة شهر محفوظ للموظف، تُطلب حين يُعرض وتبقى في الذاكرة فقط. شهر بلا لقطة يُحفظ بمعرّفه كي لا يُطلب ثانية. */
@@ -803,15 +804,19 @@ export async function execute(
   ensure(authPhase === "ready" && actor.dataReady, t("waitUntilYourAccountDetailsFinishUpdating"));
   const stableId = currentStable;
   ensure(stableId, t("chooseAStableFirst"));
-  const retryKey = JSON.stringify([actor.uid, stableId, c.action, c.id, c.data]);
+  // إسطبلي (D-148، أحكام المراجعة، 5): شهر الاحتساب يكتبه النموذج من ساعته، فيتغيّر وحده بعد منتصف ليل آخر الشهر: لا يجعل إعادة المحاولة أمرًا جديدًا. إن لم يكن الأول محفوظًا يرفضه
+  // الخادم لتغيّر الشهر، فيُنسى، والمحاولة التالية بالشهر الذي يعرضه النموذج.
+  const { countedMonth: _shown, ...same } = c.data || {};
+  const retryKey = JSON.stringify([actor.uid, stableId, c.action, c.id, same]);
+  const waiting = c.requestId ? undefined : pendingCommands.get(retryKey);
   const command = {
     ...c,
+    ...(waiting ? { data: waiting.data } : {}),
     stableId,
-    requestId:
-      c.requestId || pendingCommands.get(retryKey) || crypto.randomUUID(),
+    requestId: c.requestId || waiting?.requestId || crypto.randomUUID(),
   };
   ensure(functions, t("connectionUnavailable"));
-  pendingCommands.set(retryKey, command.requestId);
+  pendingCommands.set(retryKey, { requestId: command.requestId, data: command.data });
   try {
     const { data } = await httpsCallable<unknown, CommandResult | null>(functions, "operate")(command);
     pendingCommands.delete(retryKey);

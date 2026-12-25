@@ -8,7 +8,7 @@ import { careEntries, CARE_LOG_LIMIT, careLogHorses, refreshCareLogs } from "../
 import { CareLog } from "../src/care-log";
 import { storageCollection } from "../functions/src/records";
 import { applyCommand, emptyState, visibleState, type Actor, type State } from "../functions/src/domain";
-import { setupBreedingChanged, setupPriceChanged, setupPriceData, StableSetupForm } from "../src/stable-setup";
+import { stableSetupData, StableSetupForm } from "../src/stable-setup";
 import { ReportDialog } from "../src/report-dialog";
 import { activeHorseFilter, horseFilterChips, matchesHorseFilter } from "../src/horse-filters";
 import { ar } from "../src/i18n/ar";
@@ -50,27 +50,16 @@ test("الدفعة: لمالك الخيل ووكيله وحدهما، ولا ت�
   assert.notEqual(eventTag(paymentEvent("payment_recorded", "s1", "r1", receipt)), eventTag({ kind: "arrears", stableId: "s1" }), "التذكير لا تغطيه الدفعة");
 });
 test("الدفعة: إدخال دفتر قديم بلا إشعار تسجيل", () => {
-  const now = Date.parse("2026-12-24T18:00:00+03:00");
-  assert.equal(paymentIsRecent("2026-12-24", now), true);
-  assert.equal(paymentIsRecent("2026-11-24", now), true);
-  assert.equal(paymentIsRecent("2026-10-01", now), false);
-  assert.equal(paymentIsRecent("", now), false);
+  const recent = (paidAt: string) => paymentIsRecent({ paidAt }, "2026-12-24T18:00:00+03:00");
+  assert.deepEqual(["2026-12-24", "2026-11-23", "2026-11-22", "2026-10-01", ""].map(recent), [true, true, false, false, false]);
 });
 
-test("التجهيز: السعر الفارغ أو نفسه لا يُرسل، والوصف المحفوظ لا يُمسح", () => {
-  assert.equal(setupPriceChanged("", 1500), false);
-  assert.equal(setupPriceChanged("1500.00", 1500), false);
-  assert.equal(setupPriceChanged("1500", undefined), true);
-  const saved = { id: "boarding", kind: "horse", billing: "monthly", price: 1200, description: "يشمل التغذية" };
-  assert.deepEqual(setupPriceData(saved, "1500"), { ...saved, price: 1500 });
-  assert.deepEqual(setupPriceData(saved, "", "1800"), { ...saved, breedingPrice: 1800 }, "سعر التشبيه وحده لا يصفّر سعر الإيواء");
-  assert.equal(setupPriceData(undefined, "1500").price, 1500);
-  assert.equal(setupBreedingChanged("", undefined), false);
-  assert.equal(setupBreedingChanged("0", undefined), true, "صفر سعر محدد (D-142)");
-  assert.equal(setupBreedingChanged("1800.00", 1800), false);
-  assert.equal(setupBreedingChanged("", 1800), true, "مسحه يرجعه إلى سعر الإيواء");
-  assert.equal(setupPriceData({ ...saved, breedingPrice: 1800 }, "1200", "").breedingPrice, null);
-  assert.equal(setupPriceChanged("١٢x", 1200), true, "ما لا يُقرأ رقمًا يصل الخادم فيرفضه برسالته");
+test("التجهيز: يُرسل ما غيّره المستخدم وحده: الفارغ لا يصفّر سعر الإيواء، والصفر سعر، ومسح سعر التشبيه يرجعه", () => {
+  const opened = { dueTiming: "start", basis: "per_day", month: "2026-10", price: "1200", breeding: "" }, sent = (x: object, was: object = {}) => stableSetupData({ ...opened, ...was, ...x }, { ...opened, ...was });
+  assert.deepEqual([sent({}), sent({ price: "" }), sent({ price: "1200.00" }), sent({ dueTiming: "end" }), sent({ month: "2026-09" })], [{}, {}, {}, { boardingDueTiming: "end" }, { accountingStartMonth: "2026-09" }]);
+  const prices = (x: object, was: object = {}) => (sent(x, was) as any).boardingPrices;
+  assert.deepEqual([prices({ price: "1500" }), prices({ price: "0" }), prices({ price: "0" }, { price: "" }), prices({ price: "١٢x" })], [{ price: 1500 }, { price: 0 }, { price: 0 }, { price: "١٢x" }]);
+  assert.deepEqual([prices({ breeding: "0" }), prices({ breeding: "1800.00" }, { breeding: "1800" }), prices({ breeding: "" }, { breeding: "1800" }), prices({ breeding: "0.01" })], [{ breedingPrice: 0 }, undefined, { breedingPrice: null }, { breedingPrice: 0.01 }]);
 });
 test("التجهيز: يحفظ سعر الإيواء بنوعيه ثم التجهيز، والوصف يبقى، ونموذج أول خيل يفتح بسعره", async () => {
   let s = run(emptyState(), "service.save", "boarding", { kind: "horse", price: 1200, description: "يشمل التغذية" });
@@ -81,7 +70,7 @@ test("التجهيز: يحفظ سعر الإيواء بنوعيه ثم التج�
   await page.check(/^أول كل شهر/); await page.check(/^الشهر كاملًا/);
   await page.fill("سعر الإيواء بالشهر", "1500"); await page.fill(/^سعر «إيواء وتشبيه» بالشهر/, "1800");
   await page.press("حفظ التجهيز");
-  assert.deepEqual(calls, ["service.save", "stable.setup", "done"], "السعر أولًا");
+  assert.deepEqual(calls, ["stable.setup", "done"], "أمر واحد: يُحفظ الكل أو لا شيء");
   const row = s.services.find((x) => x.id === "boarding")!;
   assert.deepEqual([row.price, row.breedingPrice, row.description, row.active], [1500, 1800, "يشمل التغذية", true]);
   assert.deepEqual([boardingDefaultPrice(s), boardingDefaultPrice(s, "boarding_breeding")], [1500, 1800]);
@@ -89,14 +78,14 @@ test("التجهيز: يحفظ سعر الإيواء بنوعيه ثم التج�
   const again = screen(StableSetupForm, props); await again.press("حفظ التجهيز");
   assert.deepEqual(calls, ["stable.setup", "done"], "بلا تغيير في السعر لا يُرسل");
 });
-test("التجهيز: السعر اختياري، وسعر التشبيه وحده لا يحفظ سعر إيواء صفرًا، ورفض السعر يوقف التجهيز", async () => {
-  const calls: string[] = [], state: any = { ...emptyState(), settings: [{ id: "boarding", boardingDueTiming: "start", boardingBasis: "per_day" }] };
-  const page = screen(StableSetupForm, { state, onDone: () => calls.push("done"), act: async (action: string) => { calls.push(action); return action !== "service.save"; } });
+test("التجهيز: السعر اختياري، وسعر التشبيه وحده لا يحفظ سعر إيواء صفرًا، والرفض لا يغلق النموذج", async () => {
+  let refused = false; const calls: string[] = [], state: any = { ...emptyState(), settings: [{ id: "boarding", boardingDueTiming: "start", boardingBasis: "per_day" }] };
+  const page = screen(StableSetupForm, { state, onDone: () => calls.push("done"), act: async (action: string) => { calls.push(action); return !refused; } });
   await page.press("حفظ التجهيز"); assert.deepEqual(calls, ["stable.setup", "done"]);
   await page.fill(/^سعر «إيواء وتشبيه» بالشهر/, "1800");
   assert.equal(page.button("حفظ التجهيز").disabled, true); assert.match(page.text(), /اكتب سعر الإيواء كذلك/);
-  await page.fill("سعر الإيواء بالشهر", "1500"); calls.length = 0;
-  await page.press("حفظ التجهيز"); assert.deepEqual(calls, ["service.save"], "لا تجهيز ولا إغلاق بعد رفض السعر");
+  await page.fill("سعر الإيواء بالشهر", "1500"); calls.length = 0; refused = true;
+  await page.press("حفظ التجهيز"); assert.deepEqual(calls, ["stable.setup"], "لا إغلاق بعد الرفض");
 });
 test("التجهيز: الخدمات مطوية بلا سطر إيواء ثانٍ، وزر «التجهيز لاحقًا» قبل أول خيل وحده", () => {
   const html = screen(StableSetupForm, { state: emptyState(), act: async () => true, onDone: () => {}, services: "قائمة الخدمات" }).html();
@@ -161,7 +150,7 @@ test("سجل العلاج: نقل بلا مبلغ لا يحفظ فترة للم�
   let s = run(withHorse(), "expense.save", undefined, vet({ chargedTo: "stable", paidBy: "owner_direct", cost: 0 }));
   assert.deepEqual(log(s), ["زيارة بيطري"]);
   s = run(s, "horse.save", "najma_horse", horseData("noura"));
-  assert.equal(s.ownerPeriods.length, 0, "الحالة المقصودة: بلا فترة محفوظة");
+  assert.deepEqual(s.ownerPeriods.map((x) => x.periods), [[]], "الحالة المقصودة: بلا فترة مالية");
   assert.deepEqual(log(s), []); assert.equal(careEntries(s, s.horses[0], false).length, 1, "وتبقى للإدارة");
   s = run(s, "expense.save", undefined, vet({ name: "حدوة", chargedTo: "stable", paidBy: "owner_direct", cost: 0, incurredAt: "2026-12-24" }));
   assert.deepEqual(log(s), ["حدوة"], "ومن يوم صار له يظهر");
@@ -195,9 +184,9 @@ test("الدفعة: الضغط على إشعارها يفتح صفحة الحس�
   assert.deepEqual(trayTopics("income", false), ["arrears", "payments"]);
   assert.ok(trayTopics("notifications", false).includes("payments"));
 });
-const fig = (x: object) => ({ privateHorse: false, outstanding: 0, late: 0, margin: 10, complete: true, ...x });
+const fig = (x: object) => ({ privateHorse: false, stableOwned: false, outstanding: 0, late: 0, margin: 10, complete: true, ...x });
 test("فلاتر الخيل: عدد كل شريحة، و«الكل» = عليه مبلغ + تم السداد + ملك الإسطبل، وفلاتر المالك ليست للموظف", () => {
-  const rows = [fig({ outstanding: 500, late: 200 }), fig({ outstanding: 300 }), fig({}), fig({ privateHorse: true, margin: -5 }), fig({ margin: -40, complete: false })];
+  const rows = [fig({ outstanding: 500, late: 200 }), fig({ outstanding: 300 }), fig({}), fig({ privateHorse: true, stableOwned: true, margin: -5 }), fig({ margin: -40, complete: false })];
   const count = (manager: boolean) => Object.fromEntries(horseFilterChips(rows, manager, "all").map((x) => [x.id, x.count]));
   assert.deepEqual(count(true), { all: 5, debt: 2, late: 1, settled: 2, loss: 1, incomplete: 1 });
   assert.deepEqual(count(false), { all: 5, debt: 2, late: 1, settled: 2 });
@@ -207,7 +196,7 @@ test("فلاتر الخيل: عدد كل شريحة، و«الكل» = عليه 
 test("فلاتر الخيل: متأخر اليوم عليه مبلغ ولو عُرض شهر سابق متبقيه صفر، ومبلغ باق على خيل صار ملك الإسطبل لا يختفي", () => {
   const past = fig({ outstanding: 0, late: 200 });
   assert.deepEqual(["debt", "late", "settled"].map((f) => matchesHorseFilter(past, f, true)), [true, true, false]);
-  const own = fig({ privateHorse: true, outstanding: 300 });
+  const own = fig({ privateHorse: true, stableOwned: true, outstanding: 300 });
   assert.deepEqual(["debt", "late", "settled"].map((f) => matchesHorseFilter(own, f, true)), [true, false, false]);
 });
 test("فلاتر الخيل: قبل وصول أرقام الشهر للموظف «الكل» وحدها بلا أعداد غير صحيحة، وفلتر الإدارة لا يبقى مختارًا عند الموظف", () => {

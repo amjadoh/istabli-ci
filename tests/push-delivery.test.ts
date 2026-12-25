@@ -238,3 +238,59 @@ test("دفعة المالك: تسجيل ثم تصحيح ثم إلغاء = ثلا
   assert.equal(f.sent.length,3); assert.equal(inbox().length,3);
   assert.ok(![...f.records.keys()].some(k=>k.includes("/users/"+f.uid+"/staffAlerts/")),"الإدارة لا تستلمه");
 });
+/** دفعة مالك خيل وصل مشغّلها، ومالكها ووكيله بجهاز لكل واحد. `during`: ما يجري وقت أول إرسال. */
+function paymentFixture(during?:(f:ReturnType<typeof fixture>,token:string)=>void|Promise<void>) {
+  const messages:{token:string;text:string}[]=[],f:ReturnType<typeof fixture>=fixture(async(token,message)=>{messages.push({token,text:String((message as any).notification?.body || (message as any).data?.body || JSON.stringify(message))});await during?.(f,token);});
+  const member=(id:string,role:string,extra={})=>f.records.set(f.base+"/users/"+id,{role,uid:id,email:id+"@example.test",membershipApproved:true,disabled:false,...extra});
+  member("khalid","owner"); member("zagent","viewer",{ownerRecordId:"khalid"});
+  const path=(id:string)=>f.base+"/incomes/"+id,device=(n:number)=>"00000000-0000-4000-8888-00000000010"+n;
+  const run=(event:string,id:string,before:any,after:any,time=new Date().toISOString())=>f.services.paymentPush.run({id:event,time,params:{sid:f.sid,id},data:{before:{data:()=>before},after:{data:()=>after,ref:f.db.doc(path(id))}}} as any);
+  const inbox=(uid:string)=>[...f.records].filter(([k])=>k.includes(`/users/${uid}/staffAlerts/`)).map(([,x])=>x);
+  return {f,messages,member,path,run,inbox,ready:async()=>{await f.update("khalid",{deviceId:device(1),token:"synthetic-owner-device-1"});await f.update("zagent",{deviceId:device(2),token:"synthetic-agent-device-1"});await f.update("zagent",{deviceId:device(3),token:"synthetic-agent-device-2"});}};
+}
+const riyadhToday=()=>new Date(Date.now()+3*3600000).toISOString().slice(0,10);
+const paid=(extra={})=>({status:"collected",ownerId:"khalid",horseName:"نجمة",amount:1000,paidAt:riyadhToday(),...extra});
+test("3: وكيل تغيّر ارتباطه أو أُوقفت عضويته بعد تحديد المستلمين لا يصله إشعار الدفعة، لا على جهاز بعدها ولا في صندوقه",async()=>{
+  for (const change of [{ownerRecordId:"noura"},{disabled:true},{role:"visitor"}]) {
+    // يتغيّر وقت إرسال جهاز المالك، قبل جهازي الوكيل.
+    const x=paymentFixture((f,token)=>{if(token.startsWith("synthetic-owner"))Object.assign(f.records.get(f.base+"/users/zagent"),change);}); await x.ready();
+    x.f.records.set(x.path("r1"),paid()); await x.run("p1","r1",undefined,paid());
+    assert.deepEqual(x.messages.map(m=>m.token),["synthetic-owner-device-1"],JSON.stringify(change));
+    // وصله وهو وكيل: يبقى في صندوقه.
+    assert.equal(x.inbox("zagent").length,1);
+  }
+  // وبين جهاز وجهاز للوكيل نفسه.
+  const y=paymentFixture((f,token)=>{if(token==="synthetic-agent-device-1")f.records.get(f.base+"/users/zagent").ownerRecordId="noura";}); await y.ready();
+  y.f.records.set(y.path("r1"),paid()); await y.run("p1","r1",undefined,paid());
+  assert.deepEqual(y.messages.map(m=>m.token),["synthetic-owner-device-1","synthetic-agent-device-1"]);
+  // وقبل إنشاء الإشعار نفسه: تغيّر بعد قراءة الأعضاء.
+  const z=paymentFixture(); await z.ready(); z.f.records.set(z.path("r1"),paid());
+  const real=z.f.db.runTransaction; let changed=false;
+  z.f.db.runTransaction=async(fn:any)=>{if(!changed){changed=true;z.f.records.get(z.f.base+"/users/zagent").ownerRecordId="noura";}return real(fn);};
+  await z.run("p1","r1",undefined,paid());
+  assert.deepEqual([z.inbox("khalid").length,z.inbox("zagent").length,z.messages.length],[1,0,1]);
+});
+test("11: تصحيح أو إلغاء أثناء الإرسال: الأقدم لا يصل بعدها جهازًا لم يصله، وآخر مبلغ هو 700",async()=>{
+  let x!:ReturnType<typeof paymentFixture>,once=false; const first=paid(),fixed=paid({amount:700,correctsReceiptId:"r1"});
+  x=paymentFixture(async(f)=>{if(once)return;once=true;f.records.set(x.path("r1"),{...first,status:"replaced"});f.records.set(x.path("r2"),fixed);await x.run("p2","r2",undefined,fixed);}); await x.ready();
+  x.f.records.set(x.path("r1"),first); await x.run("p1","r1",undefined,first);
+  const agent=x.messages.filter(m=>m.token.startsWith("synthetic-agent"));
+  assert.equal(agent.length,2); for(const m of agent) assert.match(m.text,/700\.00/); assert.equal(x.messages.length,4);
+  // والإلغاء بعد التصحيح كذلك.
+  let y!:ReturnType<typeof paymentFixture>,done=false;
+  y=paymentFixture(async(f)=>{if(done)return;done=true;const gone={...fixed,status:"void"};f.records.set(y.path("r2"),gone);await y.run("p3","r2",fixed,gone);}); await y.ready();
+  y.f.records.set(y.path("r2"),fixed); await y.run("p2","r2",undefined,fixed);
+  assert.ok(y.messages.filter(m=>m.token.startsWith("synthetic-agent")).every(m=>/أُلغيت|canceled/.test(m.text)),JSON.stringify(y.messages));
+});
+test("14 و15: 31 يومًا بأيام الرياض ومن وقت الحدث، ودفعة بلا حالة سارية، وتاريخها من وقت التحصيل إن غاب",async t=>{
+  t.mock.timers.enable({apis:["Date"],now:Date.parse("2026-12-24T20:30:00Z")}); // 23:30 بالرياض يوم 24
+  const x=paymentFixture(); await x.ready();
+  const write=async(id:string,before:any,after:any,time?:string)=>{x.f.records.set(x.path(id),after);await x.run("e_"+id+(before?"_b":""),id,before,after,time);return x.inbox("khalid").length;};
+  assert.equal(await write("a",undefined,paid({paidAt:"2026-11-23"})),1,"23 نوفمبر إلى 24 ديسمبر = 31 يومًا، طوال اليوم");
+  assert.equal(await write("b",undefined,paid({paidAt:"2026-11-22"})),1,"32 يومًا");
+  t.mock.timers.setTime(Date.parse("2026-12-25T20:30:00Z"));
+  assert.equal(await write("c",undefined,paid({paidAt:"2026-11-23"}),"2026-12-24T20:30:00Z"),2,"المشغّل أُعيد في اليوم التالي: القرار من وقت الحدث");
+  const {status:_status,...old}=paid({amount:250.01,paidAt:undefined,collectedAt:Timestamp.fromMillis(Date.parse("2026-12-01T21:30:00Z"))});
+  assert.equal(await write("d",old,{...old,status:"void"}),3);
+  assert.match(x.inbox("khalid").at(-1).body ?? JSON.stringify(x.inbox("khalid").at(-1)),/250\.01.*02\/12\/2026/);
+});

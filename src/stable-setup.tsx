@@ -1,7 +1,7 @@
 // إسطبلي (الجولة ٢٧): «جهّز إسطبلك»: موعد استحقاق رسوم الإيواء (ثلاثة خيارات)، وأساس احتسابها، و«متى تبدأ الحسابات؟».
 // النصوص من النموذج الأولي المعتمد (dl/prototype/page.html) ومن القاموس. الخادم يتحقق من كل قيمة (stable.setup).
 import { useState, type ReactNode } from "react";
-import type { Row, State } from "../functions/src/domain";
+import type { State } from "../functions/src/domain";
 import { accountingStart } from "../functions/src/accounting-boundary";
 import { stableSetup, type BoardingDueTiming } from "../functions/src/stable-setup";
 import { businessDay } from "../functions/src/dates";
@@ -23,11 +23,16 @@ const BASES: ["full_month" | "per_day", Parameters<typeof t>[0]][] = [
   ["full_month", "boardingFeeBasisFullMonth"], ["per_day", "boardingFeeBasisByDays"],
 ];
 
-/** ما يُرسل للخادم. شهر البداية يُرسل فقط إن تغيّر، فتبقى البداية المحفوظة بيومها (من التهيئة القديمة) كما هي. */
-export function stableSetupData(values: { dueTiming: string; basis: string; month: string }, savedMonth: string) {
+type SetupValues = { dueTiming: string; basis: string; month: string; price?: string; breeding?: string };
+/** ما يُرسل للخادم: ما غيّره المستخدم عن قيم فتح النموذج (`opened`) وحده، فلا يعيد نموذج مفتوح ما غُيّر من جلسة أخرى (D-148، أحكام المراجعة، 12). شهر البداية بلا محفوظ يُرسل كما
+ *  عُرض. سعر الإيواء الفارغ لا يصفّر المحفوظ، وسعر «إيواء وتشبيه» الفارغ يعني سعر الإيواء نفسه؛ والصفر في الاثنين سعر محدد (D-142). */
+export function stableSetupData(values: SetupValues, opened: SetupValues) {
+  const price = (values.price || "").trim(), breeding = (values.breeding || "").trim(), typed = (now: string, was = "") => now !== was && !(now !== "" && was !== "" && Number(now) === Number(was));
+  const prices = { ...(price && typed(price, opened.price) ? { price: sent(price) } : {}), ...(typed(breeding, opened.breeding) ? { breedingPrice: breeding ? sent(breeding) : null } : {}) };
   return {
-    boardingDueTiming: values.dueTiming, boardingBasis: values.basis,
-    ...(values.month && values.month !== savedMonth ? { accountingStartMonth: values.month } : {}),
+    ...(values.dueTiming !== opened.dueTiming ? { boardingDueTiming: values.dueTiming } : {}), ...(values.basis !== opened.basis ? { boardingBasis: values.basis } : {}),
+    ...(values.month && values.month !== opened.month ? { accountingStartMonth: values.month } : {}),
+    ...(Object.keys(prices).length ? { boardingPrices: prices } : {}),
   };
 }
 
@@ -40,26 +45,14 @@ export function initialAccountingMonth(state: State, today: string) {
   return [first.slice(0, 7), current].sort()[0];
 }
 
-const cents = (value: unknown) => Math.round(Number(value || 0) * 100);
-/** هل كُتب سعر إيواء غير المحفوظ؟ الفارغ لا يُرسل: السعر اختياري، ومسح الحقل لا يصفّر سعرًا محفوظًا. */
-export const setupPriceChanged = (typed: string, saved: unknown) => typed.trim() !== "" && cents(typed) !== cents(saved);
 /** قيمة لا تُقرأ رقمًا تُرسل كما كُتبت، فيرفضها الخادم برسالته ولا تُهمل بصمت. */
 const sent = (typed: string) => (Number.isFinite(Number(typed)) ? Number(typed) : typed);
-/** سعر «إيواء وتشبيه»: الفارغ يعني «سعر الإيواء نفسه»، والصفر سعر محدد (D-142)، فمسحه أو كتابة صفر تغيير. */
-export const setupBreedingChanged = (typed: string, saved: unknown) =>
-  typed.trim() === "" ? saved != null : saved == null || cents(typed) !== cents(saved);
-/** وثيقة خدمة الإيواء كاملة مع السعر الجديد: الخادم يعيد كتابة الوصف من الطلب، فإرسال السعر وحده يمسحه. سعر الإيواء الفارغ يُبقي المحفوظ. */
-export const setupPriceData = (boarding: Row | undefined, typed: string, breeding = ""): Record<string, any> => ({
-  ...(boarding ? structuredClone(boarding) : {}), kind: "horse", billing: "monthly",
-  price: typed.trim() === "" ? Number(boarding?.price || 0) : sent(typed),
-  ...(breeding.trim() !== "" ? { breedingPrice: sent(breeding) } : boarding?.breedingPrice != null ? { breedingPrice: null } : {}),
-});
 
 /** `services`: قسم الخدمات الاختياري، يرسمه App من البيانات الحية. */
 export function StableSetupForm({ state, act, onDone, services }: { state: State; act: Act; onDone: () => void; services?: ReactNode }) {
   // إسطبلي (T-148): سعر الإيواء الافتراضي من وثيقة خدمة الإيواء نفسها؛ لا نسخة ثانية منه في الإعدادات.
   const boarding = (state.services || []).find((x) => x.id === BOARDING_SERVICE_ID);
-  const [price, setPrice] = useState(() => (Number(boarding?.price) > 0 ? String(boarding!.price) : ""));
+  const [price, setPrice] = useState(() => String(boarding?.price ?? ""));
   const [breeding, setBreeding] = useState(() => String(boarding?.breedingPrice ?? ""));
   // سعر «إيواء وتشبيه» وحده لا يُحفظ قبل سعر الإيواء: الخدمة نفسها تُحفظ عندئذ بسعر صفر لم يكتبه أحد.
   const priceFirst = !boarding && !price.trim() && !!breeding.trim();
@@ -67,6 +60,7 @@ export function StableSetupForm({ state, act, onDone, services }: { state: State
   const savedMonth = accountingStart(state).slice(0, 7);
   const current = businessDay(new Date().toISOString()).slice(0, 7);
   const [v, setV] = useState(() => ({ dueTiming: saved.dueTiming as string, basis: saved.basis as string, month: initialAccountingMonth(state, businessDay(new Date().toISOString())) }));
+  const [opened] = useState(() => ({ dueTiming: saved.dueTiming as string, basis: saved.basis as string, month: savedMonth, price, breeding }));
   // إسطبلي (الجولة ٣٠، ق-5): قبل الحفظ: الإرجاع يبيّن كم يصير متأخرًا على كل مالك، والتقديم الممنوع يقول السبب (دوال الخادم نفسها).
   const today = businessDay(new Date().toISOString());
   const moved = !!v.month && v.month !== savedMonth;
@@ -128,10 +122,7 @@ export function StableSetupForm({ state, act, onDone, services }: { state: State
       {(!v.dueTiming || !v.basis) && <p className="notice" role="status">{t("stableSetupChooseAll")}</p>}
       <button type="button" className="button gold" disabled={!ready}
         onClick={async () => {
-          // السعر أولًا: نموذج أول خيل يفتح حين يصل التجهيز، فيجب أن يجد سعره محفوظًا.
-          if ((setupPriceChanged(price, boarding?.price) || setupBreedingChanged(breeding, boarding?.breedingPrice)) &&
-            !(await act("service.save", BOARDING_SERVICE_ID, setupPriceData(boarding, price, breeding)))) return;
-          if (await act("stable.setup", undefined, stableSetupData(v, savedMonth))) onDone();
+          if (await act("stable.setup", undefined, stableSetupData({ ...v, price, breeding }, opened))) onDone();
         }}>{t("saveStableSetup")}</button>
       <p className="muted small">{t("stableSetupLater")}</p>
     </div>

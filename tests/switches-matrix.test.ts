@@ -233,3 +233,13 @@ test("إلغاء دفعة وتصحيحها لمن لا يرى الرواتب: ب
       assert.ok(await server.operate(who, action, { ...extra, reason: "خطأ", expectedRevision: revision(state, true) }, "receipt_9"), `${who} ${action}`);
     }
 });
+test("«جهّز إسطبلك» بأسعار الإيواء: أمر واحد بمفتاح التجهيز، والرفض لا يحفظ السعر", async (t) => {
+  const server = await permissionServer(t as any), setup = (who: string) => server.operate(who, "stable.setup", { boardingDueTiming: "end", boardingBasis: "per_day", boardingPrices: { price: 900 } });
+  load(server, {});
+  await refused(server, () => setup("employee"), /لمالك الإسطبل فقط/, "الافتراضي");
+  load(server, { deputy: { stableSetup: false } });
+  await refused(server, () => setup("deputy"), /متوقف لك الآن/, "النائب");
+  load(server, { employee: { stableSetup: true } });
+  assert.ok(await setup("employee"));
+  assert.ok(server.read().services.some((x) => x.price === 900), "السعر حُفظ مع التجهيز");
+});

@@ -2,12 +2,12 @@
 // والعدد من نص الأحكام (D-142): ما وافق عليه مالك الخيل حد شهري، محفوظ هنا لحاله (`limit`) لا يعرف السعر ولا الإيقاف. لا يزيد إلا بطلبه، ولا يتعداه موعد ولا «تمت» ولا تسجيل يدوي،
 // ومرة تمت ضمنه لا تضيع: موعد تخطاه الحد يعود بانتظار التأكيد لو تحرر مكان. وعدد أقل مما مضى من مواعيد الشهر يسري من الشهر التالي.
 // وكل أمر له حكم مكتوب قبل نداء التطبيق (يُقبل أو يُرفض، `allowed`) يُقارن بما فعله. ثم: مبلغ كل شهر، وبنود الكشف، وما ينتظر التأكيد، وما يقوله النموذجان قبل الحفظ.
-import { A, F, Mismatch, SD, SV, Sim, addDays, admin, at as instantOf, cents, isRefusal, lastDay, months, nextM, prevM, rng, type Outcome } from "./kit";
+import { A, F, Mismatch, SD, Sim, addDays, admin, at as instantOf, cents, isRefusal, lastDay, months, nextM, prevM, rng, type Outcome } from "./kit";
 const mo = (d: string) => d.slice(0, 7), weekday = (d: string) => new Date(d + "T12:00:00Z").getUTCDay();
 type Manual = { id: string; day: string; month: string; q: number; c: number; live: boolean };
 /** due: احتُسب بمرور موعده. wait: ينتظر التأكيد. done/skip: قرار الفريق. left: ألغاه الخروج (`was` حالته قبله، و`back`: رجع الخيل ولم يتسع له العدد). */
 type Session = { day: string; month: string; c: number; q: number; state: "due" | "wait" | "done" | "skip" | "left"; was: "due" | "wait"; cover?: Manual; back: boolean };
-type Horse = { id: string; stays: { from: string; to: string }[]; price: number; days: number[]; next: string; sessions: Session[]; manual: Manual[]; held: { day: string; c: number }[]; limit: { month: string; times: number }[] };
+type Horse = { id: string; stays: { from: string; to: string }[]; price: number; days: number[]; next: string; sessions: Session[]; manual: Manual[]; held: { day: string; c: number }[]; limit: { month: string; times: number }[]; /** سعر هذا الخيل من كل شهر، كما كُتب في أوامره. null: أُوقفت الخدمة. */ prices: { m: string; c: number | null }[] };
 export function playSessions(seed: number, { days = 110, tail = 14 } = {}): Outcome & { reached: Record<string, number> } {
   let steps = 0, compared = 0;
   const reached: Record<string, number> = { refused: 0, requeued: 0, covered: 0, manual: 0, deferred: 0, again: 0, confirmed: 0, forgotten: 0 };
@@ -69,8 +69,10 @@ export function playSessions(seed: number, { days = 110, tail = 14 } = {}): Outc
   };
   run("service.save", { kind: "horse", name: "سباحة", billing: "per_use", unit: "session", price: 50, schedule: { mode, days: on, time: `${String(hour).padStart(2, "0")}:00` } }, undefined, () => {});
   const service = k.s.services[0].id, owner = { uid: "fahd", role: "owner", displayName: "فهد", ownerRecordId: "fahd" }, staff = { uid: "st", role: "employee", displayName: "سالم" };
-  const horse = (name: string) => run("horse.save", { name, ownerId: "fahd", status: "boarding", entryDate: day, dueDate: day, boardingFee: 3100, billingPolicy: "per_day", paymentTiming: "end", feeding: [] }, undefined, (id) => { horses.push({ id, stays: [{ from: day, to: "" }], price: 0, days: on, next: day, sessions: [], manual: [], held: [], limit: [] }); });
+  const horse = (name: string) => run("horse.save", { name, ownerId: "fahd", status: "boarding", entryDate: day, dueDate: day, boardingFee: 3100, billingPolicy: "per_day", paymentTiming: "end", feeding: [] }, undefined, (id) => { horses.push({ id, stays: [{ from: day, to: "" }], price: 0, days: on, next: day, sessions: [], manual: [], held: [], limit: [], prices: [] }); });
   horse("برق"); horse("ريح");
+  /** سعر المرة لتسجيل بيد يوم `d`: سعر الخيل في شهره، وإلا سعر الدليل (50.00 من أول أمر، لا يتغيّر هنا). */
+  const setPrice = (h: Horse, c: number | null) => { h.prices = [...h.prices.filter((x) => x.m < mo(day)), { m: mo(day), c }]; }, priceOn = (h: Horse, d: string) => h.prices.filter((x) => x.m <= mo(d)).at(-1)?.c ?? 5000;
   const past = (from: string) => { const p = addDays(day, -r.pick([0, 0, 1, 2, 5, 9, 20])); return p < from ? from : p; };
   const someDays = () => on.length > 1 && r.chance(0.4) ? on.slice(0, r.pick([1, on.length - 1])) : on, begin = (h: Horse, price: number, list: number[]) => { h.next = passed(day) ? addDays(day, 1) : day; h.price = price; h.days = list; };
   /** من بطاقة الخيل: السعر والأيام، والعدد هو أو أقل. ومعهما زيادة و«كل المواعيد» وأيام لا تكفي: تُرفض. خدمة أُوقفت تعود بحدها. */
@@ -78,13 +80,13 @@ export function playSessions(seed: number, { days = 110, tail = 14 } = {}): Outc
     const allowed = !(was && (!next || next > was)) && (!next || list.length * 4 >= next);
     run("horse.services.save", { services: [{ serviceId: service, price, days: list, ...(times === undefined ? {} : { times }) }] }, h.id, () => {
       if (next !== was) { const late = next < used(h, mo(day)); if (late) reached.deferred++; setLimit(h, late ? nextM(mo(day)) : mo(day), next); }
-      if (h.price) { h.price = cents(price); h.days = list; } else { if (was) reached.again++; begin(h, cents(price), list); } }, () => allowed); };
+      setPrice(h, cents(price)); if (h.price) { h.price = cents(price); h.days = list; } else { if (was) reached.again++; begin(h, cents(price), list); } }, () => allowed); };
   /** طلب مالك الخيل لخدمة ليست على خيله: عدده هو الحد من هذا الشهر، زاد أو نقص، وما مضى فوقه لا يُلغى ولا يُزاد عليه. */
   const request = (h: Horse) => { const times = r.pick([0, 1, 2, 3, 4]), list = times > 4 ? on : someDays(); 
     // الطلب نفسه لا يمس الحسابات، فلا يُقارن بعده؛ والموافقة عليه تُقارن.
     const id = k.do(day, "service.add.request", { serviceId: service, expectedPrice: 50, expectedSchedule: k.s.services[0].schedule, ...(times ? { times } : {}) }, h.id, stamp(), owner); clock++;
     run("service.add.review", { decision: "approve", price: 50, days: list }, id, () => { const m = mo(day), gone = used(h, m); setLimit(h, m, times && Math.max(times, gone)); if (times && gone > times) setLimit(h, nextM(m), times);
-      h.held = h.held.filter((x) => mo(x.day) < m); begin(h, 5000, list); }, () => true); };
+      h.held = h.held.filter((x) => mo(x.day) < m); begin(h, 5000, list); setPrice(h, 5000); }, () => true); };
   const openFrom = (m: string, books: Set<string>) => ![...books].some((x) => x >= m);
   const scheduled = (h: Horse) => (k.h(h.id).serviceCharges || []).filter((x: any) => x.source === "scheduled") as any[];
   /** قرار الفريق: «لم تتم» ولو متأخرًا، و«تمت» بكمية. مالك الإسطبل، والموظف في تسجيل أول قرار وفي تصحيح لا يغيّر مبلغًا. */
@@ -98,9 +100,9 @@ export function playSessions(seed: number, { days = 110, tail = 14 } = {}): Outc
   const ops: [number, () => void][] = [
     [5, () => { const h = r.pick(horses.filter((x) => !gone(x))); if (h) save(h); }],
     [2, () => { const h = r.pick(horses.filter((x) => !gone(x) && !x.price)); if (h) request(h); }],
-    [2, () => { const h = r.pick(horses.filter((x) => x.price && !gone(x))); if (h) run("horse.services.save", { services: [] }, h.id, () => { h.price = 0; }, () => true); }],
+    [2, () => { const h = r.pick(horses.filter((x) => x.price && !gone(x))); if (h) run("horse.services.save", { services: [] }, h.id, () => { h.price = 0; setPrice(h, null); }, () => true); }],
     // تسجيل يدوي لخيل لا جدول عليه: بحده، ولو أُوقفت الخدمة. ويغطي موعد يومه إن رُبط الجدول بعده.
-    [5, () => { const h = r.pick(horses.filter((x) => !x.price && !gone(x))); if (!h) return; const free = room(h, mo(day)), d = r.pick([day, day, day, past(h.stays.at(-1)!.from)]), q = free > 0 && free < 4 && r.chance(0.5) ? free : r.pick([1, 1, 2]), price = SV.perUsePrice(k.h(h.id), k.s.services[0], mo(d));
+    [5, () => { const h = r.pick(horses.filter((x) => !x.price && !gone(x))); if (!h) return; const free = room(h, mo(day)), d = r.pick([day, day, day, past(h.stays.at(-1)!.from)]), q = free > 0 && free < 4 && r.chance(0.5) ? free : r.pick([1, 1, 2]), price = priceOn(h, d) / 100;
       // D-112: شهره مقفل، أو بعده شهر مقفل: مبلغه في شهر تسجيله، وعدده في شهر الموعد. ويُقبل لمن عُرض عليه شهر الاحتساب. البذرة 2 كما كانت.
       const told = seed !== 2 && r2.chance(0.7), late = () => !openFrom(mo(d), closed);
       run("service.record", { horseId: h.id, serviceId: service, quantity: q, date: d, expectedUnitPrice: price, ...(told ? { countedMonth: mo(day) } : {}) }, undefined, (id) => { reached.manual++; if (late()) reached.forgotten++; h.manual.push({ id, day: d, month: late() ? mo(day) : mo(d), q, c: cents(price), live: true }); }, () => (told || !late()) && q <= room(h, mo(d)));

@@ -3225,6 +3225,8 @@ export const ar = {
   "horseServiceDays": "أيام الخدمة لهذا الخيل",
   "horseServiceDaysHint": "يحددها الإسطبل، وتتوقف المواعيد كل شهر بعد اكتمال عدد المرات.",
   "horseServiceDaysShort": "الأيام المختارة لا تكفي {count} في الشهر. اختر أيامًا أكثر.",
+  "horseOldDay": "على هذا الخيل موعد يوم {day} من جدول سابق، ولم يعد من أيام هذه الخدمة.",
+  "horseOldDayRemove": "حذف يوم {day}",
   "chooseServiceDays": "اختر يومًا واحدًا على الأقل.",
   "timesOfService": "عدد مرات «{name}»",
   "breedingMonthlyPrice": "سعر «إيواء وتشبيه» بالشهر",

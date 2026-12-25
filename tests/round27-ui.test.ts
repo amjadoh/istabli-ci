@@ -41,11 +41,11 @@ test("النصوص المعتمدة حرفيًا: الخيار الثالث وت
 });
 
 test("جهّز إسطبلك يرسل شهر البداية فقط إذا تغيّر (فتبقى البداية المحفوظة بيومها)", () => {
-  assert.deepEqual(stableSetupData({ dueTiming: "owner_choice", basis: "per_day", month: "2026-09" }, "2026-09"),
+  assert.deepEqual(stableSetupData({ dueTiming: "owner_choice", basis: "per_day", month: "2026-09" }, { dueTiming: "", basis: "", month: "2026-09" }),
     { boardingDueTiming: "owner_choice", boardingBasis: "per_day" });
-  assert.deepEqual(stableSetupData({ dueTiming: "start", basis: "full_month", month: "2026-06" }, "2026-09"),
+  assert.deepEqual(stableSetupData({ dueTiming: "start", basis: "full_month", month: "2026-06" }, { dueTiming: "", basis: "", month: "2026-09" }),
     { boardingDueTiming: "start", boardingBasis: "full_month", accountingStartMonth: "2026-06" });
-  assert.deepEqual(stableSetupData({ dueTiming: "end", basis: "full_month", month: "" }, ""),
+  assert.deepEqual(stableSetupData({ dueTiming: "end", basis: "full_month", month: "" }, { dueTiming: "", basis: "", month: "" }),
     { boardingDueTiming: "end", boardingBasis: "full_month" });
 });
 

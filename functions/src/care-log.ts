@@ -1,10 +1,9 @@
 // إسطبلي (T-148، P-090): «سجل العلاج والزيارات» في بطاقة الخيل: مصروفاته لمرة واحدة بالتاريخ والوصف، بلا أي مبلغ ولا راتب.
 import type { Row, State } from "./domain";
-import { ownerPeriodsOf } from "./accounts";
 import { happenedOn } from "./dates";
 import { ownerExpense } from "./estimates";
 import { cashCategory } from "./finance";
-import { ownerOnDate } from "./owner-transfer";
+import { ownershipOn } from "./owner-transfer";
 
 export type CareEntry = { id: string; date: string; name: string; by: "owner" | "direct" | "stable" };
 /** وثيقة الخيل يقرؤها مالكه كاملة وحجمها محدود، فيُحفظ عليها آخر السجل فقط. */
@@ -16,19 +15,18 @@ const onHorse = (e: Row, id: string) =>
   e.allocationScope !== "all_active" && ((e.horseIds || []).includes(id) || Number(e.allocations?.[id] || 0) > 0);
 /** ليس مصروف خيل: شراء مخزون، وراتب محمّل على الخيل (P-047) باسمه أو كما يصل الموظف (accountChargeOnly). */
 const visit = (e: Row) => e.frequency === "once" && !e.accountChargeOnly && (e.expenseKind || "operating") === "operating" && !e.mealTypeId && cashCategory(e) !== "salary";
-/** قبل أن يصير الخيل لمالكه الحالي: من فترات ملاكه، وإلا من يوم نقله (نقل بلا مبلغ لا يحفظ فترة). */
-const beforeOwner = (s: Source, h: Row, day: string) => !!ownerOnDate(s, h, day) ||
-  (!!h.ownerSince && day < String(h.ownerSince) && !ownerPeriodsOf(s, h).some((p) => day < String(p.from || "")));
+/** كان الخيل يومها لغير مالكه الحالي (أو ملك الإسطبل). */
+const beforeOwner = (s: Source, h: Row, day: string) => { const p = ownershipOn(s, h, day); return !!p && String(p.ownerId ?? "") !== String(h.ownerId ?? ""); };
 
 /** `forOwner`: ما يراه مالك الخيل ووكيله: ما سُجّل عليه أو دفعه مباشرة، من يوم صار الخيل له. لا يُضاف هنا أي حقل مبلغ. */
 export function careEntries(s: Source, horse: Row, forOwner: boolean): CareEntry[] {
   return ((s.expenses || []) as Row[])
     .filter((e) => onHorse(e, horse.id) && visit(e))
-    .map((e): CareEntry => ({ id: String(e.id), date: happenedOn(e), name: String(e.name || ""),
-      by: e.paidBy === "owner_direct" ? "direct" : ownerExpense(e) ? "owner" : "stable" }))
+    .map((e): CareEntry & { at: string } => ({ id: String(e.id), date: happenedOn(e), name: String(e.name || ""),
+      by: e.paidBy === "owner_direct" ? "direct" : ownerExpense(e) ? "owner" : "stable", at: String(e.createdAt || "") }))
     .filter((x) => !forOwner || (x.by !== "stable" && !beforeOwner(s, horse, x.date)))
-    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
-    .slice(0, CARE_LOG_LIMIT);
+    .sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
+    .slice(0, CARE_LOG_LIMIT).map(({ at: _at, ...x }) => x);
 }
 /** يحدّث `careLog` على الخيول الممررة. يعيد true إن تغيّر شيء. القائمة الفارغة تُكتب [] فلا تُعاد قراءة المصروفات للخيل نفسه كل ساعة. */
 export function refreshCareLogs(s: Source, horses: Row[], limit = Infinity) {

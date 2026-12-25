@@ -3226,6 +3226,8 @@ export const en = {
   "horseServiceDays": "Service days for this horse",
   "horseServiceDaysHint": "Set by the stable. Appointments stop each month once the number of times is reached.",
   "horseServiceDaysShort": "The chosen days aren't enough for {count} per month. Choose more days.",
+  "horseOldDay": "This horse still has {day} from an earlier schedule. It is no longer one of this service's days.",
+  "horseOldDayRemove": "Remove {day}",
   "chooseServiceDays": "Choose at least one day.",
   "timesOfService": "number of times for “{name}”",
   "breedingMonthlyPrice": "Boarding and breeding price per month",

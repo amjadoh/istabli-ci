@@ -78,7 +78,8 @@ export function expensePreviousOwners(s: Pick<State, "horses" | "ownerPeriods">,
     return h && previous ? [{ previous: previous.name, current: String(h.ownerName || "") }] : [];
   });
 }
-export function horseExpenseFields(horse: Row, previousOwner: (day: string) => string = () => ""): RuleField[] {
+/** `previousOwner` و`currentOwner` من الحالة الحية: قد يُنقل الخيل والنموذج مفتوح. */
+export function horseExpenseFields(horse: Row, previousOwner: (day: string) => string = () => "", currentOwner = () => String(horse.ownerName || "")): RuleField[] {
   const stableOwned = isPrivateHorse(horse);
   const previous = (v: Record<string, any>) => v.chargedTo === "owner" && v.paidBy !== "owner_direct" ? previousOwner(String(v.incurredAt || "")) : "";
   return [
@@ -98,7 +99,7 @@ export function horseExpenseFields(horse: Row, previousOwner: (day: string) => s
       options: [["stable", t("stablePaidIt")], ["unpaid", t("notPaidYet")], ...(stableOwned ? [] : [["owner_direct", t("ownerPaidDirectly")] as [string, string]])],
       hintFor: (v) => v.paidBy === "owner_direct" ? t("infoOnlyNoCharge") : "",
     },
-    expenseOwnerField(previous, () => String(horse.ownerName || "")),
+    expenseOwnerField(previous, currentOwner),
     { name: "cost", label: t("costSar"), type: "number", min: 0.01, required: true, hidden: (v) => v.paidBy === "owner_direct" },
   ];
 }

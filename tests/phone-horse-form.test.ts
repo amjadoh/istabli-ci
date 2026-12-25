@@ -44,7 +44,7 @@ test("العطل 1: التحويل بين «ملك الإسطبل» و«إيوا
 test("العطل 2: شهر بداية الحسابات المعروض هو المرسل، فخيل دخل قبله يبدأ حسابه منه (0 متأخر بدل 9,000)", () => {
   const month = setup.initialAccountingMonth(stable(), TODAY);
   assert.equal(month, "2026-12");
-  const data = setup.stableSetupData({ dueTiming: "start", basis: "per_day", month }, "");
+  const data = setup.stableSetupData({ dueTiming: "start", basis: "per_day", month }, { dueTiming: "", basis: "", month: "" });
   assert.deepEqual(data, { boardingDueTiming: "start", boardingBasis: "per_day", accountingStartMonth: "2026-12" });
   const s = run(stable(), "stable.setup", data);
   const start = defaultBillingMonth(s, "2026-10-01", TODAY);
@@ -56,7 +56,7 @@ test("العطل 2: إسطبل عليه حسابات سابقة بلا بداي�
   const s = run(stable(), "horse.save", form({ status: "boarding", ownerId: "saad", entryDate: "2026-10-05", dueDate: "2026-10-05" }));
   assert.equal(setup.initialAccountingMonth(s, TODAY), "2026-10");
   const before = horseAccount(s, s.horses[0], TODAY).outstanding;
-  const after = run(s, "stable.setup", setup.stableSetupData({ dueTiming: "start", basis: "per_day", month: "2026-10" }, ""));
+  const after = run(s, "stable.setup", setup.stableSetupData({ dueTiming: "start", basis: "per_day", month: "2026-10" }, { dueTiming: "", basis: "", month: "" }));
   assert.equal(horseAccount(after, after.horses[0], TODAY).outstanding, before);
   assert.equal(setup.initialAccountingMonth({ ...s, settings: [{ id: "main", accountingStartDate: "2026-09-10" }] } as State, TODAY), "2026-09");
 });

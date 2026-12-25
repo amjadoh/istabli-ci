@@ -482,7 +482,7 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       // إسطبلي (D-128، P-031): موظف ألغى رسوم عدم الحضور: إشعار لمالك الإسطبل ونائبه يُكتب مع الإلغاء نفسه. إلغاء مالك الإسطبل أو نائبه بلا إشعار.
       const waiverManagers = c.action === "booking.fee.waive" && actor.role === "employee"
         ? (await tx.get(db.collection(`${base}/users`).where("role", "==", "admin"))).docs.filter((doc) => activeMember(doc.data())) : [];
-      const visitorCopies = c.action === "service.save" ? await tx.get(db.collection(`${base}/${VISITOR_SERVICES}`).limit(400)) : undefined;
+      const visitorCopies = c.action === "service.save" || (c.action === "stable.setup" && c.data?.boardingPrices) ? await tx.get(db.collection(`${base}/${VISITOR_SERVICES}`).limit(400)) : undefined;
       // إسطبلي: سجلات «البيانات التجريبية» التي يغيّرها هذا الأمر تُعلَّم فلا يمسحها «مسح البيانات التجريبية».
       const sample = await tx.get(db.doc(samplePath(stableId)));
       const changedKeys: string[] = [];
