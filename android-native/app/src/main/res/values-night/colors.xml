@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- إسطبلي (الجولة ٢٨): هوية Stably، المظهر الداكن «قهوة» حين يكون الجوال على الوضع الليلي. -->
+    <color name="app_background">#1E140D</color>
+    <color name="colorPrimary">#1E140D</color>
+    <color name="colorPrimaryDark">#1E140D</color>
+    <color name="colorAccent">#F4ECE3</color>
+    <color name="splash_background">#1E140C</color>
+</resources>
