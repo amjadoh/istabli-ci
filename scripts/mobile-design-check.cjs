@@ -313,7 +313,7 @@ module.exports = async function checkMobileDesign(browser, base) {
       assert.ok(amounts.every((row,i) => row.right && row.left === amounts[0].left && (!i || row.top > amounts[i-1].top)));
       assert.match(await due.locator("summary").innerText(), /أقربه في/);
       await due.locator(".owner-breakdown").filter({hasText:"نجمة"}).waitFor();
-      assert.equal(await due.locator("summary .owner-dates .value-negative").evaluate(el => getComputedStyle(el).color), rgbOf(colors[theme].danger));
+      assert.equal(await due.locator("summary .owner-dates .value-negative").evaluate(el => getComputedStyle(el).color), rgbOf("#F6A98F"));
       await page.setViewportSize({width:320,height:700});
       assert.ok(await due.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await due.getByText("تفصيل المبلغ").click();
@@ -378,7 +378,7 @@ module.exports = async function checkMobileDesign(browser, base) {
       assert.doesNotMatch(await notes.innerText(), /ذهبي/);
       assert.deepEqual(await notes.getByLabel(/^(إغلاق|رجوع)$/).evaluate(el => {
         const style = getComputedStyle(el); return [style.borderTopColor, style.outlineColor];
-      }), [rgbOf(edge), rgbOf(edge)]);
+      }), [rgbOf(edge), rgbOf(theme === "dark" ? "#D2A55A" : "#8A5A1E")] /* حلقة التركيز نحاسية (T-141) */);
       await notes.getByLabel(/^(إغلاق|رجوع)$/).click();
       const nav = page.getByRole("navigation",{name:"التنقل الرئيسي"});
       await page.getByRole("region",{name:"يحتاج إجراء اليوم"}).getByRole("button",{name:/مستحقات الملاك المتأخرة/}).click();
@@ -498,7 +498,7 @@ module.exports = async function checkMobileDesign(browser, base) {
           rows: [...el.querySelectorAll(".hf-late li")].map(li => {
             const ys = [...li.children].map(c => { const r = c.getBoundingClientRect(); return [r.top, r.height]; });
             const lh = parseFloat(getComputedStyle(li).lineHeight) || parseFloat(getComputedStyle(li).fontSize) * 1.6;
-            return { small: parseFloat(getComputedStyle(li).fontSize) <= 12, oneLine: ys.length === 2 && ys.every(([, h]) => h < lh * 1.5) && Math.abs(ys[0][0] - ys[1][0]) < 4 };
+            return { small: parseFloat(getComputedStyle(li).fontSize) <= 15, /* T-141: 15 كالنموذج المعتمد، وتبقى سطرًا واحدًا */ oneLine: ys.length === 2 && ys.every(([, h]) => h < lh * 1.5) && Math.abs(ys[0][0] - ys[1][0]) < 4 };
           }),
         }));
         assert.ok(late.rows.length > 0, `${theme} ${language} لا ملاك متأخرين في البيانات المصطنعة`);
@@ -552,13 +552,14 @@ module.exports = async function checkMobileDesign(browser, base) {
       await page.locator(".owner-due").waitFor();
       for (const width of [320,340,360,375,390,430]) {
         await page.setViewportSize({width,height:844});
-        const due = await page.locator(".owner-due summary .spread").evaluate((el, oneLineSource) => {
-          const oneLine = new Function("return " + oneLineSource)();
+        const due = await page.locator(".owner-due summary .spread").evaluate((el) => {
+          // إسطبلي (T-141): العملة أصغر من المبلغ في السطر نفسه، فأعلاهما مختلف: السطر الواحد يُعرف بارتفاعه.
+          const oneLine = p => p.getBoundingClientRect().height < parseFloat(getComputedStyle(p).fontSize) * 1.9;
           const card = el.closest(".owner-due").getBoundingClientRect();
           const parts = [el.querySelector("b"), el.querySelector("strong")];
           return { text: parts.map(p => p.textContent.replace(/[\u2066-\u2069]/g, "")), broken: parts.filter(p => !oneLine(p)).map(p => p.textContent),
             outside: parts.filter(p => { const r = p.getBoundingClientRect(); return r.left < card.left - 1 || r.right > card.right + 1; }).map(p => p.textContent) };
-        }, oneLine.toString());
+        });
         assert.equal(due.text[0], language === "ar" ? "المتبقي حتى نهاية الشهر" : "Outstanding through month-end");
         // إسطبلي (الجولة ٣٢، V-05): المبلغ وعملته بمسافة غير منكسرة (sar2) فلا ينفصلان؛ كانت مسافة عادية.
         assert.match(due.text[1], language === "ar" ? /^[\d,]+\.\d\d\xa0ر\.س$/ : /^[\d,]+\.\d\d\xa0SAR$/);

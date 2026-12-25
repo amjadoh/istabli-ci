@@ -8,8 +8,8 @@ const base=process.env.QA_BASE_URL||"http://127.0.0.1:24497";
 // إسطبلي (الجولة ٣٣، D-11): زر الضيف الأول في الشريط «الرئيسية» (كان «الترحيب»).
 const roles={admin:["الرئيسية","الخيل","المخزون","الخدمات والحجوزات","المالية"],employee:["الرئيسية","الخيل","المخزون","الخدمات والحجوزات","المالية"],owner:["الرئيسية","خيلي","دليل الإسطبلات","الخدمات والحجوزات","حسابي"],visitor:["الخدمات والحجوزات","حجوزاتي","دليل الإسطبلات","حسابي"],guest:["الرئيسية","دليل الإسطبلات","تسجيل الدخول"]};
 // إسطبلي (الجولة ٢٥): زر الضيف في شريط التنقل «تسجيل الدخول» (كان «الدخول»)، بالاسم نفسه في الرأس (dl/glossary.md).
-const STATUS_BAR=27, WIDTHS=[320,360,390], ZOOMS=[1,1.3], AMOUNTS=["1,234,567.89","-1,234,567.89"];
-/** إسطبلي (الجولة السابعة): أعطال الشكل بعرض 320 و360 و390 وخط 1.0 و1.3، ومعها شريط حالة الجوال. تُجمع كلها ثم تُعرض. */
+const STATUS_BAR=27, WIDTHS=[320,360,412], ZOOMS=[1,1.3,2], AMOUNTS=["1,234,567.89","-1,234,567.89"];
+/** إسطبلي (الجولة السابعة): أعطال الشكل بعرض 320 و360 و412 وخط 1.0 و1.3 و2.0، ومعها شريط حالة الجوال. تُجمع كلها ثم تُعرض. */
 async function phoneLayout(browser){
   const faults=[], expect=(ok,text)=>{if(!ok)faults.push(text);};
   for(const width of WIDTHS){
@@ -29,7 +29,7 @@ async function phoneLayout(browser){
         expect(seen>0,`${name}: لا مبلغ`);
         for(const x of new Set(found))faults.push(`80 · ${name} · عرض ${width} · خط ${zoom} · ${amount} · ${x}`);
         await page.evaluate(()=>{const top=[...document.querySelectorAll("dialog[open]")].at(-1)||document;top.querySelector(".hf-tiles,.hc-tiles,.finance-mini-grid,.account-balance,.chart")?.scrollIntoView({block:"center"});});
-        if(zoom===1.3 || width===390)await shot(`amounts-${name}-${zoom}${amount[0]==="-"?"-negative":""}`);
+        if(zoom===1.3 || width===412)await shot(`amounts-${name}-${zoom}${amount[0]==="-"?"-negative":""}`);
         await restoreAmounts(page);
       }
       await textZoom(page,1);

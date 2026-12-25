@@ -581,13 +581,13 @@ async function constructionStrip(page, label, width) {
       const expenses = await page.locator('[data-page="expenses"] [role="tabpanel"]:not([hidden]) > section.card').evaluateAll((list) => list.map((el) => Math.round(el.getBoundingClientRect().top)));
       assert.ok(expenses.length >= 2 && expenses[0] === expenses[1], `${label}: بطاقات المصروفات في عمودين`);
       // التقارير والدفعات المستلمة من تبويبات المالية.
-      await page.locator('.content[data-page="expenses"] > .tabs button').nth(2).click();
+      await page.locator('.content[data-page="expenses"] .sj-flaps button').nth(2).click();
       await page.locator('.content[data-page="reports"]').waitFor();
       const reports = await page.locator('.content[data-page="reports"] > :is(section.card, section.hf-card)').evaluateAll((list) => list.map((el) => Math.round(el.getBoundingClientRect().top)));
       assert.ok(reports.length >= 2 && reports[0] === reports[1], `${label}: بطاقات التقارير في عمودين`);
       await fits("reports"); await readable("reports");
       await shot("reports");
-      await page.locator('.content[data-page="reports"] > .tabs button').nth(1).click();
+      await page.locator('.content[data-page="reports"] .sj-flaps button').nth(1).click();
       await page.locator('.content[data-page="income"]').waitFor();
       await fits("income"); await readable("income");
       // حسابي: عمودان، وبطاقة الحساب بعرض الصفحة.
@@ -607,7 +607,7 @@ async function constructionStrip(page, label, width) {
       await open("services&role=visitor");
       await page.locator(".svc-full").first().click();
       await page.locator(".svc-days").waitFor();
-      assert.ok((await box(page, '.content[data-page="services"] > div')).width <= 760, `${label}: حجز الزائر بعرض مقروء`);
+      assert.ok((await box(page, '.content[data-page="services"] > :not(.section-heading)')).width <= 760, `${label}: حجز الزائر بعرض مقروء`);
       await fits("visitor booking"); await readable("visitor booking");
       await shot("visitor-booking");
 

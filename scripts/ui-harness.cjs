@@ -96,7 +96,7 @@ async function textZoom(page, factor) {
     for (const el of all) if (el.dataset.qaZoom) { el.style.removeProperty("font-size"); delete el.dataset.qaZoom; }
     // إسطبلي (T-141): الجوال يكبّر عينة القياس مع كل النص، فيُحسب ‎--text-zoom‎ قبل أن تُقرأ الأحجام (src/text-zoom.ts).
     const probe = document.querySelector("[data-text-probe]");
-    if (probe) { if (factor !== 1) { probe.style.setProperty("font-size", 20 * factor + "px"); } else probe.style.setProperty("font-size", "20px"); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30)))); }
+    if (probe) { if (factor !== 1) { probe.style.setProperty("font-size", 20 * factor + "px"); } else probe.style.setProperty("font-size", "20px"); for (let i = 0; i < 60 && Math.abs(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--text-zoom") || "1") - factor) > 0.02; i++) await new Promise((done) => setTimeout(done, 25)); }
     if (factor === 1) return;
     const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
     all.forEach((el, i) => { el.style.setProperty("font-size", sizes[i] * factor + "px", "important"); el.dataset.qaZoom = "1"; });
@@ -111,6 +111,16 @@ async function amountFaults(page, amount) {
     while (walker.nextNode()) if (/\d\.\d{2}(?!\d)/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
     window.__qaAmounts = nodes.map((node) => [node, node.nodeValue]);
     for (const node of nodes) node.nodeValue = node.nodeValue.replace(/[-−]?\d[\d,]*\.\d{2}(?!\d)/g, amount);
+    // إسطبلي (T-141): درجة الرقم الكبير بعدد خاناته كما يحسبها المكوّن (bigSize في src/look-sarj.tsx)، لأن النص هنا يتبدل بلا إعادة رسم.
+    const size = (text) => { const n = text.replace(/[^\d.,−-]/g, "").length; return n <= 8 ? "sj-l" : n <= 10 ? "sj-m" : "sj-s"; };
+    window.__qaSizes = [...root.querySelectorAll(".sj-l,.sj-m,.sj-s")].map((el) => [el, el.className]);
+    window.__qaResize = (el, name) => { // الدرجة أول، ثم خط الجوال عليها: الحجم المكبّر مكتوب على العنصر من درجته السابقة.
+      const zoom = parseFloat(document.querySelector("[data-text-probe]")?.style.fontSize || "20") / 20, parts = [el, ...el.querySelectorAll("*")];
+      for (const part of parts) part.style.removeProperty("font-size");
+      el.className = name;
+      if (zoom !== 1) { const now = parts.map((part) => parseFloat(getComputedStyle(part).fontSize)); parts.forEach((part, i) => { part.style.setProperty("font-size", now[i] * zoom + "px", "important"); part.dataset.qaZoom = "1"; }); }
+    };
+    for (const [el, name] of window.__qaSizes) window.__qaResize(el, name.replace(/\bsj-[lms]\b/, size(el.textContent)));
     const faults = [];
     let seen = 0;
     for (const node of nodes) for (let at = node.nodeValue.indexOf(amount); at >= 0; at = node.nodeValue.indexOf(amount, at + 1)) {
@@ -131,6 +141,6 @@ async function amountFaults(page, amount) {
     return { seen, faults };
   }, amount);
 }
-const restoreAmounts = (page) => page.evaluate(() => { for (const [node, text] of window.__qaAmounts || []) node.nodeValue = text; });
+const restoreAmounts = (page) => page.evaluate(() => { for (const [node, text] of window.__qaAmounts || []) node.nodeValue = text; for (const [el, name] of window.__qaSizes || []) window.__qaResize(el, name); });
 
 module.exports = { chromium, launchBrowser, startVite, textZoom, amountFaults, restoreAmounts };
