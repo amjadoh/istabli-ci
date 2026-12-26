@@ -16,10 +16,10 @@ async function checkContrast(locator, accent, accentProperty = "color") {
   const sample = await locator.evaluate(el => {
     const style = getComputedStyle(el);
     let parent = el;
-    // إسطبلي (T-155): رأس الصفحة قهوة مرسومة بتدرّج (‎--sj-top-a‎)، فلا لون خلفية له يُقرأ.
-    const head = (e) => e.matches(".section-heading,.gate-top") && getComputedStyle(e).backgroundImage !== "none";
-    while (parent && !head(parent) && getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") parent = parent.parentElement;
-    if (head(parent)) { const c = document.createElement("i"); c.style.backgroundColor = "var(--sj-top-a)"; parent.append(c); const backgroundColor = getComputedStyle(c).backgroundColor; c.remove(); return { color: style.color, backgroundColor }; }
+    // إسطبلي (T-155): رأس الصفحة والنافذة قهوة مرسومة بتدرّج، فيُقرأ لونه المصمت من التدرّج نفسه.
+    const solid = (e) => (getComputedStyle(e).backgroundImage.match(/rgb\([^)]*\)/g) || []).pop();
+    while (parent && !solid(parent) && getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") parent = parent.parentElement;
+    if (getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") return { color: style.color, backgroundColor: solid(parent) };
     return { color: style.color, backgroundColor: getComputedStyle(parent).backgroundColor };
   });
   const rgb = css => css.match(/\d+/g).map(Number);

@@ -217,7 +217,7 @@ const heading = (page, text) => page.locator("main h1", { hasText: exact(text) }
 async function assertReadable(page, where) {
   const bad = await page.evaluate(() => {
     const rgb = (s) => (s.match(/[0-9.]+/g) || []).map(Number);
-    const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c[3] === undefined || c[3] > 0.5)) return c; } return [0, 0, 0]; };
+    const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c[3] === undefined || c[3] > 0.5)) return c; const g = (getComputedStyle(e).backgroundImage.match(/rgba?\([^)]*\)/g) || []).map(rgb).filter((x) => x[3] === undefined || x[3] === 1).pop(); if (g) return g; } return [0, 0, 0]; }; // إسطبلي (T-155): رأس الصفحة لونه تدرّج مصمت، فيُقرأ منه
     const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
     const out = [];
     for (const el of document.querySelectorAll("body *")) {
@@ -455,6 +455,11 @@ await step("التحقق من حساسية فحص تباين النص",null,asyn
     await page.setContent('<body style="background:white"><span style="color:white">نص الاختبار</span></body>');
     await assert.rejects(assertReadable(page,"اختبار التباين"),/نص لا يُقرأ/);
     await page.locator("span").evaluate(el => { el.style.color = "black"; });
+    await assertReadable(page,"اختبار التباين");
+    // إسطبلي (T-155): على خلفية بتدرّج: يُرفض الداكن على القهوة ويُقبل الفاتح.
+    await page.setContent('<body style="background:white"><div style="background:linear-gradient(to top,transparent 8px,#2b1a10 8px)"><span style="color:#24150c">نص الاختبار</span></div></body>');
+    await assert.rejects(assertReadable(page,"اختبار التباين"),/نص لا يُقرأ/);
+    await page.locator("span").evaluate(el => { el.style.color = "#F4ECE3"; });
     await assertReadable(page,"اختبار التباين");
   } finally { await page.close(); }
 });
