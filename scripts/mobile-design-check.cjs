@@ -448,7 +448,9 @@ module.exports = async function checkMobileDesign(browser, base) {
         const style = getComputedStyle(el), rect = el.getBoundingClientRect();
         return [el.dataset.brand, el.complete && el.naturalWidth > 0, style.borderTopWidth, style.borderTopLeftRadius, style.backgroundColor, Math.round(rect.height), Math.abs(rect.width / rect.height - 568 / 720) <= 0.03];
       });
-      assert.deepEqual(login, ["site-logo", true, "0px", "0px", "rgba(0, 0, 0, 0)", 96, true]);
+      assert.deepEqual(login, ["site-logo", true, "0px", "0px", "rgba(0, 0, 0, 0)", 60, true]);
+      // إسطبلي (T-155): الشعار داخل رأس النافذة الغامق بارتفاع ٦٠ (كان ٩٦ تحت الرأس، فينزل زر الدخول ورابطاه تحت الشاشة).
+      assert.ok(await dialog.evaluate((d) => { const h = d.querySelector(".modal-heading").getBoundingClientRect(), l = d.querySelector(".login-logo").getBoundingClientRect(); return l.top >= h.top && l.bottom <= h.bottom; }), "شعار الدخول خارج الرأس");
       // إسطبلي: كل الصفحات الرئيسية لكل حساب، وكشف حساب الخيل، بلا نص يختفي في خلفيته.
       for (const language of ["ar","en"]) {
       await page.evaluate(lang=>localStorage.setItem("stables.language",lang),language);

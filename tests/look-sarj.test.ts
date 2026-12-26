@@ -34,7 +34,7 @@ test("سرج: الخياطة زخرفة لا تُقرأ، وواحدة في كل
   assert.equal((app.match(/<Stitch \/>/g) || []).length, 2, "المصروفات والدفعات فقط في App.tsx");
 });
 test("سرج: صور الرأس والأرقام موجودة وخفيفة", () => {
-  for (const name of ["home", "horses", "finance", "stock", "owner", "services"]) { const f = `public/look/top-${name}.webp`; assert.ok(existsSync(f), f); assert.ok(statSync(f).size < 130_000, f); assert.ok(css.includes(`/look/top-${name}.webp`)); }
+  for (const name of ["home", "horses", "finance", "stock", "owner", "services", "directory"]) { const f = `public/look/top-${name}.webp`; assert.ok(existsSync(f), f); assert.ok(statSync(f).size < 130_000, f); assert.ok(css.includes(`/look/top-${name}.webp`)); }
   assert.ok(existsSync("public/fonts/readex-digits.woff2"));
 });
 test("سرج: ألسنة المالية بترتيبها، والتقارير للمالك ونائبه وحدهما (P-048)", () => {

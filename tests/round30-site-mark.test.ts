@@ -58,7 +58,9 @@ test("الشعار الكامل في كل موضع بالتطبيق والموق
     // «عن إسطبلي» وصفحة إدارة المنصة للزائر.
     ["src/layers-ui.tsx", /<BrandSiteLogo className="welcome-seal" alt=\{t\("AppText18", \{value1: BRAND\.name\}\)\} width=\{76\} height=\{96\} \/>\r?\n\s*<p className="muted">\{BRAND\.tagline\}/],
     ["src/layers-ui.tsx", /<BrandSiteLogo className="welcome-seal" alt=\{t\("AppText18", \{value1: BRAND\.name\}\)\} width=\{76\} height=\{96\} \/>\r?\n\s*<p className="muted">\{t\("thisPageIsForTheAdministrationOf"\)\}/],
-    ["src/sign-in-ui.tsx", /<BrandSiteLogo className="login-logo" alt=\{t\("AppText18", \{value1: BRAND\.name\}\)\} width=\{76\} height=\{96\} \/>/],
+    // إسطبلي (T-155، ٢٦ ديسمبر): شعار الدخول داخل الرأس الغامق كالبوابة، فالنسخة الداكنة دائمًا. و«أكّد بريدك» لها الشعار نفسه في رأسها، والظرف داخل الصفحة.
+    ["src/sign-in-ui.tsx", /<BrandSiteLogo className="login-logo" alt=\{t\("AppText18", \{value1: BRAND\.name\}\)\} width=\{76\} height=\{96\} theme="dark" \/>/],
+    ["src/sign-in-ui.tsx", /<BrandSiteLogo className="stable-gate-logo" alt=\{t\("AppText18", \{value1: BRAND\.name\}\)\} width=\{76\} height=\{96\} theme="dark" \/>\r?\n\s*<h1>[^\n]*<\/h1>\r?\n\s*<\/div>\r?\n\s*<MailCheck className="verify-email-icon"/],
     // بطاقة الجولة بلون القهوة في المظهرين، فالنسخة الداكنة دائمًا.
     ["src/tour.tsx", /<div className="tour-logo"><BrandSiteLogo theme="dark" width=\{82\} height=\{104\} \/><\/div>/],
     ["src/public-site.tsx", /<BrandSiteLogo alt=\{brandName\(\)\} width=\{70\} height=\{88\} \/>\r?\n\s*<span><small>\{tagline\}<\/small><\/span>/],

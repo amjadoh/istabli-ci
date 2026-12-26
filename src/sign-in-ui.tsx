@@ -91,7 +91,7 @@ export function SignInPanel({ intro, note, registerNote, biometric, disabled = f
   return (
     <div className="sign-in-panel" data-mode={mode}>
       {/* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): الشعار المعتمد الكامل بدل العلامة المقصوصة. */}
-      <BrandSiteLogo className="login-logo" alt={t("AppText18", {value1: BRAND.name})} width={76} height={96} />
+      <BrandSiteLogo className="login-logo" alt={t("AppText18", {value1: BRAND.name})} width={76} height={96} theme="dark" />
       {mode !== "reset" && <LegalLinks />}
       {mode === "signin" && (
         <>
@@ -200,9 +200,10 @@ export function VerifyEmailScreen({ email, theme, issue }: { email: string; them
         <section className="stable-gate-card verify-email">
           <div className="gate-top gate-long">
             <DarkHeader />
-            <MailCheck className="verify-email-icon" size={56} aria-hidden="true" />
+            <BrandSiteLogo className="stable-gate-logo" alt={t("AppText18", {value1: BRAND.name})} width={76} height={96} theme="dark" />
             <h1>{t("verifyYourEmailAddress")}</h1>
           </div>
+          <MailCheck className="verify-email-icon" size={56} aria-hidden="true" />
           <p className="muted">
             {t("weSentTheVerificationLinkTo")} <bdi dir="ltr" className="verify-email-address">{email}</bdi>{t("openTheLinkInYourEmailReturn")}
           </p>
