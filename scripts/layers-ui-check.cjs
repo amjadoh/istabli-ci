@@ -113,10 +113,12 @@ if (require.main !== module) return;
         await page.locator(".page-back").click();
         await page.locator('.content[data-page="directory"]').waitFor();
         assert.equal(new URL(page.url()).pathname, "/stables", `${role}: رجوع الإشعارات إلى الدليل`);
-        // الصفحات العامة الأخرى تبقى برأسها: «حسابي» مباشرة.
-        await open(`services&role=${role}`, "/about");
+      }
+      // الصفحات العامة الأخرى تبقى برأسها: «حسابي» مباشرة، لا جرس ولا قائمة إسطبل.
+      if (width === 390) for (const route of ["/about", "/privacy", "/terms", "/delete-account"]) {
+        await open("page-live-whatsapp", route);
         await page.locator("header .header-login", { hasText: "حسابي" }).waitFor();
-        assert.equal(await page.locator("header .account-menu-toggle").count(), 0, `${role}: عن إسطبلي`);
+        assert.equal(await page.locator("header .account-menu-toggle").count(), 0, route);
       }
       await open("directory-paged", "/stables");
       await page.getByRole("button", { name: "الرياض", exact: true }).click();
