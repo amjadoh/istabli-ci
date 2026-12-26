@@ -774,3 +774,41 @@ html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body > .
 @media (max-width:350px){html[data-look="sarj"][data-theme] .app.clear-light .card:has(.field > .svc-days){margin-inline:-10px}}
 /* الصفحات العامة على العريض: الشريط خلف الشعار يذوب في الصفحة، بلا حافة حادة تقطع الشعار */
 @media (min-width:1024px){html.wide-web[data-look="sarj"] .app > main:has(> .site-footer):is(:has(> .content.layer),:has(.kn-page)){background:linear-gradient(180deg,var(--surface-2) 0,var(--paper) 320px) local}}
+
+/* ===== ملاحظة أمجد ٢٦ ديسمبر: «إنشاء إسطبل» و«اختر الإسطبل» و«خيلك في الإسطبل» برأس الصفحات نفسه ===== */
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo{display:block;padding:0 0 max(24px,var(--inset-bottom))}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-card{width:min(100%,480px);margin-inline:auto;padding-inline:22px;text-align:start}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-top{
+  position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:26px;
+  min-height:calc(var(--inset-top) + 244px);margin:0 -22px 6px;padding:calc(var(--inset-top) + 14px) 22px calc(var(--sj-lip) + 18px);background:var(--sj-top-a)}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-top::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:
+    linear-gradient(to left,rgba(var(--sj-veil),.95) 6%,rgba(var(--sj-veil),.6) 38%,rgba(var(--sj-veil),0) 66%),
+    linear-gradient(to top,rgba(var(--sj-veil),.9) 26px,rgba(var(--sj-veil),0) 52%),
+    url("/look/top-home.webp") left bottom/auto max(240px,100%) no-repeat}
+html[data-look="sarj"][dir="ltr"] .app.clear-light .gate-top::before{transform:scaleX(-1)}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-top::after{content:"";position:absolute;inset:auto 0 -1px;height:var(--sj-lip);border-radius:var(--sj-lip) var(--sj-lip) 0 0;background:var(--paper)}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-top .stable-gate-logo{margin:0;height:84px}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-top h1{--text-color:var(--sj-cream);margin:0;font-size:calc(46px/var(--sj-cap));line-height:1.02;text-shadow:0 0 10px rgba(var(--sj-veil),.75),0 1px 2px rgba(var(--sj-veil),.55)}
+/* الساعة والبطارية فاتحة فوق القهوة، وتبقى خلفها قهوة حين تُسحب الشاشة */
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo::before{content:"";position:fixed;z-index:6;inset:0 0 auto;height:var(--inset-top);background:var(--sj-nav)}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .muted{--text-color:var(--sj-soft);line-height:1.7}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-preview{margin-bottom:20px;padding:20px;gap:14px;background:var(--sj-coffee);border:0}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-preview b{font-size:19px}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-preview .stable-avatar{background:rgba(210,165,90,.12);border:1px solid var(--sj-brass);--text-color:var(--sj-cream)}
+html[data-look="sarj"][data-theme] .app.clear-light .stable-gate-list{gap:0;margin-bottom:10px}
+html[data-look="sarj"][data-theme] .app.clear-light .stable-gate-item{min-height:68px;padding:14px 0;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:17px;font-weight:600}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo :is(.stable-gate-item,.stable-gate-link)::after{content:"";flex:none;width:18px;height:18px;margin-inline-start:auto;background:var(--sj-chev) center/18px no-repeat;transform:rotate(90deg)}
+html[data-look="sarj"][dir="ltr"] .app.clear-light .gate-photo :is(.stable-gate-item,.stable-gate-link)::after{transform:rotate(-90deg)}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-link{--text-color:var(--ink);display:flex;align-items:center;gap:12px;width:100%;min-height:52px;margin:0;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px;font-weight:500;text-align:start;text-decoration:none}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-link > svg{flex:none;--text-color:var(--sj-copper)}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-locate{border-style:solid;border-radius:12px}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-locate svg{--text-color:var(--sj-copper)}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo form > .button{width:100%;min-height:52px;font-size:16px}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-invited{margin:16px 0 8px}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-long h1{max-width:9em;font-size:calc(36px/var(--sj-cap));line-height:1.1}
+@media (min-width:640px){
+  html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-card{width:100%;padding-inline:clamp(28px,9%,64px)}
+  html[data-look="sarj"][data-theme] .app.clear-light .gate-top{min-height:280px;margin-inline:calc(-1*clamp(28px,9%,64px));padding-inline:clamp(28px,9%,64px)}
+}

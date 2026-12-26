@@ -2187,7 +2187,7 @@ function AppScreens() {
     onSwitch={!a && authPhase === "blocked" && stables.list.length > 1 ? () => selectStable(null) : undefined}
   />;
   if (choosing) return <>{arrivalNotice && <div className={`app clear-light theme-${theme}`} style={{ display: "contents" }} dir={direction}>{arrivalNotice}</div>}<StableGate
-    deviceAlerts={androidPush ? <><button className="stable-gate-link" disabled={notifications.busy} onClick={() => void (notifications.enabled ? notifications.disable() : notifications.enable())}>{notifications.enabled ? message("turnOffNotificationsOnThisDevice") : message("enableInvitationNotificationsOnThisDevice")}</button>{notifications.error && <p className="notice error" role="alert">{notifications.error}</p>}</> : undefined}
+    deviceAlerts={androidPush ? <><button className="stable-gate-link" disabled={notifications.busy} onClick={() => void (notifications.enabled ? notifications.disable() : notifications.enable())}><Bell size={19} aria-hidden="true" /> {notifications.enabled ? message("turnOffNotificationsOnThisDevice") : message("enableInvitationNotificationsOnThisDevice")}</button>{notifications.error && <p className="notice error" role="alert">{notifications.error}</p>}</> : undefined}
     stables={stables}
     issue={authIssue || undefined}
     theme={theme}

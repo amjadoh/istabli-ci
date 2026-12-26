@@ -72,7 +72,7 @@ test("الشعار الكامل في كل موضع بالتطبيق والموق
   assert.doesNotMatch(read("src/layers-ui.tsx"), /<b><bdi dir="auto">\{BRAND\.name\}<\/bdi><\/b>/);
   assert.doesNotMatch(read("src/public-site.tsx"), /<b>\{brandName\(\)\}<\/b>/);
   // صفحة اختيار الإسطبل كانت الشعار المربع (logo-*.webp) داخل إطار بني بزوايا مستديرة، فصارت الشعار الكامل الشفاف بلا صندوق.
-  ["src/stable-gate.tsx"].forEach((file) => assert.match(read(file), /<BrandSiteLogo className="stable-gate-logo" alt=\{t\("AppText18", \{value1: BRAND\.name\}\)\} width=\{76\} height=\{96\} \/>/, file));
+  ["src/stable-gate.tsx"].forEach((file) => assert.match(read(file), /<BrandSiteLogo className="stable-gate-logo" alt=\{t\("AppText18", \{value1: BRAND\.name\}\)\} width=\{76\} height=\{96\} theme="dark" \/>/, file));
   // شاشة الفتح تبقى الشعار الكامل المربع (logo-*.webp) كما في index.html قبل تحميل التطبيق، فلا يتبدل الشعار بين الشاشتين،
   // وصورته أخف (٢٦ كيلوبايت مقابل ١٥٦) فتظهر أسرع عند فتح التطبيق.
   assert.match(read("src/startup-screen.tsx"), /<BrandLogo className="startup-logo"/);

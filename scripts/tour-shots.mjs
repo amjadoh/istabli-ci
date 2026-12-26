@@ -47,6 +47,7 @@ export const LANDING_FILES = {
   // نسخة مصغّرة من كل لقطة لنسخة المتصفح (الأسماء نفسها): إطار المستكشف على الجوال عرضه ٢٨٠ إلى ٣٥٠ بكسل منطقي.
   small: { size: [720, 450], limit: 90 * 1024, dir: "web-720" },
 };
+// إسطبلي (T-141): كل لقطة تبدأ من أعلى الصفحة، فيظهر رأس «سرج» بصورته وعنوانه.
 const TALL = new Set(["visitor-directory", "visitor-stable"]);
 /** الشاشات: العرض والارتفاع بالبكسل المنطقي ومعامل الدقة (الناتج = المقاس × المعامل). */
 const TOUR_SCREENS = { ar: { width: 360, scale: 1.5, mobile: true }, en: { width: 390, scale: 1, mobile: true } };
@@ -236,7 +237,7 @@ async function capture(browser, lang, stable, theme) {
         assert.equal(await p.locator("html").getAttribute("lang"), lang);
         assert.equal(await p.locator("html").getAttribute("data-theme"), theme);
         // نص بلغة الصفحة: الصفحة الإنجليزية الخالية من العربية لا تحمّل ملف الحروف العربية أصلًا.
-        assert.ok(await p.evaluate((sample) => document.fonts.check('800 16px "Noto Sans Arabic"', sample), en ? "Stable" : "الإسطبل"), "خط الواجهة لم يُحمَّل");
+        assert.ok(await p.evaluate((sample) => document.fonts.check('600 16px "Readex Pro"', sample), en ? "Stable" : "الإسطبل"), "خط الواجهة لم يُحمَّل");
         // إسطبلي: لا عنوان ينتهي بنقطة (قرار أمجد)، حتى لا تُحفظ لقطة بصياغة قديمة.
         const titles = await p.locator("main h1, dialog[open] h2").allInnerTexts();
         for (const title of titles) assert.doesNotMatch(title.trim(), /[.۔]$/, `${file}: عنوان ينتهي بنقطة «${title}»`);
@@ -285,8 +286,7 @@ async function capture(browser, lang, stable, theme) {
     await tab(p, "horses");
     await tourShot(shot, "stable-horses", p.locator(".horse-card"));
     await dues(p);
-    // تبدأ اللقطة من عنوان الصفحة «الدفعات المستلمة» ليظهر تحته المبلغ وتبويب الاستحقاقات وأول بطاقة.
-    await tourShot(shot, "stable-collect", p.locator('[data-tour="collect-card"]'), { top: p.locator(".content > .section-heading h1") });
+    await tourShot(shot, "stable-collect", p.locator('[data-tour="collect-card"]'));
     await tourShot(shot, "stable-feed", await stockItem(p));
     await closeDialog(p);
     await tab(p, "expenses");
@@ -316,9 +316,9 @@ async function capture(browser, lang, stable, theme) {
   await session(labels.stable, WEB_SCREEN, async (p, shot) => {
     await tab(p, "dashboard");
     await p.locator(".hf-ring").waitFor();
-    await webShot(shot, "stable-home", p.locator(".home-finance"), { top: p.locator(".content > section.silver-feature") });
+    await webShot(shot, "stable-home", p.locator(".home-finance"));
     await tab(p, "horses");
-    await webShot(shot, "stable-horses", p.locator(".horse-card"), { top: p.locator(".content > .search") });
+    await webShot(shot, "stable-horses", p.locator(".horse-card"));
     await dues(p);
     await p.locator('[data-tour="collect-card"]').filter({ has: p.getByRole("heading", { name: stable.horse, exact: true }) }).getByRole("button", { name: tr("كشف الحساب والدفعات","Account statement and payments") /* إسطبلي (الجولة ٣٢، A-02، الصف 154): الزر «كشف الحساب والدفعات»، كان «كشف الحساب» */ }).click();
     await webShot(shot, "stable-dues", statement(p));
@@ -327,7 +327,7 @@ async function capture(browser, lang, stable, theme) {
     await closeDialog(p);
     await tab(p, "expenses");
     await btn(p, tr("التقارير", "Reports")).click();
-    await webShot(shot, "stable-reports", p.locator('.content[data-page="reports"] .hf-table'), { top: p.locator('.content[data-page="reports"] > .month-stepper') });
+    await webShot(shot, "stable-reports", p.locator('.content[data-page="reports"] .hf-table'));
     await tab(p, "services");
     await p.locator('.content[data-page="services"]').waitFor();
     await p.waitForTimeout(600);
@@ -340,9 +340,7 @@ async function capture(browser, lang, stable, theme) {
   });
   await session(labels.owner, WEB_SCREEN, async (p, shot) => {
     await tab(p, "horses");
-    // إسطبلي (الجولة ٣٢، A-02): تبدأ اللقطة من صف أزرار المالك فيظهر «كشف الحساب والدفعات» كاملًا وبطاقات الخيل تحته؛ كانت تُقص
-    // عند أسفل الصفحة فيبدو الزر «كشف الحساب» وحده (السطر الأول من اسمه الملتف).
-    await webShot(shot, "owner-horses", p.locator(".horse-card"), { top: p.locator(".owner-actions") });
+    await webShot(shot, "owner-horses", p.locator(".horse-card"));
     await tab(p, "dashboard");
     await p.locator(".owner-due .owner-statement").click();
     await webShot(shot, "owner-statement", statement(p));
@@ -374,9 +372,9 @@ async function capture(browser, lang, stable, theme) {
   await session(labels.stable, PHONE_SCREEN, async (p, shot) => {
     await tab(p, "dashboard");
     await p.locator(".hf-ring").waitFor();
-    await phoneShot(shot, "home", p.locator(".home-finance"), { top: p.locator(".home-finance") });
+    await phoneShot(shot, "home", p.locator(".home-finance"));
     await tab(p, "horses");
-    await phoneShot(shot, "horses", p.locator(".horse-card"), { top: p.locator(".horse-card") });
+    await phoneShot(shot, "horses", p.locator(".horse-card"));
   });
   await session(labels.owner, PHONE_SCREEN, async (p, shot) => {
     await tab(p, "dashboard");

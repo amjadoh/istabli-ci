@@ -5,13 +5,15 @@ import { t } from "./i18n";
 // بلا إسطبل: «أنشئ إسطبلك» (الاسم والمدينة والشعار والوصف والموقع كلها مطلوبة بطلب أمجد، وزر رئيسي واحد)، أو «الخيل المسجلة في إسطبلك» لمن اختار «أنا مالك خيل».
 // بأكثر من إسطبل: «اختر الإسطبل». لا تُعرض هنا أي بيانات إسطبل؛ القائمة من فهرس عضويات الحساب (الاسم والصفة) وشعار كل إسطبل.
 import { useEffect, useState, type ReactNode } from "react";
-import { MapPin } from "lucide-react";
+import { Building2, Compass, LogOut, Mail, MapPin, Plus, ShieldCheck, Trash2, Undo2 } from "lucide-react";
 import { BRAND, brandAccentStyle } from "./brand";
 import { errorText, type StableSession } from "./service";
 import { memberLogo } from "./layer-service";
 import { tokenFromInviteText } from "./layer-links";
 import { ImagePick } from "./layers-ui";
 import { StableAvatar } from "./stable-avatar";
+import { DarkHeader } from "./dark-header";
+import { Stitch } from "./look-sarj";
 import { MAX_STABLES_PER_ACCOUNT } from "../functions/src/layer-text";
 import { registerWindow } from "./open-windows";
 import { displayNumber } from "./format";
@@ -128,16 +130,20 @@ export function StableGate({
   );
   return (
     <div className={`app clear-light theme-${theme}`} style={brandAccentStyle(theme)} dir={interfaceDirection}>
-      <main className="stable-gate" aria-label={shown === "pick" ? t("stableSelection") : shown === "owner" ? t("horseOwner2") : t("createStable2")}>
+      <main className="stable-gate gate-photo" aria-label={shown === "pick" ? t("stableSelection") : shown === "owner" ? t("horseOwner2") : t("createStable2")}>
         <section className="stable-gate-card">
           {/* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): الشعار الكامل الشفاف بلا مربع ولا إطار (كان الشعار المربع ٨٤×٨٤ داخل إطار بني
               بزوايا مستديرة، فيظهر صغيرًا في صندوق). */}
-          <BrandSiteLogo className="stable-gate-logo" alt={t("AppText18", {value1: BRAND.name})} width={76} height={96} />
+          {/* إسطبلي (T-141، ملاحظة أمجد ٢٦ ديسمبر): رأس بصورة وعنوان كباقي صفحات «سرج». الرأس قهوة في المظهرين، فالشعار بنسخته الفاتحة. */}
+          <div className={`gate-top${shown === "owner" ? " gate-long" : ""}`}>
+            <DarkHeader />
+            <BrandSiteLogo className="stable-gate-logo" alt={t("AppText18", {value1: BRAND.name})} width={76} height={96} theme="dark" />
+            <h1>{shown === "pick" ? t("chooseAStable") : shown === "owner" ? t("yourHorsesAtTheStable") : t("createYourStable")}</h1>
+          </div>
           {/* إسطبلي (D-131): عضو موقوف يعرف السبب بدل «أنشئ إسطبلك» وحدها. */}
           {(stables.disabledStables || []).map((x) => <p className="notice warning" role="status" key={x.id}>{t("membershipSuspendedOne", { name: x.name || t("unnamedStable") })}</p>)}
           {shown === "pick" && (
             <>
-              <h1>{t("chooseAStable")}</h1>
               <p className="muted">{stables.list.length > 1 ? t("youBelongToMoreThanOneStable") : t("openAStableFromTheListOr")} {t("eachStableHasItsOwnSeparateRecords")}</p>
               {issue && <p className="notice error" role="alert">{issue}</p>}
               <ul className="stable-gate-list" aria-label={t("myStables")}>
@@ -157,20 +163,19 @@ export function StableGate({
                 ))}
               </ul>
               <button type="button" className="stable-gate-link" onClick={() => go("create")}>
-                {t("createANewStable")}
+                <Plus size={19} aria-hidden="true" /> {t("createANewStable")}
               </button>
               <button type="button" className="stable-gate-link" onClick={onBrowse}>
-                {t("browseStables")}
+                <Compass size={19} aria-hidden="true" /> {t("browseStables")}
               </button>
             </>
           )}
           {shown === "create" && (
             <>
-              <h1>{t("createYourStable")}</h1>
               {!limited && <p className="muted">{t("startWithYourStableSNameLogo")}</p>}
               {issue && <p className="notice error" role="alert">{issue}</p>}
               {limited ? <p className="notice" role="status">{t("stablesLimitReached", { count: displayNumber(MAX_STABLES_PER_ACCOUNT) })}</p> : <>
-              <div className="stable-preview" aria-label={t("yourStableCard")}>
+              <div className="stable-preview sj-patch" aria-label={t("yourStableCard")}><Stitch />
                 <StableAvatar name={name} logo={logo} />
                 <div>
                   <b><bdi dir="auto">{name.trim() || t("yourStableName")}</bdi></b>
@@ -233,19 +238,18 @@ export function StableGate({
               {invited}
               {hasStables ? (
                 <button type="button" className="stable-gate-link" onClick={() => go("pick")}>
-                  {t("backToMyStables")}
+                  <Undo2 size={19} aria-hidden="true" /> {t("backToMyStables")}
                 </button>
               ) : (
                 <>
-                  <button type="button" className="stable-gate-link" onClick={() => go("owner")}>{t("iMAHorseOwnerWithAn")}</button>
-                  <button type="button" className="stable-gate-link" onClick={onBrowse}>{t("browseStables")}</button>
+                  <button type="button" className="stable-gate-link" onClick={() => go("owner")}><Mail size={19} aria-hidden="true" /> {t("iMAHorseOwnerWithAn")}</button>
+                  <button type="button" className="stable-gate-link" onClick={onBrowse}><Compass size={19} aria-hidden="true" /> {t("browseStables")}</button>
                 </>
               )}
             </>
           )}
           {shown === "owner" && (
             <>
-              <h1>{t("yourHorsesAtTheStable")}</h1>
               <p className="muted">{t("openTheInvitationFromYourStableOr")}</p>
               {issue && <p className="notice error" role="alert">{issue}</p>}
               <form onSubmit={(event) => { event.preventDefault(); openInvite(); }}>
@@ -259,15 +263,15 @@ export function StableGate({
               <p className="muted small stable-gate-invited">
                 {t("askYourStableForALinkOr")}
               </p>
-              <button type="button" className="stable-gate-link" onClick={onBrowse}>{t("browseStables")}</button>
-              <button type="button" className="stable-gate-link" onClick={() => go("create")}>{t("iWantToRegisterMyStable")}</button>
+              <button type="button" className="stable-gate-link" onClick={onBrowse}><Compass size={19} aria-hidden="true" /> {t("browseStables")}</button>
+              <button type="button" className="stable-gate-link" onClick={() => go("create")}><Building2 size={19} aria-hidden="true" /> {t("iWantToRegisterMyStable")}</button>
             </>
           )}
-          {onPlatform && <button type="button" className="stable-gate-link" onClick={onPlatform}>{t("platformAdministration")}</button>}
-          <a href="/delete-account" className="stable-gate-link" onClick={(event) => { event.preventDefault(); navigate("/delete-account"); }}>{t("deleteAccount")}</a>
+          {onPlatform && <button type="button" className="stable-gate-link" onClick={onPlatform}><ShieldCheck size={19} aria-hidden="true" /> {t("platformAdministration")}</button>}
+          <a href="/delete-account" className="stable-gate-link" onClick={(event) => { event.preventDefault(); navigate("/delete-account"); }}><Trash2 size={19} aria-hidden="true" /> {t("deleteAccount")}</a>
           {deviceAlerts}
           <button type="button" className="stable-gate-link" onClick={onLogout}>
-            {t("signOut")}
+            <LogOut size={19} aria-hidden="true" /> {t("signOut")}
           </button>
         </section>
       </main>

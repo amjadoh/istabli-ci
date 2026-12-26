@@ -179,7 +179,8 @@ test("49 وعضو موقوف: بوابة الإسطبل كما تُرسم", asyn
   assert.match(gate(mine(2)), new RegExp(ar.locationOnMap));
   const suspended = gate([], [{ id: "stable_x", name: "الريان" }]);
   assert.match(suspended, /عضويتك في «الريان» موقوفة\. تواصل مع إدارة الإسطبل لمراجعتها\./);
-  assert.ok(suspended.indexOf("موقوفة") < suspended.indexOf(ar.createYourStable));
+  // إسطبلي (T-141، ٢٦ ديسمبر): العنوان صار في رأس الصورة، فالسبب أول سطر تحته وقبل دعوة الإنشاء.
+  assert.ok(suspended.indexOf("موقوفة") < suspended.indexOf(ar.startWithYourStableSNameLogo.slice(0, 20)));
   assert.doesNotMatch(gate([]), /موقوفة/);
 });
 test("55: الشروط بموعد الإسطبل، و«كل يوم جمعة»، و«ملغى»، و«سؤال»، ومال الملاك بلا «غير مسددة»، وصنف سليم بلا شارة", async () => {
