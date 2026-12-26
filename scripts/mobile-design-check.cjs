@@ -398,7 +398,8 @@ module.exports = async function checkMobileDesign(browser, base) {
       // على «خيل تجريبي»).
       // إسطبلي (الجولة ٣٢، E-06): «تكلفة الخيل» بدل «تكلفة رعايته».
       // إسطبلي (الجولة ٣٣، B-40): في المربعات الآن <small> للعملة داخل <b>؛ نقصر الفحص على عنوان المربع المباشر.
-      assert.deepEqual(await panel.locator(".hc-tile > small").allTextContents(),["رسوم الإيواء","تكلفة الخيل","صافي الخيل"]);
+      // سرج (T-141): كلمة الصافي انتقلت من جنب الرقم إلى جنب اسمه، والرقم وحده الكبير.
+      assert.deepEqual(await panel.locator(".hc-tile > small").allTextContents(),["رسوم الإيواء","تكلفة الخيل","صافي الخيل فائض"]);
       await panel.getByRole("button",{name:"عرض التفاصيل"}).click();
       assert.match(await panel.locator(".hc-details").innerText(),/المتبقي على هذا الخيل/);
       assert.doesNotMatch(await panel.locator(".hc-details").innerText(),/التكلفة الكلية|المجموع/);
