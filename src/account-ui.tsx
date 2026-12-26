@@ -19,8 +19,8 @@ import {
   isReceipt, preserveAccountCharges,
 } from "../functions/src/accounts";
 import { previousOwnerPaymentLimit } from "../functions/src/owner-transfer";
-import { ownershipOf } from "../functions/src/owner-guard";
-import { ownershipChangedText, usePinned } from "./ownership-pin";
+import { ownershipChangedText, seenOwnership, useFormRequest, usePinned } from "./ownership-pin";
+import { savedFromError, SavedRecord, similarAsk, type SavedCommand } from "./saved-record";
 import { businessDay } from "../functions/src/dates";
 import { isPrivateHorse } from "../functions/src/services";
 import { openingItemName, originalDateText, receiptItem, savedName } from "./item-names";
@@ -132,6 +132,7 @@ export function HorseAccount({
   onChange, onExport,
   initialView = "statement",
   openReceiptId = null,
+  initialSaved,
   owner,
   exportScope = "mine",
   stableExport = false,
@@ -140,14 +141,17 @@ export function HorseAccount({
   state: State;
   horse: Row;
   canPay: boolean;
-  onPay: (data: Record<string, any>, requestId: string) => Promise<void>;
+  /** يعيد `SavedCommand` إن كانت الدفعة محفوظة من قبل، فيُعرض السند المكتوب لا «تم» (T-157). */
+  onPay: (data: Record<string, any>, requestId: string) => Promise<SavedCommand | void>;
   /** اختيار الخيل، في رأس الكشف فوق اسمه والتبويبين. */
   top?: ReactNode;
   canModify?: boolean;
   onExport?: (format: "Excel" | "PDF", all: boolean, internal?: boolean) => void;
   /** إسطبلي (D-027 وD-131): لفريق الإسطبل وحده: ملف مستقل بتكلفة التغذية والمستلزمات. */
   stableExport?: boolean;
-  onChange?: (action: "income.correct" | "income.void", receiptId: string, data: Record<string, any>, requestId: string) => Promise<void>;
+  onChange?: (action: "income.correct" | "income.void", receiptId: string, data: Record<string, any>, requestId: string) => Promise<SavedCommand | void>;
+  /** إسطبلي (T-157): ما قاله الخادم عن الدفعة الأخيرة، إن أُعيد رسم النافذة قبل عرضه. */
+  initialSaved?: SavedCommand;
   /** إسطبلي (الجولة ٣٢، A-01): زر «تسجيل دفعة» في بطاقة الخيل يفتح الكشف على نموذج الدفعة. */
   initialView?: "statement" | "pay";
   /** إسطبلي (الجولة ٣٢، A-01): السند المفتوح أعلى السجل. */
@@ -190,7 +194,11 @@ export function HorseAccount({
     [voidId, setVoidId] = useState<string | null>(null),
     [reason, setReason] = useState("");
   const saving = useRef(false);
-  const receiptRequest = useRef<string | null>(null);
+  const [saved, setSaved] = useState<SavedCommand | undefined>(initialSaved), [asked, setAsked] = useState("");
+  // إسطبلي (T-157): معرّف واحد من فتح النموذج إلى إغلاقه: الدفعة، وتصحيح كل سند، وإلغاؤه.
+  const requestId = useFormRequest(view === "pay" ? "pay:" + (editingId || "") : voidId ? "void:" + voidId : false);
+  /** كانت محفوظة: السند المكتوب مفتوح في الكشف، بمبلغه. */
+  const showSaved = (x: SavedCommand) => { setSaved(x); setOpenReceipt(x.record?.id || null); setView("statement"); setEditingId(null); setVoidId(null); setReason(""); setAmount(""); setPeriods([]); setNotes(""); setManualItems(null); setPayer(""); setError(""); setAsked(""); setBaseline(payKey(blank("partial"))); };
   const editing = state.income.find(r => r.id === editingId);
   // صاحب الكشف في النموذج: من اختير دافعًا، وفي التصحيح صاحب الدفعة الأصلية (كالخادم). undefined = المالك الحالي.
   const payerId = editing ? String(editing.ownerId ?? currentOwner) : payer;
@@ -295,8 +303,8 @@ export function HorseAccount({
     const from = viewed && previousDebts.some((x) => x.id === viewed.id) ? viewed.id : "";
     setPayer(from);
     const type = startType(from || undefined);
-    setView("pay"); setEditingId(null); setVoidId(null); setReason(""); setAmount(""); setDate(today); setType(type); setMethod("bank"); setPeriods([]); setNotes(""); setManualItems(null); setError(""); receiptRequest.current = null;
-    setBaseline(payKey(blank(type)));
+    setView("pay"); setEditingId(null); setVoidId(null); setReason(""); setAmount(""); setDate(today); setType(type); setMethod("bank"); setPeriods([]); setNotes(""); setManualItems(null); setError("");
+    setBaseline(payKey(blank(type))); setAsked("");
   };
   function startCorrection(r: Row) {
     setEditingId(r.id); setVoidId(null); setView("pay"); setError(""); setReason("");
@@ -310,19 +318,17 @@ export function HorseAccount({
     setPayer("");
     setBaseline(payKey({ selectedType: r.accountVersion ? r.paymentType || "partial" : "arrears", paidAt: businessDay(r.collectedAt), amount: String(r.amount),
       periods: chosen, method: r.method || "bank", notes: r.notes || "", reason: "" }));
-    receiptRequest.current = null;
   }
   // إسطبلي (T-153): الدفعة وتصحيحها وإلغاؤها على المالك الذي عُرض وقت فتح النموذج.
-  const { value: ownership, moved } = usePinned(ownershipOf(state, [horse.id]), view === "pay" || !!voidId, () => { setView("statement"); setEditingId(null); setVoidId(null); setReason(""); setAmount(""); setPayer(""); receiptRequest.current = null; });
+  const { value: ownership, moved } = usePinned(seenOwnership(state, [horse.id]), view === "pay" || !!voidId, () => { setView("statement"); setEditingId(null); setVoidId(null); setReason(""); setAmount(""); setPayer(""); setAsked(""); });
   async function cancelReceipt(e: React.FormEvent) {
     e.preventDefault();
     if (saving.current || !voidId || !onChange || !reason.trim()) return;
     saving.current = true; setBusy(true); setError("");
     try {
-      receiptRequest.current ||= crypto.randomUUID();
-      await onChange("income.void", voidId, { reason, expectedRevision: accountRevision(state, horse), ownership }, receiptRequest.current);
-      setVoidId(null); setReason(""); receiptRequest.current = null;
-    } catch(e) { setError(errorText(e) || t("unableToCancelPayment")); }
+      const before = await onChange("income.void", voidId, { reason, expectedRevision: accountRevision(state, horse), ownership }, requestId);
+      if (before) showSaved(before); else { setVoidId(null); setReason(""); setSaved(undefined); }
+    } catch(e) { const before = savedFromError("income.void", e); if (before) showSaved(before); else setError(errorText(e) || t("unableToCancelPayment")); }
     finally { saving.current = false; setBusy(false); }
   }
   const selectMonths = (m: string, checked: boolean) => {
@@ -342,14 +348,16 @@ export function HorseAccount({
     setPeriods(all);
     setAmount(String(Math.round(all.reduce((n, x) => n + balance(x), 0) * 100) / 100));
   };
+  const question = view !== "pay" || editing || blocked ? "" : similarAsk(state, { kind: "income", horseId: horse.id, amount: chargedAmount, day: paidAt, ownerId: payerKey || currentOwner }, requestId), asking = !!question && question === asked;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (saving.current || blocked) return;
+    // إسطبلي (T-157): دفعة مطابقة سُجّلت قبل قليل (من جهاز آخر مثلًا): يُسأل عنها، ولا تُمنع.
+    if (question && !asking) { setAsked(question); return; }
     saving.current = true;
     setBusy(true);
     setError("");
     try {
-      receiptRequest.current ||= crypto.randomUUID();
       const commandData = {
           ...selectedData,
           amount: chargedAmount,
@@ -357,11 +365,11 @@ export function HorseAccount({
           ownership,
           ...(editing ? { reason } : {}),
         };
-      if (editing && canModify && onChange) await onChange("income.correct", editing.id, commandData, receiptRequest.current);
-      else await onPay(commandData, receiptRequest.current);
+      const before = editing && canModify && onChange ? await onChange("income.correct", editing.id, commandData, requestId) : await onPay(commandData, requestId);
+      if (before) { showSaved(before); return; }
+      setSaved(undefined); setAsked("");
       // إسطبلي (الجولة ٣٢، A-01، الصف 101): بعد الحفظ السند نفسه (معرّفه معرّف الطلب) مفتوحًا أعلى السجل.
-      setOpenReceipt(receiptRequest.current);
-      receiptRequest.current = null;
+      setOpenReceipt(requestId);
       setView("statement");
       setEditingId(null); setReason("");
       setAmount("");
@@ -371,7 +379,8 @@ export function HorseAccount({
       setPayer("");
       setBaseline(payKey(blank("partial")));
     } catch (e) {
-      setError(errorText(e) || t("unableToRecordPayment"));
+      const before = savedFromError(editing ? "income.correct" : "income.pay", e);
+      if (before) showSaved(before); else setError(errorText(e) || t("unableToRecordPayment"));
     } finally {
       saving.current = false;
       setBusy(false);
@@ -389,6 +398,8 @@ export function HorseAccount({
   return (
     <div className="horse-account" data-view={view}>
       {moved && <p className="notice error" role="alert">{ownershipChangedText()}</p>}
+      {saved && view === "statement" && <SavedRecord saved={saved} state={state} limit={stableExport && !canModify ? t("savedCorrectedByManager") : undefined} onClose={() => setSaved(undefined)}
+        edit={((r) => canModify && onChange && !busy && r && isReceipt(r) ? { label: t("editSavedRecord"), onClick: () => { setSaved(undefined); startCorrection(r); } } : undefined)(state.income.find((r) => r.id === saved.record?.id))} />}
       {/* إسطبلي (D-144): رأس الكشف بصورة الخيل المفتوح، ومعه اختيار الخيل والتبويبان. الصورة زخرفة، وخيل بلا صورة: القهوة وحدها. */}
       <div className="sj-account-top">
       {horsePicture(horse) && <div className="sj-account-art" aria-hidden="true"><HorsePhoto horse={horse} /></div>}
@@ -511,7 +522,7 @@ export function HorseAccount({
             return receipts.length ? receipts.map((r) => (
               <ReceiptDetails key={r.id} receipt={r} expenses={state.expenses} otherPayer={String(r.ownerId ?? currentOwner) !== currentOwner} open={r.id === openReceipt || r.id === voidId}
                 onCorrect={canModify && onChange && !busy ? () => startCorrection(r) : undefined}
-                onVoid={canModify && onChange && !busy ? () => { setVoidId(r.id); setReason(""); setError(""); receiptRequest.current = null; } : undefined}>
+                onVoid={canModify && onChange && !busy ? () => { setVoidId(r.id); setReason(""); setError(""); } : undefined}>
                 {/* إسطبلي (الجولة ٣٢، A-15): نموذج إلغاء الدفعة داخل السند المستهدف، لا بعد كل السندات. */}
                 {voidId === r.id && <form onSubmit={e => void cancelReceipt(e)} aria-label={t("confirmPaymentCancellation")}>
                   <fieldset disabled={busy}>
@@ -711,6 +722,7 @@ export function HorseAccount({
             {blockReason && !busy && (
               <p className="small muted" id="payment-block-reason" role="status">{blockReason}</p>
             )}
+            {asking && <p className="notice warning" role="status">{question}</p>}
             <button
               className="button gold"
               disabled={busy || blocked}
@@ -718,7 +730,7 @@ export function HorseAccount({
               type="submit"
             >
               {/* إسطبلي (الجولة ٣٣، م١-05): زر حفظ الدفعة «حفظ» كبقية النماذج (كان «تأكيد استلام المبلغ»). */}
-              {busy ? t("saving") : editing ? t("savePaymentCorrection") : t("save")}
+              {busy ? t("saving") : editing ? t("savePaymentCorrection") : asking ? t("recordAgain") : t("save")}
             </button>
           </fieldset>
         </form>

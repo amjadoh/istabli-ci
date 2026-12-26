@@ -10,6 +10,7 @@ import { playSessions } from "./independent-ledger/sessions";
 import { playDue } from "./independent-ledger/due";
 import { playKept, reached } from "./independent-ledger/kept";
 import { playOwners } from "./independent-ledger/owners";
+import { playPair } from "./independent-ledger/pair";
 
 const FROM = Number(process.env.LEDGER_FROM || 1);
 async function run(few: number, play: (seed: number) => Outcome | Promise<Outcome>, least: number) {
@@ -44,4 +45,8 @@ test("على من كل مبلغ ومن يراه (T-153): رجوع الخيل و�
   // ثابتة، وكانت تختلف قبل أحكام 26 ديسمبر 5 إلى 10: 9 (بند يوم البيع)، 4 (مبلغ قديم على مالك رجع إليه الخيل)، 5 (إعادة البيع)، 2 (طلب خدمة وصل بعد البيع)، 12 (إيواء شهري).
   for (const seed of [9, 4, 5, 2, 12]) await play(seed);
   t.diagnostic(await run(20, play, 300)); t.diagnostic(JSON.stringify(reached)); assert.ok(Math.min(...Object.values(reached)) > 0, JSON.stringify(reached));
+});
+test("مصروف على خيلين (T-157): حصة كل خيل على من هي عليه بعد كل بيع وتصحيح، واسمه لصاحبه، وكل رفض بقاعدته", async (t) => {
+  const reached: Record<string, number> = {}, play = async (seed: number) => { const x = await playPair(seed); for (const [k, n] of Object.entries(x.reached)) reached[k] = (reached[k] || 0) + n; return x; };
+  t.diagnostic(await run(30, play, 300)); t.diagnostic(JSON.stringify(reached)); assert.ok(Math.min(...Object.values(reached)) > 0, JSON.stringify(reached));
 });

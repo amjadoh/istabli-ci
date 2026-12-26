@@ -25,7 +25,7 @@ test("البند ٢: تبديل المستخدم لمشرف المنصة وحد�
   assert.match(preview, /USER_PREVIEW_ENABLED && platformAdmin && !!a && a\.role === "admin" && !a\.disabled/);
   assert.doesNotMatch(preview, /from "\.\/(service|layer-service)"|httpsCallable|firebase\//, "لا اتصال بالخادم من التبديل");
   // الأمران الوحيدان للكتابة في بيانات الإسطبل (operate و manageMember) يُستبدلان برفض محلي أثناء العرض.
-  assert.match(app, /const execute: typeof realExecute = previewing \? async \(\) => \{ throw new Error\(PREVIEW_BLOCKED\); \} : \(command\) => sent\(\(\) => realExecute\(command\)\);/);
+  assert.match(app, /const execute: typeof realExecute = previewing \? async \(\) => \{ throw new Error\(PREVIEW_BLOCKED\); \} : async \(command\) => \{\s*try \{ const result = await sent\(\(\) => realExecute\(command\)\);/);
   assert.match(app, /const member: typeof realMember = previewing \? async \(\) => \{ throw new Error\(PREVIEW_BLOCKED\); \} : \(\.\.\.args\) => sent\(\(\) => realMember\(\.\.\.args\)\);/);
   // العطل 30: الحفظ ينتظر اكتمال البيانات قبل الإرسال.
   assert.match(app, /const sent = async <T,>\(send: \(\) => Promise<T>\) => \{\s*try \{\s*await settled\(\);\s*const result = await send\(\);/);

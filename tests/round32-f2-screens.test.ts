@@ -98,7 +98,7 @@ test("E-24 (الجدول، الصف 12): رسالة النجاح باسم الإ
   assert.equal(actionDoneText("request.review", { status: "rejected" }), "تم");
   assert.equal(actionDoneText("booking.create"), "", "شاشة الحجز تعرض نتيجتها");
   assert.equal(actionDoneText("service.save"), "تم");
-  assert.match(app, /await run\(async \(\) => \{ await execute\(\{ action, id, data \}\); ok = true; \}, false, actionDoneText\(action, data\)\);/);
+  assert.match(app, /await run\(async \(\) => \{ await execute\(\{ action, id, data, [^\n]*\}\); ok = true; \}, false, actionDoneText\(action, data\), ticket\?\.onSaved\);/);
   assert.match(app, /const perform = \(action: string, id\?: string, data\?: Record<string, any>, done = message\("done2"\)\) =>/);
   for (const [action, done] of [["expense.delete", "doneExpenseDeleted"], ["meal.delete", "doneItemDeleted"]])
     assert.match(app, new RegExp(`action: "${action.replace(".", "\\.")}",?[^]{0,240}?\\{ danger: true, done: message\\("${done}"\\) \\}`), action);

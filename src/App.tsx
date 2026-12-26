@@ -17,7 +17,7 @@ import { TRANSFERRED_ACCOUNT } from "../functions/src/owner-transfer";
 import { BRAND, brandAccentStyle } from "./brand";
 import { ArrivalNotice, ReportDialog as Modal, TopLayerStatus } from "./report-dialog";
 // إسطبلي (الجولة ٣٢، المسار F2): قواعد خالصة للنماذج والطلبات والإخفاء (تُختبر مباشرة).
-import { errorAfterWindowChange, formDirty, singleChoice, expenseKindPatch, expenseOwnerField, expensePreviousOwners as previousOwnersOf, horseExpenseFields, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, stableOwnedHorse, screenError, showsActivityLog, sameNamedHorse, sameNamedOwner, sameOwnerText, stockPurchaseChosen, stockPurchaseHint, monthRange, monthInRange, boardsWithoutFee, setupBeforeHorse, shownAge, type RuleField } from "./app-rules";
+import { errorAfterWindowChange, formDirty, singleChoice, expenseKindPatch, expenseOwnerField, expensePreviousOwners as previousOwnersOf, horseExpenseFields, horseExpenseOwners, expenseOwners, expenseSplitProblem, horseExpenseValues, horseExpensePayload, ownerPaidDirect, actionDoneText, requestsCount, requestsPageEmpty, agentOwnerName, stableOwnedHorse, screenError, showsActivityLog, sameNamedHorse, sameNamedOwner, sameOwnerText, stockPurchaseChosen, stockPurchaseHint, monthRange, monthInRange, boardsWithoutFee, setupBeforeHorse, shownAge, type RuleField } from "./app-rules";
 import { correctedPurchaseStock } from "../functions/src/purchase-correction";
 import { UnpricedUse } from "./unpriced-use-ui";
 import { unpricedUse, type UnpricedItem } from "../functions/src/unpriced-use";
@@ -218,8 +218,10 @@ import { StoppedBookingNotices } from "./booking-stop";
 import { whatsappShareUrl, arrearsMessage } from "./whatsapp-messages";
 // إسطبلي (الجولة ٣٢، C-02): شريحة «خدمات تنتظر التأكيد» تعدّ كل موعد معلّق حتى اليوم، لا اليوم وحده.
 import {exitSessionsHint, pendingServicesThrough, returnSessionsHint} from "./service-day";
-import { ownershipOf } from "../functions/src/owner-guard";
-import { openedOwnership } from "./ownership-pin";
+import { openedOwners, ownerCheck, seenOwnership, type OpenedOwners } from "./ownership-pin";
+import { describeServerMessage, renderServerMessage } from "../functions/src/server-messages";
+import { OwnerConfirm, saveOnOwner } from "./owner-confirm";
+import { savedFrom, savedFromError, SavedRecord, similarAsk, type SavedCommand } from "./saved-record";
 import { AddServiceRequest,ServiceRequestCard,WithdrawRequest } from "./service-requests";
 import { boardingRequestStatus, offeredFee } from "./request-status";
 import { boardingOfferMonth } from "./offer-month";
@@ -265,11 +267,19 @@ type Field = {
   /** إسطبلي (D-139): من خياراته سجل جديد تُكتب بياناته في النموذج نفسه (OwnerChoice). */
   newOption?: string;
 };
+type FormSent = { requestId: string; ownership: Record<string, number> };
 type Form = {
   title: string;
   fields: Field[];
   values: Record<string, any>;
-  submit: (d: Record<string, any>) => Promise<unknown>;
+  /** `sent`: ما يُرسل مع كل أمر من النموذج: معرّفه الثابت طوال فتحه، وأرقام ملكية خيله كما فُتح عليها أو أُكّدت (`owners`). */
+  submit: (d: Record<string, any>, sent: FormSent) => Promise<unknown>;
+  /** إسطبلي (T-157): معرّف العملية، يضعه setForm مع الفتح. */
+  requestId?: string;
+  /** إسطبلي (T-157، D-148 بند 5): نموذج يبقى مكتوبه بعد نقل خيله: لا يُحفظ إلا بعد تأكيد اسم من يُسجَّل عليه. */
+  owners?: { opened: OpenedOwners; on: (s: State, v: Record<string, any>) => { ids: string[]; holder: string } | null };
+  /** سبب يمنع الحفظ بهذه القيم من الحالة الحية ("" = لا مانع)، يظهر فوق الزر. */
+  problem?: (s: State, v: Record<string, any>) => string;
   /** معرّف المالك الذي يُسجَّل من نموذج الخيل، وهو قيمة «تسجيل مالك جديد». */
   newOwnerId?: string;
   feeding?: boolean;
@@ -287,7 +297,7 @@ type Form = {
   /** إسطبلي (الجولة الخامسة، البند 23): الحفظ غير متاح بهذه القيم (والسبب ظاهر في حقله). */
   blocked?: (v: Record<string, any>) => boolean;
   /** إسطبلي (D-131): سؤال قبل الحفظ بهذه القيم («» = بلا سؤال)، يتجاوزه «نعم، احفظ». */
-  ask?: (v: Record<string, any>) => string;
+  ask?: (v: Record<string, any>, requestId: string) => string;
   /** إسطبلي: جزء إضافي فوق حقول النموذج (شعار الإسطبل في «بيانات الإسطبل»). */
   extra?: ReactNode;
   /** إسطبلي (الجولة ٣٣، V-08): جزء إضافي تحت حقول النموذج وقبل زر الحفظ. */
@@ -347,8 +357,8 @@ function ExpenseStartButton({ expense, defaultMonth, openForm, execute }: {
       { name: "reason", label: message("reasonForChange2"), type: "textarea", required: true },
     ],
     values: { startDate: expense.accrualStartDate || (expense.startMonth || defaultMonth) + "-01", reason: "" },
-    submit: async data => {
-      await execute({ action: "expense.start", id: expense.id, data });
+    submit: async (data, { requestId }) => {
+      await execute({ action: "expense.start", id: expense.id, requestId, data });
       // إسطبلي: قد يسبق تأكيد الحفظ وصول التعديل إلى الشاشة. انتظر سجل التاريخ التالي قبل فتح النموذج مجددًا.
       setSavedRevision(revision);
     },
@@ -382,7 +392,7 @@ function AppScreens() {
     [expenseTab, setExpenseTab] = useState("other"),
     // إسطبلي (الجولة ٢٩، D65): سبب عدم إضافة مصروف لشهر مقفل يظهر عند ضغط «+» (كان الزر باهتًا بلا رسالة).
     [expenseLockShown, setExpenseLockShown] = useState(""),
-    [form, setForm] = useState<Form | null>(null),
+    [form, showForm] = useState<Form | null>(null),
     [detail, setDetail] = useState<{
       title: string;
       content?: ReactNode;
@@ -394,6 +404,8 @@ function AppScreens() {
       /** أُغلقت بلا اختيار (سؤال «تجاهل ما كتبته؟»): كأنه «متابعة الكتابة». */
       onClose?: () => void;
       horseId?: string;
+      /** إسطبلي (T-157): أمر كان محفوظًا، أو رُفض تعديله: السجل المكتوب يُرسم من البيانات الحية. */
+      saved?: SavedCommand;
       /** إسطبلي (E-28): بطاقة الخيل التي فُتح منها التأكيد: إغلاقه يعيدها. */
       back?: { title: string; horseId?: string };
     } | null>(null),
@@ -416,6 +428,7 @@ function AppScreens() {
     [accountOwner, setAccountOwner] = useState<string | undefined>(undefined),
     [accountView, setAccountView] = useState<"statement" | "pay">("statement"),
     [savedReceipt, setSavedReceipt] = useState<string | null>(null),
+    [savedPayment, setSavedPayment] = useState<SavedCommand | undefined>(undefined),
     [accountDirty, setAccountDirty] = useState(false),
     [accountLeave, setAccountLeave] = useState<string | null>(null),
     // إسطبلي (الجولة ٣٢، B-27، الصف 102): في النموذج المفتوح مدخلات لم تُحفظ، وسؤال «تجاهل ما كتبته؟» قبل إغلاقه.
@@ -488,6 +501,9 @@ function AppScreens() {
   /** إسطبلي (س-44، D-133): انقطاع أثناء الحفظ أو قبله: الرسالة تقول إن الاتصال مقطوع وإن الإرسال لم يتأكد. */
   // إسطبلي (D-142): ما يقوله الخادم عن أمر نجح ولم يُسجَّل به ما طُلب (`returned`) يحل محل رسالة النجاح.
   const outcome = useRef("");
+  /** إسطبلي (T-157): ما قاله الخادم عن آخر أمر: كان محفوظًا، أو محفوظ بمحتوى آخر. `run` يعرض السجل بدل «تم». */
+  const alreadySaved = useRef<SavedCommand | undefined>(undefined);
+  const setForm = (next: Form | null) => showForm(next && { ...next, requestId: next.requestId || crypto.randomUUID() });
   const sent = async <T,>(send: () => Promise<T>) => {
     try {
       await settled();
@@ -496,7 +512,10 @@ function AppScreens() {
       return result;
     } catch (e) { throw commandFailure(e); }
   };
-  const execute: typeof realExecute = previewing ? async () => { throw new Error(PREVIEW_BLOCKED); } : (command) => sent(() => realExecute(command));
+  const execute: typeof realExecute = previewing ? async () => { throw new Error(PREVIEW_BLOCKED); } : async (command) => {
+    try { const result = await sent(() => realExecute(command)); alreadySaved.current = savedFrom(command.action, result); return result; }
+    catch (e) { alreadySaved.current = savedFromError(command.action, e); throw e; }
+  };
   const member: typeof realMember = previewing ? async () => { throw new Error(PREVIEW_BLOCKED); } : (...args) => sent(() => realMember(...args));
   const switchUser = (target: PreviewTarget | null) => { // مؤقت: تبديل المستخدم
     setPreview(target);
@@ -865,13 +884,16 @@ function AppScreens() {
   /** «تراجع» و«رجوع» وبعد التنفيذ: تأكيد فُتح من بطاقة الخيل يعود إليها، وغيره يُغلق. */
   const closeDetail = () => setDetail((shown) => shown?.back || null);
   // إسطبلي: done رسالة النجاح؛ الدخول والخروج يمرّران "" (ليسا حفظاً، وكانت تظهر بعدهما «تم الحفظ بنجاح»).
-  const run = async (fn: () => Promise<unknown>, close = true, done = message("savedSuccessfully")) => {
+  const run = async (fn: () => Promise<unknown>, close = true, done = message("savedSuccessfully"), onSaved?: (saved: SavedCommand) => void) => {
     if (lock.current) return;
     lock.current = true;
     const from = errorOrigin(document.activeElement);
     setBusy(true);
     setError("");
     outcome.current = "";
+    alreadySaved.current = undefined;
+    // إسطبلي (T-157): السجل المكتوب بدل «تم»، ومن النافذة التي فُتح منها يُرجع إليها.
+    const showSaved = (saved: SavedCommand) => onSaved ? onSaved(saved) : setDetail((shown) => ({ title: message("savedRecordTitle"), saved, back: shown?.horseId ? shown : close ? shown?.back : undefined }));
     try {
       await fn();
       windowsSaved();
@@ -879,8 +901,16 @@ function AppScreens() {
         setForm(null);
         closeDetail();
       }
-      if (outcome.current || done) setToast(outcome.current || done);
+      if (alreadySaved.current) showSaved(alreadySaved.current);
+      if (outcome.current || (done && !alreadySaved.current)) setToast(outcome.current || done);
     } catch (e) {
+      // حُفظ أول ما أُرسل من النموذج، ومعرّفه لا يقبل غيره: يُغلق ويُفتح السجل للتعديل.
+      if (alreadySaved.current) {
+        windowsSaved();
+        if (close) { setForm(null); closeDetail(); }
+        showSaved(alreadySaved.current);
+        return;
+      }
       errorFrom.current = from;
       setError(errorText(e));
     } finally {
@@ -917,9 +947,11 @@ function AppScreens() {
   const perform = (action: string, id?: string, data?: Record<string, any>, done = message("done2")) =>
     run(() => execute({ action, id, data }), true, done);
   // Services screens keep their own state open; they only need to know the outcome.
-  const act: Act = async (action, id, data) => {
+  const act: Act = async (action, id, data, ticket) => {
     let ok = false;
-    await run(async () => { await execute({ action, id, data }); ok = true; }, false, actionDoneText(action, data));
+    alreadySaved.current = undefined; // ضغطة يتجاهلها `run` لأن قبلها أمرًا لا تأخذ نتيجته.
+    await run(async () => { await execute({ action, id, data, ...(ticket ? { requestId: ticket.requestId } : {}) }); ok = true; }, false, actionDoneText(action, data), ticket?.onSaved);
+    if (!ok && alreadySaved.current) ticket?.onSpent?.();
     return ok;
   };
   // إسطبلي (الجولة ٣٢، E-24 وDC-01): التأكيد يأخذ نص النجاح، و«danger» للحذف والإزالة والمغادرة والرفض: زر خطر باسم الفعل (عنوان التأكيد)
@@ -961,7 +993,7 @@ function AppScreens() {
     title: message("reopenClosedMonth"),
     fields: [{ name: "reason", label: message("reasonForEditRequired"), required: true }],
     values: { reason: "" },
-    submit: (d) => execute({ action: "finance.reopen", data: { month, reason: d.reason } }),
+    submit: (d, { requestId }) => execute({ action: "finance.reopen", requestId, data: { month, reason: d.reason } }),
   });
   const recloseMonth = () => confirm(message("closeMonthAgain"), message("monthOpenForEditing"),
     () => execute({ action: "finance.reclose", data: { month } }));
@@ -1021,7 +1053,7 @@ function AppScreens() {
         return sameOwnerText(other);
       },
       note: message("thisCreatesARecordToManageHorses"),
-      submit: (d) => execute({ action: "owner.save", id: o?.id, data: d }),
+      submit: (d, { requestId }) => execute({ action: "owner.save", id: o?.id, requestId, data: d }),
     });
   const horseForm = (h?: Row) => {
     // إسطبلي (A-11، D-139، P-012): «مالك مسجّل» أو «تسجيل مالك جديد» في مكان واحد. قيمة الجديد معرّفه. إسطبل بلا أي مالك يُفتح نموذجه على بياناته مباشرة.
@@ -1142,7 +1174,7 @@ function AppScreens() {
       // ولا من الموظف (م٩)، فيبقى المحفوظ.
       // إسطبلي (الجولة ٣١، الإصلاح الثالث): الطلب من horseFormPayload، وهو نفسه الذي يفحصه النموذج قبل الحفظ (horseFormCheck).
       // إسطبلي (الجولة ٣١، الإصلاح العاشر، Cx٧-٥): الطلب من الحالة الحية عند الإرسال، كما تعاين المعاينة؛ وبصمة الفتح (formRevision) في القيم كما هي.
-      submit: (d) => execute({ action: "horse.save", id: h?.id, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), horseRole), ...newOwnerData(newOwnerId, d), ...(h ? {} : { formId: newOwnerId }) } }),
+      submit: (d, { requestId }) => execute({ action: "horse.save", id: h?.id, requestId, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), horseRole), ...newOwnerData(newOwnerId, d), ...(h ? {} : { formId: newOwnerId }) } }),
     });
   };
   // إسطبلي (العطل 38، D-043): «جهّز إسطبلك» قبل أول خيل، ثم يفتح نموذج الخيل بإعداداته حين تصل.
@@ -1199,10 +1231,11 @@ function AppScreens() {
             minThreshold: 10,
             currentStock: 0,
           },
-      submit: (d) =>
+      submit: (d, { requestId }) =>
         execute({
           action: "meal.save",
           id: m?.id,
+          requestId,
           data: { ...d, currentStock: m?.currentStock || 0 },
         }),
       note: m
@@ -1235,14 +1268,13 @@ function AppScreens() {
         paidAt: today(),
         method: "bank",
         payment: "now",
-        purchaseRequestId: crypto.randomUUID(),
       },
       note: message("purchaseDateSetsItsMonth"),
-      submit: (d) =>
+      submit: (d, { requestId }) =>
         execute({
           action: "stock.purchase",
           id: m.id,
-          requestId: d.purchaseRequestId,
+          requestId,
           data: d,
         }),
     });
@@ -1254,9 +1286,9 @@ function AppScreens() {
         {name:"total",label:message("correctTotalSar"),type:"number",min:Math.max(0.01, transaction.payLater ? supplierPaid(s, transaction.expenseId) : 0),max:1000000,required:true},
         {name:"reason",label:message("reasonForCorrectingPurchase"),type:"textarea",required:true}],
       values:{amount:latest.correctedQuantity??transaction.amount,total:latest.correctedTotal??transaction.total,
-        expectedCorrectionId:latest.id,correctedPurchaseId:transaction.id,correctionRequestId:crypto.randomUUID(),reason:"",payment: transaction.payLater ? "later" : "now", supplierPaid: transaction.payLater ? supplierPaid(s, transaction.expenseId) : 0},
+        expectedCorrectionId:latest.id,correctedPurchaseId:transaction.id,reason:"",payment: transaction.payLater ? "later" : "now", supplierPaid: transaction.payLater ? supplierPaid(s, transaction.expenseId) : 0},
       note: message(transaction.payLater ? "correctPayLaterNote" : "keepsTheOriginalPurchaseAndReasonUpdates"),
-      submit:d=>execute({action:"stock.purchase.correct",id:transaction.id,requestId:d.correctionRequestId,data:d})});
+      submit:(d,{requestId})=>execute({action:"stock.purchase.correct",id:transaction.id,requestId,data:d})});
   };
   const valueOpening = (m:Row,batchId:string) => {
     const batch=m.feedBatches?.find((b:any)=>b.id===batchId);
@@ -1268,7 +1300,7 @@ function AppScreens() {
         {name:'reason',label:message("valuationReferenceOrOriginalInvoice"),type:'textarea',required:true}],
       values:{batchId,expectedQuantity:batch.remaining,quantity:batch.remaining,receivedAt:today(),total:'',reason:''},
       note:message("valueExistingStockWithoutRecordingANew"),
-      submit:d=>execute({action:'stock.value',id:m.id,data:d})});
+      submit:(d,{requestId})=>execute({action:'stock.value',id:m.id,requestId,data:d})});
   };
   // إسطبلي (العطل 68، P-055): سعر ما صُرف بلا سعر، ولو حُذف صنفه. الكمية معروضة لا تُكتب.
   const priceUse = (item: UnpricedItem) => setForm({
@@ -1277,7 +1309,7 @@ function AppScreens() {
       { name: "reason", label: message("valuationReferenceOrOriginalInvoice"), type: "textarea", required: true }],
     values: { consumed: true, expectedQuantity: item.quantity, unitPrice: "", reason: "" },
     note: message("priceOfUsedStockNote", { quantity: displayQuantity(item.quantity) + " " + unitInText(item.unit) }),
-    submit: (d) => execute({ action: "stock.value", id: item.id, data: d }),
+    submit: (d, { requestId }) => execute({ action: "stock.value", id: item.id, requestId, data: d }),
   });
   // Any quantity added outside a purchase carries a value, so nothing stays unpriced.
   // إسطبلي (العطل 68): وصنف لم يُشترَ بعد كذلك؛ كان يُحفظ بلا سعر ولا سؤال، فيختفي الصافي بعد أول صرف.
@@ -1317,7 +1349,7 @@ function AppScreens() {
       ],
       values: { amount: 1, type, ...(type === "add" ? { costMode: addedValueDefault(m) } : {}) },
       note: message("AppText27", {value1: displayQuantity(m.currentStock), value2: unitInText(m.unit)}),
-      submit: (d) => execute({ action: "stock.move", id: m.id, data: d }),
+      submit: (d, { requestId }) => execute({ action: "stock.move", id: m.id, requestId, data: d }),
     });
   const reconcileStock = (m: Row) =>
     setForm({
@@ -1332,7 +1364,7 @@ function AppScreens() {
       note: m.autoFeedingFrom
         ? message("enterTheQuantityPhysicallyInStockOnly")
         : message("confirmStockOnHandToStartScheduled"),
-      submit: (d) => execute({ action: "stock.reconcile", id: m.id, data: d }),
+      submit: (d, { requestId }) => execute({ action: "stock.reconcile", id: m.id, requestId, data: d }),
     });
   /** مواعيد وجبة الشهر الحالي التي لم تُتخطَّ: بلا موعد لا زر. */
   const skipDates = (h: Row, meal: Row) => {
@@ -1353,7 +1385,7 @@ function AppScreens() {
       ],
       values: { mealTypeId: meal.id, date: dates.includes(today()) ? today() : "", reason: "" },
       note: message("recordAnExceptionForThisMealOnly"),
-      submit: (d) => execute({ action: "feeding.skip", id: h.id, data: d }),
+      submit: (d, { requestId }) => execute({ action: "feeding.skip", id: h.id, requestId, data: d }),
     });
   };
   /** إسطبلي (G-10): القاعدة في app-rules (expensePreviousOwners)، ومعها إخفاء السؤال لمصروف له حصة نقل محفوظة. */
@@ -1377,6 +1409,23 @@ function AppScreens() {
     if (!problem) return <Button kind="outline" onClick={()=>correctPurchase(t)}>{message("correctPurchase")}</Button>;
     return t.performedBy === a?.uid ? <p className="muted small staff-limit">{message("staffChangeOwnerOnly")}</p> : null;
   };
+  /** إسطبلي (T-157): «تعديل السجل المحفوظ» بطرق التعديل الموجودة وشروطها نفسها؛ ومن لا يقدر يرى من يصحّحه. */
+  const savedEdit = (saved: SavedCommand): { edit?: { label: string; onClick: () => void }; limit?: string } => {
+    const { record } = saved, limit = isStaff ? message("savedCorrectedByManager") : undefined, open = (onClick: () => void, label = message("openSavedRecord")) => ({ edit: { label, onClick } });
+    if (record?.kind === "expense" && isStaff) {
+      const e = s.expenses.find((x) => x.id === record.id);
+      return e && can("expensesRecord") && !e.payLater && !expenseHasReceipt(e) && !s.expensePayments.some((p) => p.expenseId === e.id) && !expenseProblem(e) && (e.frequency !== "once" || !closedDay(businessDay(e.incurredAt || e.createdAt)))
+        ? open(() => { setDetail(null); editExpense(e); }, message("editSavedRecord")) : { limit };
+    }
+    const horseId = record?.kind === "charge" ? record.horseId : record?.kind === "income" ? s.income.find((r) => r.id === record.id)?.horseId : record?.kind === "horse" ? record.id : undefined, horse = s.horses.find((h) => h.id === horseId);
+    if (horse && record?.kind === "income" && seesAccounts) return open(() => { setDetail(null); collect(horse); });
+    if (horse && record?.kind !== "income") return open(() => horseDetail(horse));
+    if (record?.kind === "stock" && isStaff && can("stockManage")) {
+      const bill = s.inventoryTransactions.find((x) => x.id === record.id && x.movementKind === "purchase");
+      if (bill && (isAdmin || (a && !staffPurchaseProblem(s, a, bill, new Date().toISOString())))) return open(() => correctPurchase(bill), message("editSavedRecord"));
+    }
+    return { limit };
+  };
   const recorded = (e?: Row) => e && !can("expensesAmend") && !ownerBilledExpense(e) ? { lock: () => message("recordedExpenseStaffLock") } : {};
   // إسطبلي (D-141): مصروف متكرر له شهر محفوظ: النوع والتكرار ثابتان (شرط expense.save).
   const fixedKind = (e?: Row) => e && isAdmin && e.frequency !== "once" && expenseHasSavedMonth(s, e.id) ? { lock: () => message("expenseKindFixed") } : {};
@@ -1399,13 +1448,16 @@ function AppScreens() {
           title: message("monthCostTitle", { name: e.name, month: name }),
           fields: [{ name: "cost", label: message("costSar") + often(e), type: "number", min: 0.01, required: true }],
           values: { cost: e.cost },
-          submit: (d) => execute({ action: "expense.save", id: e.id, data: { monthScope: "month", month, cost: d.cost, ownership: ownershipOf(s, e.horseIds || []) } }),
+          submit: (d, { requestId }) => execute({ action: "expense.save", id: e.id, requestId, data: { monthScope: "month", month, cost: d.cost, ownership: seenOwnership(s, e.horseIds || []) } }),
         }); }}>{message("onlyThisMonth", { month: name })}</Button>
         <Button kind="outline" onClick={() => { setDetail(null); setForm(expenseFormOf(live, "now")); }}>{message("fromNowOn")}</Button>
       </div>
     </> });
   };
-  const expenseFormOf = (e?: Row, monthScope = "", owner = openedOwnership(s, () => liveState.current)): Form => ({
+  const expenseFormOf = (e?: Row, monthScope = ""): Form => ({
+      owners: { opened: openedOwners(s), on: (live, v) => expenseOwners(live, v, e) },
+      problem: expenseSplitProblem,
+      ask: (v, requestId) => e || v.expenseKind === "stock_purchase" ? "" : similarAsk(liveState.current, { kind: "expense", name: v.name, cost: v.cost, day: String(v.incurredAt || ""), frequency: v.frequency, horseIds: v.allocationScope === "selected" ? v.horseIds || [] : [] }, requestId),
       title: e ? message("editExpense") : message("newExpense"),
       // إسطبلي (B-16، D-131 (61)): الانتقال بزر ظاهر، وما كُتب في النموذج يُسأل عنه أولًا (كانت النافذة تختفي مع اختيار النوع ويضيع).
       openInventoryPurchases: e ? undefined : () => { afterWindows(() => setExpenseTab("stock")); },
@@ -1504,21 +1556,22 @@ function AppScreens() {
       horses: true,
       note: message("theAmountAppliesToTheSelectedFrequency"),
       lateEntry: { role: staffLedger ? "employee" : a?.role, day: (v) => v.frequency === "once" && v.incurredAt !== e?.incurredAt ? v.incurredAt : "", reopen: can("monthReopen") ? act : undefined },
-      submit: ({ beforeOwnerCharge: _before, countedAt, ...d }) =>
-        owner.sent(execute({
+      submit: ({ beforeOwnerCharge: _before, countedAt, ...d }, { requestId, ownership }) =>
+        execute({
           action: "expense.save",
           id: e?.id,
+          requestId,
           data: {
             ...d,
-            // إسطبلي (T-153): رقم ملكية كل خيل كما عرضه النموذج لحظة فتحه.
-            ownership: owner.of([...(d.horseIds || []), ...(e?.horseIds || [])]),
+            // إسطبلي (T-153، T-157): رقم ملكية كل خيل كما فُتح عليه النموذج، أو كما عُرض وأُكّد اسم مالكه.
+            ownership,
             ...(monthScope ? { monthScope } : {}),
             expenseKind:d.expenseKind==="feed_purchase" ? "feed_purchase" : "operating",
             expenseCategory:d.expenseKind==="salary" ? "salary" : "other",
             chargedTo: d.expenseKind === "owner_charge" ? "owner" : "stable",
             billedOwner: expensePreviousOwners({ ...d, countedAt }).length ? (d.billedOwner === "current" ? "current" : "previous") : "",
           },
-        })),
+        }),
     });
   const payExpense = (e: Row, period=month) => {
     const bill = isSupplierBill(e) ? supplierBill(s, e) : undefined;
@@ -1554,7 +1607,7 @@ function AppScreens() {
       },
       // إسطبلي (الجولة ٣٢، B-15): الشهر باسمه («نوفمبر 2026») لا «2026-11».
       note: message("AppText21", {value1: displayMonth(period), value2: money(remaining)}),
-      submit: (d) => execute({ action: "expense.pay", id: e.id, data: d }),
+      submit: (d, { requestId }) => execute({ action: "expense.pay", id: e.id, requestId, data: d }),
     });
   };
   const memberType = (role: string) => role === "admin" ? message("deputyStableOwner") : roles[role] || role;
@@ -1695,7 +1748,6 @@ function AppScreens() {
                   kind="outline"
                   onClick={() => {
                     setDetail(null);
-                    const owner = openedOwnership(s, () => liveState.current);
                     // إسطبلي (الجولة ٣٢، A-18، الصف 108): «مصروف على الخيل»: تاريخ المصروف، و«على من؟»، و«من دفع قيمة الفاتورة للطبيب أو الجهة؟».
                     // «المالك دفعها مباشرة» يُحفظ في سجل الخيل للمعلومية بلا مبلغ (تكلفة 0). الحقول والطلب في app-rules.ts.
                     setForm({
@@ -1705,8 +1757,10 @@ function AppScreens() {
                       fields: horseExpenseFields(h, previousOwnerOf(h), () => String(liveHorse(h).ownerName || "")).map((f) => f.name === "paidBy" ? { ...f, choice: true } : f),
                       values: horseExpenseValues(today()),
                       lateEntry: { role: staffLedger ? "employee" : a?.role, day: (v) => v.incurredAt, free: (v) => v.paidBy === "owner_direct", reopen: can("monthReopen") ? act : undefined },
-                      submit: (d) =>
-                        owner.sent(execute({ action: "expense.save", data: { ...horseExpensePayload(h.id, d, previousOwnerOf(h)), ownership: owner.of([h.id]) } })),
+                      owners: { opened: openedOwners(s), on: horseExpenseOwners(h.id) },
+                      ask: (v, requestId) => similarAsk(liveState.current, { kind: "expense", name: v.name, cost: v.paidBy === "owner_direct" ? 0 : v.cost, day: String(v.incurredAt || ""), horseIds: [h.id] }, requestId),
+                      submit: (d, { requestId, ownership }) =>
+                        execute({ action: "expense.save", data: { ...horseExpensePayload(h.id, d, previousOwnerOf(h)), ownership }, requestId }),
                     });
                   }}
                 >
@@ -1733,7 +1787,7 @@ function AppScreens() {
                     fields: [{ name: "entryDate", label: message("horseReturnDate"), type: "date", required: true, min: String(h.exitDate || "").slice(0, 10), max: today(), hintFor: (v) => returnSessionsHint(s, h, String(v.entryDate || ""), undefined, a?.role) }],
                     note: [message("horseReturnNote"), ...(returned.length ? [message("horseReturnStock", { items: returned.map((x) => `${x.name} ${displayQuantity(x.amount)} ${unitInText(x.unit)}`).join(message("label")) })] : [])].join(" "),
                     values: { entryDate: today() },
-                    submit: (d) => execute({ action: "horse.restore", id: h.id, data: { entryDate: d.entryDate, ownership: ownershipOf(s, [h.id]) } }),
+                    submit: (d, { requestId }) => execute({ action: "horse.restore", id: h.id, requestId, data: { entryDate: d.entryDate, ownership: seenOwnership(s, [h.id]) } }),
                   });
                 }}>
                   {message("restoreHorse")}
@@ -1792,11 +1846,12 @@ function AppScreens() {
                         exitNote: "",
                         prepaidExit: "",
                       },
-                      submit: ({ prepaidExit: choice, ...d }) =>
+                      submit: ({ prepaidExit: choice, ...d }, { requestId }) =>
                         execute({
                           action: "horse.checkout",
                           id: h.id,
-                          data: { ...d, ...(choice ? { prepaidExit: choice } : {}), ownership: ownershipOf(s, [h.id]) },
+                          requestId,
+                          data: { ...d, ...(choice ? { prepaidExit: choice } : {}), ownership: seenOwnership(s, [h.id]) },
                         }),
                     });
                   }}
@@ -1851,7 +1906,7 @@ function AppScreens() {
     if (!seesAccounts) { setToast(message("mcOffHere")); return; }
     accountReturn.current = open.fromCard ? h.id : null;
     setDetail(null);
-    setAccountView(open.view || "statement"); setSavedReceipt(null);
+    setAccountView(open.view || "statement"); setSavedReceipt(null); setSavedPayment(undefined);
     setAccountDirty(false); setAccountLeave(null);
     setAccountOwner(open.owner && open.owner !== String(h.ownerId ?? "") ? open.owner : undefined);
     setAccountHorseId(h.id);
@@ -2869,7 +2924,7 @@ function AppScreens() {
   {can("expensesAmend") && p.status !== "void" && closedDay(businessDay(p.paidAt)) && <span className="muted"> · {message("paymentInClosedMonth")}</span>}
   {can("expensesAmend") && p.status !== "void" && !closedDay(businessDay(p.paidAt)) && <button className="danger-text" onClick={() => setForm({ title: message("cancelRecordedPayment"),
     fields: [{ name: "reason", label: message("reasonForCancellation"), required: true }], values: {}, note: message("AppText7", { value1: money(p.amount), value2: p.expenseName }),
-    submit: (d) => execute({ action: "expense.payment.void", id: p.id, data: d }) })}>{message("cancelPayment")}</button>}</p>)}
+    submit: (d, { requestId }) => execute({ action: "expense.payment.void", id: p.id, requestId, data: d }) })}>{message("cancelPayment")}</button>}</p>)}
 {due && supplierPayment(due)}
                       {purchaseAction(t)}
                     </section>;})}
@@ -2964,7 +3019,7 @@ function AppScreens() {
                       {/* إسطبلي (D-132): أُلغي سداده كله: يُلغى المصروف نفسه (P-045)، ويبقى أثره في السجل. */}
                       {can("expensesAmend") && live && !expenseMonthClosed && !expenseHasReceipt(e) && !expenseCancelProblem(s, e) && <div className="actions">
                         <Button kind="danger" onClick={() => confirm(message("cancelExpense"), message("cancelExpenseAsk", { name: savedName(e.name, e) }),
-                          () => execute({ action: "expense.delete", id: e.id, data: { ownership: ownershipOf(s, e.horseIds || []) } }), { danger: true, done: message("doneExpenseCancelled") })}>{message("cancelExpense")}</Button>
+                          () => execute({ action: "expense.delete", id: e.id, data: { ownership: seenOwnership(s, e.horseIds || []) } }), { danger: true, done: message("doneExpenseCancelled") })}>{message("cancelExpense")}</Button>
                       </div>}
                     </>) : (
                       <div className="actions">
@@ -2984,7 +3039,7 @@ function AppScreens() {
                                   execute({
                                     action: "expense.delete",
                                     id: e.id,
-                                    data: { ownership: ownershipOf(s, e.horseIds || []) },
+                                    data: { ownership: seenOwnership(s, e.horseIds || []) },
                                   }),
                                 { danger: true, done: message("doneExpenseDeleted") },
                               )
@@ -3050,8 +3105,9 @@ function AppScreens() {
                                   ],
                                   values: {},
                                   note: message("AppText7", {value1: money(p.amount), value2: p.expenseName}),
-                                  submit: (d) =>
+                                  submit: (d, { requestId }) =>
                                     execute({
+                                      requestId,
                                       action: "expense.payment.void",
                                       id: p.id,
                                       data: d,
@@ -3532,7 +3588,7 @@ function AppScreens() {
               state={s}
               busy={busy}
               onDirty={setFormIsDirty}
-              onSubmit={(d) => void run(() => form.submit(d), true, form.values?.itemKind && d.itemKind !== form.values.itemKind && form.values.id ? message("categoryChangedNewUseFollowsTheUpdated") : form.done)}
+              onSubmit={(d, ownership) => void run(() => form.submit(d, { requestId: form.requestId!, ownership }), true, form.values?.itemKind && d.itemKind !== form.values.itemKind && form.values.id ? message("categoryChangedNewUseFollowsTheUpdated") : form.done)}
             />
           </>
         </Modal>
@@ -3574,6 +3630,7 @@ function AppScreens() {
             key={accountHorseId + ":" + (savedReceipt || "")}
             initialView={accountView}
             openReceiptId={savedReceipt}
+            initialSaved={savedPayment}
             onDirtyChange={setAccountDirty}
             state={s}
             horse={accountHorse}
@@ -3582,22 +3639,32 @@ function AppScreens() {
             onChange={async (action, id, data, requestId) => {
               setBusy(true);
               try {
-                await execute({ action, id, data, requestId });
+                const saved = savedFrom(action, await execute({ action, id, data, requestId }));
+                if (saved) return saved;
                 setToast(action === "income.void" ? message("paymentCancelledAndOutstandingBalanceRecalculated") : message("paymentCorrectedAndOutstandingBalanceRecalculated"));
               } finally { setBusy(false); }
             }}
             onPay={async (data, requestId) => {
               setBusy(true);
+              // إسطبلي (T-157): دفعة كانت محفوظة، أو حُفظ أولها ورُفض تعديلها: السند المكتوب بمبلغه، لا «تم».
+              const shown = (saved: SavedCommand) => { setAccountView("statement"); setSavedReceipt(saved.record?.id || null); setSavedPayment(saved); return saved; };
               try {
-                await execute({
+                const result = await execute({
                   action: "income.pay",
                   id: accountHorseId,
                   requestId,
                   data,
                 });
+                const saved = savedFrom("income.pay", result);
+                if (saved) return shown(saved);
+                setSavedPayment(undefined);
                 // إسطبلي (D-127): الموظف تُحدَّث بياناته من الخادم بعد الحفظ فتُعاد رسم النافذة؛ السند المحفوظ والكشف يبقيان بعدها، لا نموذج دفعة فارغ.
-                setAccountView("statement"); setSavedReceipt(requestId || null);
+                setAccountView("statement"); setSavedReceipt(result.requestId || requestId || null);
                 setToast(message("paymentRecordedAndAllocatedToDues"));
+              } catch (e) {
+                const saved = savedFromError("income.pay", e);
+                if (!saved) throw e;
+                return shown(saved);
               } finally {
                 setBusy(false);
               }
@@ -3615,6 +3682,7 @@ function AppScreens() {
           )}
           {detailHorse ? renderHorseDetail(detailHorse) : detail.boardingRequest
             ? <RegistrationRequestForm waitlist={detail.boardingRequest.waitlist} state={s} act={act} dueTiming={stableSetup(s).dueTiming || (cardReady ? card?.boardingDueTiming || "" : undefined)} onDone={() => setDetail(null)} needTerms={a?.role === "viewer" || a?.role === "owner" || a?.role === "visitor"} />
+            : detail.saved ? <SavedRecord saved={detail.saved} state={s} {...savedEdit(detail.saved)} onClose={closeDetail} />
             : detail.stableSetup ? <>
                 {detail.stableSetup.before && <p className="notice">{message("setupBeforeFirstHorse")}</p>}
                 <StableSetupForm state={s} act={act} services={a ? <ServiceCatalogue state={s} actor={a} act={act} withoutBoarding /> : undefined}
@@ -3653,6 +3721,7 @@ function MenuLink({
   );
 }
 /** قيمة حقل مقفل للقراءة بتنسيق التطبيق (مبلغ، أو تاريخ، أو شهر). */
+const serverText = (text: string) => renderServerMessage(describeServerMessage(text), language) || text;
 const lockedText = (type: string | undefined, value: unknown) => value === undefined || value === null || value === "" ? "—"
   : type === "number" ? money(value) : type === "date" ? displayDate(value) : type === "month" ? displayMonthName(String(value)) : String(value);
 export function FormView({
@@ -3665,7 +3734,7 @@ export function FormView({
   form: Form;
   state: State;
   busy: boolean;
-  onSubmit: (d: Record<string, any>) => void;
+  onSubmit: (d: Record<string, any>, ownership: Record<string, number>) => void;
   /** إسطبلي (الجولة ٣٢، B-27): يُبلَّغ App بأن في النموذج مدخلات لم تُحفظ (مقارنة v بقيم الفتح). */
   onDirty?: (dirty: boolean) => void;
 }) {
@@ -3700,18 +3769,22 @@ export function FormView({
   // إسطبلي (B-16): «مشتريات المخزون»: يبقى نوع المصروف وسطر السبب، وزر يفتح تبويبها بدل «حفظ». وما كُتب في بقية الحقول محفوظ إن عاد إلى نوع آخر.
   const toStock = !!form.openInventoryPurchases && stockPurchaseChosen(v);
   const late = form.lateEntry && !toStock ? lateEntry(state, form.lateEntry.role, form.lateEntry.day({ ...v, ...lockedValues })) : null;
-  const asking = !!asked && form.ask?.({ ...v, ...lockedValues }) === asked;
+  const asking = !!asked && form.ask?.({ ...v, ...lockedValues }, form.requestId || "") === asked;
+  // إسطبلي (T-157): خيل المصروف انتقل بعد فتح النموذج: يُؤكَّد اسم من يُسجَّل عليه، ويُرسل رقمه الذي عُرض.
+  const [confirmed, setConfirmed] = useState(""), charged = toStock ? null : form.owners?.on(state, { ...v, ...lockedValues });
+  const owner = charged && form.owners ? ownerCheck(form.owners.opened, confirmed, state, charged.ids, charged.holder) : null;
+  const problem = toStock ? "" : form.problem?.(state, { ...v, ...lockedValues }) || "", stop = !!problem || !!owner && !owner.ready;
   // عنوان الحقل: الاسم، و«*» للمطلوب، وزر الشرح.
   const head = (f: Form["fields"][number]) => <>{f.label}{f.required && <b> *</b>}{f.info && <InfoTip field={f.label} text={f.info} />}</>;
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (photoBusy || toStock) return;
+        if (photoBusy || toStock || stop) return;
         if (form.feeding && feedingFormError(v.feeding || [])) { setFeedingRefused((n) => n + 1); return; }
-        const question = asking ? "" : form.ask?.({ ...v, ...lockedValues }) || "";
+        const question = asking ? "" : form.ask?.({ ...v, ...lockedValues }, form.requestId || "") || "";
         setAsked(question || asked);
-        if (!question) onSubmit({ ...v, ...lockedValues, ...(late ? { countedMonth: late.counted } : {}) });
+        if (!question) onSubmit({ ...v, ...lockedValues, ...(late ? { countedMonth: late.counted } : {}) }, owner?.ownership || {});
       }}
     >
       {form.note && !toStock && <p className="notice">{form.note}{form.noteInfo && <> <InfoTip field={form.title} text={form.noteInfo} /></>}</p>}
@@ -3922,20 +3995,22 @@ export function FormView({
       {ownerMove && <OwnerTransferQuestion state={state} values={{ ...v, ...lockedValues }} update={update} today={today()} role={form.ownerChangeRole} />}
       {/* إسطبلي (T-091، مراجعة): طلبات الحجز المعلّقة باسم المالك الحالي تُلغى عند النقل؛ تنبيه بذلك قبل الحفظ (ولو بلا سؤال «ينتقل أو يبقى»). */}
       {form.ownerChangeRole && ownerTransferPendingNotice(state, { ...v, ...lockedValues }) && <p className="notice warning" role="status">{ownerTransferPendingNotice(state, { ...v, ...lockedValues })}</p>}
+      {problem && <p className="notice error" role="alert">{serverText(problem)}</p>}
+      <OwnerConfirm check={owner} onConfirm={setConfirmed} disabled={busy} />
       {toStock ? <button className="button gold" type="button" onClick={form.openInventoryPurchases}>{message("stockPurchases")}</button>
         : asking ? <div className="notice warning save-ask" role="alertdialog" aria-label={asked}>
         <p>{asked}</p>
         <div className="actions">
-          <button className="button gold" type="submit" disabled={busy}>{busy ? message("saving") : message("saveAnyway")}</button>
+          <button className="button gold" type="submit" disabled={busy || stop}>{busy ? message("saving") : saveOnOwner(owner, message("saveAnyway"))}</button>
           <button className="button outline" type="button" disabled={busy} autoFocus onClick={() => setAsked("")}>{message("goBack")}</button>
         </div>
       </div> : <button
         className="button gold"
         type="submit"
-        disabled={busy || photoBusy || !!form.blocked?.({ ...v, ...lockedValues })}
+        disabled={busy || photoBusy || stop || !!form.blocked?.({ ...v, ...lockedValues })}
       >
         {/* إسطبلي (الجولة ٣٢، B-27 / A-30): «حفظ» بدل «حفظ ومتابعة» (الجدول، الصف 12). */}
-        {busy ? message("saving") : message("save")}
+        {busy ? message("saving") : saveOnOwner(owner, message("save"))}
       </button>}
     </form>
   );

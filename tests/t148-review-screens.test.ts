@@ -33,7 +33,8 @@ test("7: نُقل الخيل ونموذج الخدمة مفتوح: الرفض ي
   await page.press("تسجيل"); assert.equal(arrived, true); assert.equal(s.horses[0].serviceCharges, undefined, "لم يُسجَّل على سعد");
   Object.assign(props, { state: s, horse: s.horses[0] }); await page.settle();
   assert.match(page.text(), /كان المالك فهد، والمالك الحالي سعد/); assert.equal(page.field(/^الكمية/).value, "3");
-  await page.press("تسجيل"); assert.deepEqual([s.horses[0]!.serviceCharges![0].amount, s.horses[0]!.serviceCharges![0].billedOwner], [300, "previous"]);
+  // إسطبلي (T-157): لا يُحفظ بعد النقل إلا بتأكيد اسم من يُسجَّل عليه: بتاريخه فهد.
+  assert.equal(page.button("احفظ على فهد").disabled, true); await page.press("تأكيد التسجيل على فهد"); await page.press("احفظ على فهد"); assert.deepEqual([s.horses[0]!.serviceCharges![0].amount, s.horses[0]!.serviceCharges![0].billedOwner], [300, "previous"]);
 });
 test("7: نماذج المصروف تقرأ الملاك من الحالة الحية لا من لحظة فتح النموذج", () => {
   const app = readFileSync("src/App.tsx", "utf8");

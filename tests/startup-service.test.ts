@@ -21,6 +21,7 @@ import * as accountAuth from "../src/account-auth";
 import * as memberScope from "../src/member-scope";
 import * as switchTable from "../functions/src/switches";
 import * as ownerTransfer from "../functions/src/owner-transfer";
+import * as commandReceipt from "../functions/src/command-receipt";
 let welcomeIntent = "";
 
 // Execute the actual service orchestration with isolated Firebase boundaries.
@@ -168,7 +169,7 @@ function harness(authTime = Math.floor(Date.now() / 1000) - 3600, memberships: M
     "./native-push": { androidPush: false },
     "./firebase-project.json": { projectId: "isolated-test", apiKey: "isolated-key", databaseId: "isolated-db" },
     "../functions/src/session-policy": session, "../functions/src/domain": domain,
-    "../functions/src/switches": switchTable, "../functions/src/owner-transfer": ownerTransfer,
+    "../functions/src/switches": switchTable, "../functions/src/owner-transfer": ownerTransfer, "../functions/src/command-receipt": commandReceipt,
     "../functions/src/ledger-refresh": ledgerRefresh, "../functions/src/records": records, "../functions/src/visitor-services": visitorServices, "../functions/src/dates": dates, "../functions/src/access": access,
     // إسطبلي (M2، ٥ ديسمبر): نطاق عضويات الموظف (مالكو الخيل والزوار ووثيقته) وحدة خالصة بلا اتصال.
     "./member-scope": memberScope,

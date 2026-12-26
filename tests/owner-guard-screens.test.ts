@@ -6,7 +6,7 @@ import { fresh, ownershipNow } from "./ownership";
 import { applyCommand, emptyState, type Actor, type State } from "../functions/src/domain";
 import { bookingPolicy } from "../functions/src/services";
 mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-10T12:00:00Z") });
-const { StaffBookingRow, HorseServicesPanel } = await import("../src/services-ui") as any, { HorseAccount } = await import("../src/account-ui"), { openedOwnership } = await import("../src/ownership-pin");
+const { StaffBookingRow, HorseServicesPanel } = await import("../src/services-ui") as any, { HorseAccount } = await import("../src/account-ui"), { openedOwners, ownerCheck } = await import("../src/ownership-pin");
 
 const H = "najma_horse", admin: Actor = { uid: "admin", role: "admin", displayName: "مالك الإسطبل" }, NOTICE = /انتقل الخيل إلى مالك آخر بعد فتح هذه الشاشة/;
 let n = 0;
@@ -43,13 +43,14 @@ test("إلغاء حجز قادم: يُغلق بعد البيع ويُمسح ال
   await row.show({ state: after, b: after.bookings[1] });
   assert.match(row.text(), NOTICE); assert.doesNotMatch(row.html(), /اتفاق مع فهد/); assert.equal(row.sent.length, 0);
 });
-test("تسجيل خدمة: المكتوب يبقى (D-148، 5) والضغطة الأولى تُرسل رقم وقت الفتح فتُرفض، وبعدها رقم الشاشة", async () => {
+test("تسجيل خدمة: المكتوب يبقى (D-148، 5)، وفشل بلا سبب نقل لا يسمح بالرقم الجديد: لا يُرسل إلا بعد تأكيد اسم المالك، وبالرقم الذي عُرض", async () => {
   const s = stable(), after = sell(s), sent: any[] = [], panel = opened(HorseServicesPanel, { horse: s.horses[0], state: s, actor: admin });
   await panel.show({ act: async (_a: string, _i: string, data: any) => { sent.push(data.ownership); return sent.length > 1; } });
-  await panel.press(/تسجيل خدمة/); await panel.fill(/^الكمية/, "3");
+  await panel.press(/تسجيل خدمة/); await panel.fill(/^الكمية/, "3"); await panel.press("تسجيل"); assert.deepEqual(sent, [{ [H]: 0 }]);
   await panel.show({ state: after, horse: after.horses[0] });
-  assert.match(panel.text(), NOTICE); assert.equal(panel.field(/^الكمية/).value, "3");
-  await panel.press("تسجيل"); await panel.press("تسجيل");
+  assert.match(panel.text(), /انتقل «نجمة» من فهد إلى سعد بعد فتح هذا النموذج/); assert.equal(panel.field(/^الكمية/).value, "3"); assert.equal(panel.button("احفظ على سعد").disabled, true);
+  await panel.button("احفظ على سعد").onClick(); assert.equal(sent.length, 1, "ضغطة سبقت الرسم");
+  await panel.press("تأكيد التسجيل على سعد"); await panel.press("احفظ على سعد");
   assert.deepEqual(sent, [{ [H]: 0 }, { [H]: 1 }]);
 });
 test("دفعة: يُغلق نموذجها بعد البيع ولا يُرسل شيء", async () => {
@@ -57,9 +58,12 @@ test("دفعة: يُغلق نموذجها بعد البيع ولا يُرسل ش
   await account.show({ state: after, horse: after.horses[0] });
   assert.match(account.text(), NOTICE); assert.match(account.html(), /data-view="statement"/); assert.equal(paid.length, 0);
 });
-test("نموذج المصروف: رقم وقت الفتح حتى يُرفض للنقل، وبعده رقم الشاشة؛ ورفض لسبب آخر لا يغيّره", async () => {
-  const s = stable(), after = sell(s), form = openedOwnership(s, () => after);
-  await assert.rejects(form.sent(Promise.reject(new Error("أكمل اسم المصروف")))); assert.deepEqual(form.of([H]), { [H]: 0 });
-  await assert.rejects(form.sent(Promise.reject(new Error("انتقل الخيل إلى مالك آخر بعد فتح هذه الشاشة. راجع صاحب المبلغ قبل الحفظ.")))); assert.deepEqual(form.of([H]), { [H]: 1 });
+test("نموذج المصروف: رقم وقت الفتح حتى يُؤكَّد اسم المالك، والتأكيد للرقم الذي عُرض وحده", () => {
+  const s = stable(), after = sell(s), again = run(after, "horse.save", { ...form("fahd"), dueDate: after.horses[0].dueDate, ownerTransfer: "move" }, "2026-12-10", H), was = openedOwners(s);
+  assert.deepEqual([ownerCheck(was, "", s, [H], "فهد").ready, ownerCheck(was, "", s, [H], "فهد").ownership], [true, { [H]: 0 }]);
+  const asked = ownerCheck(was, "", after, [H], "سعد"); assert.deepEqual([asked.ready, asked.ownership, asked.moved], [false, { [H]: 0 }, [{ horse: "نجمة", from: "فهد", to: "سعد" }]]);
+  assert.deepEqual(ownerCheck(was, asked.key, after, [H], "سعد").ownership, { [H]: 1 });
+  assert.deepEqual([ownerCheck(was, asked.key, again, [H], "فهد").ready, ownerCheck(was, asked.key, again, [H], "فهد").ownership], [false, { [H]: 0 }], "بيع ثانٍ، ولو رجع لمالكه");
+  assert.equal(ownerCheck(was, asked.key, after, [H], "فهد").ready, false, "تغيّر من يُسجَّل عليه");
 });
 test("ضغطة واحدة بلا نموذج ترسل ما على الشاشة", () => { assert.deepEqual(ownershipNow(sell(stable())), { [H]: 1 }); });

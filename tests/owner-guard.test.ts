@@ -65,7 +65,8 @@ test("كل موضع في src يرسل أمرًا برقم الملكية يرس�
     const text = readFileSync("src/" + file, "utf8");
     for (const action of actions) for (let i = text.indexOf(`"${action}"`); i >= 0; i = text.indexOf(`"${action}"`, i + 1)) {
       const call = callAround(text, i);
-      // نوع خاصية، أو مقارنة باسم الأمر، أو تمرير ما بناه نموذج الدفعة (account-ui.tsx) كما هو.
+      // نوع خاصية، أو مقارنة باسم الأمر، أو تمرير ما بناه نموذج الدفعة (account-ui.tsx) كما هو، أو قراءة رد الأمر (savedFrom وsavedFromError، T-157).
+      if (/savedFrom(Error)?\((editing \? )?("income\.correct" : )?$/.test(text.slice(Math.max(0, i - 60), i))) continue;
       if (/action: "income\.correct" \| "income\.void"/.test(text.slice(i - 12, i + 40)) || /^=== /.test(text.slice(i - 4, i)) || /income\.correct" \| $/.test(text.slice(i - 18, i)) || (file === "App.tsx" && action === "income.pay" && /\bdata,/.test(call))) continue;
       found.set(action, (found.get(action) || 0) + 1);
       if (!/\bownership\b|\.\.\.seen\b|commandData/.test(call)) bad.push(`${file}: ${action}`);

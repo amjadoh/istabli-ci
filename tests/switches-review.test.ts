@@ -115,7 +115,7 @@ test("8: إعادة أمر حُفظ وضاع رده تنجح ولو أُوقف �
   await send("employee");
   server.rows.set(`stables/${SID}/switches/main`, { version: 2, values: { employee: { paymentsRecord: false } } });
   const before = server.dump();
-  assert.deepEqual(await send("employee"), { ok: true });
+  assert.deepEqual(await send("employee"), { ok: true, saved: { match: "same", record: { kind: "income", id: "retry_req_1" } } });
   assert.equal(server.dump(), before);
   await refused(server, () => send("employee2"), /متوقف لك الآن/, "موظف آخر");
   await refused(server, () => send("deputy"), /معرف عملية مستخدم/, "النائب");

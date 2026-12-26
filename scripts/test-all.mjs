@@ -9,10 +9,12 @@ import { seedCache } from "./seed-cache.mjs";
 // npm test -- --ui    : فحوص الواجهة فقط (أسرع أثناء العمل).
 // npm test -- --part=logic|server|ui|app : جزء واحد؛ GitHub يشغّل الأجزاء الأربعة متوازية (ci.yml).
 // npm test -- --part=ui --only=ui-check,receipt-check : فحوص واجهة محددة بعد تعديل يخصها (أمجد ٢٤ ديسمبر: نختبر ما له علاقة بالتعديل).
+// npm test -- --part=app --only=send-loss-e2e : فحص واحد من فحوص التطبيق الحقيقي (scripts/app-e2e.mjs).
 // فحص يفشل لا يوقف ما بعده: تُجمع الإخفاقات كلها في آخر التشغيل، فتُصلح دفعة واحدة (أمجد ٢٢ ديسمبر).
 const PARTS = ["logic", "server", "ui", "app"];
 const asked = process.argv.includes("--ui") ? "ui" : process.argv.find((x) => x.startsWith("--part="))?.slice(7);
 if (asked && !PARTS.includes(asked)) { console.error(`✗ جزء غير معروف: ${asked}`); process.exit(1); }
+const only = process.argv.find((x) => x.startsWith("--only="))?.slice(7).split(",");
 const on = (...parts) => !asked || parts.includes(asked);
 const failed = [];
 /** فحص واحد. يعيد هل نجح. `needs`: خطوة تجهيز فشلت قبله، فلا معنى لتشغيله. */
@@ -93,7 +95,6 @@ for (let i = 0; i < 150 && !ready; i++) {
 if (!ready) { failed.push("خادم واجهة الاختبار"); console.error("✗ خادم واجهة الاختبار لم يعمل"); }
 // إسطبلي: تسخين الخادم بفتح الصفحة مرة بمهلة واسعة، حتى لا يفشل أول فحص بسبب تحويل الملفات أول مرة.
 check("تسخين خادم واجهة الاختبار", "node", ["scripts/ui-warmup.cjs"], { env: { QA_BASE_URL: base }, needs: ready });
-const only = process.argv.find((x) => x.startsWith("--only="))?.slice(7).split(",");
 const uiChecks = ["ui-check", "startup-check", "auth-continuity-check", "language-check", "tour-check", "help-check", "follow-up-check",
   "feed-batches-check", "purchase-correction-check", "services-ui-check", "round9-phone-check","sizes-check", "receipt-check", "feedback-check", "feedback-status-check",
   // إسطبلي (المرحلة ٣): شاشات ما قبل الدخول (الترحيب، الدليل، صفحة الإسطبل، الدعوة، المشرف، الشعار).
@@ -118,11 +119,12 @@ vite.kill();
 }
 // التطبيق الحقيقي (نسخة .test-dist المبنية أعلاه) على محاكي حقيقي معزول (منافذ 247xx) ببيانات العرض:
 // الحسابات الأربعة، كل الصفحات، الحجز وتغيير الموعد والإلغاء، الطلبات، رسالة الإدارة، البلاغات، دفعة الزائر.
+// ثم انقطاع رد الخادم (send-loss-e2e، T-157): لا مبلغ يُكتب مرتين، ولا «تم» والمكتوب غيره.
 if (on("app"))
-  check("التطبيق الحقيقي على المحاكي بالحسابات الأربعة (ui-e2e)", "firebase", [
+  check("التطبيق الحقيقي على المحاكي بالحسابات الأربعة (ui-e2e) وانقطاع رد الخادم (send-loss-e2e)", "firebase", [
     "emulators:exec", "--config", "firebase.ui.json", "--project", "demo-stables", "--only", "auth,firestore,functions",
     // إسطبلي: ثم الدخول بالبريد وكلمة المرور على المحاكي نفسه (إنشاء حساب، تأكيد البريد، رفض غير المؤكَّد، زوايا الاستيلاء)، ولو فشل الأول.
-    ...serialFunctions, "--import", seedExport, "node scripts/app-e2e.mjs",
+    ...serialFunctions, "--import", seedExport, "node scripts/app-e2e.mjs" + (only ? " " + only.join(",") : ""),
   ], { env: { EMULATOR_CONFIG: "../firebase.ui.json" }, needs: seeded && appBuilt, minutes: 45 });
 if (failed.length) {
   console.error(`\n✗ فشل ${failed.length} من الفحوص${asked ? ` (جزء ${asked})` : ""}:\n` + failed.map((x) => "  ✗ " + x).join("\n"));

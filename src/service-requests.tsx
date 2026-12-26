@@ -1,5 +1,4 @@
-import { ownershipOf } from "../functions/src/owner-guard";
-import { ownershipChangedText, usePinned } from "./ownership-pin";
+import { ownershipChangedText, seenOwnership, useFormRequest, usePinned } from "./ownership-pin";
 import { useAllow } from "./member-allow";
 import { t } from "./i18n";
 import {useState} from "react";
@@ -60,11 +59,12 @@ export function ServiceRequestCard({request:r,actor,act,ask,horse,service}:{requ
   // إسطبلي (D-128، P-017): الموظف يراجع طلب الخدمة كذلك.
   const can=useAllow(),isManager=staff(actor) && can("requestsReview"),started={...(monthly?{startDate:start}:{}),...(plan?{days}:{})};
   // إسطبلي (E-28): القبول والرفض يُسألان باسم الخدمة ومبلغها كعرض الإيواء (كانا بضغطة واحدة). والعرض المعدّل يُرسل مباشرة: يوافق عليه المالك.
-  const {value:ownership,moved}=usePinned(horse?ownershipOf({horses:[horse],ownerPeriods:[]},[horse.id]):{},edit,()=>{setEdit(false);setPrice(String(r.requestedPrice));});
+  const {value:ownership,moved}=usePinned(horse?seenOwnership({horses:[horse],ownerPeriods:[]},[horse.id]):{},edit,()=>{setEdit(false);setPrice(String(r.requestedPrice));});
+  const requestId=useFormRequest(edit);
   const decide=(title:string,data:Record<string,any>,more="",danger=true)=>ask(title,askedService(r,more),isManager?"service.add.review":"service.add.respond",r.id,{...data,ownership},danger);
   const offer=async()=>{
     if(busy)return;setBusy(true);
-    try{if(await act("service.add.review",r.id,{decision:"offer",...started,price:Number(price),ownership}))setEdit(false);}finally{setBusy(false);}
+    try{if(await act("service.add.review",r.id,{decision:"offer",...started,price:Number(price),ownership},requestId?{requestId,onSpent:()=>setEdit(false)}:undefined))setEdit(false);}finally{setBusy(false);}
   };
   const ownerSide=["owner","viewer"].includes(actor.role),status=serviceRequestStatus(r,ownerSide),monthText=serviceOfferMonth(r,horse,serviceStartToday());
   return <section className="card"><h2>{t("addService2")} {r.serviceName}</h2><p><bdi dir="auto">{r.horseName}</bdi> · <span className={"pill" + (r.status === "rejected" ? " red" : "")}>{status}</span></p>

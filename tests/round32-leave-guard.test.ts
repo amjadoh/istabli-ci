@@ -52,6 +52,6 @@ test("E-26: رجوع أندرويد لا يغلق النموذج ولا الكش
 });
 
 test("A-30: زر النماذج «حفظ» بدل «حفظ ومتابعة»", () => {
-  assert.match(app, /\{busy \? message\("saving"\) : message\("save"\)\}/);
+  assert.match(app, /\{busy \? message\("saving"\) : saveOnOwner\(owner, message\("save"\)\)\}/);
   assert.doesNotMatch(app, /saveAndContinue/);
 });

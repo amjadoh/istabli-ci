@@ -52,7 +52,7 @@ test("م١-05: زر حفظ نموذج الدفعة «حفظ» (المفتاح sa
   const html = renderToStaticMarkup(createElement(HorseAccount, { state: s, horse: s.horses[0], canPay: true, initialView: "pay", onPay: async () => {} } as Parameters<typeof HorseAccount>[0]));
   assert.match(html, /<button class="button gold"[^>]*type="submit">حفظ<\/button>/);
   assert.doesNotMatch(html, /تأكيد استلام المبلغ/);
-  assert.match(read("src/account-ui.tsx"), /\{busy \? t\("saving"\) : editing \? t\("savePaymentCorrection"\) : t\("save"\)\}/);
+  assert.match(read("src/account-ui.tsx"), /\{busy \? t\("saving"\) : editing \? t\("savePaymentCorrection"\) : asking \? t\("recordAgain"\) : t\("save"\)\}/);
 });
 
 test("A-13 وE-20: بعد فشل الحفظ يُمرَّر إلى رسالة الخطأ في النموذج، وهي بلون الخطأ", () => {
@@ -79,7 +79,7 @@ test("E-27: كل نافذة مسجّلة والجولة وقائمة الحسا�
 
 test("«من دفع قيمة الفاتورة للطبيب أو الجهة؟» أزرار اختيار بالخيارات والقيم نفسها؛ V-09: النوع قبل الاسم؛ V-08: الكمية قبل الجداول", () => {
   assert.match(app, /fields: horseExpenseFields\(h, previousOwnerOf\(h\), \(\) => String\(liveHorse\(h\)\.ownerName \|\| ""\)\)\.map\(\(f\) => f\.name === "paidBy" \? \{ \.\.\.f, choice: true \} : f\),/);
-  assert.match(app, /execute\(\{ action: "expense\.save", data: \{ \.\.\.horseExpensePayload\(h\.id, d, previousOwnerOf\(h\)\), ownership: owner\.of\(\[h\.id\]\) \} \}\)/);
+  assert.match(app, /execute\(\{ action: "expense\.save", data: \{ \.\.\.horseExpensePayload\(h\.id, d, previousOwnerOf\(h\)\), ownership \}, requestId \}\)/);
   const view = between(app, "function FormView(", "\n}\n");
   assert.match(view, /f\.choice && f\.options && !f\.readOnly && !locks\[f\.name\] \? \(/);
   assert.match(view, /<fieldset className="field field-choice" key=\{f\.name\}>/);

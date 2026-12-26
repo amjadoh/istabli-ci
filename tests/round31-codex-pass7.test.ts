@@ -129,7 +129,7 @@ test("Cx٧-٥ (مؤكد، صنف ١ نادر، فاشل عمدًا): النمو�
   const src = readFileSync("src/App.tsx", "utf8");
   seen("Cx٧-٥ [فترات عند الفتح، بعد العملية، شهر المعاينة، المعاينة، المرسل، المثبت]", [atOpen.financialPeriods.map((p) => p.id),
     live.financialPeriods.map((p) => [p.id, p.closed]), month, shown?.amount ?? 0, payload.dueDate, prior, stalePayload.dueDate]);
-  assert.ok(src.includes(`submit: (d) => execute({ action: "horse.save", id: h?.id, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), horseRole)`), "الإرسال بالحالة الحية");
+  assert.ok(src.includes(`submit: (d, { requestId }) => execute({ action: "horse.save", id: h?.id, requestId, data: { ...horseFormPayload(withNewOwner(liveState.current, newOwnerId, d), h, d, today(), horseRole)`), "الإرسال بالحالة الحية");
   assert.ok(src.includes("liveState.current = s;"), "الحالة الحية تُحدَّث مع كل عرض");
   assert.equal(prior, shown?.amount ?? 0, "الحفظ = المعاينة: لا شهر سابق لم يختره المستخدم");
 });

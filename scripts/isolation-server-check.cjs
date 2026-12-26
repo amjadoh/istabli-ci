@@ -60,7 +60,7 @@ async function main() {
     // إسطبلي (المرحلة ٣): مجموعات الطبقات (الصور، الصفحة العامة، الدعوات، سجلات المنصة) داخلة في اللقطة أيضاً.
     "files", "page", "invites", "publicStables", "images", "platformReviews", "platformInbox", "platformReports", "platformReportUsage", "platformPublic",
     // إسطبلي: عداد إسطبلات الحساب، وحد ملاحظات الحساب اليومي، وسجل البيانات التجريبية (للخادم وحده).
-    "accountLimits", "feedbackAccountUsage", "sampleData",
+    "accountLimits", "feedbackAccountUsage", "sampleData", "commandReceipts",
     // إسطبلي (س5، D-125): نسخة الزائر من الخدمات.
     "visitorServices"])];
   const canon = (value) => {

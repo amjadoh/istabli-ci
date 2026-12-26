@@ -96,7 +96,7 @@ test("A-01: بعد الحفظ السند الجديد مفتوح أعلى الس
   assert.deepEqual(receiptsWithOpenFirst([{ id: "a" }, { id: "b" }], null).map((r) => r.id), ["a", "b"]);
   // السند الجديد معرّفه معرّف الطلب نفسه؛ يُحفظ قبل تفريغ الطلب.
   const source = readFileSync("src/account-ui.tsx", "utf8");
-  assert.match(source, /setOpenReceipt\(receiptRequest\.current\);\s*receiptRequest\.current = null;\s*setView\("statement"\);/);
+  assert.match(source, /setOpenReceipt\(requestId\);\s*setView\("statement"\);/);
 });
 
 test("A-01: نافذة الكشف والدفعة بملء الشاشة تحت 768px", () => {

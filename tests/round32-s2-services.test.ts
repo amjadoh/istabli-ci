@@ -198,7 +198,7 @@ test("C-01: صندوق إلغاء الرسوم: العنوان والنص وال
   assert.equal(actionDoneText("booking.fee.waive"), "أُلغيت الرسوم");
   assert.equal(actionLabel("booking.fee.waive"), "إلغاء رسوم عدم الحضور");
   // سطر الإلغاء في خدمات الخيل (كشف المالك) لرسوم أُلغيت.
-  assert.match(services, /c\.feeWaived \? message\("waiveFeeLine", \{ reason: c\.cancelReason \|\| "" \}\)/);
+  assert.match(services, /message\(c\.feeWaived \? "waiveFeeLine" : "undoAttendanceLine", \{ reason \}\)/);
 });
 
 /* ---------------- C-13: رفض الحجز بسبب ---------------- */

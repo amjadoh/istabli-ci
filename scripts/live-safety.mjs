@@ -19,7 +19,7 @@ const BACKUP = /^projects\/([a-z0-9-]+)\/locations\/[a-z0-9-]+\/backups\/[A-Za-z
 export const GROUPS = ["stables", "users", "memberships", "staffAlerts", "owners", "ownerPeriods", "horses", "meals", "registrationRequests", "mealTypes",
   "inventoryTransactions", "feedingLogs", "expenses", "expensePayments", "incomes", "income", "financialPeriods", "financialReports", "services", "visitorServices",
   "bookings", "bookingSlots", "visitorAccounts", "activities", "settings", "operationUpdates", "notifications", "stockAlertState", "staffAlertEvents", "appUpdateState",
-  "pushReminders", "pushDeliveries", "pushDevices", "memberInvitations", "appFeedback", "feedbackUsage", "chunks", "files", "page", "sampleData", "termsAcceptances",
+  "pushReminders", "pushDeliveries", "pushDevices", "memberInvitations", "commandReceipts", "appFeedback", "feedbackUsage", "chunks", "files", "page", "sampleData", "termsAcceptances",
   "invites", "publicStables", "images", "stableTerms", "platformPublic", "platformReviews", "platformInbox", "platformReports", "platformReportUsage", "deletionArchive",
   "accountLimits", "feedbackAccountUsage", "switches", "switchLog", "platformSwitchLog", "termsVersions"];
 

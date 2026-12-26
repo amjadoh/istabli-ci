@@ -254,7 +254,8 @@ test("د٧-٧ (سليم): حارس الإنشاء في مجموعته وحدها
   };
   const again = applyCommand(s, employee, { action: "expense.save", requestId: "p7_vet", data: vet() }, at("2026-12-05"));
   seen("د٧-٧", out);
-  assert.equal(out.horseWithExpenseId, "قُبل، المصروف 300");
+  // إسطبلي (T-157): المعرّف نفسه للعضو نفسه بأمر آخر كان يُقال عنه «تم» ولا يُكتب شيء؛ صار يُرفض، والمصروف باقٍ.
+  assert.match(out.horseWithExpenseId, /حُفظت العملية الأولى من هذا النموذج/); assert.equal(s.expenses.find((e) => e.id === "p7_vet")?.cost, 300);
   assert.equal(out.expenseWithHorseId, "قُبل");
   assert.equal(out.horseWithHorseId, HORSE_ID_EXISTS);
   assert.equal(out.bookingWithBookingId, REQUEST_ID_IN_USE);

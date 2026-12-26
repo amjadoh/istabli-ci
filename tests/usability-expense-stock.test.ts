@@ -52,7 +52,7 @@ test("B-38: ما اختاره المستخدم بنفسه يبقى: قبلها �
   const saved = { ...FRESH, expenseKind: "owner_charge", chargedTo: "owner", frequency: "once", allocationScope: "selected", horseIds: ["a"] };
   assert.deepEqual(plan(choose(saved, "operating")), ["stable", "once", "selected"]);
   // ما يُحفظ جانبًا للرجوع لا يُرسل إلى الخادم.
-  assert.match(expenseForm, /submit: \(\{ beforeOwnerCharge: _before, countedAt, \.\.\.d \}\) =>\s*owner\.sent\(execute\(\{\s*action: "expense\.save",/);
+  assert.match(expenseForm, /submit: \(\{ beforeOwnerCharge: _before, countedAt, \.\.\.d \}, \{ requestId, ownership \}\) =>\s*execute\(\{\s*action: "expense\.save",/);
 });
 
 const KIND = { name: "expenseKind", label: "نوع المصروف", hintFor: stockPurchaseHint, options: [["operating", "التشغيل"], ["owner_charge", "مصروفات على المالك"], ["stock_purchase", "مشتريات المخزون"]] };
@@ -69,7 +69,7 @@ test("B-16: اختيار «مشتريات المخزون» يُبقي الناف
   assert.match(operating, /اسم المصروف.*التكلفة.*<button class="button gold" type="submit">حفظ<\/button>/);
   assert.doesNotMatch(operating, /field-hint/);
   assert.match(expenseForm, /label: message\("expenseType"\),\s*hintFor: stockPurchaseHint,/);
-  assert.match(app, /if \(photoBusy \|\| toStock\) return;/, "ولا يُحفظ شراء مصروفَ تشغيل");
+  assert.match(app, /if \(photoBusy \|\| toStock \|\| stop\) return;/, "ولا يُحفظ شراء مصروفَ تشغيل");
   // لا انتقال مع اختيار النوع.
   assert.doesNotMatch(app, /value === "stock_purchase" && form\.openInventoryPurchases/);
 });

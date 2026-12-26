@@ -85,7 +85,7 @@ test("ركوب 200.00 حضره فهد وسدد منه 80.00: في «ينتقل»
   assert.deepEqual(owed(moved, "2026-12-15"), { fahd: 80, saad: 120, nasser: 0 });
   for (const x of [moved, move(moved, "nasser", "2026-12-20", "keep"), move(moved, "nasser", "2026-12-20", "move")]) {
     assert.deepEqual([mine(x, "fahd"), mine(x, "saad"), mine(x, "nasser")], [["fahd"], [], []]);
-    assert.deepEqual(x.bookings.find((b) => b.id === id), s.bookings[0], "وثيقة الحجز كما هي");
+    assert.deepEqual(x.bookings.find((b) => b.id === id), { ...s.bookings[0], moneyMoved: true }, "وثيقة الحجز كما هي، ومعها علامة بلا اسم أن مبلغها انتقل (T-157)");
   }
   assert.deepEqual(owed(move(moved, "nasser", "2026-12-20", "keep"), "2026-12-20"), { fahd: 80, saad: 120, nasser: 0 });
 });

@@ -4,7 +4,10 @@ import { nextMonth, type Row, type State } from "../functions/src/domain";
 import { accountingStart } from "../functions/src/accounting-boundary";
 import { businessDay } from "../functions/src/dates";
 import { serverMessages } from "../functions/src/server-messages";
-import { expenseHasTransferShare, ownerOnDate } from "../functions/src/owner-transfer";
+import { ownerExpense } from "../functions/src/estimates";
+import { EXPENSE_PER_HORSE, expenseHasTransferShare, expenseNeedsSplit, ownerOnDate } from "../functions/src/owner-transfer";
+import { itemShares } from "../functions/src/service-commands";
+import { holderNames } from "./ownership-pin";
 import { isPrivateHorse } from "../functions/src/services";
 import { requestsToReview } from "../functions/src/follow-up";
 import { stableSetup } from "../functions/src/stable-setup";
@@ -70,14 +73,40 @@ export function expenseOwnerField(previous: (v: Record<string, any>) => string, 
 }
 /** إسطبلي (G-10): الخيل المختارة لمصروف «على المالك» التي كانت يوم المصروف باسم مالك سابق (فيُسأل على أي مالك يُسجَّل).
  *  مراجعة: تعديل مصروف له حصة نقل محفوظة (`v.id`) لا يسأل: حصة النقل تبقى كما هي، والخادم يرفض الاختيار عليه. */
-export function expensePreviousOwners(s: Pick<State, "horses" | "ownerPeriods">, v: Record<string, any>) {
-  if (v.expenseKind !== "owner_charge" || (v.id && expenseHasTransferShare(s, String(v.id)))) return [];
+type ExpenseBooks = Pick<State, "horses" | "ownerPeriods"> & Partial<Pick<State, "expenses">>;
+export function expensePreviousOwners(s: ExpenseBooks, v: Record<string, any>) {
+  // إسطبلي (T-157، حكم محمد 26 ديسمبر): تعديل لم يغيّر التاريخ ولا الخيل لا يسأل: كل حصة على من هي عليه. ومصروف لا يكفيه اختيار واحد: لا سؤال، بل رسالته (expenseSplitProblem).
+  if (v.expenseKind !== "owner_charge" || (v.id && expenseHasTransferShare(s, String(v.id))) || sameExpenseOwners(s, v) || expenseSplitProblem(s, v)) return [];
   return ((v.horseIds || []) as string[]).flatMap((horseId) => {
     // إسطبلي (T-109): تعديل لا يغيّر التاريخ: مالك الخيل من تاريخه الأصلي، كالخادم.
-    const h = s.horses.find((x) => x.id === horseId), previous = h && ownerOnDate(s, h, v.originalDate && v.incurredAt === v.countedAt ? String(v.originalDate) : String(v.incurredAt || ""));
+    const h = s.horses.find((x) => x.id === horseId), previous = h && ownerOnDate(s, h, expenseHappened(v));
     return h && previous ? [{ previous: previous.name, current: String(h.ownerName || "") }] : [];
   });
 }
+const expenseHappened = (v: Record<string, any>) => String((v.originalDate && v.incurredAt === v.countedAt ? v.originalDate : v.incurredAt) || "");
+/** تعديل مصروف على المالك لم يتغيّر تاريخه ولا خيله (`countedAt`: التاريخ وقت فتح النموذج): كالخادم. */
+function sameExpenseOwners(s: Partial<Pick<State, "expenses">>, v: Record<string, any>) {
+  const old = v.id ? (s.expenses || []).find((x) => x.id === v.id) : undefined, set = (ids: unknown) => [...((ids || []) as string[])].sort().join();
+  return !!old && ownerExpense(old) && v.incurredAt === v.countedAt && set(old.horseIds) === set(v.horseIds) ? old : undefined;
+}
+/** سبب رفض الخادم مصروفًا على المالك لأكثر من خيل ولبعضها مالك سابق، أو "": بشرطه نفسه (expenseNeedsSplit). */
+export function expenseSplitProblem(s: ExpenseBooks, v: Record<string, any>): string {
+  if (v.expenseKind !== "owner_charge" || sameExpenseOwners(s, v)) return "";
+  const old = v.id ? (s.expenses || []).find((x) => x.id === v.id) : undefined;
+  return expenseNeedsSplit(s, (v.horseIds || []) as string[], expenseHappened(v), old && ownerExpense(old) ? old : undefined) ? EXPENSE_PER_HORSE : "";
+}
+/** إسطبلي (T-157): الخيل التي يحرسها رقم ملكيتها في هذا المصروف (owner-guard.ts)، ومن يُسجَّل عليه. null: لا يلمس حساب مالك. تعديل لم يغيّر التاريخ ولا الخيل: على من هو عليه الآن. */
+export function expenseOwners(s: State, v: Record<string, any>, old?: Row): { ids: string[]; holder: string } | null {
+  const mine = v.expenseKind === "owner_charge", before = old && (ownerExpense(old) || old.paidBy === "owner_direct") ? (old.horseIds || []) as string[] : [];
+  const ids = [...new Set([...(mine ? (v.horseIds || []) as string[] : []), ...before])];
+  if (!ids.length) return null;
+  if (!mine) return { ids, holder: t("stable") };
+  const kept = sameExpenseOwners(s, v), today = businessDay(new Date().toISOString());
+  const now = kept ? s.horses.filter((h) => ids.includes(h.id)).flatMap((h) => itemShares(s, h, "expense_" + kept.id, today).map((x) => x.name)) : [];
+  return { ids, holder: now.length ? new Intl.ListFormat(language).format([...new Set(now)]) : holderNames(s, (v.horseIds || []) as string[], expenseHappened(v), v.billedOwner) };
+}
+export const horseExpenseOwners = (horseId: string) => (s: State, v: Record<string, any>) => v.chargedTo !== "owner" && v.paidBy !== "owner_direct" ? null
+  : { ids: [horseId], holder: holderNames(s, [horseId], String(v.incurredAt || ""), v.paidBy === "owner_direct" ? "current" : v.billedOwner) };
 /** `previousOwner` و`currentOwner` من الحالة الحية: قد يُنقل الخيل والنموذج مفتوح. */
 export function horseExpenseFields(horse: Row, previousOwner: (day: string) => string = () => "", currentOwner = () => String(horse.ownerName || "")): RuleField[] {
   const stableOwned = isPrivateHorse(horse);

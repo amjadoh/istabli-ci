@@ -340,6 +340,8 @@ service cloud.firestore {
         allow write: if false;
       }
       match /memberInvitations/{invitationId} { allow read, write: if false; }
+      // إسطبلي (T-157): إيصالات الأوامر ببصمة محتواها: للخادم وحده.
+      match /commandReceipts/{receiptId} { allow read, write: if false; }
       // بلاغات التطبيق: يقرأ المدير بلاغاته، والمدير الأساسي لهذا الإسطبل (عضويته تحمل primary) كل بلاغات إسطبله.
       // الكتابة والمرفقات عبر وظيفة الخادم appFeedback فقط.
       match /appFeedback/{feedbackId} {

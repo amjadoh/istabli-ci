@@ -127,7 +127,7 @@ test("خيل كان يومها على مالك آخر: الاختيار نفسه
   }
   // تعديل الاسم وحده لا ينقله إلى المالك الحالي: النموذج يقرأ المالك من التاريخ الأصلي، ويرسل الاختيار نفسه.
   let edited = run(moved(), "expense.save", { ...vet(DEC), billedOwner: "previous" }); const saved = edited.expenses[0], form = { ...saved, expenseKind: "owner_charge", countedAt: saved.incurredAt };
-  assert.deepEqual(expensePreviousOwners(edited, form).map((x) => x.previous), ["فهد"]); assert.deepEqual(expensePreviousOwners(edited, { ...form, incurredAt: "2026-12-15" }), []);
+  assert.deepEqual(expensePreviousOwners(edited, form), [], "لم يتغيّر تاريخه ولا خيله: لا سؤال (T-157)"); assert.deepEqual(expensePreviousOwners(edited, { ...form, incurredAt: "2026-11-12" }).map((x) => x.previous), ["فهد"]); assert.deepEqual(expensePreviousOwners(edited, { ...form, incurredAt: "2026-12-15" }), []);
   edited = run(edited, "expense.save", { ...vet({ name: "كشف", incurredAt: saved.incurredAt }), billedOwner: "previous" }, saved.id);
   assert.deepEqual([owed(edited, "fahd"), owed(edited, "saad"), edited.expenses[0].originalDate], [400, 0, "2026-11-10"]);
   assert.match(readFileSync("src/App.tsx", "utf8"), /expensePreviousOwners\(\{ \.\.\.d, countedAt \}\)/);
@@ -178,7 +178,7 @@ test("النماذج والملفات: كل نموذج مصروف يعرض ال�
   const app = readFileSync("src/App.tsx", "utf8");
   assert.equal(app.match(/lateEntry: \{ role: staffLedger \? "employee" : a\?\.role, day: \(v\) =>/g)?.length, 2, "مصروف جديد، ومصروف على الخيل");
   assert.equal(app.match(/reopen: can\("monthReopen"\) \? act : undefined/g)?.length, 2);
-  assert.match(app, /onSubmit\(\{ \.\.\.v, \.\.\.lockedValues, \.\.\.\(late \? \{ countedMonth: late\.counted \} : \{\}\) \}\)/);
+  assert.match(app, /onSubmit\(\{ \.\.\.v, \.\.\.lockedValues, \.\.\.\(late \? \{ countedMonth: late\.counted \} : \{\}\) \}, owner\?\.ownership \|\| \{\}\)/);
   assert.match(app, /\{e\.originalDate && <p className="muted small original-date">\{originalDateText\(e\)\}<\/p>\}/);
   assert.equal(readFileSync("src/export.ts", "utf8").match(/datedName\(savedName\(e\.name, e\), e\)/g)?.length, 2);
   assert.match(readFileSync("src/account-ui.tsx", "utf8"), /\{x\.originalDate && <p className="muted small original-date">\{originalDateText\(x\)\}<\/p>\}/);

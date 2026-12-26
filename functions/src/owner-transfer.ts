@@ -93,6 +93,15 @@ export function ownerOnDate(s: Pick<State, "ownerPeriods">, h: Row, day: string)
   const p = ownershipOn(s, h, day);
   return p?.ownerId && String(p.ownerId) !== String(h.ownerId ?? "") ? { id: String(p.ownerId), name: String(p.ownerName || "") } : null;
 }
+/** إسطبلي (T-157، حكم محمد 26 ديسمبر): مصروف على المالك لأكثر من خيل لا يكفيه اختيار واحد لمن يتحمله: أكثر من خيل له مالك سابق في تاريخه. وفي تعديل غيّر تاريخه أو خيله (`old`): يكفي واحد،
+ *  قبل التعديل أو بعده، أو حصة محفوظة من نقل. الخادم والنموذج. */
+export const EXPENSE_PER_HORSE = "لبعض هذه الخيل مالك سابق في تاريخ المصروف. سجّل لكل خيل مصروفًا مستقلًا.";
+export function expenseNeedsSplit(s: Pick<State, "ownerPeriods" | "horses">, horseIds: readonly string[], day: string, old?: Row): boolean {
+  const previous = (ids: readonly string[], on: string) => ids.filter((id) => { const h = s.horses.find((x) => x.id === id); return !!h && !!ownerOnDate(s, h, on); }).length;
+  if (!old) return previous(horseIds, day) > 1;
+  const before = (old.horseIds || []) as string[];
+  return Math.max(horseIds.length, before.length) > 1 && (previous(horseIds, day) > 0 || previous(before, happenedOn(old)) > 0 || expenseHasTransferShare(s, String(old.id)));
+}
 /** يحفظ من كان الخيل باسمه حتى أمس. يُنادى قبل إضافة الفترة المالية للنقل نفسه. */
 export function recordHandover(s: State, h: Row, old: Row, day: string, now: string) {
   const row = periodsRow(s, h), last = (row.owners || []).at(-1);

@@ -130,7 +130,7 @@ test("Cx٨-٥ (مرفوض، حقيقة: معرّف خدمة يبدأ بـcharge_
   assert.ok(crafted.includes("200.00"), crafted);
   assert.equal(usual, "قُبل");
   // التطبيق يرسل requestId من crypto.randomUUID()، والبيانات التجريبية «svc-…»؛ فلا معرّف خدمة يبدأ بـcharge_ إلا بطلب مصنوع من مالك الإسطبل نفسه.
-  assert.ok(svc.includes("c.requestId || waiting?.requestId || crypto.randomUUID()"));
+  assert.ok(svc.includes("pending?.requestId || c.requestId || crypto.randomUUID()"));
   assert.ok(sample.includes(`run("service.save","svc-"+key`));
 });
 

@@ -1,5 +1,4 @@
-import { ownershipOf } from "../functions/src/owner-guard";
-import { ownershipChangedText, usePinned } from "./ownership-pin";
+import { ownershipChangedText, seenOwnership, useFormRequest, usePinned } from "./ownership-pin";
 import { HorseFace } from "./finance-ui";
 import { useAllow } from "./member-allow";
 import { language, t } from "./i18n";
@@ -101,7 +100,8 @@ export function ServiceOccurrence({horse,record:r,act,role,busy,books={financial
   const can=useAllow();
   const [edit,setEdit]=useState<"times"|"done"|"skip"|null>(null),[reason,setReason]=useState(""),[times,setTimes]=useState<string|null>(null);
   // إسطبلي (T-153): ضغطة واحدة ترسل ما على الشاشة، ونموذج العدد أو السبب يثبّت ما رآه وقت فتحه.
-  const {value:ownership,moved}=usePinned(ownershipOf({horses:[horse],ownerPeriods:[]},[horse.id]),!!edit,()=>{setEdit(null);setTimes(null);setReason("");});
+  const {value:ownership,moved}=usePinned(seenOwnership({horses:[horse],ownerPeriods:[]},[horse.id]),!!edit,()=>{setEdit(null);setTimes(null);setReason("");});
+  const requestId=useFormRequest(edit?String(r.version):false);
   // ما حُفظ ولم تصل بياناته بعد (ثوانٍ): نتيجته تظهر فورًا بلا أزرار كالحجوزات (useDone)، فلا تُرسل ضغطة ثانية يرفضها الخادم.
   const [saved,setSaved]=useState<{version:unknown;label:string}|null>(null),done=saved && saved.version===r.version?saved.label:"";
   // «رجوع» يترك المحفوظ كما هو: ما كُتب ولم يُحفظ لا يعود مع الفتح الثاني.
@@ -115,7 +115,7 @@ export function ServiceOccurrence({horse,record:r,act,role,busy,books={financial
     {moved && <p className="notice error" role="alert">{ownershipChangedText()}</p>}
     {!done && noDone && noSkip && <p className="muted small staff-limit">{reasonText(noDone)}</p>}
     {!done && can("servicesRecord") && !(noDone && noSkip) && <form onSubmit={async e=>{e.preventDefault();if(busy)return;
-      if(await act("service.performance",horse.id,{chargeId:r.id,version:r.version,decision,quantity:Number(quantity),reason:explained?reason:"",ownership})){
+      if(await act("service.performance",horse.id,{chargeId:r.id,version:r.version,decision,quantity:Number(quantity),reason:explained?reason:"",ownership},requestId?{requestId,onSpent:cancelEdit}:undefined)){
         setSaved({version:r.version,label:t(decision==="skip"?"notDone":"doneConfirmedByStaff")});setEdit(null);setReason("");setTimes(null);}
     }}>
       {perUse && !edit && waiting(r) && <button type="button" className="text-link" onClick={()=>setEdit("times")}>{t("numberOfTimes")}: {displayNumber(quantity)}</button>}
@@ -136,7 +136,7 @@ export function ServiceOccurrence({horse,record:r,act,role,busy,books={financial
 export function ServiceDayPanel({state,act,role}:{state:State;act:Act;role?:string}){
   const today=businessDay(new Date().toISOString()),[day,setDay]=useState(today),[busy,setBusy]=useState(false);
   // إسطبلي (C-18): أمر واحد في كل مرة: ما يُضغط أثناءه يتجاهله App، فأزرار كل البطاقات تنتظره (كانت ضغطة على بطاقة ثانية تضيع بلا أثر).
-  const send:Act=async(action,id,data)=>{setBusy(true);try{return await act(action,id,data);}finally{setBusy(false);}};
+  const send:Act=async(...command)=>{setBusy(true);try{return await act(...command);}finally{setBusy(false);}};
   const books=booksFor(state,role,new Date().toISOString());
   const rows=byTime(dayServices(state,day),x=>x.record.time);
   const pendingCount=rows.filter(x=>waiting(x.record)).length;

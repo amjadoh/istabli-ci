@@ -67,7 +67,7 @@ test("R-1/R-2 (تبدّل في T-153): القادم وحده ينتقل مع ت�
   const after = changeOwner(s, "saad");
   assert.equal(bk(after, upcoming.id).ownerId, "saad");
   for (const id of past) {
-    assert.deepEqual(bk(after, id), bk(s, id), id);
+    assert.deepEqual(bk(after, id), { ...bk(s, id), ...(id === waived.id ? {} : { moneyMoved: true }) }, id + ": كما هي، ومعها أن مبلغها انتقل (T-157)");
     assert.equal(bookingOnHorseAccount(bk(after, id)), true, id);
   }
   const total = (x: State, owner?: string) => horseAccount(x, horse(x), "2026-12-13", undefined, owner).items.filter((i) => i.id.startsWith("service_charge_")).reduce((k, i) => k + i.amount, 0);

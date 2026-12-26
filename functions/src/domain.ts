@@ -23,8 +23,9 @@ import {
 import { businessDay, happenedOn, purchasePeriod } from "./dates";
 import { HIDDEN_CHARGE, hideSalaryNames, horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ownerCopies, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { careLogHorses, refreshCareLogs } from "./care-log";
-import { ACCOUNTING_START_ACTIONS, bookingForNewOwner, ownerItemName, EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_CHOICE_NEEDED, recordHandover, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, expenseReleased, nameOwnersOf, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
+import { ACCOUNTING_START_ACTIONS, bookingForNewOwner, ownerItemName, EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_PER_HORSE, belongsToOwner, expenseNeedsSplit, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_CHOICE_NEEDED, recordHandover, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, expenseReleased, nameOwnersOf, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { ownershipProblem, ownershipVersion } from "./owner-guard";
+import { commandContent, RECEIPT_DIFFERENT, savedRef } from "./command-receipt";
 import { needs as operateNeeds } from "./operate-needs";
 import { keepMonthEdits, monthState, reopenedState, savedMonth } from "./month-state";
 import {
@@ -53,7 +54,7 @@ import {stockCents} from "./stock-values";
 import { purchaseFeedBatch, initializeFeedBatches, batchStockValue, addCountedStock, validateBatchBalance, correctFeedBatch } from './feed-valuation';
 import { takeFeedBatches, type FeedBatch, type FeedPortion } from './feed-batches';
 import { applyTimingCommand, closeStaleTimingRequests, closeTimingRequests, ownerTimingActions, scheduleTimingChange, timingActions, TIMING_REQUEST } from "./timing-change";
-import { applyServiceCommand, changedBookingCharge, chargeHolder, serviceActions, bookerActions, askedServices, requestedServices, reviewedServices, subscriptionsFromRequest, OWNER_BOOKING_VIA_WHATSAPP, cancelBookingsAfterExit, cancelPendingOnTransfer, FEE_WAIVE_STAFF } from "./service-commands";
+import { applyServiceCommand, changedBookingCharge, chargeHolder, itemShares, markMovedMoney, serviceActions, bookerActions, askedServices, requestedServices, reviewedServices, subscriptionsFromRequest, OWNER_BOOKING_VIA_WHATSAPP, cancelBookingsAfterExit, cancelPendingOnTransfer, FEE_WAIVE_STAFF } from "./service-commands";
 import { LAYER_LIMITS, recordPhone, cleanWhatsapp, cleanText, safeName, safePhone } from "./layer-text";
 import { amountText } from "./amount-text";
 import { changedService, changedServiceText, firstAmountChanged } from "./boarding-offer";
@@ -83,7 +84,7 @@ export const collections = [
   "ownerPeriods",
 ] as const;
 export type Collection = (typeof collections)[number];
-export type State = Record<Collection, Row[]> & { closedMonths?: string[]; openMonths?: string[]; staffMonths?: Row[]; /** أشهر محفوظة عليها مصروف متكرر غير مسدد، بمعرّفاتها وحدها (unpaidSavedMonths). */ unpaidMonths?: string[] };
+export type State = Record<Collection, Row[]> & { closedMonths?: string[]; openMonths?: string[]; staffMonths?: Row[]; /** أشهر محفوظة عليها مصروف متكرر غير مسدد، بمعرّفاتها وحدها (unpaidSavedMonths). */ unpaidMonths?: string[]; /** إيصالات الأوامر ببصمة محتواها (command-receipt.ts). في الخادم مجموعة لا يقرؤها أحد، ولا تُقرأ هنا. */ commandReceipts?: Row[] };
 export type Actor = {
   uid: string;
   role: Role;
@@ -494,7 +495,7 @@ export function employeeMonth(p: Row | undefined, payments: Row[] = []): Row | n
     basis: { ...(basis.accountingStart === undefined ? {} : { accountingStart: basis.accountingStart }), horses: hideSalaryNames(basis.horses, basis.expenses), mealTypes: basis.mealTypes,
       income: hideSalaryNames(basis.income || [], basis.expenses), expenses } };
 }
-export function visibleState(s: State, a: Actor): State {
+export function visibleState({ commandReceipts: _own, ...s }: State, a: Actor): State {
   // إسطبلي (الجولة ٣١، الإصلاح الرابع، B): الموظف يعرف أي الأشهر مقفلة (المعرّفات وحدها، بلا أي رقم من التقارير)، لتطابق معاينة
   // «أشهر سابقة» عند تسجيل خيل جديد ما يحفظه الخادم. على الخادم تُشتق من الفترات، وفي التطبيق تصل من كشف التشغيل (ensureProfile).
   if (a.role === "employee") return { ...s, ...employeeLedger(s), financialPeriods: [], financialReports: [], users: s.users.filter(u => !u.disabled),
@@ -616,8 +617,13 @@ export function applyCommand(
   const revived = c.action === "meal.save" && !c.id ? archivedTwin(s.mealTypes, c.data?.name, c.data?.unit) : undefined;
   const id = c.id || revived?.id || c.requestId;
   // The activity document is also the idempotency receipt, created in the same transaction.
-  if (s.activities.some((x) => x.id === c.requestId && x.performedBy === a.uid))
+  // إسطبلي (T-157): ومعه بصمة محتواه (index.ts يقارنها من مجموعتها). محتوى آخر بالمعرّف نفسه لا يُكتب ولا يُقال عنه «تم».
+  const content = commandContent(c);
+  if (s.activities.some((x) => x.id === c.requestId && x.performedBy === a.uid)) {
+    const saved = s.commandReceipts?.find((x) => x.id === c.requestId);
+    ensure(!saved || saved.content === content, RECEIPT_DIFFERENT);
     return s;
+  }
   assertActionAllowed(a, c.action, d);
   // إسطبلي (T-153): داخل المعاملة وقبل أي تعديل.
   const moved = ownershipProblem(s, a, c);
@@ -1235,6 +1241,8 @@ export function applyCommand(
           // إسطبلي (T-036): عدد التنبيه في النموذج يعدّ الحجوزات الجاية برسوم (ownerTransferNeed في owner-transfer.ts).
           // إسطبلي (T-091، مراجعة): حجز بقي باسم مالك أسبق («keep» في نقل سابق) لا ينتقل: يبقى له ورسومه على كشفه.
           b.horseId === id && bookingMovesWithHorse(b, now) && !keptByPrevious.has(String(b.id)) ? bookingForNewOwner(s, find(s, "horses", id), b, now) : b);
+      // إسطبلي (T-157): حجز فات وبقي باسم صاحبه ومبلغه انتقل: علامة بلا اسم، فلا تقول «حجوزاتي» إن الرسوم عليه.
+      if (ownerChanged) markMovedMoney(s, find(s, "horses", id), today);
       // إسطبلي (الجولة ٢٩، مراجعة ن-4): طلب تغيير الموعد المفتوح يُغلق إن تغيّر موعد الخيل أو حالته أو مالكه.
       closeStaleTimingRequests(s, id, now);
       ownerId = owner.id;
@@ -1835,10 +1843,14 @@ export function applyCommand(
       const finalChargedTo = paidBy === "owner_direct" ? "stable" : chargedTo;
       // إسطبلي (G-10، قرار أمجد ٢١ ديسمبر): مصروف «على المالك» بتاريخ قبل نقل ملكية الخيل: الموظف أو مالك الإسطبل يختار من يتحمله.
       // إسطبلي (D-021، حكم 26 ديسمبر، 5): ما كان على مالك سابق باختيار (D-121) ثم انتقل مع بيعه: حسمه البيع، فلا يعيده التعديل إليه.
-      // وكذلك خيل رجع لمالك يومه: لا سؤال في النموذج فلا يصل اختيار، والمحفوظ كما هو ما لم يتغيّر التاريخ ولا الخيل.
-      const happened = originalDate || incurredAt, sameHorses = !!old && [...ids].sort().join() === [...(old.horseIds || [])].sort().join();
-      const released = !!old && (expenseReleased(s, id!) || (old.billedOwner === "previous" && !d.billedOwner && finalChargedTo === "owner" && unchangedDay && sameHorses && !ids.some((i) => ownerOnDate(s, find(s, "horses", i), happened))));
-      const ownerChoiceRaw = d.billedOwner === undefined ? (released ? "" : old?.billedOwner) : released && d.billedOwner === old!.billedOwner ? "" : d.billedOwner;
+      // إسطبلي (T-157، حكم محمد 26 ديسمبر): الاختيار محفوظ للمصروف كله، فتعديل لم يغيّر التاريخ ولا الخيل ولا الاختيار لا يعيد توزيع أصحابه. كان تصحيح 100 إلى 120 على خيلين ينقل حصة أحدهما.
+      // وتغيير التاريخ أو الخيل على مصروف لأكثر من خيل ولأحدها مالك سابق، أو تسجيله وأكثر من واحد له مالك سابق: لا اختيار واحد يصح عليها كلها.
+      const happened = originalDate || incurredAt, sameHorses = !!old && [...ids].sort().join() === [...(old.horseIds || [])].sort().join(), billedBefore = !!old && ownerBilledExpense(old);
+      const sameOwners = billedBefore && finalChargedTo === "owner" && unchangedDay && sameHorses && (!d.billedOwner || d.billedOwner === old!.billedOwner
+        || (d.billedOwner === "current" && !old!.billedOwner && !expenseHasTransferShare(s, id!))); // نموذج نسخة قديمة يرسل «المالك الحالي» لما لم يُسأل عنه.
+      ensure(finalChargedTo !== "owner" || sameOwners || !expenseNeedsSplit(s, ids, happened, billedBefore && !(unchangedDay && sameHorses) ? old! : undefined), EXPENSE_PER_HORSE);
+      const released = !!old && (sameOwners || expenseReleased(s, id!));
+      const ownerChoiceRaw = sameOwners ? "" : d.billedOwner === undefined ? (released ? "" : old?.billedOwner) : released && d.billedOwner === old!.billedOwner ? "" : d.billedOwner;
       const ownerChoice = ownerChoiceRaw === undefined || ownerChoiceRaw === null || ownerChoiceRaw === "" ? "" : String(ownerChoiceRaw);
       ensure(!ownerChoice || EXPENSE_OWNER_CHOICES.includes(ownerChoice), EXPENSE_OWNER_INVALID);
       // إسطبلي (G-10، مراجعة): مصروف له حصة نقل محفوظة (كان مسجلًا وقت النقل) لا يُختار عليه مالك: حصة النقل تبقى كما هي.
@@ -1848,7 +1860,7 @@ export function applyCommand(
         ensure(finalChargedTo === "owner" && ids.some((i) => ownerOnDate(s, find(s, "horses", i), incurred)), EXPENSE_OWNER_NO_PREVIOUS);
       }
       // إسطبلي (D-148، أحكام المراجعة، 7): سجل لم يتغيّر تاريخه ولا خيله، وما حُفظت حصته وقت النقل: محسوم من قبل، فلا يُسأل عنه.
-      ensure(finalChargedTo !== "owner" || ownerChoice || (!!old && expenseHasTransferShare(s, id!)) || !ids.some((i) => ownerOnDate(s, find(s, "horses", i), originalDate || incurredAt) &&
+      ensure(finalChargedTo !== "owner" || ownerChoice || sameOwners || (!!old && expenseHasTransferShare(s, id!)) || !ids.some((i) => ownerOnDate(s, find(s, "horses", i), originalDate || incurredAt) &&
         !(unchangedDay && old && ownerBilledExpense(old) && old.billedOwner !== "previous" && (old.horseIds || []).includes(i))), OWNER_CHOICE_NEEDED);
       const name = required(d.name, "اسم المصروف"), toPrevious = ownerChoice === "previous" || (released && old!.billedOwner === "previous");
       put(s, "expenses", {
@@ -1901,6 +1913,15 @@ export function applyCommand(
       }
       syncOwnerCharge(s, id);
       if (!released) assignExpenseOwner(s, find(s, "expenses", id), ownerChoice, now);
+      // إسطبلي (T-157، P-008): اسم تغيّر بعد البيع: صاحبه من عليه المبلغ كله لحظة كتابته، إن كان المصروف من أيامه. مقسوم أو على غيره: لا أحد. كان فهد يقرأ مصروفه «قبل انتقاله إليك».
+      if (old && old.name !== name && finalChargedTo === "owner") {
+        const saved = find(s, "expenses", id);
+        for (const i of ids) if ((old.horseIds || []).includes(i)) {
+          const h = find(s, "horses", i), holders = itemShares(s, h, "expense_" + id, today);
+          if (holders.length) saved.nameOwners[i] = holders.length === 1 && belongsToOwner(s, h, happenedOn(saved), saved.createdAt, holders[0].id, saved.recordedFor?.[i]) ? holders[0].id : "";
+        }
+        syncOwnerCharge(s, id!); // نسخته على وثيقة الخيل باسمه الذي يراه مالكها الآن.
+      }
       break;
     }
     case "expense.delete":
@@ -2359,5 +2380,7 @@ export function applyCommand(
     ...detail,
     createdAt: now,
   });
+  const record = savedRef(c), returned = ["request.accept", "service.add.respond"].includes(c.action) && !!s.registrationRequests.find((r) => r.id === c.id)?.returned;
+  s.commandReceipts = [...(s.commandReceipts || []), { id: c.requestId, content, ...(record ? { record } : {}), ...(returned ? { returned } : {}) }];
   return s;
 }

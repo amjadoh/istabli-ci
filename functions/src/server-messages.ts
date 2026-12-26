@@ -2065,6 +2065,9 @@ export const serverMessages = {
   bookingLineCancel: { ar: "مبلغ حجز؛ يُلغى من بطاقة الحجز في «الخدمات والحجوزات»", en: "This is a booking amount. Cancel it from the booking card under Services & bookings." },
   // إسطبلي (T-153): owner-guard.ts OWNERSHIP_CHANGED.
   ownershipChanged: { ar: "انتقل الخيل إلى مالك آخر بعد فتح هذه الشاشة. راجع صاحب المبلغ قبل الحفظ.", en: "This horse moved to another owner after you opened this screen. Check who owes the amount before saving." },
+  // إسطبلي (T-157): command-receipt.ts RECEIPT_DIFFERENT، وowner-transfer.ts EXPENSE_PER_HORSE.
+  receiptDifferent: { ar: "حُفظت العملية الأولى من هذا النموذج، ولم يُحفظ التعديل بعدها. راجع السجل المحفوظ وعدّله منه.", en: "The first save from this form went through, but your later change wasn't saved. Check the saved record and edit it there." },
+  expensePerHorse: { ar: "لبعض هذه الخيل مالك سابق في تاريخ المصروف. سجّل لكل خيل مصروفًا مستقلًا.", en: "Some of these horses had a previous owner on the expense date. Record a separate expense for each horse." },
   attendanceChanged: { ar: "تغيّر هذا الحجز بعد فتحه؛ راجع حالته ثم أعد المحاولة", en: "This booking changed after you opened it. Check its status and try again." },
   // إسطبلي (T-136): الرسالة العامة حين يتعطل الخادم (serverFailure في localized-error.ts).
   failedSwitches: { ar: "تعذر حفظ المفاتيح", en: "Unable to save the switches." },

@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join, resolve } from "node:path";
 import { root } from "./env.mjs";
 import { startProxy } from "./serve.mjs";
+import { addDays, button, dialog, dismissIntro, escapeRe, eventually, exact, flat, H, mainNav, namedCard, riyadhDay, sleep, startsWith } from "./e2e-tools.mjs";
 
 // إسطبلي: يقبل الفحص إعدادي المحاكي المحليين فقط.
 const CONFIG = process.env.EMULATOR_CONFIG === "../firebase.json" ? "firebase.json" : "firebase.ui.json";
@@ -45,15 +46,11 @@ const db = backend("firebase-admin/firestore").getFirestore(adminApp);
 const { launchBrowser } = createRequire(import.meta.url)("./ui-harness.cjs");
 // إسطبلي (المرحلة ٣): صورة PNG حقيقية تُبنى في الذاكرة لفحص رفع الشعار، ونص بلا رموز عزل الاتجاه.
 const { png: makePng, plain } = createRequire(import.meta.url)("./layers-ui-check.cjs");
-const flat = (text) => plain(text).replace(/\s+/g, " ").trim();
 const { createHash } = await import("node:crypto");
 
 // ---------- الوقت بتوقيت السعودية (نفس قواعد التطبيق: UTC+3 بلا توقيت صيفي) ----------
-const H = 3600_000;
-const riyadhDay = (ms = Date.now()) => new Date(ms + 3 * H).toISOString().slice(0, 10);
 /** التاريخ كما تعرضه الشاشة: «27/12/2026» (العطل 74)، معزول الاتجاه (U+2066…U+2069). */
 const shownDate = (day) => "\u2066" + day.split("-").reverse().join("/") + "\u2069";
-const addDays = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const slotStart = (date, time) => Date.parse(`${date}T${time}:00+03:00`);
 const DAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const dayLabel = (key) => {
@@ -61,10 +58,6 @@ const dayLabel = (key) => {
   return `${DAY_NAMES[d.getUTCDay()]} ${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 };
 const day = (n) => addDays(riyadhDay(), n);
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const exact = (s) => new RegExp(`^\\s*${escapeRe(s)}\\s*$`);
-const startsWith = (s) => new RegExp(`^\\s*${escapeRe(s)}`);
 // إسطبلي (الجولة ٣٢، E-16، `services-ui.tsx` صار money = displayAmount): مبالغ الخدمات والحجوزات بمنزلتين ومعزولة الاتجاه
 // («⁦60.00⁩ ر.س»، كان «60 ر.س»؛ والمسافة قبل «ر.س» قد تكون غير منكسرة). نمط المبلغ بمنزلتيه وعلامتي العزل الاختياريتين؛ before وafter نص حرفي حوله.
 const sarRe = (n, before = "", after = "") => new RegExp(`${escapeRe(before)}⁦?${escapeRe(
@@ -120,17 +113,7 @@ async function one(collection, filters) {
 }
 const slotCount = async (serviceId, date, time) =>
   Number((await docData(`bookingSlots/${serviceId}_${date}`))?.counts?.[time] || 0);
-/** الخادم يكتب داخل معاملة قبل أن يرد، لكن نعيد المحاولة قليلاً تحسباً لتأخر الشاشة عن الرد. */
-async function eventually(fn, timeout = 15000) {
-  const end = Date.now() + timeout;
-  for (;;) {
-    try { return await fn(); } catch (e) { if (Date.now() > end) throw e; await sleep(300); }
-  }
-}
 
-const button = (scope, name) => scope.getByRole("button", { name, exact: true });
-const dialog = (page, name) => page.getByRole("dialog", { name, exact: true });
-const namedCard = (page, name) => page.locator("section.card").filter({ has: page.getByRole("heading", { name, exact: true }) });
 async function submitForm(form, label = "حفظ" /* إسطبلي (الجولة ٣٢، B-27، الجدول الصف 12): زر النموذج «حفظ»، كان «حفظ ومتابعة» */) {
   await button(form, label).click();
   await form.waitFor({ state: "hidden" });
@@ -207,7 +190,6 @@ const MENU = {
 };
 
 // ---------- أدوات الشاشة ----------
-const mainNav = (page) => page.getByRole("navigation", { name: "التنقل الرئيسي" });
 async function guestNav(page) {
   assert.deepEqual(await mainNav(page).getByRole("button").allInnerTexts(), ["الرئيسية", "دليل الإسطبلات", "تسجيل الدخول"]); // إسطبلي (الجولة ٣٣، D-11): زر الضيف الأول «الرئيسية» (كان «الترحيب»)
 }
@@ -256,24 +238,6 @@ async function menuItem(page, label) {
 }
 const servicesTab = (page, name) =>
   page.getByRole("group", { name: "أقسام الخدمات" }).getByRole("button", { name: startsWith(name) }).click();
-/**
- * يغلق «ما الجديد» ويتخطى الجولة (يظهران واحداً بعد الآخر). إن ظهرا معاً فالجولة فوق، فتُتخطى أولاً.
- * يعيد هل ظهرت الجولة، وهل فُتحت فوق «ما الجديد» (عيب: المقصود أن تأتي بعده).
- */
-async function dismissIntro(page) {
-  let quiet = 0, overlapped = false, tourSeen = false;
-  for (let i = 0; i < 40 && quiet < 4; i++) {
-    const release = page.getByRole("dialog", { name: /^ما الجديد في/ });
-    const skip = page.locator(".tour-skip");
-    const [releaseShown, tourShown] = [await release.isVisible(), await skip.isVisible()];
-    if (releaseShown && tourShown) overlapped = true;
-    if (tourShown) { tourSeen = true; await skip.click(); quiet = 0; }
-    else if (releaseShown) { await release.getByRole("button", {name:/^(إغلاق|رجوع)$/}).click(); quiet = 0; }
-    else quiet++;
-    await sleep(400);
-  }
-  return { overlapped, tourSeen };
-}
 /** بعد فتح أي صفحة: لا تمرير أفقي، ولا رسالة خطأ ظاهرة، ثم لقطة. */
 async function settled(s, name) {
   await sleep(700);

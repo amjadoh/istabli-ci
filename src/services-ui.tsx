@@ -8,7 +8,7 @@ import { ALL_TIMES, HorseDaysField, ServiceTimesField, daysEnough, daysShort, of
 import { DateInput } from "./date-input";
 import { t as message, language } from "./i18n";
 import { describeServerMessage, renderServerMessage } from "../functions/src/server-messages";
-import { BOOKING_HORSE_NOT_YOURS, bookingConfirmProblem, bookingOwnerChanged, requestedServices } from "../functions/src/service-commands";
+import { ATTENDANCE_CHANGED, BOOKING_HORSE_NOT_YOURS, bookingConfirmProblem, bookingOwnerChanged, requestedServices } from "../functions/src/service-commands";
 import { CircleCheck } from "lucide-react";
 import { ownBookingsOrder, upcomingBooking } from "./list-order";
 import { originalDateText, savedName } from "./item-names";
@@ -38,7 +38,7 @@ import {
 import { DayPicker } from "./day-picker";
 import { lateEntry, LateEntryNotice } from "./late-entry";
 import { ownerCharges } from "../functions/src/accounts";
-import { ownerOnDate } from "../functions/src/owner-transfer";
+import { ownerOnDate, waiverReason } from "../functions/src/owner-transfer";
 import { LeaveAsk } from "./leave-ask";
 import { bookingDay, bookingMissing, recordableServices, requestMissing, slotNote } from "./service-rules";
 import "./services.css";
@@ -48,8 +48,9 @@ import { Bidi } from "./bidi";
 import { billingStartDay } from "../functions/src/boarding";
 import { ServicePauses } from "./service-pause-ui";
 import { ServiceScheduleField, ServiceScheduleNote, ServiceStartField, ServiceStartLine, serviceStartToday, serviceStopPreview } from "./service-start-ui";
-import { ownershipOf } from "../functions/src/owner-guard";
-import { ownershipChangedText, useKept, usePinned } from "./ownership-pin";
+import { holderNames, openedOwners, ownerCheck, ownershipChangedText, seenOwnership, useFormRequest, usePinned, useSeen, type OpenedOwners } from "./ownership-pin";
+import { OwnerConfirm, saveOnOwner } from "./owner-confirm";
+import { SavedRecord, similarAsk, type SavedCommand, type Ticket } from "./saved-record";
 import { AttendanceBox, AttendanceButtons, AttendanceUndoneLine, FeeWaiverLine, RejectBox, UndoAttendanceBox, WaiveFeeBox, bookingSeen, canUndoAttendance, canWaiveFee } from "./booking-confirm";
 import { BillingStartQuestion, InfoTip, billingStartDate, defaultBillingMonth } from "./billing-start";
 import { stableSetup } from "../functions/src/stable-setup";
@@ -57,7 +58,8 @@ import { TermsConsent, NO_TERMS, type Consent } from "./terms-ui";
 /** نص رسالة خادم بلغة الواجهة. */
 const serverText = (text: string) => renderServerMessage(describeServerMessage(text), language) || text;
 
-export type Act = (action: string, id?: string, data?: Record<string, any>) => Promise<boolean>;
+/** `ticket`: معرّف النموذج، ثابت طوال فتحه، ومن يعرض ما كان محفوظًا (T-157). */
+export type Act = (action: string, id?: string, data?: Record<string, any>, ticket?: Ticket) => Promise<boolean>;
 /** إسطبلي (E-28): أمر يُسأل عنه في نافذة التأكيد قبل تنفيذه: العنوان، وما يُسأل عنه باسمه ومبلغه، والأمر. `danger` (الافتراضي): رفض أو سحب. */
 export type Ask = (title: string, what: ReactNode, action: string, id: string, data: Record<string, any>, danger?: boolean) => void;
 // إسطبلي (الجولة ٣٢، E-16): مبالغ الخدمات بمنزلتين كالكشف وبقية التطبيق («150.00» لا «150»).
@@ -80,8 +82,8 @@ const bookingKey = (b: Row) => `${b.status}|${b.date}|${b.time}|${b.updatedAt ||
 const doneLabel = (done: Done, b: Row) => (done[b.id]?.key === bookingKey(b) ? done[b.id].label : "");
 function useDone(act: Act) {
   const [done, setDone] = useState<Done>({});
-  const actFor = (b: Row, label: string): Act => async (action, id, data) => {
-    const ok = await act(action, id, data);
+  const actFor = (b: Row, label: string): Act => async (action, id, data, ticket) => {
+    const ok = await act(action, id, data, ticket);
     if (ok) setDone((x) => ({ ...x, [b.id]: { key: bookingKey(b), label } }));
     return ok;
   };
@@ -393,7 +395,9 @@ export function BookingFlow({ state, actor, act, mode }: {
   const balance = visitorBalance(myAccount);
   const reset = () => { setSid(""); setDay(""); setTime(""); setAgreed(null); };
   // إسطبلي (T-153): حجز لخيل مالك: رسومه على مالكه الذي عُرض وقت اختيار الخيل.
-  const { value: ownership, moved } = usePinned(ownershipOf(state, [horseId || horses[0]?.id]), !!sid && who === "owner", reset);
+  // إسطبلي (T-157): المقارنة للخيل المختار وحده: اختيار غيره تثبيت جديد بلا تنبيه. ومعرّف الحجز واحد حتى يُغلق النموذج.
+  const chosen = horseId || horses[0]?.id || "";
+  const { value: ownership, moved } = usePinned(seenOwnership(state, [chosen]), !!sid && who === "owner", reset, chosen), requestId = useFormRequest(sid || false);
   // إسطبلي (D-130): الحجز متوقف عن الزائر: الخدمات وأسعارها تبقى ظاهرة بلا حجز.
   if (mode === "visitor" && !can("visitBooking"))
     return list.length ? <section className="card" dir={interfaceDirection}>{list.map((s) => <ServiceRow key={s.id} s={s} manager={false} viewer={mode} />)}</section> : null;
@@ -412,7 +416,7 @@ export function BookingFlow({ state, actor, act, mode }: {
         {list.length ? list.map((s) => (
           <section className="card" key={s.id}>
             <ServiceRow s={s} manager={false} viewer={mode === "owner" ? "owner" : "visitor"} />
-            <button type="button" className="button gold svc-full" onClick={() => { setSid(s.id); setDone(false); }}>{message("bookAVisit")}</button>
+            <button type="button" className="button gold svc-full" onClick={() => { setSid(s.id); setDone(false); setHorseId(chosen); }}>{message("bookAVisit")}</button>
           </section>
         )) : <section className="card"><p className="muted svc-empty">{message("noBookingServicesAvailableNow")}</p></section>}
       </div>
@@ -433,7 +437,7 @@ export function BookingFlow({ state, actor, act, mode }: {
   const policyNow = offeredPolicy.text;
   const quote = { expectedPrice: price, expectedPolicy: policyNow };
   const agree = confirmedBookingQuote(agreed, quote);
-  const ownHorse = horseId || horses[0]?.id || "";
+  const ownHorse = chosen;
   // إسطبلي: الزائر يوافق على شروط الزيارة الخاصة بالإسطبل (إن كتبها) قبل تأكيد حجزه.
   const visitTerms = mode !== "staff" && bookerType === "visitor";
   const slotOpen = !!chosenDay && !!time && slotStart(chosenDay,time) > now && placesTaken(state.bookingSlots || [], svc.id, chosenDay, time) < svc.capacity;
@@ -444,7 +448,7 @@ export function BookingFlow({ state, actor, act, mode }: {
     if (bookerType === "owner") Object.assign(data, { horseId: ownHorse, ownership });
     if (mode === "staff") Object.assign(data, { who: bookerType }, bookerType === "visitor" ? (guest.visitorId ? { visitorId: guest.visitorId } : { visitorName: guest.visitorName, visitorPhone: guest.visitorPhone }) : {});
     if (visitTerms && consent.version) data.termsVersion = consent.version;
-    if (await act("booking.create", undefined, data)) { reset(); setDone(true); }
+    if (await act("booking.create", undefined, data, { requestId, onSpent: reset })) { reset(); setDone(true); }
   };
   return (
     <section className="card" dir={interfaceDirection} data-typed-form="">
@@ -596,7 +600,9 @@ export function MyBookings({ state, act, markVisits = false }: { state: State; a
             <time><bdi dir="ltr">{b.time}</bdi></time>
             <span className="svc-nm"><Bidi text={b.serviceName} /><small>{dayLabel(b.date)} · {b.price > 0 ? message("AppText11", {value1: money(b.price)}) : message("free")}{b.horseName ? ` · ${b.horseName}` : markVisits && b.who === "visitor" ? message("visit") : ""}</small></span>
             <Pill tone={shown ? "" : STATUS_TONE[b.status]}>{shown || BOOKING_STATUS[b.status as BookingStatus] || b.status}</Pill>
-            {b.fee > 0 && <p className={`svc-line ${b.feeWaiver ? "muted svc-strike" : "svc-coral"}`}>{message("fees")} {money(b.fee)} {message("currency")}</p>}
+            {/* إسطبلي (T-157): رسوم انتقلت مع الخيل ليست على صاحب الحجز، وكشفه لا يذكرها. */}
+            {b.fee > 0 && (b.moneyMoved && !b.feeWaiver ? <p className="svc-line muted">{message("bookingFeeMoved", { amount: money(b.fee) })}</p>
+              : <p className={`svc-line ${b.feeWaiver ? "muted svc-strike" : "svc-coral"}`}>{message("fees")} {money(b.fee)} {message("currency")}</p>)}
             <FeeWaiverLine b={b} />
             <AttendanceUndoneLine b={b} />
             {/* إسطبلي (الجولة ٣٢، C-13): سبب رفض الطلب إن كتبه الإسطبل. */}
@@ -610,7 +616,7 @@ export function MyBookings({ state, act, markVisits = false }: { state: State; a
             {canCancel && cancelId !== b.id && moveId !== b.id && <div className="svc-acts">
               {canMove && <button type="button" className="button outline svc-small" onClick={() => setMoveId(b.id)}>{message("reschedule")}</button>}
               <button type="button" className="button outline svc-small" onClick={() => setCancelId(b.id)}>{message("cancel")}</button></div>}
-            {cancelId === b.id && !shown && <CancelBox b={b} ownership={ownershipOf(state, [b.horseId])} staffCancel={false} act={actFor(b, message("cancelled3"))} onClose={() => setCancelId("")} />}
+            {cancelId === b.id && !shown && <CancelBox b={b} ownership={seenOwnership(state, [b.horseId])} staffCancel={false} act={actFor(b, message("cancelled3"))} onClose={() => setCancelId("")} />}
             {moveId === b.id && !shown && <MoveBox b={b} state={state} act={actFor(b, message("appointmentChanged"))} staffMove={false} onClose={() => setMoveId("")} />}
           </div>
         );
@@ -638,9 +644,15 @@ export function StaffBookingRow({ b, state, act, withDate, stableName, role: mem
   const today = todayKey();
   const confirmProblem = b.status === "pending" ? bookingConfirmProblem(state, b) : "";
   // إسطبلي (T-153): التأكيد المفتوح على ما رآه الموظف وقت فتحه. نُقل الخيل أو تغيّر صاحب المبلغ وهو مفتوح: يُغلق ويُمسح السبب.
-  const { value: seen, moved } = usePinned(bookingSeen(state, b, today), !!ask || cancel, () => { setAsk(""); setReason(""); setCancel(false); });
+  // إسطبلي (T-157): تنبيه النقل حين يتغيّر رقم ملكية الخيل وحده. والحجز إن تغيّر من جهاز آخر فله نصه، ويُرسل ما رُئي فيرفضه الخادم. وحفظ البطاقة نفسها لا يُعدّ تغيّرًا.
+  const now = bookingSeen(state, b, today), asking = !!ask || cancel, [saving, setSaving] = useState(false);
+  const { value: ownership, moved } = usePinned(now.ownership, asking, () => { setAsk(""); setReason(""); setCancel(false); });
+  const expected = useSeen(now.expected, asking), seen = { ownership, expected }, changed = asking && !saving && expected !== now.expected;
   const waivable = !shown && !waived && canWaiveFee(state, role, b, today);
   const undoable = !shown && !undone && canUndoAttendance(state, role, b, today);
+  // تأكيد لم يعد له محل (سُجّل من هنا أو من جهاز آخر) يُغلق، فتعود أزرار الحالة الجديدة.
+  if (!saving && ((ask === "waive" && !waivable) || (ask === "undo" && !undoable) || ((ask === "attended" || ask === "no_show") && b.status !== "confirmed") || (ask === "reject" && b.status !== "pending"))) { setAsk(""); setReason(""); }
+  const own = (send: Act): Act => async (...command) => { setSaving(true); try { return await send(...command); } finally { setSaving(false); } };
   const who = b.who === "owner" ? message("servicesuiText7", {value1: b.horseName, value2: b.price > 0 ? message("billedToTheHorse") : message("free4")}) : message("visitor2");
   return (
     <div className="svc-bk">
@@ -651,6 +663,7 @@ export function StaffBookingRow({ b, state, act, withDate, stableName, role: mem
       <FeeWaiverLine b={b} state={state} />
       <AttendanceUndoneLine b={b} state={state} />
       {moved && <p className="notice error" role="alert">{ownershipChangedText()}</p>}
+      {changed && <p className="notice error" role="alert">{serverText(ATTENDANCE_CHANGED)}</p>}
       {(["confirmed","rejected","cancelled","reminder"] as const).filter(kind =>
         kind === "reminder" ? b.status === "confirmed" && !started : kind === b.status && (kind !== "cancelled" || b.cancelledByStaff)
       ).map(kind => <a key={kind} className="button outline svc-small" target="_blank" rel="noopener noreferrer"
@@ -675,14 +688,14 @@ export function StaffBookingRow({ b, state, act, withDate, stableName, role: mem
           <button type="button" className="button outline svc-small" onClick={() => setCancel(true)}>{message("cancel")}</button></>}
       </div>}
       {can("bookingsManage") && (ask === "attended" || ask === "no_show") && !shown && b.status === "confirmed" &&
-        <AttendanceBox b={b} seen={seen} attended={ask === "attended"} act={actFor(b, BOOKING_STATUS[ask])} onClose={() => setAsk("")} />}
+        <AttendanceBox b={b} seen={seen} state={state} today={today} attended={ask === "attended"} act={own(actFor(b, BOOKING_STATUS[ask]))} onClose={() => setAsk("")} />}
       {ask === "undo" && undoable && <UndoAttendanceBox b={b} seen={seen} state={state} today={today} reason={reason} onReason={setReason} onClose={() => setAsk("")}
-        act={async (action, id, data) => { const ok = await act(action, id, data); if (ok) setUndone(true); return ok; }} />}
+        act={own(async (...command) => { const ok = await act(...command); if (ok) setUndone(true); return ok; })} />}
       {ask === "waive" && waivable && <WaiveFeeBox b={b} seen={seen} state={state} today={today} reason={reason} onReason={setReason} onClose={() => setAsk("")}
-        act={async (action, id, data) => { const ok = await act(action, id, data); if (ok) setWaived(true); return ok; }} />}
+        act={own(async (...command) => { const ok = await act(...command); if (ok) setWaived(true); return ok; })} />}
       {can("bookingsManage") && ask === "reject" && !shown && b.status === "pending" &&
-        <RejectBox b={b} reason={reason} onReason={setReason} act={actFor(b, BOOKING_STATUS.rejected)} onClose={() => setAsk("")} />}
-      {can("bookingsManage") && cancel && !shown && <CancelBox b={b} ownership={seen.ownership} staffCancel act={actFor(b, message("cancelled3"))} onClose={() => setCancel(false)} />}
+        <RejectBox b={b} reason={reason} onReason={setReason} act={own(actFor(b, BOOKING_STATUS.rejected))} onClose={() => setAsk("")} />}
+      {can("bookingsManage") && cancel && !shown && <CancelBox b={b} ownership={seen.ownership} staffCancel act={own(actFor(b, message("cancelled3")))} onClose={() => setCancel(false)} />}
       {can("bookingsManage") && move && !shown && <MoveBox b={b} state={state} act={actFor(b, message("appointmentChanged"))} staffMove onClose={() => setMove(false)} />}
     </div>
   );
@@ -698,8 +711,8 @@ export function ManagerBookings({ state, act, stableName, role }: { stableName: 
   const today = todayKey();
   const [day, setDay] = useState(today);
   const bookings = state.bookings || [];
-  const review: Act = async (action,id,data) => {
-    const ok = await act(action,id,data);
+  const review: Act = async (action,id,data,ticket) => {
+    const ok = await act(action,id,data,ticket);
     const booking = bookings.find(b => b.id === id);
     if (ok && booking && action === "booking.review") setDay(booking.date);
     return ok;
@@ -765,8 +778,11 @@ export function VisitorAccounts({ state, act, admin = false }: { state: State; a
   const can = useAllow();
   const [open, setOpen] = useState("");
   // إسطبلي: مسودة الدفعة لكل حساب على حدة (كانت تنتقل لحساب الزائر التالي).
-  const [pay, setPay] = useState<{ account: string; amount: string; method: string }>({ account: "", amount: "", method: "cash" });
+  const [pay, setPay] = useState<{ account: string; amount: string; method: string; done?: number }>({ account: "", amount: "", method: "cash" });
+  // إسطبلي (T-157): دفعة كل حساب بمعرّف واحد حتى تُحفظ أو يُغلق الحساب.
+  const requestId = useFormRequest(open ? open + ":" + (pay.done || 0) : false);
   const [voiding, setVoiding] = useState<{ id: string; reason: string }>({ id: "", reason: "" });
+  const voidRequest = useFormRequest(voiding.id || false);
   const accounts = [...(state.visitorAccounts || [])].map((a) => ({ a, b: visitorBalance(a) }))
     .sort((x, y) => y.b.balance - x.b.balance || String(x.a.displayName).localeCompare(String(y.a.displayName), "ar"));
   if (!accounts.length) return <section className="card" dir={interfaceDirection}><p className="muted svc-empty">{message("noVisitorAccountsYetAVisitorS")}</p></section>;
@@ -794,7 +810,7 @@ export function VisitorAccounts({ state, act, admin = false }: { state: State; a
                       <div className="svc-acts">
                         <button type="button" className="button outline svc-small" onClick={() => setVoiding({ id: "", reason: "" })}>{message("goBack")}</button>
                         <button type="button" className="button danger svc-small" disabled={!voiding.reason.trim()} onClick={async () => {
-                          if (await act("visitor.payment.void", a.id, { paymentId: p.id, reason: voiding.reason })) setVoiding({ id: "", reason: "" });
+                          if (await act("visitor.payment.void", a.id, { paymentId: p.id, reason: voiding.reason }, { requestId: voidRequest, onSpent: () => setVoiding({ id: "", reason: "" }) })) setVoiding({ id: "", reason: "" });
                         }}>{message("cancelPayment2")}</button>
                       </div>
                     </div>
@@ -811,9 +827,9 @@ export function VisitorAccounts({ state, act, admin = false }: { state: State; a
                     </select></label>
                   <button type="button" className="button gold svc-full" disabled={pay.account===a.id && !(Number(pay.amount)>0 && Number(pay.amount)<=b.balance)} onClick={async () => {
                     const mine = pay.account === a.id;
-                    if (await act("visitor.payment", a.id, { amount: Number(mine ? pay.amount : b.balance), method: mine ? pay.method : "cash" })) {
+                    if (await act("visitor.payment", a.id, { amount: Number(mine ? pay.amount : b.balance), method: mine ? pay.method : "cash" }, { requestId, onSpent: () => setPay({ account: "", amount: "", method: "cash", done: (pay.done || 0) + 1 }) })) {
                       // إسطبلي: بعد نجاح الدفعة يظهر الباقي من سجل الحساب، وتبقى المسودة عند تعذر الإرسال.
-                      setPay(current => current === pay ? { account: "", amount: "", method: "cash" } : current);
+                      setPay(current => current === pay ? { account: "", amount: "", method: "cash", done: (pay.done || 0) + 1 } : { ...current, done: (pay.done || 0) + 1 });
                     }
                   }}>{message("recordPayment2")}</button>
                 </div>
@@ -880,6 +896,8 @@ export function ServicesPage({ state, actor, act, stableName, initialTab }: { in
 
 /* ======================= Horse services ======================= */
 
+/** ما في نموذج «تسجيل خدمة»، ومعه معرّف العملية وما رآه وقت فتحه، فلا ينفصل أحدهما عن المكتوب. */
+type RecordDraft = { serviceId: string; quantity: string; date: string; billedOwner?: string; requestId: string; opened: OpenedOwners; confirmed?: string; asked?: string };
 export function HorseServicesPanel({ state, horse, actor, act }: { state: State; horse: Row; actor: Actor; act: Act }) {
   const staffView = actor.role === "admin" || actor.role === "employee";
   const admin = actor.role === "admin", can = useAllow();
@@ -890,7 +908,11 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
   const cancelProblem = (c: Row) => admin ? openFromProblem(settled, String(c.date)) : staffServiceCancelProblem(state, actor, horse, c, now);
   const month = todayKey().slice(0, 7);
   const [editing, setEditing] = useState(false);
-  const [record, setRecord] = useState<{ serviceId: string; quantity: string; date: string; billedOwner?: string } | null>(null);
+  const [record, setRecord] = useState<RecordDraft | null>(null);
+  // إسطبلي (T-157): خدمة كانت محفوظة، أو حُفظ أولها ورُفض تعديلها (`typed`: ما كُتب). ولا أمر يعدّل خدمة مسجّلة: تُلغى بسببها ثم يُفتح النموذج بما كُتب (`redo`).
+  const [saved, setSaved] = useState<(SavedCommand & { typed?: RecordDraft }) | undefined>(undefined), [redo, setRedo] = useState<Pick<RecordDraft, "serviceId" | "quantity" | "date"> | null>(null);
+  // خدمة أُلغيت ليُسجَّل بديلها: يبقى سطرها ظاهرًا، والنموذج مفتوح أو مغلق، حتى يُحفظ البديل. فلا يظن أحد أن المبلغ على المالك وهو ملغى.
+  const [unreplaced, setUnreplaced] = useState("");
   const [cancelId, setCancelId] = useState("");
   const [reason, setReason] = useState("");
   const catalogue = (state.services || []).filter((x) => x.kind === "horse" && x.id !== BOARDING_SERVICE_ID);
@@ -930,14 +952,26 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
     setEditing(true);
   };
   // إسطبلي (T-153): تسجيل الخدمة وإلغاؤها وأسعارها على المالك الذي عُرض وقت فتح النموذج.
-  const { value: ownership, moved } = usePinned(ownershipOf(state, [horse.id]), editing || !!cancelId, () => { setEditing(false); setCancelId(""); setReason(""); });
-  const kept = useKept(ownershipOf(state, [horse.id]), !!record);
+  const { value: ownership, moved } = usePinned(seenOwnership(state, [horse.id]), editing || !!cancelId, () => { setEditing(false); setCancelId(""); setReason(""); setRedo(null); });
+  const formRequest = useFormRequest(editing ? "edit" : cancelId ? "cancel:" + cancelId : false);
   if (!staffView && !current.length && !charges.length) return null;
   const recSvc = record ? perUse.find((x) => x.id === record.serviceId) : undefined;
   // إسطبلي (D-142): شرط الخادم نفسه: لا مرة فوق عدد الشهر.
   const recFull = !!recSvc && !!record && Number(record.quantity) > maxRecorded(horse, recSvc.id, record.date.slice(0, 7));
   const recPrice = recSvc && record ? perUsePrice(horse, recSvc, record.date) : 0;
   // إسطبلي (T-109، D-112 وD-121): خدمة منسية: تُحتسب اليوم إن كان شهرها مقفلًا، وتاريخها قبل نقل الملكية يُسأل عن مالكه.
+  // إسطبلي (T-157، D-148 بند 5): الخيل انتقل والنموذج مفتوح: المكتوب باقٍ، ولا يُحفظ إلا بعد تأكيد اسم من يُسجَّل عليه، وبالرقم الذي عُرض. والمعرّف مع المكتوب نفسه.
+  const check = record ? ownerCheck(record.opened, record.confirmed || "", state, [horse.id], holderNames(state, [horse.id], record.date, record.billedOwner)) : null;
+  const similar = record && recSvc ? similarAsk(state, { kind: "charge", horseId: horse.id, serviceId: recSvc.id, day: record.date }, record.requestId) : "", asking = !!similar && record?.asked === similar;
+  const openRecord = (serviceId: string, from?: { quantity: string; date: string }) => { setSaved(undefined); setRecord({ serviceId, quantity: from?.quantity || "1", date: from?.date || todayKey(), requestId: crypto.randomUUID(), opened: openedOwners(state) }); };
+  /** أكّد الخادم الإلغاء (الآن، أو كان محفوظًا وضاع رده): عندها وحدها يعود نموذج البديل. */
+  const cancelConfirmed = (c: Row, x?: SavedCommand) => {
+    setCancelId(""); setReason(""); setRedo(null);
+    if (redo) { setUnreplaced(`${chargeLabel(c)} · ${money(c.amount)} ${message("currency")}`); openRecord(redo.serviceId, redo); } else if (x) setSaved(x);
+  };
+  /** لماذا لا يُلغى المسجَّل، بقاعدة الإلغاء نفسها ونصها (وفيه من يصحّحه إن كان المانع على الموظف وحده). */
+  const savedLimit = (c?: Row) => !c || c.cancelled || !cancelProblem(c) ? "" : admin ? inClosedMonth(settled, String(c.date)) ? message("serviceInClosedMonth") : serverText(cancelProblem(c)) : serverText(cancelProblem(c));
+  const notReplaced = unreplaced && <p className="notice warning" role="status">{message("savedServiceCanceled", { record: unreplaced })}</p>;
   const late = record ? lateEntry(state, readsStaffLedger(actor) ? "employee" : actor.role, record.date, true) : null, recOwner = record ? ownerOnDate(state, horse, record.date) : null;
   return (
     <section className="svc-horse" dir={interfaceDirection} aria-label={message("horseServices")}>
@@ -978,7 +1012,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
                 ...(added(catalogue.find((x) => x.id === serviceId) || {} as Row) ? { startDate: starts[serviceId] ?? serviceStartToday() } : {}),
                 ...(applied.includes(serviceId) ? { applySchedule: true } : {}),
                 ...((x) => x?.billing === "per_use" && x.active !== false ? sentPlan(x) : {})(catalogue.find((x) => x.id === serviceId)) }));
-              if (await act("horse.services.save", horse.id, { services, ownership })) setEditing(false);
+              if (await act("horse.services.save", horse.id, { services, ownership }, { requestId: formRequest, onSpent: () => setEditing(false) })) setEditing(false);
             }}>{message("save")}</button>
           </div>
         </div>
@@ -999,12 +1033,13 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
       {/* إسطبلي (الجولة ٣٠، م٧-١): «إيقاف مؤقت» لكل خدمة شهرية تحت الجدول، وما هو قائم منه لمالك الخيل أيضًا. */}
       {!editing && current.filter(({ e }) => e.billing === "monthly").map(({ e }) =>
         <ServicePauses key={"pause-" + e.serviceId} state={state} horse={horse} entry={e} admin={staffView && billable && can("servicesEdit")} act={act} />)}
-      {staffView && billable && can("servicesRecord") && perUse.length > 0 && !record && (
-        <button type="button" className="button outline" onClick={() => setRecord({ serviceId: perUse[0].id, quantity: "1", date: todayKey() })}>{message("recordAPerUseService")}</button>
+      {staffView && billable && can("servicesRecord") && perUse.length > 0 && !record && !redo && (
+        <button type="button" className="button outline" onClick={() => openRecord(perUse[0].id)}>{message("recordAPerUseService")}</button>
       )}
+      {!record && notReplaced}
       {record && recSvc && (
         <div className="svc-record">
-          {kept.moved && <p className="notice error" role="alert">{ownershipChangedText()}</p>}
+          {notReplaced}
           <div className="svc-two">
             <label className="field"><span>{message("service")}</span>
               <select value={record.serviceId} onChange={(e) => setRecord({ ...record, serviceId: e.target.value })}>
@@ -1021,15 +1056,22 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
             <small className="field-hint">{message("serviceOwnerHint", { previous: recOwner.name, current: String(horse.ownerName || "") })}</small></label>}
           {recFull && <p className="notice error" role="alert">{serverText(TIMES_COMPLETE)}</p>}
           <p className="small">{message("price2")} {money(recPrice)} {message("sarTotal")} <b>{money(recPrice * Number(record.quantity || 0))} {message("currency")}</b> {message("onTheHorseSAccount")}</p>
+          <OwnerConfirm check={check} onConfirm={(confirmed) => setRecord({ ...record, confirmed })} />
+          {asking && <p className="notice warning" role="status">{similar}</p>}
           <div className="svc-acts">
             <button type="button" className="button outline svc-small" onClick={() => setRecord(null)}>{message("cancel")}</button>
-            <button type="button" className="button gold svc-small" disabled={recFull} onClick={async () => {
-              if (await act("service.record", undefined, { ownership: kept.value, horseId: horse.id, serviceId: recSvc.id, quantity: Number(record.quantity), date: record.date, expectedUnitPrice: recPrice,
-                ...(late ? { countedMonth: late.counted } : {}), ...(recOwner ? { billedOwner: record.billedOwner || "previous" } : {}) })) setRecord(null); else kept.refused();
-            }}>{message("record")}</button>
+            <button type="button" className="button gold svc-small" disabled={recFull || !check!.ready} onClick={async () => {
+              if (!check!.ready) return;
+              if (similar && !asking) { setRecord({ ...record, asked: similar }); return; }
+              if (await act("service.record", undefined, { ownership: check!.ownership, horseId: horse.id, serviceId: recSvc.id, quantity: Number(record.quantity), date: record.date, expectedUnitPrice: recPrice,
+                ...(late ? { countedMonth: late.counted } : {}), ...(recOwner ? { billedOwner: record.billedOwner || "previous" } : {}) },
+                { requestId: record.requestId, onSaved: (x) => { setSaved({ ...x, typed: x.match === "different" ? record : undefined }); setRecord(null); setUnreplaced(""); } })) { setRecord(null); setUnreplaced(""); }
+            }}>{saveOnOwner(check, message(asking ? "recordAgain" : "record"))}</button>
           </div>
         </div>
       )}
+      {saved && !record && <SavedRecord saved={saved} state={state} limit={savedLimit(charges.find((c) => c.id === saved.record?.id))} onClose={() => setSaved(undefined)} edit={((c, typed) => c && !c.cancelled && can("servicesRecord") && !cancelProblem(c)
+        ? { label: message("replaceSavedService"), onClick: () => { setCancelId(c.id); setReason(""); setRedo(typed || { serviceId: String(c.serviceId), quantity: String(c.quantity), date: String(c.originalDate || c.date) }); setSaved(undefined); } } : undefined)(charges.find((c) => c.id === saved.record?.id), saved.typed)} />}
       {!!charges.length && (
         <>
           <h4 className="svc-sub">{message("recentServices")}</h4>
@@ -1038,9 +1080,9 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
               <div className="spread"><span><Bidi text={chargeLabel(c)} /><small className="muted"> · {dayLabel(c.date)}{c.originalDate && <> · {originalDateText(c)}</>}</small></span>
                 {zeroChargeNote(c) ? <small className="muted">{zeroChargeNote(c)}</small> : <b className={c.cancelled ? "svc-strike" : ""}>{money(c.amount)} {message("currency")}</b>}</div>
               {/* إسطبلي (الجولة ٣٢، C-01): رسوم عدم حضور أُلغيت تظهر بسطر الإلغاء وسببه. */}
-              {c.cancelled && <small className="muted">{c.feeWaived && !c.cancelReason ? message("waiveFeeDone") : c.feeWaived ? message("waiveFeeLine", { reason: c.cancelReason || "" }) : c.horseLeft ? message("canceledHorseLeft") : <>{message("cancelled2")} {c.cancelReason || c.reason}</>}</small>}
+              {c.cancelled && <small className="muted">{c.feeWaived || c.attendanceUndone ? ((reason) => reason ? message(c.feeWaived ? "waiveFeeLine" : "undoAttendanceLine", { reason }) : message(c.feeWaived ? "waiveFeeDone" : "undoAttendanceDone"))(String(c.cancelReason || (staffView ? waiverReason(state, horse.id, c.bookingId, c.cancelledAt) : ""))) : c.horseLeft ? message("canceledHorseLeft") : <>{message("cancelled2")} {c.cancelReason || c.reason}</>}</small>}
               {staffView && can("servicesRecord") && !c.cancelled && c.source === "record" && cancelId !== c.id && !cancelProblem(c) && (
-                <button type="button" className="svc-link" onClick={() => { setCancelId(c.id); setReason(""); }}>{message("cancelEntry")}</button>
+                <button type="button" className="svc-link" onClick={() => { setCancelId(c.id); setReason(""); setRedo(null); }}>{message("cancelEntry")}</button>
               )}
               {!admin && staffView && !c.cancelled && c.source === "record" && c.createdBy === actor.uid && !!cancelProblem(c) && <small className="muted staff-limit">{message("staffChangeOwnerOnly")}</small>}
               {admin && staffView && !c.cancelled && c.source === "record" && !!cancelProblem(c) && <small className="muted staff-limit">{inClosedMonth(settled, String(c.date)) ? message("serviceInClosedMonth") : serverText(cancelProblem(c))}</small>}
@@ -1048,8 +1090,8 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
                 <div className="svc-confirm">
                   <label className="field"><span>{message("reasonForCancellation")}</span><input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
                   <div className="svc-acts">
-                    <button type="button" className="button outline svc-small" onClick={() => setCancelId("")}>{message("goBack")}</button>
-                    <button type="button" className="button danger svc-small" onClick={async () => { if (await act("service.record.cancel", horse.id, { chargeId: c.id, reason, ownership })) setCancelId(""); }}>{message("cancelEntry")}</button>
+                    <button type="button" className="button outline svc-small" onClick={() => { setCancelId(""); setRedo(null); }}>{message("goBack")}</button>
+                    <button type="button" className="button danger svc-small" onClick={async () => { if (await act("service.record.cancel", horse.id, { chargeId: c.id, reason, ownership }, { requestId: formRequest, onSaved: (x) => cancelConfirmed(c, x) })) cancelConfirmed(c); }}>{message("cancelEntry")}</button>
                   </div>
                 </div>
               )}
@@ -1169,7 +1211,8 @@ export function RequestReviewForm({ state, request, act, onDone }: { state: Stat
   const [chosenTiming, setChosenTiming] = useState("");
   const offerTiming = ["start", "end"].includes(request.paymentTiming) ? request.paymentTiming
     : setup.dueTiming === "start" || setup.dueTiming === "end" ? setup.dueTiming : chooseTiming ? chosenTiming : "";
-  const send = async (data: Record<string, any>) => { if (await act("request.review", request.id, { status: decision, supervisorNotes: notes, ...(revising ? { expectedOffer: revising } : {}), ...data })) onDone(); };
+  const requestId = useFormRequest(true);
+  const send = async (data: Record<string, any>) => { if (await act("request.review", request.id, { status: decision, supervisorNotes: notes, ...(revising ? { expectedOffer: revising } : {}), ...data }, { requestId, onSpent: onDone })) onDone(); };
   const sendOffer = () => {
     // إسطبلي: الحقل الفارغ كان يُرسل عرضاً بصفر (Number("") = 0). العرض يحتاج رسوماً وأسعاراً مكتوبة؛ الرفض وحده بلا رسوم.
     if (!fee.trim()) { setMissing(message("enterMonthlyBoardingFees")); return; }

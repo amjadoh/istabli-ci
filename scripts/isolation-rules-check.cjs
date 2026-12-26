@@ -37,10 +37,10 @@ async function main(){
   // كل مسارات بيانات الإسطبل: مجموعات الخادم (domain.collections عبر storageCollection) وما حولها.
   const domainPaths=collections.map(storageCollection);
   const extraPaths=sid=>[`users/${adminOf[sid]}/staffAlerts`,'appFeedback','appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage',
-   'pushDevices','appUpdateState','memberInvitations','notifications','feedingLogs','horses/x1/meals','income','sampleData','page','visitorServices'];
+   'pushDevices','appUpdateState','memberInvitations','commandReceipts','notifications','feedingLogs','horses/x1/meals','income','sampleData','page','visitorServices'];
   const allPaths=sid=>[...domainPaths,...extraPaths(sid)];
   // ما لا يقرؤه أحد من التطبيق حتى مدير الإسطبل نفسه (للخادم وحده).
-  const serverOnly=new Set(['appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage','pushDevices','appUpdateState','memberInvitations','sampleData','page']);
+  const serverOnly=new Set(['appFeedback/x1/files/0/chunks','stockAlertState','staffAlertEvents','feedbackUsage','guestReportUsage','pushDevices','appUpdateState','memberInvitations','commandReceipts','sampleData','page']);
   for(const required of ['users','settings','incomes','activities','horses','bookings','visitorAccounts'])assert.ok(domainPaths.includes(required),required);
   // وثيقتان في كل مجموعة. حقولها تطابق شروط القراءة لأعضاء «أ» داخل إسطبلهم (مالك o1، الزائر visitorA، كاتب البلاغ adminA...).
   const record=(sid,id)=>({name:'سجل '+id,horseName:'خيل',ownerId:'o1',who:id==='x1'?'owner':'visitor',visitorId:'visitorA',userId:adminOf[sid],

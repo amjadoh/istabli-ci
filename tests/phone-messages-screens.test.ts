@@ -26,7 +26,7 @@ test("من دخل من «احجز زيارتك» لا تُفتح الجولة ف
 test("بعد حفظ دفعة يبقى الكشف بسندها ولو أُعيد رسم النافذة (الموظف)", () => {
   const app = readFileSync("src/App.tsx", "utf8");
   const pay = app.slice(app.indexOf("onPay={async (data, requestId)"), app.indexOf('setToast(message("paymentRecordedAndAllocatedToDues"))'));
-  assert.match(pay, /setAccountView\("statement"\); setSavedReceipt\(requestId/);
+  assert.match(pay, /setAccountView\("statement"\); setSavedReceipt\(result\.requestId \|\| requestId/);
   assert.match(app, /openReceiptId=\{savedReceipt\}/);
 });
 test("دعوة لبريد آخر: المعاينة تقول ذلك لمن دخل بحساب غيره، ولا تكشف البريد، ومن لم يدخل كما كان", async () => {

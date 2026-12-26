@@ -13,6 +13,8 @@ const load = createRequire(import.meta.url), react = load("react"), runtime = lo
 
 type Element = { type: string; props: Record<string, any> };
 /** ما يُرسم الآن: عناصره بأرقامها، وحالة مكوّناته باسم كل مكوّن ورقمه، فلا تختلط حالة مكوّن بغيره حين يظهر واحد أو يختفي. */
+/** ضُبطت حالة أثناء الرسم: React يعيد الرسم ما دام ذلك، ولو بالقيمة نفسها، ويوقف الشاشة بعد 25 مرة. */
+let again = false;
 let drawing: { elements: Element[]; state: Map<string, unknown>; seen: Map<string, number> } | null = null, owner = "", hook = 0;
 const owned = new WeakMap<Function, Function>();
 const named = (component: Function) => {
@@ -38,8 +40,12 @@ react.useState = (first: unknown) => {
   if (!drawing) return useState(first);
   const at = `${owner}:${hook++}`, { state } = drawing;
   if (!state.has(at)) state.set(at, typeof first === "function" ? (first as () => unknown)() : first);
-  return [state.get(at), (next: unknown) => { state.set(at, typeof next === "function" ? (next as (value: unknown) => unknown)(state.get(at)) : next); }];
+  return [state.get(at), (next: unknown) => { if (drawing) again = true; state.set(at, typeof next === "function" ? (next as (value: unknown) => unknown)(state.get(at)) : next); }];
 };
+
+// المتصفح يُبقي useRef بين الرسمات؛ وبلا هذا يتولّد معرّف جديد مع كل ضغطة فلا يظهر عطل إعادة الإرسال.
+const useRef = react.useRef;
+react.useRef = (first: unknown) => drawing ? react.useState(() => ({ current: first }))[0] : useRef(first);
 
 const entities: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#x27;": "'" };
 /** النص كما يُقرأ: بلا وسوم ولا علامات العزل الاتجاهي. */
@@ -51,8 +57,12 @@ export function screen<P extends object>(component: (props: P) => any, props: P)
   const state = new Map<string, unknown>();
   let html = "", elements: Element[] = [];
   const draw = () => {
-    elements = []; drawing = { elements, state, seen: new Map() };
-    try { html = renderToStaticMarkup(runtime.jsx(component, { ...props })); } finally { drawing = null; }
+    for (let pass = 0; ; pass++) {
+      assert.ok(pass < 25, "Too many re-renders: حالة تُضبط مع كل رسم");
+      again = false; elements = []; drawing = { elements, state, seen: new Map() };
+      try { html = renderToStaticMarkup(runtime.jsx(component, { ...props })); } finally { drawing = null; }
+      if (!again) break;
+    }
   };
   /** ينتظر ما وصل (رد أمر) ثم يعيد الرسم. */
   const settle = async () => { await new Promise((done) => setImmediate(done)); draw(); };

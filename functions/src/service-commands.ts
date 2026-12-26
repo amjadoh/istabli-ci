@@ -289,15 +289,35 @@ function validateBookingService(d: Record<string, any>) {
     policy: { freeHours, noShow: p.noShow, percent, ...(late ? { late } : {}) },
   };
 }
-/** كل مالك على كشفه الآن مبلغ من بند خدمة، ومبلغه: الحالي أولًا، ثم السابقون. */
-const lineShares = (s: State, h: Row, chargeId: string, today: string) => ownerViews(s, h).map((x) => ({ id: String(x.id), name: x.name,
-  amount: horseAccount(s, h, today, statementHorizon(s, h, today), x.key).items.filter((i) => wholeItemId(i.id) === `service_charge_${chargeId}`).reduce((n, i) => n + cents(i.amount), 0) / 100 })).filter((x) => x.amount > 0);
+/** كل مالك على كشفه الآن مبلغ من بند (`expense_…` أو `service_charge_…`)، ومبلغه: الحالي أولًا، ثم السابقون. */
+export const itemShares = (s: State, h: Row, item: string, today: string) => ownerViews(s, h).map((x) => ({ id: String(x.id), name: x.name,
+  amount: horseAccount(s, h, today, statementHorizon(s, h, today), x.key).items.filter((i) => wholeItemId(i.id) === item).reduce((n, i) => n + cents(i.amount), 0) / 100 })).filter((x) => x.amount > 0);
+const lineShares = (s: State, h: Row, chargeId: string, today: string) => itemShares(s, h, `service_charge_${chargeId}`, today);
 const lineHolders = (s: State, h: Row, chargeId: string, today: string) => lineShares(s, h, chargeId, today).map((x) => x.id);
 /** إسطبلي (T-153): أصحاب مبلغ الحجز القائم (جلسة، أو رسوم عدم حضور) إن صار كله أو بعضه على غير صاحب الحجز بنقل الملكية، وإلا []. دالة واحدة للخادم ونص التأكيد. */
 export function movedBookingShares(s: State, b: Row, today: string) {
   const h = b.who === "owner" ? (s.horses || []).find((x) => x.id === b.horseId) : undefined, line = standingLine(h?.serviceCharges, b, b.status === "attended" ? "session" : "no_show");
   const shares = h && line ? lineShares(s, h, line.id, today) : [];
   return shares.some((x) => x.id !== String(b.ownerId ?? "")) ? shares : [];
+}
+/** إسطبلي (T-157): من تقع عليهم رسوم حجز لم يُسجَّل حضوره بعد، إن كان غير صاحبه (نُقل الخيل قبل تسجيله)، وإلا []. بقاعدة التسجيل نفسها على نسخة، لنص التأكيد. */
+export function attendanceHolders(s: State, b: Row, attended: boolean, today: string, now: string) {
+  const value = Number((attended ? b.price : bookingFee(b)) || 0), h = b.who === "owner" ? (s.horses || []).find((x) => x.id === b.horseId) : undefined;
+  if (!h || !(value > 0) || !ownershipKnown(s, h) || isPrivateHorse(h)) return [];
+  const copy = structuredClone(h), next = { ...s, horses: s.horses.map((x) => x.id === h.id ? copy : x) } as State, kind = attended ? "session" : "no_show";
+  if (standingLine(copy.serviceCharges, b, kind)) return [];
+  // ما يرفضه الخادم (سجل خدمات مكتمل) يقوله عند الضغط؛ نص التأكيد لا يوقف الشاشة.
+  try { chargeOwner(next, b, kind, value, { uid: "", role: "admin", displayName: "" }, today, now); } catch { return []; }
+  const shares = lineShares(next, copy, String(standingLine(copy.serviceCharges, b, kind)?.id), today);
+  return shares.some((x) => x.id !== String(b.ownerId ?? "")) ? shares : [];
+}
+/** إسطبلي (T-157): `moneyMoved` على كل حجز للخيل عليه رسوم صارت كلها أو بعضها على غير صاحبه. بلا اسم: يقرؤه صاحب الحجز. */
+export function markMovedMoney(s: State, h: Row, today: string) {
+  for (const b of s.bookings || []) {
+    if (b.horseId !== h.id || b.who !== "owner") continue;
+    const line = ((h.serviceCharges || []) as Row[]).find((x) => x.bookingId === b.id && !x.cancelled), moved = !!line && lineShares(s, h, String(line.id), today).some((x) => x.id !== String(b.ownerId ?? ""));
+    if (moved) b.moneyMoved = true; else delete b.moneyMoved;
+  }
 }
 /** إسطبلي (T-153): ما رآه الموظف قبل تأكيد الإلغاء: نسخة الحجز، ومعها أصحاب مبلغه إن انتقل. نقل الخيل لا يغيّر وثيقة الحجز الفائت، فكان طلب فُتح قبله يحذف المبلغ من المالك الجديد. */
 export const bookingChargeVersion = (s: State, b: Row, today: string) =>
@@ -893,6 +913,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
         setStatus(b, "no_show", a, now, { fee });
         charge(s, b, "no_show", fee, a, today, now);
       }
+      if (b.who === "owner") markMovedMoney(s, find(s, "horses", b.horseId), today);
       return b.who === "owner" ? b.ownerId : b.visitorId;
     }
     case "booking.fee.waive": {
@@ -916,6 +937,7 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       voidBookingLine(s, b, attended ? "session" : "no_show", shared ? "" : reason, a, today, now);
       if (shared) { const row = periodsRow(s, horse!); row.waivers = [...(row.waivers || []), { bookingId: b.id, reason, by: a.uid, byName: a.displayName, at: now }]; }
       b.charged = money(Math.max(0, Number(b.charged || 0) - record.amount));
+      if (horse) markMovedMoney(s, horse, today);
       if (attended) {
         // خيل خرج في يوم الموعد لا يُسجَّل عليه شيء بعدها (HORSE_LEFT_BOOKING)، فيُلغى حجزه بلا رسوم كبقية حجوزات يوم الخروج.
         const left = horseLeftBefore(s, b);

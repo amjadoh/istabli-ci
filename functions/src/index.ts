@@ -12,6 +12,7 @@ import { HttpsError, serverFailure } from "./localized-error";
 import { onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { ACCOUNTING_START_ACTIONS, TRANSFERRED_ACCOUNT } from "./owner-transfer";
 import { assertOwnerLink, memberOwnerLink, VISITOR_NO_OWNER_LINK, withoutVisitorLink } from "./owners";
+import { commandContent, RECEIPT_DIFFERENT, RECEIPT_REASON, savedRef, type SavedReceipt } from "./command-receipt";
 import { needs } from "./operate-needs";
 import { EXIT_CANCELS_BOOKING, HORSE_SAVE_BOOKING_STATUSES } from "./services";
 import { visitorLeaveProblem } from "./visitor-leave";
@@ -338,9 +339,11 @@ export const ensureProfile = onCall(options, async (request) => {
     throw serverFailure(e, "الدخول غير مسموح", "ensureProfile", "permission-denied");
   }
 });
+/** إيصالات الأوامر ببصماتها: يكتبها الخادم ولا يقرؤها أي حساب (firestore.rules). */
+const RECEIPTS = "commandReceipts", fingerprint = (content: string) => createHash("sha256").update(content).digest("hex");
 // الوقت مصدره الخادم. التجربة المحلية تستدعي المعالج نفسه بساعة أعمال تاريخية.
 export const operate = onCall(options, request => operateRequest(request, new Date().toISOString()));
-export async function operateRequest(request: Pick<CallableRequest, "auth" | "data">, instant: string) {
+export async function operateRequest(request: Pick<CallableRequest, "auth" | "data">, instant: string): Promise<{ ok: true; returned?: boolean; saved?: SavedReceipt }> {
   const { identity } = await verifiedAccount(request);
   const { stableId: _stable, ...command } = (request.data ?? {}) as Command & { stableId?: unknown };
   const c = command as Command;
@@ -361,9 +364,15 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
       const p = await tx.get(db.doc(memberPath(stableId, request.auth!.uid)));
       resolveAccess(identity, p.exists ? p.data() : undefined);
       ensure(p.exists, "الحساب غير متاح");
-      // إسطبلي (D-143): إعادة أمر حُفظ وضاع رده تنجح لصاحبه، ولو أُوقف مفتاحه بعد الحفظ. لا يُكتب شيء ولا يُقرأ غير الإيصال.
-      const receipt = await tx.get(db.doc(`${base}/activities/${c.requestId}`));
-      if (receipt.exists && receipt.data()?.performedBy === p.id) return { ok: true };
+      // إسطبلي (D-143): إعادة أمر حُفظ وضاع رده تنجح لصاحبه، ولو أُوقف مفتاحه بعد الحفظ. لا يُكتب شيء ولا يُقرأ غير الإيصال وبصمته.
+      // إسطبلي (T-157): المحتوى نفسه: كانت محفوظة. محتوى آخر: رفض مرمّز. إيصال أقدم من البصمة: لا يُعرف. ويصله معرّف السجل وحده، فيعرضه من بياناته التي يقرؤها.
+      const receipt = await tx.get(db.doc(`${base}/activities/${c.requestId}`)), mark = db.doc(`${base}/${RECEIPTS}/${c.requestId}`);
+      if (receipt.exists && receipt.data()?.performedBy === p.id) {
+        const saved = (await tx.get(mark)).data(), record = saved ? saved.record : savedRef(c);
+        if (saved && saved.fingerprint !== fingerprint(commandContent(c)))
+          throw new HttpsError("failed-precondition", RECEIPT_DIFFERENT, { reason: RECEIPT_REASON, ...(record ? { record } : {}) });
+        return { ok: true, ...(saved?.returned ? { returned: true } : {}), saved: { match: saved ? "same" : "unknown", ...(record ? { record } : {}) } };
+      }
       // إسطبلي (D-130): المفاتيح تُقرأ مع كل أمر داخل معاملته، فالإيقاف يسري على الجهاز المفتوح من أول أمر بعده.
       const { on, openers } = await loadSwitches(tx, db, stableId, p.data());
       const actor: Actor = { ...withoutVisitorLink(p.data() as Actor), uid: p.id, switches: on, switchOpeners: openers };
@@ -507,6 +516,8 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
           changedKeys.push(`${name}/${id}`);
         }
       }
+      const { content, ...kept } = next.commandReceipts!.at(-1)!;
+      tx.set(mark, { ...(kept.record ? { record: kept.record } : {}), ...(kept.returned ? { returned: true } : {}), fingerprint: fingerprint(String(content)), createdAt: Timestamp.fromDate(new Date(instant)) });
       const marker = ledgerMarker(changedKeys,c.requestId,businessDay(instant).slice(0,7));
       if (marker) tx.set(db.doc(base+"/operationUpdates/ledger"),marker,{merge:true});
       recordTerms?.();

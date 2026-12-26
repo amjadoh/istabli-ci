@@ -2,21 +2,26 @@
 // و«إلغاء رسوم عدم الحضور»، و«رفض» الطلب بسبب اختياري. ملف بلا CSS ليُختبر عرضه ومنطقه مباشرة.
 import { language, t as message } from "./i18n";
 import type { Row, State } from "../functions/src/domain";
-import { attendanceUndoProblem, bookingChargeVersion, movedBookingShares, noShowFeeWaiveProblem } from "../functions/src/service-commands";
-import { ownershipOf } from "../functions/src/owner-guard";
+import { attendanceHolders, attendanceUndoProblem, bookingChargeVersion, movedBookingShares, noShowFeeWaiveProblem } from "../functions/src/service-commands";
+import { seenOwnership } from "./ownership-pin";
+import type { Ticket } from "./saved-record";
 import { waiverReason } from "../functions/src/owner-transfer";
 import { bookingFee } from "../functions/src/services";
 import { displayAmount as money } from "./format";
 /** أمر على الحجز يرسله التطبيق؛ true عند النجاح (كـ Act في services-ui.tsx). */
-export type Act = (action: string, id?: string, data?: Record<string, any>) => Promise<boolean>;
+export type Act = (action: string, id?: string, data?: Record<string, any>, ticket?: Ticket) => Promise<boolean>;
 
+const holderList = (shares: { name: string; amount: number }[]) => new Intl.ListFormat(language).format(shares.map((x) => shares.length > 1 ? message("holderShare", { name: x.name, amount: money(x.amount) }) : x.name));
 /** إسطبلي (الجولة ٣٢، C-01): نص التأكيد قبل «لم يحضر» أو «حضر»: ثلاث صيغ (زائر، مالك خيل برسوم على كشف خيله، بلا رسوم).
  *  المبلغ هو ما يضيفه الخادم نفسه: رسوم عدم الحضور (bookingFee) أو سعر الجلسة. */
-export function attendanceConfirmText(b: Row, attended: boolean) {
+export function attendanceConfirmText(b: Row, attended: boolean, state?: State, today = "") {
   const amount = attended ? Number(b.price || 0) : bookingFee(b);
   const name = (b.who === "owner" ? b.ownerName : b.visitorName) || "";
   const base = attended ? "attendedConfirm" : "noShowConfirm";
+  // إسطبلي (T-157): الحجز الفائت باسم صاحبه، ومبلغه يتبع اختيار البيع (D-021): يُذكر من يقع عليه، بقاعدة التسجيل نفسها.
+  const moved = state ? holderList(attendanceHolders(state, b, attended, today, new Date().toISOString())) : "";
   const body = !(amount > 0) ? message(`${base}Free`, { name })
+    : moved ? message(`${base}Moved`, { name, amount: money(amount), holders: moved })
     : b.who === "owner" ? message(`${base}Owner`, { name, amount: money(amount), horse: b.horseName || "" })
     : message(`${base}Visitor`, { name, amount: money(amount) });
   return {
@@ -41,8 +46,8 @@ export function AttendanceButtons({ onAsk }: { onAsk: (attended: boolean) => voi
 }
 /** إسطبلي (الجولة ٣٢، C-01): خطوة التأكيد داخل بطاقة الحجز (مثل CancelBox): العنوان والنص بالاسم والمبلغ، و«تسجيل…» يرسل
  *  booking.attendance مرة واحدة، و«تراجع» يغلق بلا إرسال. */
-export function AttendanceBox({ b, seen, attended, act, onClose }: { b: Row; seen: Pick<Seen, "ownership">; attended: boolean; act: Act; onClose: () => void }) {
-  const copy = attendanceConfirmText(b, attended);
+export function AttendanceBox({ b, seen, state, today, attended, act, onClose }: { b: Row; seen: Pick<Seen, "ownership">; state?: State; today?: string; attended: boolean; act: Act; onClose: () => void }) {
+  const copy = attendanceConfirmText(b, attended, state, today);
   return (
     <div className="svc-confirm" role="group" aria-label={copy.title}>
       <b>{copy.title}</b>
@@ -69,12 +74,11 @@ export function FeeWaiverLine({ b, state }: { b: Row; state?: State }) {
 }
 /** إسطبلي (T-153): من يُحذف عنه المبلغ إن انتقل مع الخيل، بحصة كل واحد إن قُسم. "": المبلغ على صاحب الحجز، ويصله الإشعار. */
 function movedHolders(b: Row, state?: State, today?: string) {
-  const shares = state && today ? movedBookingShares(state, b, today) : [];
-  return new Intl.ListFormat(language).format(shares.map((x) => shares.length > 1 ? message("holderShare", { name: x.name, amount: money(x.amount) }) : x.name));
+  return holderList(state && today ? movedBookingShares(state, b, today) : []);
 }
 /** إسطبلي (T-153): ما رآه من فتح التأكيد، ويُثبَّت لحظة فتحه (usePinned في بطاقة الحجز): رقم ملكية الخيل، ونسخة الحجز وصاحب مبلغه (bookingChargeVersion). يُرفض الطلب إن تغيّر أحدهما. */
 export type Seen = { ownership: Record<string, number>; expected?: string };
-export const bookingSeen = (state: State, b: Row, today: string): Seen => ({ ownership: ownershipOf(state, [b.horseId]), expected: bookingChargeVersion(state, b, today) });
+export const bookingSeen = (state: State, b: Row, today: string): Seen => ({ ownership: seenOwnership(state, [b.horseId]), expected: bookingChargeVersion(state, b, today) });
 /** `state` و`today`: لمعرفة صاحب المبلغ الآن. */
 type CancelBoxProps = { b: Row; seen: Seen; state?: State; today?: string; reason: string; onReason: (value: string) => void; act: Act; onClose: () => void };
 /** إسطبلي (الجولة ٣٢، C-01): «إلغاء رسوم عدم الحضور» بسبب إلزامي (حتى 200 حرف، كالخادم). */

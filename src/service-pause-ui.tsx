@@ -1,8 +1,7 @@
 // إسطبلي (الجولة ٣٠، م٧-١، approved-decisions.md:132): «إيقاف مؤقت» لخدمة شهرية على خيل.
 // مالك الإسطبل يحدد المدة والسبب ويختار «تبقى الرسوم كاملة» (الافتراضي) أو «تُخصم أيام الإيقاف»، ويرى قبل الحفظ رسوم
 // كل شهر في المدة بالدالة نفسها التي يحسب بها الكشف. ومالك الخيل يرى الإيقاف واختياره تحت الخدمة.
-import { ownershipOf } from "../functions/src/owner-guard";
-import { ownershipChangedText, usePinned } from "./ownership-pin";
+import { ownershipChangedText, seenOwnership, useFormRequest, usePinned } from "./ownership-pin";
 import { useState } from "react";
 import type { Row, State } from "../functions/src/domain";
 import { businessDay } from "../functions/src/dates";
@@ -49,7 +48,8 @@ export function ServicePauses({ state, horse, entry, admin, act }: { state: Stat
   const [open, setOpen] = useState(false);
   const [v, setV] = useState({ from: today, to: today, reason: "", feeRule: "full" as PauseRule });
   const [ending, setEnding] = useState("");
-  const { value: ownership, moved } = usePinned(ownershipOf(state, [horse.id]), open || !!ending, () => { setOpen(false); setEnding(""); setV({ from: today, to: today, reason: "", feeRule: "full" }); });
+  const { value: ownership, moved } = usePinned(seenOwnership(state, [horse.id]), open || !!ending, () => { setOpen(false); setEnding(""); setV({ from: today, to: today, reason: "", feeRule: "full" }); });
+  const requestId = useFormRequest(open ? "pause" : ending ? "end:" + ending : false);
   const shown = pausesOf(entry).filter((p) => p.to >= today).sort((a, b) => a.from.localeCompare(b.from));
   const preview = open ? pausePreview(horse, entry, v.from, v.to, v.feeRule, billingFrom) : [];
   const min = today.slice(0, 7) + "-01";
@@ -64,7 +64,7 @@ export function ServicePauses({ state, horse, entry, admin, act }: { state: Stat
       {admin && ending === p.id && <span className="svc-acts">
         <button type="button" className="button outline svc-small" onClick={() => setEnding("")}>{t("goBack")}</button>
         <button type="button" className="button gold svc-small" onClick={async () => {
-          if (await act("horse.service.resume", horse.id, { serviceId: entry.serviceId, pauseId: p.id, ownership })) setEnding("");
+          if (await act("horse.service.resume", horse.id, { serviceId: entry.serviceId, pauseId: p.id, ownership }, { requestId, onSpent: () => setEnding("") })) setEnding("");
         }}>{t("endPause")}</button>
       </span>}
     </div>)}
@@ -88,7 +88,7 @@ export function ServicePauses({ state, horse, entry, admin, act }: { state: Stat
       <div className="svc-acts">
         <button type="button" className="button outline svc-small" onClick={() => setOpen(false)}>{t("cancel")}</button>
         <button type="button" className="button gold svc-small" onClick={async () => {
-          if (await act("horse.service.pause", horse.id, { serviceId: entry.serviceId, ...v, ownership })) { setOpen(false); setV({ from: today, to: today, reason: "", feeRule: "full" }); }
+          if (await act("horse.service.pause", horse.id, { serviceId: entry.serviceId, ...v, ownership }, { requestId, onSpent: () => setOpen(false) })) { setOpen(false); setV({ from: today, to: today, reason: "", feeRule: "full" }); }
         }}>{t("savePause")}</button>
       </div>
     </div>}

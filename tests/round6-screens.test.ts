@@ -130,7 +130,7 @@ test("خيلان بالاسم نفسه للمالك نفسه: تنبيه، وم�
 test("52 والأحكام: سؤال قبل الحفظ، ونوع العضوية للقراءة لمن له خيل، والسؤال يسقط إن تغيّرت القيم", () => {
   assert.match(app, /ask: \(d\) => u\?\.membershipApproved && d\.role !== u\.role \?/);
   assert.match(app, /memberTypeLocked\(live\.horses, live\.users\.find\(\(x\) => x\.id === u\.id\) \|\| u\) \? errorText\(new Error\(MEMBER_TYPE_HAS_HORSES\)\)/);
-  assert.match(app, /const asking = !!asked && form\.ask\?\.\(\{ \.\.\.v, \.\.\.lockedValues \}\) === asked;/);
+  assert.match(app, /const asking = !!asked && form\.ask\?\.\(\{ \.\.\.v, \.\.\.lockedValues \}, form\.requestId \|\| ""\) === asked;/);
   assert.match(app, /if \(!question\) onSubmit\(/);
 });
 test("تخطي الوجبة يظهر في بطاقة الخيل للإدارة والموظف وحدهما (P-056)", () => {

@@ -7,7 +7,8 @@ import { A, D, SE, Sim, addDays, cents, isRefusal, rng, Mismatch, ROOT, type Out
 const C: any = await import(ROOT + "/src/booking-confirm.tsx"), PE: any = await import(ROOT + "/functions/src/push-events.ts");
 const PEOPLE = ["fahd", "saad", "nasser"], NEUTRAL = "مصروف على الخيل قبل انتقاله إليك";
 type Line = { key: string; booking?: string; day: string; at: string; c: number; fixed: { o: string; c: number }[]; bears?: string; /** شهر استحقاقه إن سُجّل في شهر معاد فتحه؛ وإلا شهر تسجيله. */ due?: string; service?: boolean; boarding?: boolean; slot?: string;
-  gone?: boolean; name?: string; allowed?: string[]; /** حُمّل على مالك يومه باختيار. */ byChoice?: boolean };
+  gone?: boolean; name?: string; allowed?: string[]; /** المصروف من أيامه: مالك يومه، أو مالكه وقت التسجيل إن سُجّل في يومه. */ from?: string; /** خُصّصت له دفعة، ولو أُلغيت بعده: لا يُعدَّل ولا يُحذف. */ touched?: boolean;
+  /** إسطبلي (T-158، سؤال مفتوح): مقدّمة على الخيل كانت قائمة: التطبيق يحسبها على كل الملاك معًا، فقد يقفل مصروف مالك بمقدّمة غيره، أو لا يقفل ما غطّته مقدّمة صاحبه. يُقبل الرفض أو القبول هنا وحده، ويُعدّ. */ shadow?: boolean };
 type Booking = { id: string; day: string; start: number; price: number; owner: string; state: "open" | "attended" | "no_show" | "done"; /** من يتحمل رسومه إن سُجّلت؛ بلا قيمة: مالك الخيل وقتها. */ bears?: string; /** أُلغي حضوره: هل كان مبلغه مقسومًا، وكم بيعًا سبقه. */ undone?: { split: boolean; sales: number } };
 export type Checks = "amount" | "name" | "log" | "notice" | "stale";
 const ALL: Checks[] = ["amount", "name", "log", "notice", "stale"];
@@ -17,13 +18,13 @@ export async function playOwners(seed: number, checks: readonly Checks[] = ALL):
     sameDayUnpaid: 0, sameDayPart: 0, sameDayFull: 0, sameDayAfter: 0, returnedUnpaid: 0, returnedPart: 0, returnedFull: 0, returnedKept: 0, twoSalesOneDay: 0,
     noQuestion: 0, slotDone: 0, slotAgain: 0, raised: 0, lowered: 0, raisedAfterSale: 0, loweredAfterSale: 0, reopened: 0, lateCommand: 0, renamed: 0, boardingMoved: 0 };
   let day = "2026-11-01", hour = 6, tick = 0, compared = 0, steps = 0, cur = "fahd";
-  let reopenedMonth = "";
+  let reopenedMonth = "", lockedByCredit = 0;
   const lines: Line[] = [], bookings: Booking[] = [], receipts: { id: string; owner: string; c: number; day: string; to: Record<string, number>; gone?: boolean }[] = [], sales: { day: string; to: string; at: string }[] = [];
   const secrets: { text: string; allowed: string[] }[] = [], stale: { b: Booking; data: any; seen: string; action: "undo" | "waive"; sales: number }[] = [];
   const clock = () => [hour, Math.floor(tick / 60), tick % 60].map((n) => String(n).padStart(2, "0")).join(":"), now = () => Date.parse(`${day}T${clock()}Z`);
   const fail = (text: string): never => { throw new Mismatch(`بذرة ${seed}، ${day} ${clock()}: ${text}\n  آخر الأوامر:\n   ${k.log.slice(-14).join("\n   ")}`); };
   const same = (name: string, app: unknown, want: unknown) => { compared++; if (JSON.stringify(app) !== JSON.stringify(want)) fail(`${name}: التطبيق ${JSON.stringify(app)}، الدفتر ${JSON.stringify(want)}`); };
-  const go = (action: string, data: any, id?: string, actor?: any) => { tick++; return k.do(day, action, fresh(k.s, data), id, clock(), actor); };
+  const go = (action: string, data: any, id?: string, actor?: any) => { const credit = PEOPLE.some((o) => account(o).credit > 0); for (const x of live()) { if (receipts.some((y) => !y.gone && y.to[x.key])) x.touched = true; if (credit || paidOn(x)) x.shadow = true; } tick++; return k.do(day, action, fresh(k.s, data), id, clock(), actor); };
   const refused = (action: string, data: any, id?: string, actor?: any) => { const was = k.s; try { go(action, data, id, actor); return ""; } catch (e) { if (!isRefusal(e)) throw e; k.s = was; return (e as Error).message; } };
   const eye = (o: string) => ({ uid: "u_" + o, role: "owner", displayName: o, ownerRecordId: o });
   const ownerOn = (d: string) => sales.filter((x) => x.day <= d).at(-1)?.to || "fahd";
@@ -73,6 +74,7 @@ export async function playOwners(seed: number, checks: readonly Checks[] = ALL):
         // كل ما يصل المالك: شاشته وملفه وسنداته وسجله وسجل العلاج وكشفه المحفوظ. وثيقة الخيل نفسها (serviceCharges) مهمة الدفعة 3.
         const file = SE.statementRows(his, o, day), seen = JSON.stringify([file, his.income, his.bookings, his.activities, ...his.horses.map((h: any) => [h.careLog, h.accountExtras, A.horseAccount(his, h, day).items])]);
         for (const x of secrets) { compared++; if (!x.allowed.includes(o) && seen.includes(x.text)) fail(`${o} يرى «${x.text}» وهو لغيره`); }
+        if (o !== cur && record) for (const x of want.mine.filter((y) => y.name)) same(`اسم المصروف في كشف ${o} المحفوظ`, String(record.items.find((y: any) => keyOf(String(y.id)) === x.key)?.name || "").startsWith(x.allowed!.includes(o) ? x.name! : NEUTRAL), true);
         if (o === cur) for (const x of want.mine.filter((y) => y.name)) same(`اسم المصروف في ملف ${o}`, file.some((row: any) => String(row[1]).startsWith(x.allowed!.includes(o) ? x.name! : NEUTRAL) && cents(row[3]) === x.shares[o]), true);
       }
     }
@@ -124,7 +126,7 @@ export async function playOwners(seed: number, checks: readonly Checks[] = ALL):
     const name = `علاج-${who}-${tick}-`; if (on < day) reached.forgotten++; else if (sales.some((x) => x.day === day)) reached.sameDayAfter++;
     const id = go("expense.save", { name, cost: c / 100, frequency: "once", expenseKind: "operating", expenseCategory: "other", chargedTo: "owner", allocationScope: "selected", horseIds: [H], incurredAt: on, ...bookIn(on), ...(then !== cur ? { billedOwner: previous ? "previous" : "current" } : {}) });
     const allowed = on === day ? [cur] : previous ? [then] : then === cur ? [cur] : [];
-    lines.push({ key: id, day: on, at: k.instant, c, fixed: [], ...(who !== cur ? { bears: who } : {}), name, allowed, byChoice: previous }); secrets.push({ text: name, allowed }); };
+    lines.push({ key: id, day: on, at: k.instant, c, fixed: [], ...(who !== cur ? { bears: who } : {}), name, allowed, from: on === day ? cur : then }); secrets.push({ text: name, allowed }); };
   /** خدمة بالمرة بيد الفريق: اليوم، أو بتاريخ مضى ومعه من يتحملها (D-121). وإلغاؤها ما لم يُسدد منها شيء. */
   const service = () => { const on = r.chance(0.7) ? day : back(), then = ownerOn(on), previous = then !== cur && r.chance(0.5), who = previous ? then : cur;
     const id = go("service.record", { serviceId: hoof.id, horseId: H, date: on, quantity: 1, expectedUnitPrice: 85.75, ...bookIn(on), ...(then !== cur ? { billedOwner: previous ? "previous" : "current" } : {}) });
@@ -145,8 +147,11 @@ export async function playOwners(seed: number, checks: readonly Checks[] = ALL):
   /** تعديل مبلغ مصروف بلا دفعة. ما خُصّصت له دفعة يُرفض، كما كان. */
   const correct = () => { const x = r.pick(live().filter((y) => y.name && !paidOn(y) && y.day.slice(0, 7) === day.slice(0, 7))); if (!x) return; const c = r.pick([13000, 8000, 5000, 25050]);
     // تغيير الاسم يغيّر من يراه، وتصحيح المبلغ وحده لا يغيّره (P-008).
-    const rename = r.chance(0.4), then = ownerOn(x.day), name = rename ? `علاج-${cur}-${tick}-` : x.name!, allowed = !rename ? x.allowed! : x.byChoice ? [then] : then === cur ? [cur] : [];
-    if (!refused("expense.save", { name, cost: c / 100, frequency: "once", expenseKind: "operating", expenseCategory: "other", chargedTo: "owner", allocationScope: "selected", horseIds: [H], incurredAt: x.day }, x.key)) { counted(x.c, c, x); x.c = c; if (rename) { x.name = name; x.allowed = allowed; secrets.push({ text: name, allowed }); reached.renamed++; } } };
+    const rename = r.chance(0.4), own = holders(x), name = rename ? `علاج-${cur}-${tick}-` : x.name!, allowed = !rename ? x.allowed! : own.length === 1 && own[0] === x.from ? own : [];
+    const error = refused("expense.save", { name, cost: c / 100, frequency: "once", expenseKind: "operating", expenseCategory: "other", chargedTo: "owner", allocationScope: "selected", horseIds: [H], incurredAt: x.day }, x.key);
+    if (error && !x.touched && x.shadow && /استُلم جزء منه/.test(error)) { lockedByCredit++; return; }
+    if (!!error !== !!x.touched) fail(`تصحيح مصروف ${x.key}: ${error || "قُبل"}، والدفتر ${x.touched ? "يرفضه (خُصّصت له دفعة)" : "يقبله"}`);
+    if (!error) { counted(x.c, c, x); x.c = c; if (rename) { x.name = name; x.allowed = allowed; secrets.push({ text: name, allowed }); reached.renamed++; } } };
   /** شهر أُقفل ثم فُتح، فيه حضور منسي، ثم بيع، ثم إقفال: البيع لا يغيّر على من كان مبلغ ذلك الشهر، ولا تقريره. */
   const month = () => { if (day < "2026-12-02" || reached.reopened > 1) return; const m = "2026-11", view = () => { const then = A.monthOwnership(k.s, m); return PEOPLE.map((o) => rowsOf(A.horseAccount(then, then.horses[0], "2026-11-30", undefined, o).items).map((x) => [x[0], x[1]])); };
     go("finance.reopen", { month: m, reason: "تصحيح" }); reopenedMonth = m; attendance(); reopenedMonth = ""; const before = view(), total = k.s.financialPeriods.find((p: any) => p.id === m)?.summary; sell(); reached.reopened++;
@@ -160,7 +165,10 @@ export async function playOwners(seed: number, checks: readonly Checks[] = ALL):
     if (coming && kind === "cancel" && coming.start <= now()) return;
     if (!refused(action as string, data, id as string | undefined)) fail(`طلب ${action} جُهّز و«${was}» مالكه ووصل بعد البيع: قُبل`); };
   const drop = () => { const x = r.pick(live().filter((y) => !y.booking && !y.slot && !y.boarding && !paidOn(y))); if (!x) return; // مصروف خُصّصت له دفعة ثم أُلغيت لا يُحذف: قفل المراجعة.
-    if (!(x.service ? refused("service.record.cancel", { chargeId: x.key, reason: "خطأ" }, H) : refused("expense.delete", {}, x.key))) x.gone = true; };
+    const error = x.service ? refused("service.record.cancel", { chargeId: x.key, reason: "خطأ" }, H) : refused("expense.delete", {}, x.key), shut = x.at.slice(0, 7) < day.slice(0, 7), // المنسي يُحتسب في شهر تسجيله.
+      locked = shut || (!x.service && !!x.touched);
+    if (error && !locked && x.shadow && /مرتبط بدفعة مستلمة/.test(error)) { lockedByCredit++; return; }
+    if (!!error !== locked) fail(`حذف ${x.key} (${x.day}): ${error || "قُبل"}، والدفتر ${locked ? "يرفضه" : "يقبله"}`); if (!error) x.gone = true; };
   const sell = (wanted?: string, buyer?: string) => {
     const to = buyer || r.pick(PEOPLE.filter((o) => o !== cur)), was = account(cur), asks = was.left > 0 || was.credit > 0 || was.mine.some((x) => x.boarding && x.day === day) || bookings.some((b) => b.state === "open" && (!b.bears || b.bears === cur));
     // بلا مبلغ ولا مقدّمة ولا حجز برسوم لا يسأل النموذج، ولا يصل اختيار: ما سدده له وعليه ما يتغيّر منه.

@@ -57,6 +57,7 @@ import { EMPLOYEE_MEMBER_ROLES, readsOf, readsStaffLedger, withOwnProfile } from
 import { memberSwitches, type SwitchDoc } from "../functions/src/switches";
 import { TRANSFERRED_ACCOUNT } from "../functions/src/owner-transfer";
 import { validStableId } from "../functions/src/access";
+import { commandContent, RECEIPT_REASON, type SavedReceipt } from "../functions/src/command-receipt";
 import { startIntent } from "./router";
 import {
   Actor,
@@ -817,8 +818,8 @@ export async function createStable(name: string, details: { city?: string; distr
     throw error;
   }
 }
-/** أمر أُرسل ولم يُعرف أحُفظ أم لا: إعادة المحاولة ترسله هو نفسه، بمعرّفه وبياناته. */
-const pendingCommands = new Map<string, { requestId: string; data?: Command["data"] }>();
+/** أمر أُرسل ولم يُعرف أحُفظ أم لا: إعادة المحاولة ترسله بمعرّفه نفسه، ولو أُغلق نموذجه وفُتح. المفتاح محتواه بلا ما يحرسه (GUARD_FIELDS)، فلا يجعله تغيّر رقم الملكية أو الشهر أمرًا جديدًا. */
+const pendingCommands = new Map<string, { requestId: string; countedMonth?: unknown }>();
 /** يزيد كلما مُسحت أشهر الموظف: رد طُلب قبل المسح يحمل مبلغ ما قبل التعديل، فلا يُحفظ. */
 let staffMonthsEpoch = 0;
 /** إسطبلي (T-132 ب): لقطة شهر محفوظ للموظف، تُطلب حين يُعرض وتبقى في الذاكرة فقط. شهر بلا لقطة يُحفظ بمعرّفه كي لا يُطلب ثانية. */
@@ -836,8 +837,10 @@ export async function loadStaffMonth(month: string): Promise<void> {
 export function recheckStaffMonths() {
   for (const p of state.staffMonths || []) if (p.unsettled) void loadStaffMonth(String(p.id)).catch(() => {});
 }
-/** `returned`: موافقة على عرض تغيّرت خدمته، فعاد إلى الإسطبل ولم يُسجَّل شيء (D-142). */
-export type CommandResult = { returned?: boolean };
+/** المعرّف الذي أُرسل به كل نموذج أول مرة: معرّفه، أو معرّف محاولة معلّقة بالمحتوى نفسه من نموذج أُغلق. يبقى عليه مهما تغيّر ما كُتب فيه، فلا يكتب نموذج واحد سجلين. */
+const formRequests = new Map<string, string>();
+/** `returned`: موافقة على عرض تغيّرت خدمته، فعاد إلى الإسطبل ولم يُسجَّل شيء (D-142). `saved`: كان الأمر محفوظًا من قبل ولم يُكتب ثانية (T-157). `requestId`: المعرّف الذي أُرسل به، وهو معرّف السجل الجديد. */
+export type CommandResult = { returned?: boolean; saved?: SavedReceipt; requestId?: string };
 export async function execute(
   c: Omit<Command, "requestId"> & { requestId?: string },
 ): Promise<CommandResult> {
@@ -845,26 +848,26 @@ export async function execute(
   ensure(authPhase === "ready" && actor.dataReady, t("waitUntilYourAccountDetailsFinishUpdating"));
   const stableId = currentStable;
   ensure(stableId, t("chooseAStableFirst"));
-  // إسطبلي (D-148، أحكام المراجعة، 5): شهر الاحتساب يكتبه النموذج من ساعته، فيتغيّر وحده بعد منتصف ليل آخر الشهر: لا يجعل إعادة المحاولة أمرًا جديدًا. إن لم يكن الأول محفوظًا يرفضه
-  // الخادم لتغيّر الشهر، فيُنسى، والمحاولة التالية بالشهر الذي يعرضه النموذج.
-  const { countedMonth: _shown, ...same } = c.data || {};
-  const retryKey = JSON.stringify([actor.uid, stableId, c.action, c.id, same]);
-  const waiting = c.requestId ? undefined : pendingCommands.get(retryKey);
-  const command = {
-    ...c,
-    ...(waiting ? { data: waiting.data } : {}),
-    stableId,
-    requestId: c.requestId || waiting?.requestId || crypto.randomUUID(),
-  };
+  // إسطبلي (T-157): النموذج يعلن معرّفه ويبقى طوال فتحه، والخادم يقارن المحتوى ببصمته. وأمر بلا رد أُغلق نموذجه وكُتب من جديد: بمعرّفه الأول. ورقم الملكية كما
+  // يعرضه النموذج الآن: إن لم يكن الأول محفوظًا يُحفظ على من رآه المستخدم وأكّده، لا على من كان قبله.
+  // وشهر الاحتساب (D-148، أحكام المراجعة، 5) يكتبه النموذج من ساعته فيتغيّر وحده بعد منتصف ليل آخر الشهر: يُعاد بشهره الأول. إن لم يكن محفوظًا يرفضه الخادم، والمحاولة التالية بالشهر المعروض.
+  // نسخة السجل الذي يغيّره الأمر تبقى في المفتاح: قرار على نسخة أخرى أمر آخر.
+  const retryKey = JSON.stringify([actor.uid, stableId, commandContent(c), c.data?.version, c.data?.expected]);
+  const pending = pendingCommands.get(retryKey), requestId = (c.requestId && formRequests.get(c.requestId)) || pending?.requestId || c.requestId || crypto.randomUUID(), waiting = pending?.requestId === requestId ? pending : undefined, { countedMonth, ...data } = c.data || {}, month = waiting ? waiting.countedMonth : countedMonth;
+  const command = { ...c, ...(c.data ? { data: { ...data, ...(month === undefined ? {} : { countedMonth: month }) } } : {}), stableId, requestId };
   ensure(functions, t("connectionUnavailable"));
-  pendingCommands.set(retryKey, { requestId: command.requestId, data: command.data });
+  if (c.requestId) formRequests.set(c.requestId, requestId);
+  pendingCommands.set(retryKey, { requestId, countedMonth: month });
+  /** عُرف مصير هذا المعرّف: كل محتوى أُرسل به لم يعد معلقًا. */
+  const settled = () => { for (const [key, sent] of pendingCommands) if (sent.requestId === requestId) pendingCommands.delete(key); };
   try {
-    const { data } = await httpsCallable<unknown, CommandResult | null>(functions, "operate")(command);
-    pendingCommands.delete(retryKey);
-    return data || {};
+    const { data: reply } = await httpsCallable<unknown, CommandResult | null>(functions, "operate")(command);
+    settled();
+    return { ...reply, requestId };
   } catch (error) {
     // الخادم رفض الطلب لأن الجلسة انتهت (ساعة الجهاز متأخرة مثلاً): نفس مسار انتهاء الجلسة في التطبيق.
     if (expiredSessionRefusal(error)) expireNow();
+    if ((error as { details?: { reason?: unknown } } | null)?.details?.reason === RECEIPT_REASON) settled(); // حُفظ أوله، وعُرض له.
     // Keep the receipt ID after an ambiguous network failure so a retry is safe.
     const code = (error as { code?: string }).code;
     if (

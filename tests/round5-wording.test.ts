@@ -79,7 +79,7 @@ test("23 (P-010): إخراج خيل مدفوع شهره: الموظف يرى أ�
   assert.match(form, /can\("horsesWithBalance"\) \? message\("chooseOption"\) : message\("prepaidExitAdminOnly"\)/);
   assert.match(form, /readOnly: !can\("horsesWithBalance"\)/);
   assert.match(form, /blocked: \(v\) => !can\("horsesWithBalance"\) && !!prepaidExit\(/);
-  assert.match(app, /disabled=\{busy \|\| photoBusy \|\| !!form\.blocked\?\./);
+  assert.match(app, /disabled=\{busy \|\| photoBusy \|\| stop \|\| !!form\.blocked\?\./);
   let s = horse(3100, "2026-12-01");
   s = applyCommand(s, admin, { action: "income.pay", id: H, requestId: "r5w_pay_1", data: { paymentType: "partial", amount: 3100, paidAt: "2026-12-02", method: "cash", periods: [], expectedRevision: revision(s) } }, "2026-12-02T09:00:00Z");
   assert.throws(() => applyCommand(s, staff, { action: "horse.checkout", id: H, requestId: "r5w_out_1", data: { exitDate: "2026-12-10", exitReason: "customer_request" } }, "2026-12-10T09:00:00Z"), /مالك الإسطبل أو نائبه/);

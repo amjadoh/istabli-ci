@@ -98,7 +98,8 @@ test("يرفض صاحب الطلب عرض الإيواء دون تسجيل ال�
   s=act(s,owner,"request.accept",{decision:"decline",expectedOffer:1},id);
   assert.equal(s.registrationRequests[0].status,"rejected");
   assert.equal(s.horses.length,0);assert.equal(s.income.length,0);
-  assert.equal(act(s,owner,"request.accept",{ expectedOffer: 1, expectedDay: day },id).horses.length,0);
+  // إسطبلي (T-157): قبول بمعرّف الرفض المحفوظ كان يُقال عنه «تم» بلا أثر؛ صار يُرفض.
+  assert.throws(()=>act(s,owner,"request.accept",{ expectedOffer: 1, expectedDay: day },id),/حُفظت العملية الأولى/);
   assert.throws(()=>applyCommand(s,owner,{action:"request.accept",id,requestId:"after_declining",data:{}},day+"T13:00:00Z"),/بانتظار موافقتك/);
 });
 
