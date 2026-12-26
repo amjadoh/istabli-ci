@@ -101,6 +101,23 @@ if (require.main !== module) return;
       await changing.getByText("الجهة المستلمة · إدارة التطبيق", {exact:true}).waitFor();
 
       // إسطبلي: البحث باسم الإسطبل مستقل عن حقل الخدمة، ويُحفظ مع المدينة عند الرجوع.
+      // سرج (T-141): الجرس في رأس الدليل يفتح «الإشعارات»، و«رجوع» منها إلى الدليل لا إلى الرئيسية، لكل فئة. ومن صفحة فتحها بعدها يرجع خطوة خطوة.
+      if (width === 390) for (const role of ["admin", "employee", "owner", "viewer", "visitor"]) {
+        await open(`services&role=${role}`, "/stables");
+        await page.locator("header .icon-button").click();
+        await page.locator('.content[data-page="notifications"] > .section-heading h1').waitFor();
+        await page.locator(".account-menu-toggle").click();
+        await page.locator(".account-popover").getByRole("button", { name: "سجل العمليات", exact: true }).or(page.locator(".account-popover").getByRole("button", { name: "حسابي", exact: true })).first().click();
+        if (await page.locator(".page-back").count()) { await page.locator(".page-back").click(); await page.locator('.content[data-page="notifications"]').waitFor(); }
+        else await open(`services&role=${role}`, "/stables").then(() => page.locator("header .icon-button").click());
+        await page.locator(".page-back").click();
+        await page.locator('.content[data-page="directory"]').waitFor();
+        assert.equal(new URL(page.url()).pathname, "/stables", `${role}: رجوع الإشعارات إلى الدليل`);
+        // الصفحات العامة الأخرى تبقى برأسها: «حسابي» مباشرة.
+        await open(`services&role=${role}`, "/about");
+        await page.locator("header .header-login", { hasText: "حسابي" }).waitFor();
+        assert.equal(await page.locator("header .account-menu-toggle").count(), 0, `${role}: عن إسطبلي`);
+      }
       await open("directory-paged", "/stables");
       await page.getByRole("button", { name: "الرياض", exact: true }).click();
       await page.getByRole("button", { name: "عرض المزيد" }).click();

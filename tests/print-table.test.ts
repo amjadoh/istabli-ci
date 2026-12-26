@@ -27,10 +27,10 @@ test("كل صف كامل في صفحة واحدة مع مبلغه، والعنو
   for (let i = 0; i < 60; i++) { const on = pages.filter((page) => words(page).includes(`بند ${i}`)); assert.equal(on.length, 1, String(i)); assert.ok(words(on[0]).includes(`${i}.00`), String(i)); }
 });
 test("الكشف: كل خيل بأرقامه ثم بنوده ثم دفعاته، ومجموع كل الخيل بالهللات (0.10 + 0.20 = 0.30)، واسمان متطابقان لا يندمجان", () => {
-  const rows = [["برق", FINANCE.horseBalance, "2026-12-24", 0.1], ["برق", FINANCE.late, "2026-12-24", 0.1], ["برق", FINANCE.next, "2027-01-31", 1500],
-    ["برق", "رسوم الإيواء", "2026-12-01", 1500, 1499.9, 0.1], ["برق", "سند 1", "2026-12-02", 1499.9, "", "", "مسجلة"], ["برق", FINANCE.horseBalance, "2026-12-24", 0.2]];
+  const rows = [[["برق", FINANCE.horseBalance, "2026-12-24", 0.1], ["برق", FINANCE.late, "2026-12-24", 0.1], ["برق", FINANCE.next, "2027-01-31", 1500],
+    ["برق", "رسوم الإيواء", "2026-12-01", 1500, 1499.9, 0.1], ["برق", "سند 1", "2026-12-02", 1499.9, "", "", "مسجلة"]], [["برق", FINANCE.horseBalance, "2026-12-24", 0.2]]];
   const blocks = statementBlocks(rows, false), sar = (n: number) => displayAmount(n) + t("sar2");
-  assert.deepEqual(blocks.map((b) => b.title), [undefined, "برق", t("paymentsReceived"), "برق"]);
+  assert.deepEqual(blocks.map((b) => b.title), [undefined, "برق", `برق · ${t("paymentsReceived")}`, "برق"]);
   assert.deepEqual(blocks[0].figures, [{ label: FINANCE.due, value: sar(0.3) }]);
   assert.deepEqual(blocks[1].figures, [{ label: FINANCE.horseBalance, value: sar(0.1) }, { label: FINANCE.late, value: sar(0.1), tone: "bad" }, { label: `${FINANCE.next} · 2027-01-31`, value: sar(1500) }]);
   assert.deepEqual(blocks[1].rows, [["رسوم الإيواء", "2026-12-01", displayAmount(1500), displayAmount(1499.9), displayAmount(0.1)]]);
@@ -39,7 +39,7 @@ test("الكشف: كل خيل بأرقامه ثم بنوده ثم دفعاته،
   assert.doesNotMatch(JSON.stringify(blocks), /undefined/);
 });
 test("تكلفة التغذية ملف الإسطبل وحده: مجموعها سطر أخير، وليس فيها «المتبقي»", () => {
-  const [block] = statementBlocks([["برق", "تغذية", "2026-12-24", 10.1], ["نجمة", "تغذية", "2026-12-24", 0.2]], true);
+  const [block] = statementBlocks([[["برق", "تغذية", "2026-12-24", 10.1], ["نجمة", "تغذية", "2026-12-24", 0.2]]], true);
   assert.equal(block.total!.value, displayAmount(10.3) + t("sar2"));
   assert.doesNotMatch(JSON.stringify(block), new RegExp(FINANCE.remaining));
 });

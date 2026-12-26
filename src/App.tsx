@@ -124,7 +124,7 @@ import { androidPush, clearTray, finishDetach, pendingPush, consumePush, openPus
 import { guardPublicLeave, useRoute, navigate, routeDepth, startIntent, afterEnter } from "./router";
 import { afterWindows, closeTopWindow, countsAsTyped, keepWindow, openWindowCount, pageTyped, watchWindows, windowsSaved } from "./open-windows";
 import { browserBack, type BackApp } from "./browser-back";
-import { backStep } from "./back-step";
+import { backStep, pageBackStep } from "./back-step";
 import { appLinkPath, openInvite } from "./app-link";
 import { parseRoute, shareOrigin } from "./layer-links";
 import { holdsScreen, savesTo } from "./session-hold";
@@ -808,7 +808,9 @@ function AppScreens() {
   const noHorses = !!ownerId && !!a?.dataReady && tab === "dashboard" && ownerWithoutHorses(s.horses, ownerId, [...statements, ...transferredDues]);
   const [pushTab,setPushTab] = useState("");
   const pageHistory = useRef<string[]>([]);
-  useEffect(()=>{pageHistory.current=[];},[stables.current,a?.uid,a?.role]);
+  /** صفحة فرعية فُتحت من رأس الدليل: «رجوع» منها إليه. */
+  const fromDirectory = useRef("");
+  useEffect(()=>{pageHistory.current=[];fromDirectory.current="";},[stables.current,a?.uid,a?.role]);
   /** `fresh`: عنوان الصفحة أُضيف الآن لها (رجوع من الدليل إلى شريط التطبيق)، فلا سطر ثان. والجولة تفتح صفحات كثيرة بنفسها، فلا سطر لكل واحدة. */
   const go = (page: string, fresh = false) => {
     if(page !== tab) { pageHistory.current.push(tab); if (!tourOpen) browserStep.current?.open(page, fresh); }
@@ -822,7 +824,13 @@ function AppScreens() {
   };
   const showPage = (page: string) => { setTab(page); setStockItem(""); setUnpaidOnly(false); setSearch(""); mainRef.current?.scrollTo({ top: 0 }); };
   /** «رجوع» في رأس الصفحة وزر رجوع الجوال: الصفحة التي جاء منها، وإلا أول صفحة في شريطه. وفي المتصفح هو رجوع المتصفح نفسه. */
-  const pageBack = () => { if (!browserStep.current?.back()) showPage(pageHistory.current.pop() || (a?.role === "visitor" ? "services" : "dashboard")); };
+  const pageBack = () => {
+    if (!browserStep.current?.back()) {
+      const step = pageBackStep({ tab, fromDirectory: fromDirectory.current, browser: !!browserStep.current, history: pageHistory.current, home: homeTab(a?.role) });
+      if (step.to === "directory") { fromDirectory.current = ""; history.back(); }
+      else { pageHistory.current.pop(); showPage(step.page); }
+    }
+  };
   // إسطبلي (العطلان 58 و61): نموذج داخل الصفحة نفسها (خدمة جديدة، حجز، رسالة، دعوة) فيه كتابة لم تُحفظ: رجوع الجوال وضغط الإشعار يسألان قبل تركه.
   const pageField = (note: "touched" | "changed") => (event: { target: EventTarget }) => {
     const el = event.target as HTMLInputElement;
@@ -2021,13 +2029,14 @@ function AppScreens() {
   }, [trayPage, stables.current, rawActor?.role]);
   const openPage = (page: string) => {
     if (page === "stables" || page === "directory") { navigate("/stables"); return; }
-    const fresh = route.name !== "home";
+    const fresh = route.name !== "home", fromStables = route.name === "stables" && !!a && !isMainTab(a.role, page);
     if (fresh) navigate("/");
     // إسطبلي (الجولة ٣٣ الإصلاح، D-02): «تسجيل الدخول» يفتح وضع الدخول دائمًا وينسى نية «إسطبل» السابقة.
     if (page === "login") { startIntent.set(""); setLoginRegister(false); setLoginOpen(true); return; }
     if (page === "welcome") { closeLogin(); return; }
     go(page, fresh);
     pageHistory.current=[];
+    fromDirectory.current = fromStables ? page : "";
   };
   const directoryPage = route.name === "stable" || route.name === "stables";
   /** زر البدء في الصفحة الرئيسية قبل الدخول: الزائر إلى الدليل، وغيره إلى تسجيل الدخول. */
@@ -2154,7 +2163,7 @@ function AppScreens() {
       route={route} navigation={route.name === "platform" ? undefined : navigation} site={site} mobile={siteMobile}
       onHome={a ? () => openPage(homeTab(a.role)) : undefined}
       onAccount={a && route.name !== "platform" ? () => openPage("more") : undefined}
-      account={route.name !== "platform" && accountBar} accountMenu={route.name !== "platform" && accountMenu}
+      account={route.name === "stables" && accountBar} accountMenu={route.name === "stables" && accountMenu}
       theme={theme}
       session={{ uid: stables.uid || "", email: stables.email, signedIn: !!stables.uid && authPhase !== "signed-out", restoring: authPhase === "restoring" && !stables.uid, stables: stables.list, membershipsReady: stables.membershipsReady === true, current:stables.current, disabledStableIds: stables.disabledStableIds }}
       platform={<PlatformAdmin key={stables.uid} email={stables.email} uid={stables.uid || ""} onLogout={() => void logout().then(() => navigate("/", true))} onStables={isPlatformAdmin && stables.list.length ? () => { startIntent.set(""); setStableViewUid(stables.uid!); selectStable(null); navigate("/"); } : undefined} />}
@@ -2578,7 +2587,7 @@ function AppScreens() {
               // إسطبلي (الجولة ٣٣): عنوان الصفحة باسمها في القاموس «الخدمات والحجوزات» للفريق أيضًا.
               : <>{heading(message("servicesBookings2"))}{ownerId && <AddServiceRequest state={s} actor={a} act={act}/>}<ServicesPage key={pushTab} initialTab={pushTab} stableName={name} state={s} actor={a} act={act} /></>)}
             {tab === "bookings" && a?.role === "visitor" && <>{heading(message("yourStableVisits"))}<MyBookings state={s} act={act} /><Button kind="outline" onClick={() => go("requests")}>{message("myRequests")}</Button></>}
-            {tab === "notifications" && <>{!previewing && !isStaff && <button className="button" onClick={()=>setReportOpen(true)}>{message("sendAReportOrCommentToThe")}</button>}<NotificationsPanel key={(stables.current||"")+":"+a.uid} notifications={notifications} canCompose={can("messages") && !previewing} readOnly={!!previewing} membership={membershipRoleLabel({role:a.role,primary:isPrimaryAdmin})} users={s.users} lateOwners={(followUp?.collections.overdue || []).map(r=>r.ownerId || s.horses.find(h=>h.id===r.horseId)?.ownerId)}/></>}
+            {tab === "notifications" && <>{heading("")}{!previewing && !isStaff && <button className="button" onClick={()=>setReportOpen(true)}>{message("sendAReportOrCommentToThe")}</button>}<NotificationsPanel key={(stables.current||"")+":"+a.uid} notifications={notifications} canCompose={can("messages") && !previewing} readOnly={!!previewing} membership={membershipRoleLabel({role:a.role,primary:isPrimaryAdmin})} users={s.users} lateOwners={(followUp?.collections.overdue || []).map(r=>r.ownerId || s.horses.find(h=>h.id===r.horseId)?.ownerId)}/></>}
             {tab === "inventory" && isStaff && (
               <>
                 {heading(
@@ -3698,7 +3707,7 @@ export function FormView({
         <section className="photo-field">
           <span>{message("horsePhotoOptional")}</span>
           <HorsePhoto
-            horse={{ ...v, id: "preview", name: v.name || message("horses") }}
+            horse={{ ...v, id: "preview", name: v.name || (v.photoURL ? message("horses") : "") }}
             large
           />
           <label className="button outline">

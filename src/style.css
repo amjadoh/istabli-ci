@@ -493,7 +493,7 @@ svg {
   height: 49px;
   object-fit: contain;
   background: transparent;
-  border-radius: var(--r-md);
+  border-radius: 13px;
 }
 .icon-button {
   flex-shrink: 0;

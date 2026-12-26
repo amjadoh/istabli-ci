@@ -6,7 +6,7 @@ import { direction,language,t } from "./i18n";
 import {reportData} from "./report-data";
 import type {Row} from "../functions/src/domain";
 import { FINANCE } from "./i18n/finance";
-import { feedCostRows, statementBlocks, statementRows } from "./statement-export";
+import { feedCostRows, statementBlocks, statementGroups } from "./statement-export";
 import { layoutPrint, type PrintBlock } from "./print-table";
 import { exportName, ownerNameOf, stableNameOf } from "./export-name";
 import { ownerPaidDirect } from "./app-rules";
@@ -350,13 +350,13 @@ export async function exportSavedExcel(s:State, month:string,saved:Row) {
 }
 /** `internal`: ملف الإسطبل بتكلفة التغذية والمستلزمات (D-027)، مستقل عن كشف مالك الخيل واسمه وعنوانه يقولان إنه للإسطبل (D-015). */
 export async function exportStatement(s: State, ownerId: string, day: string, format: "Excel" | "PDF", horseId?: string, internal = false, logo = "") {
-  const rows = internal ? feedCostRows(s, ownerId, day, horseId) : statementRows(s, ownerId, day, horseId);
+  const groups = internal ? [feedCostRows(s, ownerId, day, horseId)] : statementGroups(s, ownerId, day, horseId), rows = groups.flat();
   const headers = internal ? [t("horses"),t("description2"),t("date"),t("amount2")] : [t("horses"),t("description2"),t("date"),t("amount2"),FINANCE.settled,FINANCE.remaining,t("status")];
   // إسطبلي (العطل 29): الإسطبل والمالك في اسم الملف وداخله.
   const stable = stableNameOf(s), owner = ownerNameOf(s, ownerId), title = internal ? t("feedCostStableOnly") : FINANCE.statement;
   const filename = exportName(stable, internal ? t("feedCostFile") : t("statementFile"), owner, horseId ? s.horses.find(h => h.id === horseId)?.name || horseId : t("allHorsesFile"), day);
   if (format === "PDF") {
-    return writePdf(statementBlocks(rows, internal),title,[isolated(t("fileOwner",{name:owner}))+" · "+isolated(day)],filename,{name:stable,logo});
+    return writePdf(statementBlocks(groups, internal),title,[isolated(t("fileOwner",{name:owner}))+" · "+isolated(day)],filename,{name:stable,logo});
   }
   const {default: ExcelJS} = await import("exceljs");
   const book = new ExcelJS.Workbook();

@@ -15,7 +15,7 @@ export function DarkHeader() {
       const box = event.target;
       if (!(box instanceof HTMLElement)) return;
       if (box.matches(".app > main")) mark(root, box.scrollTop > 8);
-      else if (box.matches("dialog > .modal-body")) mark(box.parentElement!, box.scrollTop > 90);
+      else if (box.matches("dialog > .modal-body")) mark(box.parentElement!, box.scrollTop > 0);
     };
     document.addEventListener("scroll", scrolled, { capture: true, passive: true });
     // صفحة جديدة تبدأ من أعلاها بلا حدث سحب أحيانًا.

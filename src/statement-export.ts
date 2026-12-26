@@ -33,22 +33,24 @@ function horseRows(name: string, horseId: string, ownerId: string, state: State,
 /** الكشف من حساب المالك المختار، حتى حين يكون المصدر معاينة بحالة أوسع.
  *  إسطبلي (D-015 وD-027، حكم محمد في D-131، س-14): كشف مالك الخيل واحد لمن يصدّره، بلا تكلفة التغذية: كان كشف الإدارة يضيفها، ولو أُرسل إلى مالك الخيل
  *  رآها. تفاصيل الإدارة (التغذية والمستلزمات) في ملف مستقل للإسطبل: feedCostRows. */
-export function statementRows(state: State, ownerId: string, day: string, horseId?: string) {
-  const rows: (string | number)[][] = [];
+export const statementRows = (state: State, ownerId: string, day: string, horseId?: string) => statementGroups(state, ownerId, day, horseId).flat();
+/** صفوف الكشف مجموعة لكل خيل من مصدرها. لا يُعرف أول الخيل من نص الصف: مصروف قد يحمل اسم أي عنوان في الكشف، وخيلان قد يتطابق اسماهما. */
+export function statementGroups(state: State, ownerId: string, day: string, horseId?: string) {
+  const rows: (string | number)[][][] = [];
   for (const h of state.horses.filter(h => h.ownerId === ownerId && !isPrivateHorse(h) && (!horseId || h.id === horseId))) {
     const account = horseAccount(state,h,day);
-    rows.push(...horseRows(h.name,h.id,ownerId,state,day,account.items,account.credit,horseStatement(state,h,day,account),h.ownerId));
+    rows.push(horseRows(h.name,h.id,ownerId,state,day,account.items,account.credit,horseStatement(state,h,day,account),h.ownerId));
   }
   // إسطبلي (العطل 25، D-021): وما بقي له أو عليه من خيل انتقلت إلى غيره، كما في رئيسيته و«سجل الملاك». للفريق من فترات الملاك، وللمالك من كشفه المحفوظ.
   const label = (name: unknown) => `${name} (${t("transferredHorse")})`, seen = new Set<string>();
   for (const h of state.horses.filter(h => h.ownerId !== ownerId && (!horseId || h.id === horseId) && ownerViews(state,h).some(v => v.key === ownerId))) {
     const account = horseAccount(state,h,day,undefined,ownerId);
     seen.add(h.id);
-    if (account.outstanding > 0 || account.credit > 0) rows.push(...horseRows(label(h.name),h.id,ownerId,state,day,account.items,account.credit,horseStatement(state,h,day,account,ownerId)));
+    if (account.outstanding > 0 || account.credit > 0) rows.push(horseRows(label(h.name),h.id,ownerId,state,day,account.items,account.credit,horseStatement(state,h,day,account,ownerId)));
   }
   for (const x of transferredAccounts(state,ownerId).filter(x => !seen.has(String(x.horseId)) && (!horseId || x.horseId === horseId) && (Number(x.outstanding) > 0 || Number(x.credit) > 0))) {
     const items = (x.items || []) as AccountItem[], h = {id: String(x.horseId), name: x.horseName} as unknown as Row;
-    rows.push(...horseRows(label(x.horseName),h.id,ownerId,state,day,items,Number(x.credit || 0),splitStatement(items,h,day)));
+    rows.push(horseRows(label(x.horseName),h.id,ownerId,state,day,items,Number(x.credit || 0),splitStatement(items,h,day)));
   }
   return rows;
 }
@@ -57,15 +59,14 @@ export const feedCostRows = (state: State, ownerId: string, day: string, horseId
   state.horses.filter(h => h.ownerId === ownerId && !isPrivateHorse(h) && (!horseId || h.id === horseId))
     .map(h => [h.name, t("feedAndSupplies2") + " " + day.slice(0, 7), day, horseFinance(state, h, day.slice(0, 7)).food]);
 /** صفوف الكشف ← أقسام الملف المطبوع (T-139): لكل خيل أرقامه، ثم بنوده، ثم دفعاته. المبالغ كما جاءت من الكشف؛ الجمع الوحيد هنا بالهللات:
- *  «المستحق حتى اليوم» على كل الخيل، ومجموع ملف تكلفة التغذية. كل خيل يبدأ بصف «المتبقي على هذا الخيل» (B-21)، فاسمان متطابقان لا يندمجان. */
-export function statementBlocks(rows: (string | number)[][], internal: boolean): PrintBlock[] {
+ *  «المستحق حتى اليوم» على كل الخيل، ومجموع ملف تكلفة التغذية. `horses`: صفوف كل خيل وحدها (statementGroups)، وملف التغذية مجموعة واحدة. */
+export function statementBlocks(horses: (string | number)[][][], internal: boolean): PrintBlock[] {
   const number = (v: string | number) => typeof v === "number" ? displayAmount(v) : String(v), sar = (v: string | number) => number(v) + t("sar2");
   const sum = (list: (string | number)[][]) => list.reduce((n, r) => n + cents(r[3]), 0) / 100;
   const end = (title: string, share: number) => ({ title, share, end: true });
+  const rows = horses.flat();
   if (internal) return [{ columns: [{ title: t("horses"), share: .3 }, { title: t("description2"), share: .42 }, end(t("amount2"), .28)],
     rows: rows.map((r) => [String(r[0]), String(r[1]), number(r[3])]), ...(rows.length > 1 ? { total: { label: t("feedAndSupplies2"), value: sar(sum(rows)) } } : {}) }];
-  const horses: (string | number)[][][] = [];
-  for (const row of rows) { if (row[1] === FINANCE.horseBalance || !horses.length) horses.push([]); horses[horses.length - 1].push(row); }
   const all: PrintBlock[] = horses.length > 1 ? [{ figures: [{ label: FINANCE.due, value: sar(sum(horses.map((h) => h[0]))) }] }] : [];
   return [...all, ...horses.flatMap((own): PrintBlock[] => {
     const items = own.filter((r) => r.length > 4 && r[4] !== ""), receipts = own.filter((r) => r.length > 4 && r[4] === "");
@@ -73,7 +74,8 @@ export function statementBlocks(rows: (string | number)[][], internal: boolean):
       figures: own.filter((r) => r.length === 4).map((r) => ({ label: r[1] === FINANCE.next ? `${r[1]} · ${r[2]}` : String(r[1]), value: sar(r[3]), ...(r[1] === FINANCE.late ? { tone: "bad" as const } : {}) })),
       columns: [{ title: t("description2"), share: .34 }, { title: t("date"), share: .15 }, end(t("amount2"), .17), end(FINANCE.settled, .17), end(FINANCE.remaining, .17)],
       rows: items.map((r) => [String(r[1]), String(r[2]), number(r[3]), number(r[4]), number(r[5])]) },
-    ...(receipts.length ? [{ title: t("paymentsReceived"), columns: [{ title: t("description2"), share: .46 }, { title: t("date"), share: .18 }, end(t("amount2"), .18), { title: t("status"), share: .18 }],
+    // اسم الخيل في عنوان دفعاته: يتكرر أعلى الصفحة، فلا تبدأ صفحة بسند لا يُعرف لأي خيل.
+    ...(receipts.length ? [{ title: `${own[0][0]} · ${t("paymentsReceived")}`, columns: [{ title: t("description2"), share: .46 }, { title: t("date"), share: .18 }, end(t("amount2"), .18), { title: t("status"), share: .18 }],
       rows: receipts.map((r) => [String(r[1]), String(r[2]), number(r[3]), String(r[6])]) }] : [])];
   })];
 }

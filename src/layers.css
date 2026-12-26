@@ -6,7 +6,7 @@
 .welcome-hero .hero-copy { bottom: 16px; }
 .welcome-hero .hero-copy h1 { font-size: var(--fs-num); letter-spacing: -1px; }
 .welcome-hero .hero-copy p { color: var(--primary-ink); font-weight: 600; text-shadow: 0 1px 8px #000a; }
-.hero > img.hero-seal { position: absolute; z-index: 1; inset-inline-end: 18px; bottom: 18px; width: 62px; height: 62px; border-radius: var(--r-lg); background: transparent; object-fit: contain; }
+.hero > img.hero-seal { position: absolute; z-index: 1; inset-inline-end: 18px; bottom: 18px; width: 62px; height: 62px; border-radius: 17px; background: transparent; object-fit: contain; }
 .welcome { padding-top: 20px; }
 .welcome > .muted { margin: 6px 0 0; }
 .choices { display: grid; gap: 12px; margin: 22px 0 8px; }
@@ -21,7 +21,7 @@
 .choice-card b { font-size: var(--fs-md); font-weight: 800; }
 .choice-card small { font-size: var(--fs-xs); line-height: 1.8; color: var(--muted); }
 .choice-card > svg:last-child { color: var(--muted); }
-.welcome-seal { width: 76px; height: 76px; border-radius: var(--r-lg); background: transparent; display: block; margin: 0 0 14px; }
+.welcome-seal { width: 76px; height: 76px; border-radius: 20px; background: transparent; display: block; margin: 0 0 14px; }
 /* إسطبلي (الجولة ٣٠، طلب أمجد ٢ ديسمبر «الشعار مقصوص»): صفحة «عن إسطبلي» وصفحة إدارة المنصة تعرضان الشعار الكامل بارتفاع ٩٦ وعرضه تلقائي
    (كانت العلامة المقصوصة ٧٦×٧٦). المقاس المربع أعلاه باقٍ لصورة شعار الإسطبل المرسلة في مراجعة المنصة. */
 img.welcome-seal[data-brand="site-logo"] { width: auto; height: 96px; }

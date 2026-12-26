@@ -1075,8 +1075,7 @@ if (ready) {
       const visit = page.locator(".svc-gap", { has: page.locator("h3", { hasText: "زيارة الإسطبل" }) });
       const row = visit.locator(".svc-bk", { hasText: "نورة الزائرة" });
       await row.locator(".svc-pill", { hasText: "مؤكد" }).waitFor();
-      // إسطبلي (D-144): وقت الحجز في سطر موعده فوقه، لا يتكرر في صفه.
-      assert.equal((await visit.locator(".svc-slotline").filter({ has: page.locator(".svc-bk", { hasText: "نورة الزائرة" }) }).locator(".spread b").first().innerText()).trim(), slot.time);
+      assert.equal(await row.locator("time").innerText(), slot.time);
       assert.equal(await attendanceButtons(page), 0);
       if (slot.dayIndex) note("staff: لا موعد باقٍ اليوم لزيارة الإسطبل؛ حُجز أول موعد غداً (فحص الحضور على يوم الغد)");
       await row.scrollIntoViewIfNeeded();

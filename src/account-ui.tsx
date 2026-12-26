@@ -484,11 +484,10 @@ export function HorseAccount({
                   </span>
                 </div>
                 <p className="small">
-                  {incurredExpense(x, today) ? <>{t("expenseDate")} {displayDate(x.incurredAt!)}</> : <>{t("dueDate")} {displayDate(x.dueDate)}</>}
+                  {incurredExpense(x, today) ? <>{t("expenseDate")} {displayDate(x.incurredAt!)}</> : <>{t("dueDate")} {displayDate(x.dueDate)}</>} {t("amount")} <b>{money(x.amount)} <small className="sj-cur">{t("currency")}</small></b>
                 </p>
                 {x.originalDate && <p className="muted small original-date">{originalDateText(x)}</p>}
                 <p className="sj-three">
-                  <span><small><Label text={t("amount")} /></small> <b>{money(x.amount)} <small className="sj-cur">{t("currency")}</small></b></span>{" "}
                   <span><small>{t("paid3")}</small> <b>{money(x.paid)}</b></span>{" "}
                   <span><small><Label text={t("outstanding3")} /></small> <b className={x.remaining > 0 && x.dueDate < today ? "value-negative" : undefined}>{money(x.remaining)} <small className="sj-cur">{t("currency")}</small></b></span>
                 </p>

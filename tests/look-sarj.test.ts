@@ -1,6 +1,7 @@
 // إسطبلي (T-141، D-144): شكل «سرج»: تباينه، وقواعد الأرقام، وألسنة المالية، وكل تبويب بصورة وعنوان.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { pageBackStep } from "../src/back-step";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -33,7 +34,7 @@ test("سرج: الخياطة زخرفة لا تُقرأ، وواحدة في كل
   assert.equal((app.match(/<Stitch \/>/g) || []).length, 2, "المصروفات والدفعات فقط في App.tsx");
 });
 test("سرج: صور الرأس والأرقام موجودة وخفيفة", () => {
-  for (const name of ["home", "horses", "finance", "stock", "owner"]) { const f = `public/look/top-${name}.webp`; assert.ok(existsSync(f), f); assert.ok(statSync(f).size < 130_000, f); assert.ok(css.includes(`/look/top-${name}.webp`)); }
+  for (const name of ["home", "horses", "finance", "stock", "owner", "services"]) { const f = `public/look/top-${name}.webp`; assert.ok(existsSync(f), f); assert.ok(statSync(f).size < 130_000, f); assert.ok(css.includes(`/look/top-${name}.webp`)); }
   assert.ok(existsSync("public/fonts/readex-digits.woff2"));
 });
 test("سرج: ألسنة المالية بترتيبها، والتقارير للمالك ونائبه وحدهما (P-048)", () => {
@@ -47,7 +48,7 @@ test("سرج: الدليل وحسابي تبويبان، فلهما رأس ال�
   assert.match(layers, /\{!isTab && <BackLink to="\/" label=\{t\("home"\)\} \/>\}/);
   assert.match(layers, /: account \? account : session\.signedIn \? \(/);
   const app = readFileSync("src/App.tsx", "utf8");
-  assert.match(app, /account=\{route\.name !== "platform" && accountBar\} accountMenu=\{route\.name !== "platform" && accountMenu\}/);
+  assert.match(app, /account=\{route\.name === "stables" && accountBar\} accountMenu=\{route\.name === "stables" && accountMenu\}/);
   assert.match(app, /const leaveLayer = \(\) => \{ if \(a && route\.name !== "home"\) openPage\(homeTab\(a\.role\)\); \};/);
   assert.match(layers, /<div className="section-heading"><div>\s*<p className="eyebrow">[^\n]*\s*<h1 className="is-long">\{t\("stableDirectory"\)\}<\/h1>/);
   for (const page of ["directory", "more"]) assert.match(css, new RegExp(`\\.content\\[data-page="${page}"\\]\\{--sj-photo:url`));
@@ -75,4 +76,19 @@ test("سرج: فاصل التسمية «·» يبقى للقارئ ولا يُر
 });
 test("سرج: أيقونة التقويم بلا قوس يشبه الحذوة (D-137)", () => {
   assert.doesNotMatch(readFileSync("src/look-sarj.tsx", "utf8"), /17\.6c-1\.2-2\.2/);
+});
+test("سرج: «رجوع» من صفحة فُتحت من رأس الدليل يرجع إليه، وغيرها كما كان", () => {
+  const at = { tab: "notifications", fromDirectory: "notifications", browser: false, history: [] as string[], home: "dashboard" };
+  assert.deepEqual(pageBackStep(at), { to: "directory" });
+  assert.deepEqual(pageBackStep({ ...at, browser: true, history: ["notifications"] }), { to: "directory" });
+  assert.deepEqual(pageBackStep({ ...at, history: ["owners"] }), { to: "page", page: "owners" });
+  assert.deepEqual(pageBackStep({ ...at, tab: "owners", history: ["notifications"] }), { to: "page", page: "notifications" });
+  assert.deepEqual(pageBackStep({ ...at, fromDirectory: "", home: "services" }), { to: "page", page: "services" });
+});
+test("سرج: مراجعة ثانية: الوقت في كل صف حجز، والتخطي قبل زره، و«عجز» أحمر، وشعار إسطبلي بلا تغيير", () => {
+  assert.doesNotMatch(readFileSync("src/services-ui.tsx", "utf8"), /underSlot/);
+  assert.doesNotMatch(css, /[{;]order:/);
+  assert.match(css, /:is\(\.sj-net\[data-net="shortfall"\],\.sj-net\.shortfall\)/);
+  assert.match(readFileSync("src/style.css", "utf8"), /\.brand img \{[^}]*border-radius: 13px;/);
+  assert.match(readFileSync("src/layers.css", "utf8"), /\.welcome-seal \{[^}]*border-radius: 20px;/);
 });
