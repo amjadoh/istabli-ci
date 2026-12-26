@@ -1,0 +1,17 @@
+// تطبيق أندرويد لإسطبلي: غلاف خفيف يفتح نسخة الويب (العرض التجريبي حالياً) داخل التطبيق.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "stables-platform-android"
+include ":app"
