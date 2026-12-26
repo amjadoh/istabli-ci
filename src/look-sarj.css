@@ -775,7 +775,7 @@ html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body > .
 /* الصفحات العامة على العريض: الشريط خلف الشعار يذوب في الصفحة، بلا حافة حادة تقطع الشعار */
 @media (min-width:1024px){html.wide-web[data-look="sarj"] .app > main:has(> .site-footer):is(:has(> .content.layer),:has(.kn-page)){background:linear-gradient(180deg,var(--surface-2) 0,var(--paper) 320px) local}}
 
-/* ===== ملاحظة أمجد ٢٦ ديسمبر: «إنشاء إسطبل» و«اختر الإسطبل» و«خيلك في الإسطبل» برأس الصفحات نفسه ===== */
+/* ===== ملاحظة أمجد ٢٦ ديسمبر: «إنشاء إسطبل» و«اختر الإسطبل» و«الخيل المسجلة» برأس الصفحات نفسه ===== */
 html[data-look="sarj"][data-theme] .app.clear-light .gate-photo{display:block;padding:0 0 max(24px,var(--inset-bottom))}
 html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-card{width:min(100%,480px);margin-inline:auto;padding-inline:22px;text-align:start}
 html[data-look="sarj"][data-theme] .app.clear-light .gate-top{
@@ -830,3 +830,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .stable-gate-item small{--te
   html[data-look="sarj"][data-theme][dir="ltr"] .app.clear-light .sj-account-art .horse-photo img{-webkit-mask-image:linear-gradient(to left,#000 58%,transparent);mask-image:linear-gradient(to left,#000 58%,transparent)}
   html[data-look="sarj"][data-theme] .app.clear-light .sj-account-top:has(img) .sj-account-art::after{background:linear-gradient(to top,rgba(var(--sj-veil),.95) 44px,rgba(var(--sj-veil),0) 110px)}
 }
+/* طرف الرأس ينزل على جزء من بكسل في بعض الشاشات، فيبقى تحته خط غامق رفيع: يُقص آخر بكسل، والورقة تحته */
+html[data-look="sarj"][data-theme] .app.clear-light :is(.content[data-page] > .section-heading,.gate-top){clip-path:inset(0 0 1px)}
+/* خيل المالك على الكمبيوتر: الألسنة سطر وحدها، فلا تطلع بطاقة بجانبها وفراغ تحتها */
+html.wide-web[data-look="sarj"] .content[data-page="horses"] > .tabs:has(+ .horse-card){grid-column:1/-1;width:100%;max-width:none}
