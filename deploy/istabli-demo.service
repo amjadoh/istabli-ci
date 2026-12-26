@@ -1,0 +1,21 @@
+# خدمة العرض التفاعلي على السيرفر (محاكي محلي وبيانات مصطنعة فقط).
+# التثبيت: انسخ الملف إلى ~/.config/systemd/user/ ثم:
+#   systemctl --user daemon-reload && systemctl --user enable --now istabli-demo
+[Unit]
+Description=Istabli demo (local Firebase emulators, fake data)
+After=network.target
+
+[Service]
+WorkingDirectory=/home/amjed/work/projects/إسطبلي
+Environment=DEMO_TUNNEL=1
+ExecStart=/usr/bin/node scripts/demo.mjs start
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=15
+MemoryHigh=1600M
+MemoryMax=2000M
+
+[Install]
+WantedBy=default.target
