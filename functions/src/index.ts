@@ -10,6 +10,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, Timestamp, FieldValue, type DocumentSnapshot } from "firebase-admin/firestore";
 import { HttpsError, serverFailure } from "./localized-error";
 import { onCall, type CallableRequest } from "firebase-functions/v2/https";
+import { ACCOUNTING_START_ACTIONS, TRANSFERRED_ACCOUNT } from "./owner-transfer";
 import { assertOwnerLink, memberOwnerLink, VISITOR_NO_OWNER_LINK, withoutVisitorLink } from "./owners";
 import { needs } from "./operate-needs";
 import { EXIT_CANCELS_BOOKING, HORSE_SAVE_BOOKING_STATUSES } from "./services";
@@ -433,6 +434,9 @@ export async function operateRequest(request: Pick<CallableRequest, "auth" | "da
           normalizeRecord(name, doc.id, doc.data()),
         );
       }
+      // إسطبلي (T-153): كشوف الخيل المنقول المحفوظة وحدها من «سجل العمليات»، لتُقارن بالمحسوبة.
+      if (ACCOUNTING_START_ACTIONS.includes(c.action))
+        state.activities = (await tx.get(db.collection(`${base}/activities`).where("action", "==", TRANSFERRED_ACCOUNT))).docs.map((doc) => normalizeRecord("activities", doc.id, doc.data()));
       if (["income.collect", "income.pay"].includes(c.action))
         ensure(
           !state.expenses.some(

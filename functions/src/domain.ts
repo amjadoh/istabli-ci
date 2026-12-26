@@ -23,7 +23,7 @@ import {
 import { businessDay, happenedOn, purchasePeriod } from "./dates";
 import { HIDDEN_CHARGE, hideSalaryNames, horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ownerCopies, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { careLogHorses, refreshCareLogs } from "./care-log";
-import { EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_CHOICE_NEEDED, recordHandover, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
+import { ACCOUNTING_START_ACTIONS, EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_CHOICE_NEEDED, recordHandover, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { keepMonthEdits, monthState, reopenedState, savedMonth } from "./month-state";
 import {
@@ -2321,7 +2321,7 @@ export function applyCommand(
   if (operateNeeds[c.action]?.includes("horses") && operateNeeds[c.action]?.includes("ownerPeriods")) migrateOwnerPeriods(s);
   // إسطبلي (T-148، P-090): سجل العلاج على وثيقة الخيل يتبع مصروفاته، ونقل الملكية يُسقط منه ما سبق المالك الجديد.
   if (["expense.save", "expense.delete", "horse.save"].includes(c.action)) refreshCareLogs(s, careLogHorses(s, c.action, id!));
-  if (operateNeeds[c.action]?.includes("horses") && operateNeeds[c.action]?.includes("income")) refreshTransferredAccounts(input, s, today, now);
+  if (operateNeeds[c.action]?.includes("horses") && operateNeeds[c.action]?.includes("income")) refreshTransferredAccounts(input, s, today, now, ACCOUNTING_START_ACTIONS.includes(c.action));
   const detail = activityDetail(input, s, c);
   // إسطبلي (T-153، P-008): سطر خدمة على خيل انتقل يُكتب لصاحب مبلغها، ولو كان المالك السابق. ومقسوم بينه وبين الحالي: بلا مبلغ.
   if (["service.performance", "service.record.cancel"].includes(c.action)) {

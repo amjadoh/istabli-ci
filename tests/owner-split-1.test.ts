@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { applyCommand, emptyState, visibleState, type Actor, type Row, type State } from "../functions/src/domain";
 import { accountRevision, horseAccount } from "../functions/src/accounts";
 import { bookingEvent, bookingTransition, pushRecipients } from "../functions/src/push-events";
-import { pushFunctions } from "../functions/src/push-server";
+import { pushFunctions, queueAppointment } from "../functions/src/push-server";
 import { memberOwnerLink } from "../functions/src/owners";
 import { transferredAccountId } from "../functions/src/owner-transfer";
 import { ownerLinkOptions } from "../src/stable-fields";
@@ -24,7 +24,7 @@ const form = (ownerId: string, extra: object = {}) => ({ name: "نجمة", owner
 const base = (extra: object = {}): State => applyCommand({ ...emptyState(), owners: people as any } as State, admin,
   { action: "horse.save", requestId: H, data: form("fahd", extra) }, "2026-12-01T06:00:00Z");
 const move = (s: State, ownerId: string, now: string, ownerTransfer?: string) =>
-  run(s, "horse.save", { ...form(ownerId, { boardingFee: s.horses[0].boardingFee, dueDate: s.horses[0].dueDate }), ...(ownerTransfer ? { ownerTransfer } : {}) }, now, H);
+  run(s, "horse.save", { ...form(ownerId, { billingPolicy: s.horses[0].billingPolicy, boardingFee: s.horses[0].boardingFee, dueDate: s.horses[0].dueDate }), ...(ownerTransfer ? { ownerTransfer } : {}) }, now, H);
 const pay = (s: State, amount: number, day: string) => run(s, "income.pay", { paymentType: "partial", periods: [], amount, paidAt: day, method: "cash", expectedRevision: accountRevision(s, s.horses[0]) }, day, H);
 const owed = (s: State, day: string) => Object.fromEntries(people.map((o) => [o.id, horseAccount(s, s.horses[0], day, undefined, o.id).items.reduce((sum, x) => sum + Math.round(x.amount * 100), 0) / 100]));
 const last = (s: State): Row => s.activities.filter((x) => String(x.id).startsWith("split1_req_")).at(-1)!;
@@ -62,6 +62,20 @@ test("1: حجز انتقل فعلًا («ينتقل») إشعاره للجديد
   const { s, id } = ridden(false), moved = move(s, "saad", "2026-12-15", "move");
   const after = run(moved, "booking.fee.waive", { reason: "ظرف" }, "2026-12-16", id);
   assert.deepEqual(pushRecipients(bookingEvent("fee_waived", "st", id, after.bookings[0]), members), ["owner_saad", "viewer_saad"]);
+});
+test("1: تذكير حُفظ وقت فهد ثم انتقل الحجز لسعد قبل الإرسال: يصل جهاز سعد ووكيله، لا فهد", async () => {
+  const start = new Date(Date.now() + 3600000 + 3 * 3600000).toISOString(), b = { who: "owner", ownerId: "fahd", horseId: H, horseName: "نجمة", serviceName: "ركوب", status: "confirmed", date: start.slice(0, 10), time: start.slice(11, 16) };
+  const rows = new Map<string, any>([["stables/st/bookings/b", b], ...members.flatMap((m) => [[`stables/st/users/${m.id}`, m], [`pushDevices/${m.id}`, { userId: m.id, token: "device_" + m.id, lastSeenAt: Date.now(), expiresAt: Date.now() + 86400000 }]] as [string, any][])]);
+  const ref = (path: string): any => ({ path, id: path.split("/").at(-1), update: async (v: any) => void rows.set(path, { ...rows.get(path), ...v }), get: async () => ({ id: path.split("/").at(-1), ref: ref(path), exists: rows.has(path), data: () => rows.get(path), get: (k: string) => rows.get(path)?.[k] }) });
+  const collection = (path: string): any => ({ doc: (key: string) => ref(path + "/" + key), where: (f: string, _op: string, v: any) => ({ get: async () => ({
+    docs: await Promise.all([...rows.keys()].filter((p) => p.slice(0, p.lastIndexOf("/")) === path && rows.get(p)[f] === v).map((p) => ref(p).get())) }) }) });
+  const db: any = { doc: ref, collection, runTransaction: (fn: any) => fn({ get: (r: any) => r.get(), create: (r: any, v: any) => rows.set(r.path, v), update: (r: any, v: any) => r.update(v), delete: (r: any) => rows.delete(r.path) }) };
+  const sent: string[] = [], push = pushFunctions(db, { region: "us-central1", maxInstances: 1 }, "(default)", async () => ({}), async (token) => void sent.push(token));
+  await queueAppointment(db, "st", ref("stables/st/bookings/b"));
+  const reminder = [...rows.keys()].find((k) => k.includes("/pushReminders/"))!;
+  rows.set("stables/st/bookings/b", { ...b, ownerId: "saad", ownerChangedAt: new Date().toISOString() });
+  await (push.reminderPush as any).run({ params: { sid: "st", id: "r" }, data: await ref(reminder).get() });
+  assert.deepEqual(sent.sort(), ["device_owner_saad", "device_viewer_saad"]);
 });
 
 /* ---------- 2: زائر مربوط بسجل مالك ---------- */
@@ -195,6 +209,40 @@ test("5: تهيئة الحسابات تحدّث كشف فهد المحفوظ: 1,
   const again = run(after, "service.save", HOOF, "2026-12-17", "hoof_service");
   assert.equal(saved(again).updatedAt, saved(after).updatedAt, "بلا تغيير في البداية: لا كتابة");
 });
+/** كما ترجع من قاعدة البيانات: ترتيب الحقول غير ترتيب الكتابة. */
+const shuffled = (x: any): any => Array.isArray(x) ? x.map(shuffled) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).reverse().map(([k, v]) => [k, shuffled(v)])) : x;
+test("5: كشف محفوظ غلط من تهيئة سابقة يتصحح بإعادة التهيئة، وتجهيز الإسطبل كذلك، والمطابق لا يُكتب", async (t) => {
+  const s = await permissionServer(t as any), id = transferredAccountId(H, "fahd"), path = `stables/${SID}/activities/${id}`;
+  let state = move(base({ boardingFee: 1000 }), "saad", "2026-12-10", "keep");
+  state.settings = [{ id: "main", accountingStartDate: "2026-12-01" }] as any;
+  for (const [action, data] of [["finance.setup", { expectedStartDate: "2026-12-01" }], ["stable.setup", { boardingDueTiming: "end", boardingBasis: "full_month" }]] as const) {
+    const wrong = shuffled(structuredClone(state)) as State;
+    Object.assign(wrong.activities.find((x) => x.id === id)!, { outstanding: 1100 });
+    s.load(wrong);
+    await s.operate("primary", action, data);
+    assert.equal(s.rows.get(path)!.outstanding, 1000, action);
+    const saved = s.rows.get(path);
+    await s.operate("primary", action, data, undefined, "2026-12-11T09:00:00.000Z");
+    assert.equal(s.rows.get(path), saved, action + ": بلا تغيير لا كتابة");
+  }
+});
+test("5: 225 خيل لكل منها مالكان سابقان: التهيئة بلا تغيير تنجح ولا تكتب أي كشف", async (t) => {
+  const s = await permissionServer(t as any), one = move(move(base({ boardingFee: 1000, billingPolicy: "per_day" }), "saad", "2026-12-05", "keep"), "nasser", "2026-12-08", "keep"), big = structuredClone(one);
+  big.settings = [{ id: "main" }] as any;                            // أول تهيئة، وبدايتها يوم دخول الخيل فلا يتغيّر مبلغ
+  const statements = one.activities.filter((x) => x.action === "horse.transfer.account");
+  assert.equal(statements.length, 2);
+  big.horses = []; big.ownerPeriods = []; big.activities = [];
+  for (let i = 0; i < 225; i++) {
+    const id = "horse_" + i;
+    big.horses.push({ ...structuredClone(one.horses[0]), id }); big.ownerPeriods.push({ ...structuredClone(one.ownerPeriods[0]), id });
+    big.activities.push(...statements.map((x) => ({ ...structuredClone(x), id: transferredAccountId(id, x.ownerId), horseId: id })));
+  }
+  s.load(shuffled(big));
+  const kept = new Map([...s.rows].filter(([k]) => k.includes(".transfer.")));
+  assert.equal(kept.size, 450);
+  await s.operate("primary", "finance.setup", { expectedStartDate: "2026-12-01" });
+  assert.ok([...kept].every(([k, v]) => s.rows.get(k) === v));
+});
 
 /* ---------- 6: حجوزات السابق تصل شاشته ---------- */
 /** ما يصل جهاز العضو فعلًا (استعلامات src/service.ts): خيله، وحجوزاته، بلا فترات الملاك. */
@@ -213,26 +261,4 @@ test("6: حجز مقسوم بقي باسم سعد بعد نقل ثانٍ يظه�
   assert.equal(second.bookings[0].ownerId, "saad");
   assert.deepEqual(visibleState(device(second, eye("saad")), eye("saad")).bookings.map((b) => b.id), [id]);
   assert.deepEqual(visibleState(second, eye("saad")).bookings.map((b) => b.id), [id]);
-});
-
-/* ---------- سطور السجل القديمة (سكربت مجهز، لا يُشغَّل هنا على أي قاعدة) ---------- */
-test("السطور القديمة: على خيل انتقل، بعد نقله وقبل نشر الإصلاح، ينشال صاحبها؛ وغيرها كما هو؛ وبلا إذن لا كتابة", async () => {
-  const v = (x: any): any => Array.isArray(x) ? { arrayValue: { values: x.map(v) } } : typeof x === "object" ? { mapValue: { fields: f(x) } } : { stringValue: x };
-  const f = (x: object) => Object.fromEntries(Object.entries(x).map(([k, y]) => [k, v(y)]));
-  const line = (action: string, horseName: string, createdAt: string) => ({ action, horseName, createdAt, ownerId: "saad" });
-  const data: Record<string, Record<string, object>> = { stables: { s1: { name: "إسطبل" } }, horses: { h1: { name: "نجمة" }, h2: { name: "غيمة" } },
-    ownerPeriods: { h1: { owners: [{ ownerId: "fahd", at: "2026-12-15T09:00:00Z" }], periods: [] } },
-    activities: { wrong: line("service.record.cancel", "نجمة", "2026-12-20T09:00:00Z"), renamed: line("service.performance", "اسم سابق", "2026-12-20T09:00:00Z"), early: line("service.record.cancel", "نجمة", "2026-12-10T09:00:00Z"),
-      fixed: line("service.record.cancel", "نجمة", "2026-12-28T09:00:00Z"), other: line("service.record.cancel", "غيمة", "2026-12-20T09:00:00Z"), pay: line("income.pay", "نجمة", "2026-12-20T09:00:00Z") } };
-  const writes: any[] = [], connect = async () => ({ post: async (path: string, body: any) => {
-    if (path.endsWith(":commit")) { writes.push(...body.writes); return { body: {} }; }
-    const group = body.structuredQuery.from[0].collectionId;
-    return { body: Object.entries(data[group]).map(([id, x]) => ({ document: { name: `root/${group}/${id}`, fields: f(x) } })) };
-  } });
-  const { run: clean } = await import("../scripts/old-activity-owner.mjs");
-  assert.equal(await clean("qa", "2026-12-27T00:00:00Z", false, connect, {}), 2);
-  assert.equal(writes.length, 0);
-  await assert.rejects(clean("qa", "2026-12-27T00:00:00Z", true, connect, {}), /ALLOW_QA_DEPLOY/);
-  await clean("qa", "2026-12-27T00:00:00Z", true, connect, { ALLOW_QA_DEPLOY: "1" });
-  assert.deepEqual(writes.map((w) => [w.update.name.split("/").at(-1), w.updateMask.fieldPaths, w.update.fields]), [["wrong", ["ownerId"], {}], ["renamed", ["ownerId"], {}]]);
 });

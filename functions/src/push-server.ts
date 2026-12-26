@@ -254,10 +254,12 @@ export function pushFunctions(db:Firestore, options:{region:string;maxInstances:
     if(!ref) return;
     const doc=await ref.get(), row=doc.data();
     if(!row?.event || row.processedAt || row.sentAt || row.expiresAt.toMillis()<=Date.now()) return;
-    const reminder={...row.event,stableId:event.params.sid} as PushEvent;
+    let reminder={...row.event,stableId:event.params.sid} as PushEvent;
     if(reminder.kind==="appointment"){
       const b=(await db.doc(stablePath(event.params.sid)+"/bookings/"+reminder.entityId).get()).data();
       if(!b || b.status!=="confirmed" || b.date+" "+b.time!==row.slot) return;
+      // إسطبلي (T-153): لصاحب الحجز وقت الإرسال: قد ينتقل مع الخيل بعد حفظ التذكير.
+      reminder=bookingEvent("appointment",event.params.sid,String(reminder.entityId),b);
     }
     const deadline = row.expiresAt.toMillis();
     const sent = reminder.kind === "invite_new"

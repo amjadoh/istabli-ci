@@ -6,7 +6,7 @@
 // التنفيذ: فترة للمالك القديم في مجموعة `ownerPeriods` (وثيقة بمعرّف الخيل) فيها حصته من كل بند وقت النقل، وكشف كل مالك يقرأ حصته (horseAccount).
 import { heldSessionIds } from "./service-times";
 import { chargeBookingId, chargeName, ALL_OWNERS, horseAccount, itemMatcher, ownerPeriodsOf, priorOwnerShares, wholeItemId, wholeItems, type AccountItem } from "./accounts";
-import { accountingStart, accountingView } from "./accounting-boundary";
+import { accountingView } from "./accounting-boundary";
 import { billingStartDay, boardingTerms, stayDays } from "./boarding";
 import { amountText } from "./amount-text";
 import { businessDay, happenedOn, daysIn as daysInMonth } from "./dates";
@@ -374,10 +374,14 @@ export const transferredAccounts = (s: Pick<State, "activities" | "horses">, own
     !(s.horses || []).some((h) => h.id === x.horseId && String(h.ownerId) === String(ownerId)))
     .sort((a, b) => String(a.horseName).localeCompare(String(b.horseName)));
 
-/** بعد أي أمر غيّر خيل له ملاك سابقين أو دفعاته: يتحدّث كشف كل مالك سابق المحفوظ في سجل نشاطه. */
-export function refreshTransferredAccounts(before: State, s: State, day: string, now: string) {
-  // إسطبلي (T-153): بداية الحسابات تحدد أول بند في كل كشف، فتغيّرها (finance.setup) يحدّث كل الكشوف المنقولة. كان المحفوظ 1,100.00 والصحيح 1,000.00.
-  const startMoved = accountingStart(before) !== accountingStart(s);
+/** أوامر تحدد بداية الحسابات، فقد تغيّر كل كشف منقول. تقرأ الكشوف المحفوظة (index.ts) لتُقارن بالمحسوبة. */
+export const ACCOUNTING_START_ACTIONS = ["finance.setup", "stable.setup"];
+/** محتوى الكشف بلا وقتي حفظه، ومفاتيحه مرتبة: قاعدة البيانات لا تحفظ ترتيب الحقول. */
+const statementText = (x: Row | undefined) => x && JSON.stringify({ ...x, createdAt: undefined, updatedAt: undefined }, (_key, v) =>
+  v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
+/** بعد أي أمر غيّر خيل له ملاك سابقين أو دفعاته: يتحدّث كشف كل مالك سابق المحفوظ في سجل نشاطه.
+ *  `compareAll` (T-153): كل كشف محفوظ يُقارن بالمحسوب ويُكتب المختلف وحده. كان المحفوظ يبقى 1,100.00 بعد التهيئة والصحيح 1,000.00. */
+export function refreshTransferredAccounts(before: State, s: State, day: string, now: string, compareAll = false) {
   for (const h of s.horses) {
     const periods = ownerPeriodsOf(s, h);
     if (!periods.length) continue;
@@ -385,9 +389,10 @@ export function refreshTransferredAccounts(before: State, s: State, day: string,
     // إسطبلي (G-10): ومصروفات الخيل وفترات ملاكه (مصروف وُضع على مالك سابق، أو تعدّل أو حُذف) تحدّث كشف المالك السابق كذلك.
     const receipts = (st: State) => JSON.stringify([st.income.filter((r) => r.horseId === h.id), st.expenses.filter((e) => e.allocations?.[h.id] !== undefined),
       (st.ownerPeriods || []).find((x) => x.id === h.id)?.periods]);
-    if (!startMoved && old && JSON.stringify(old) === JSON.stringify(h) && receipts(before) === receipts(s)) continue;
+    if (!compareAll && old && JSON.stringify(old) === JSON.stringify(h) && receipts(before) === receipts(s)) continue;
     for (const ownerId of [...new Set(periods.map((p) => String(p.ownerId)))].filter((x) => x && x !== String(h.ownerId ?? ""))) {
       const record = transferredAccountRecord(s, h, ownerId, day, now);
+      if (compareAll && statementText(s.activities.find((x) => x.id === record.id)) === statementText(record)) continue;
       s.activities = [...s.activities.filter((x) => x.id !== record.id), record];
     }
   }
