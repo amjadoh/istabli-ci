@@ -1732,6 +1732,9 @@ html[dir="ltr"] :is(.lucide-chevron-left,.lucide-chevron-right,.lucide-arrow-lef
   direction: ltr; pointer-events: none; color: var(--ink); font-size: var(--fs-sm); white-space: nowrap;
 }
 .date-input:focus-within > .date-input-text { visibility: hidden; }
+/* أيقونة المنتقي يمينًا دائمًا: كروم الحديث على جهاز عربي يرسمها يسارًا فوق أرقام اليوم (ظهر في لقطات الموقع، ٢٦ ديسمبر). */
+.date-input > input { position: relative; }
+.date-input > input::-webkit-calendar-picker-indicator { position: absolute; right: 12px; margin: 0; }
 /* إسطبلي (الجولة ٣٢، V-05): المبلغ لا ينفصل عن «ر.س». المفتاح sar2 صار بمسافة غير منكسرة، وهذه العناصر تحمل المبلغ وعملته معًا. */
 .movement-line strong, .hf-tiles b, .amount-components li > :last-child, .svc-price { white-space: nowrap; }
 /* إسطبلي (الجولة ٣٢، E-25 وA-04): الرسالة والخطأ ومؤشر التنفيذ popover في الطبقة العليا فوق النافذة المفتوحة.

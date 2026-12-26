@@ -47,7 +47,6 @@ export const LANDING_FILES = {
   // نسخة مصغّرة من كل لقطة لنسخة المتصفح (الأسماء نفسها): إطار المستكشف على الجوال عرضه ٢٨٠ إلى ٣٥٠ بكسل منطقي.
   small: { size: [720, 450], limit: 90 * 1024, dir: "web-720" },
 };
-// إسطبلي (T-141): كل لقطة تبدأ من أعلى الصفحة، فيظهر رأس «سرج» بصورته وعنوانه.
 const TALL = new Set(["visitor-directory", "visitor-stable"]);
 /** الشاشات: العرض والارتفاع بالبكسل المنطقي ومعامل الدقة (الناتج = المقاس × المعامل). */
 const TOUR_SCREENS = { ar: { width: 360, scale: 1.5, mobile: true }, en: { width: 390, scale: 1, mobile: true } };
@@ -221,6 +220,7 @@ async function capture(browser, lang, stable, theme) {
         assert.equal(await p.evaluate(() => document.documentElement.classList.contains("wide-web")), !screen.mobile, "نسخة المتصفح العريضة");
       }
       // file: مسار الملف من جذر المستودع. top: عنصر يبدأ عنده أعلى اللقطة (وإلا فمن أعلى الصفحة)، وgap: الفراغ فوقه. size: مقاس الملف إن اختلف عن الشاشة. limit: أقصى حجم.
+      // إسطبلي (T-141): كل لقطة تبدأ من أعلى الصفحة (عدا ما يحدد top)، فيظهر رأس «سرج» بصورته وعنوانه.
       const shot = async (file, target, { top, gap = -2, size, limit = 250 * 1024, quality = 86 } = {}) => {
         if (!wanted.has(file)) return;
         const [width, height] = size || [screen.width * screen.scale, screen.height * screen.scale];
@@ -340,7 +340,8 @@ async function capture(browser, lang, stable, theme) {
   });
   await session(labels.owner, WEB_SCREEN, async (p, shot) => {
     await tab(p, "horses");
-    await webShot(shot, "owner-horses", p.locator(".horse-card"));
+    // تبدأ من صف الأزرار ليظهر الخيل نفسه، لا رسم الدفعات وحده.
+    await webShot(shot, "owner-horses", p.locator(".horse-card"), { top: p.locator(".owner-actions") });
     await tab(p, "dashboard");
     await p.locator(".owner-due .owner-statement").click();
     await webShot(shot, "owner-statement", statement(p));

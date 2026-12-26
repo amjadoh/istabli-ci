@@ -812,3 +812,21 @@ html[data-look="sarj"][data-theme] .app.clear-light .gate-long h1{max-width:9em;
   html[data-look="sarj"][data-theme] .app.clear-light .gate-photo .stable-gate-card{width:100%;padding-inline:clamp(28px,9%,64px)}
   html[data-look="sarj"][data-theme] .app.clear-light .gate-top{min-height:280px;margin-inline:calc(-1*clamp(28px,9%,64px));padding-inline:clamp(28px,9%,64px)}
 }
+/* خط الجوال المكبّر: الصفة تحت الاسم فلا ينكسر حرفًا حرفًا، والظل أعرض خلف العنوان الطويل */
+html[data-look="sarj"][data-big-text] .app.clear-light .stable-gate-item{display:grid;grid-template-columns:auto minmax(0,1fr) 18px;gap:2px 12px}
+html[data-look="sarj"][data-big-text] .app.clear-light .stable-gate-item > .stable-avatar{grid-row:1/3}
+html[data-look="sarj"][data-big-text] .app.clear-light .stable-gate-item > small{grid-area:2/2}
+html[data-look="sarj"][data-big-text] .app.clear-light .stable-gate-item::after{grid-area:1/3/3/4}
+html[data-look="sarj"][data-theme] .app.clear-light .gate-top.gate-long::before,html[data-look="sarj"][data-theme][data-big-text] .app.clear-light .gate-top::before{
+  background:
+    linear-gradient(to left,rgba(var(--sj-veil),.95) 6%,rgba(var(--sj-veil),.8) 55%,rgba(var(--sj-veil),.35) 100%),
+    linear-gradient(to top,rgba(var(--sj-veil),.9) 26px,rgba(var(--sj-veil),0) 52%),
+    url("/look/top-home.webp") left bottom/auto max(240px,100%) no-repeat}
+html[data-look="sarj"][data-theme] .app.clear-light .stable-gate-item small{--text-color:var(--sj-soft);font-size:13px;font-weight:400}
+/* كشف الحساب على العريض: الصورة في نصف الرأس فيظهر وجه الخيل كاملًا، لا أذناه وحدهما */
+@media (min-width:640px){
+  html[data-look="sarj"][data-theme] .app.clear-light .sj-account-art .horse-photo:has(img){inset-inline:auto 0;width:44%;height:100%}
+  html[data-look="sarj"][data-theme] .app.clear-light .sj-account-art .horse-photo img{object-position:50% 22%;-webkit-mask-image:linear-gradient(to right,#000 58%,transparent);mask-image:linear-gradient(to right,#000 58%,transparent)}
+  html[data-look="sarj"][data-theme][dir="ltr"] .app.clear-light .sj-account-art .horse-photo img{-webkit-mask-image:linear-gradient(to left,#000 58%,transparent);mask-image:linear-gradient(to left,#000 58%,transparent)}
+  html[data-look="sarj"][data-theme] .app.clear-light .sj-account-top:has(img) .sj-account-art::after{background:linear-gradient(to top,rgba(var(--sj-veil),.95) 44px,rgba(var(--sj-veil),0) 110px)}
+}
