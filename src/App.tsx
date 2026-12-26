@@ -60,6 +60,7 @@ import {
   Users,
   Plus,
   ArrowUpLeft,
+  ArrowRight,
   Bell,
   Search,
   X,
@@ -2267,7 +2268,7 @@ function AppScreens() {
           </>
         ) : (
           <div className="content" data-page={tab} data-role={a.role}>
-            {!isMainTab(a.role,tab) && <button type="button" className="page-back" onClick={pageBack}>{message("back")}</button>}
+            {!isMainTab(a.role,tab) && <button type="button" className="page-back" onClick={pageBack}><ArrowRight size={15} aria-hidden="true" /> {message("back")}</button>}
             {a.dataReady === false && (
               <section className="card" role="status">
                 {message("loadingStableRecords")}

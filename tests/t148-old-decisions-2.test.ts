@@ -93,7 +93,7 @@ test("التجهيز: الخدمات مطوية بلا سطر إيواء ثان�
   const list = (withoutBoarding: boolean) => screen(ServiceCatalogue, { state: emptyState(), actor: boss, act: async () => true, withoutBoarding }).buttons();
   assert.ok(list(false).includes("تحديد السعر")); assert.ok(!list(true).includes("تحديد السعر"));
   const buttons = (closeLabel?: string) => screen(ReportDialog, { title: "t", children: "x", close: () => {}, closeLabel }).buttons();
-  assert.deepEqual([buttons("التجهيز لاحقًا"), buttons()], [["التجهيز لاحقًا"], ["→ رجوع"]]);
+  assert.deepEqual([buttons("التجهيز لاحقًا"), buttons()], [["التجهيز لاحقًا"], ["رجوع"]]);
   const app = readFileSync("src/App.tsx", "utf8");
   assert.match(app, /closeLabel=\{detail\.stableSetup\?\.before \? message\("setupLater"\) : undefined\}/);
   assert.match(app, /<StableSetupForm state=\{s\} act=\{act\} services=\{a \? <ServiceCatalogue state=\{s\} actor=\{a\} act=\{act\} withoutBoarding \/>/, "من البيانات الحية");

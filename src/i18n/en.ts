@@ -440,7 +440,7 @@ export const en = {
   "demoMode": "Sample data and account preview",
   "reviewOffers": "Review offers",
   "loadingStableRecords": "Loading stable records…",
-  "back": "← Back",
+  "back": "Back",
   "waitingForAConnectionToVerifyYour": "Waiting for a connection to verify your saved session.",
   "restoringYourAccount": "Opening your session…",
   "unableToOpenAccount": "Unable to open account",

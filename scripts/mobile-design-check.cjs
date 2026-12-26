@@ -439,7 +439,7 @@ module.exports = async function checkMobileDesign(browser, base) {
       // إسطبلي (الجولة ٢٥): توحيد المسميات: زر الرأس «تسجيل الدخول» (كان «دخول الأعضاء»)، وشريط التنقل للزائر فيه زر بالاسم نفسه، فيُحدَّد زر الرأس بصنفه.
       await page.locator(".header-login").click();
       const dialog = page.getByRole("dialog");
-      ratios.push(await checkContrast(dialog.getByRole("heading"), ink));
+      ratios.push(await checkContrast(dialog.getByRole("heading"), "#F4ECE3")); // إسطبلي (T-155): عنوان النافذة على رأس القهوة
       const primary = dialog.locator("button[type=submit]");
       ratios.push(await checkContrast(primary, accentInk));
       // إسطبلي (الجولة ٣٠، طلب أمجد «الشعار مقصوص»): كان يشترط إطارًا بنيًا خفيفًا ١ بكسل حول صورة الدخول (العلامة المربعة بخلفيتها).

@@ -439,7 +439,7 @@ export const ar = {
   "demoMode": "وضع التجربة",
   "reviewOffers": "مراجعة العروض",
   "loadingStableRecords": "جارٍ تحميل سجلات الإسطبل…",
-  "back": "→ رجوع",
+  "back": "رجوع",
   "waitingForAConnectionToVerifyYour": "ننتظر الاتصال للتحقق من جلستك المحفوظة.",
   "restoringYourAccount": "جارٍ فتح جلستك…",
   "unableToOpenAccount": "تعذر فتح الحساب",

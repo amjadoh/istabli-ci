@@ -831,8 +831,9 @@ html[data-look="sarj"][data-theme] .app.clear-light .stable-gate-item small{--te
   html[data-look="sarj"][data-theme] .app.clear-light .sj-account-top:has(img) .sj-account-art::after{background:linear-gradient(to top,rgba(var(--sj-veil),.95) 44px,rgba(var(--sj-veil),0) 110px)}
 }
 /* طرف الرأس ينزل على جزء من بكسل في بعض الشاشات، فيبقى تحته خط غامق رفيع: القهوة تقف قبل آخره، والورقة تحته */
-html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light :is(.content[data-page] > .section-heading:not(:has(> .sj-flaps)),.gate-top){background:linear-gradient(to top,transparent 6px,var(--sj-top-a) 6px)}
-html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light :is(.content[data-page] > .section-heading:not(:has(> .sj-flaps)),.gate-top)::before{bottom:6px}
+html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light :is(.content[data-page] > .section-heading:not(:has(> .sj-flaps)),.gate-top){background:linear-gradient(to top,transparent 8px,var(--sj-top-a) 8px)}
+html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light :is(.content[data-page] > .section-heading:not(:has(> .sj-flaps)),.gate-top)::before{bottom:8px}
+html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light :is(.content[data-page] > .section-heading:not(:has(> .sj-flaps)),.gate-top)::after{bottom:-1px;height:calc(var(--sj-lip) + 9px)}
 /* خيل المالك على الكمبيوتر: الألسنة سطر وحدها، فلا تطلع بطاقة بجانبها وفراغ تحتها */
 html.wide-web[data-look="sarj"] .content[data-page="horses"] > .tabs:has(+ .horse-card){grid-column:1/-1;width:100%;max-width:none}
 /* وجه الخيل في جانب البطاقة: ظل واحد بكامل الارتفاع خلف الاسم من جهته، ولا ينزل على الوجه */
@@ -959,3 +960,30 @@ html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar > .icon-b
 html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar .landing-tabs{background:rgba(244,236,227,.1)}
 html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar .landing-tabs button{--text-color:var(--sj-cream-2)}
 html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar .landing-tabs button[aria-selected="true"]{--text-color:#2A1A10;background:var(--sj-cream)}
+/* ملاحظات محمد على الجزء المشترك: «رجوع» في جهة العنوان في كل نافذة، والخيل يبعد عن العنوان الطويل على الجوال، والبوابة بعرض الجوال المفتوح */
+html[data-look="sarj"][data-theme] .app.clear-light dialog > .modal-heading > button:not(.icon-button){display:inline-flex;align-items:center;gap:6px}
+html[data-look="sarj"][data-theme] .app.clear-light dialog > .modal-heading:has(> button:not(.icon-button)){justify-content:flex-start}
+html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading{flex-direction:column;align-items:flex-start;justify-content:space-between;gap:10px}
+html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading:has(> .icon-button){flex-direction:row;align-items:flex-end}
+html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading > .icon-button{align-self:flex-start}
+html[data-look="sarj"][data-theme] .app.clear-light .page-back{display:inline-flex;align-items:center;gap:6px}
+html[data-look="sarj"] .app.clear-light{--sj-art:63vw}
+html[data-look="sarj"] .content.layer[data-page="directory"]{--sj-art:58vw}
+html[data-look="sarj"] .content.layer:is([data-page="invite"],[data-page="stable"]){--sj-art:60vw}
+html[data-look="sarj"] .content.layer[data-page="knowledge"]{--sj-art:66vw}
+html[data-look="sarj"] .content.layer:is([data-page="privacy"],[data-page="terms"],[data-page="delete-account"]){--sj-art:56vw}
+@media (max-width:620.98px){
+  html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light :is(.content.layer[data-page] > .section-heading,.gate-top)::before{background:
+    linear-gradient(to bottom,rgba(var(--sj-veil),.55) var(--sj-head,0px),rgba(var(--sj-veil),0) calc(var(--sj-head,0px) + 40px)),
+    var(--sj-photo,url("/look/top-home.webp")) left bottom 26px/var(--sj-art) auto no-repeat !important}
+  html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading::before{background:url("/look/top-home.webp") left bottom 20px/min(54vw,300px) auto no-repeat}
+}
+@media (min-width:621px){html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading::before{background:url("/look/top-home.webp") left bottom 20px/auto 168px no-repeat}}
+@media (min-width:621px) and (max-width:1023.98px){
+  html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light .gate-photo .stable-gate-card{width:100%;padding-inline:var(--sj-side)}
+  html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light .gate-top{margin-inline:calc(-1*var(--sj-side));padding-inline:var(--sj-side);border-radius:0}
+}
+/* شريط معاينة العضو تحت الرأس: الصفحة تبدأ بعده، فلا يختفي خلف الصورة */
+html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light:has(> .preview-banner) > main{--sj-head:0px;margin-top:0 !important}
+html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light:has(> .preview-banner) > header{background:var(--sj-nav) !important}
+html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light:has(> .preview-banner) > main > .content[data-page] > .section-heading::before{background-size:auto 166px !important}

@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { direction as interfaceDirection } from "./i18n";
 import { t } from "./i18n";
 import {useRef,useEffect,useState,type ReactNode,type RefObject} from "react";
@@ -59,10 +60,10 @@ export function ReportDialog({
       aria-label={title}
     >
       <div className="modal-heading">
-        <h2>{title}</h2>
         <button type="button" className="text-link" onClick={request} aria-label={closeLabel || t("back2")}>
-          {closeLabel || t("back")}
+          {closeLabel || <><ArrowRight size={15} aria-hidden="true" /> {t("back")}</>}
         </button>
+        <h2>{title}</h2>
       </div>
       <div className="modal-body">{ask}{children}</div>
     </dialog>
