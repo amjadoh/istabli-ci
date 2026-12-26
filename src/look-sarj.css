@@ -830,3 +830,12 @@ html[data-look="sarj"][data-theme] .app.clear-light .stable-gate-item small{--te
   html[data-look="sarj"][data-theme][dir="ltr"] .app.clear-light .sj-account-art .horse-photo img{-webkit-mask-image:linear-gradient(to left,#000 58%,transparent);mask-image:linear-gradient(to left,#000 58%,transparent)}
   html[data-look="sarj"][data-theme] .app.clear-light .sj-account-top:has(img) .sj-account-art::after{background:linear-gradient(to top,rgba(var(--sj-veil),.95) 44px,rgba(var(--sj-veil),0) 110px)}
 }
+/* طرف الرأس ينزل على جزء من بكسل في بعض الشاشات، فيبقى تحته خط غامق رفيع: يُقص آخر بكسل، والورقة تحته */
+html[data-look="sarj"][data-theme] .app.clear-light :is(.content[data-page] > .section-heading,.gate-top){clip-path:inset(0 0 1px)}
+/* خيل المالك على الكمبيوتر: الألسنة سطر وحدها، فلا تطلع بطاقة بجانبها وفراغ تحتها */
+html.wide-web[data-look="sarj"] .content[data-page="horses"] > .tabs:has(+ .horse-card){grid-column:1/-1;width:100%;max-width:none}
+/* وجه الخيل في جانب البطاقة: ظل واحد بكامل الارتفاع خلف الاسم من جهته، ولا ينزل على الوجه */
+html[data-look="sarj"][data-theme] .app.clear-light .sj-shot:has(img[data-tall="true"])::after{background:linear-gradient(to left,rgba(28,17,10,.92) 0,rgba(28,17,10,.86) 50%,rgba(28,17,10,0) 80%),linear-gradient(to top,rgba(28,17,10,.5) 0,rgba(28,17,10,0) 40%)}
+html[data-look="sarj"][data-theme][dir="ltr"] .app.clear-light .sj-shot:has(img[data-tall="true"])::after{background:linear-gradient(to right,rgba(28,17,10,.92) 0,rgba(28,17,10,.86) 50%,rgba(28,17,10,0) 80%),linear-gradient(to top,rgba(28,17,10,.5) 0,rgba(28,17,10,0) 40%)}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-shot:has(img[data-tall="true"]) .sj-name{background:none}
+html[data-look="sarj"][data-theme] .app.clear-light .sj-shot .horse-photo img[data-tall="true"]{object-position:50% 32%}

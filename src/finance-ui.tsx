@@ -61,8 +61,8 @@ export function HorsePhoto({
           src={source}
           alt={t("financeuiText7", {value1: horse.name})}
           onError={() => setFailed(true)}
-          // صورة طولية (وجه الخيل) تُعرض في جانب البطاقة كاملة الوجه، لا شريطًا مقصوصًا من أذنيه.
-          onLoad={(e) => { e.currentTarget.dataset.tall = String(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth); }}
+          // صورة طولية أو مربعة (وجه الخيل) تُعرض في جانب البطاقة كاملة الوجه، لا شريطًا مقصوصًا من أذنيه.
+          onLoad={(e) => { e.currentTarget.dataset.tall = String(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * .85); }}
         />
       ) : (
         <span className="no-photo">{letter && <b aria-hidden="true">{letter}</b>}{t("noHorsePhoto")}</span>

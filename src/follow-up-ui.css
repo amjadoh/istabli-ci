@@ -16,7 +16,6 @@
 .follow-up-link { display:flex; align-items:center; gap:7px; width:100%; min-height:44px; margin:0; padding:12px 0; border:0; border-top:1px solid var(--line); border-radius:0; background:none; color:inherit; font:inherit; font-size:var(--fs-xs); text-align:start; cursor:pointer; }
 .follow-up-link>span { flex:1; }
 .unpaid-total { margin:0 0 10px; }
-[dir="ltr"] .follow-up-link>svg { transform:scaleX(-1); }
 .follow-up-collapse>summary { cursor:pointer; min-height:44px; list-style:none; }
 .follow-up-collapse>summary h2 { flex:1; font-size:var(--fs-md)!important; }
 .follow-up-collapse>summary strong { font-size:var(--fs-md); white-space:nowrap; }
