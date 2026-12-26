@@ -134,10 +134,10 @@ export function PlatformAdmin({ email, uid, onStables, onLogout }: { email: stri
 
   if (denied)
     return (
-      <div className="empty-state">
-        <b>{denied}</b>{t("yourAccount")} <bdi dir="ltr">{email}</bdi> {t("doesNotHavePlatformAccess")}
+      <><div className="section-heading"><div><h1 className="is-long">{denied}</h1></div></div><div className="empty-state">
+        {t("yourAccount")} <bdi dir="ltr">{email}</bdi> {t("doesNotHavePlatformAccess")}
         <button type="button" className="button gold" onClick={() => navigate("/")}>{t("homePage")}</button>
-      </div>
+      </div></>
     );
   return (
     <>

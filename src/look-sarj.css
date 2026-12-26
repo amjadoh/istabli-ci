@@ -507,7 +507,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .horse-account summary::-web
 html[data-look="sarj"][data-theme] .app.clear-light .horse-account summary::after{content:"";flex:none;width:20px;height:20px;background:var(--sj-chev) center/20px no-repeat}
 html[data-look="sarj"][data-theme] .app.clear-light .horse-account details[open] > summary::after{transform:rotate(180deg)}
 /* الموقع بين 1024 و1280: هامش محتواه 32 لا 40 (wide.css)، فلا يزيد القسم الغامق عن عرض الصفحة */
-@media (min-width:1024px) and (max-width:1279.98px){html.wide-web[data-look="sarj"][data-theme] .app.clear-light > main:has(> .site-footer) > .content.layer[data-page] > .layer-back + .section-heading{margin-inline:-32px;padding-inline:32px}}
+@media (min-width:1024px) and (max-width:1279.98px){html.wide-web[data-look="sarj"][data-theme] .app.clear-light > main:has(> .site-footer) > .content.layer[data-page] > .section-heading{margin-inline:-32px;padding-inline:32px}}
 
 /* ===== الجولة الثانية: أقرب للنموذج المعتمد ===== */
 /* الصورة تبدأ من خلف الرأس: الصفحة ترتفع تحته، والرأس شفاف مظلل حتى تُسحب الصفحة فيعود مصمتًا */
@@ -850,7 +850,7 @@ html[data-look="sarj"][data-theme] .app.clear-light dialog > .modal-heading :is(
 html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading{position:relative;isolation:isolate;overflow:hidden;align-items:flex-end;flex-wrap:nowrap;min-height:178px;padding:16px 22px calc(var(--sj-lip) + 14px)}
 html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading > button{align-self:flex-start;background:rgba(var(--sj-veil),.62)}
 html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading h2{font-size:calc(38px/var(--sj-cap));text-shadow:0 0 10px rgba(var(--sj-veil),.75)}
-html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(to top,rgba(var(--sj-veil),.55) 30px,rgba(var(--sj-veil),0) 90px),linear-gradient(to left,rgba(var(--sj-veil),1) 20%,rgba(var(--sj-veil),.5) 46%,rgba(var(--sj-veil),0) 66%),url("/look/top-home.webp") left bottom/auto 178px no-repeat}
+html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(to top,rgba(var(--sj-veil),.7) 30px,rgba(var(--sj-veil),.5) 80px,rgba(var(--sj-veil),0) 130px),linear-gradient(to left,rgba(var(--sj-veil),1) 20%,rgba(var(--sj-veil),.65) 52%,rgba(var(--sj-veil),0) 76%),url("/look/top-home.webp") left bottom/auto 178px no-repeat}
 html[data-look="sarj"][data-theme][dir="ltr"] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading::before,html[data-look="sarj"][data-theme] .app.clear-light dialog[dir="ltr"]:has(> .modal-body .sign-in-panel) > .modal-heading::before{transform:scaleX(-1)}
 html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading::after{content:"";position:absolute;inset:auto 0 -1px;height:var(--sj-lip);border-radius:var(--sj-lip) var(--sj-lip) 0 0;background:var(--paper)}
 html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-body{padding-top:4px;max-height:calc(min(92dvh,100dvh - var(--inset-top) - 8px) - 178px)}
@@ -876,7 +876,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .gate-top .verify-email-icon
 html[data-look="sarj"][data-big-text] .app.clear-light > header .stable-name{-webkit-line-clamp:3}
 html[data-look="sarj"][data-big-text]:not(.wide-web) .app.clear-light > .bottom-nav.bottom-nav > button span{font-size:calc(12px/var(--text-zoom,1));overflow-wrap:normal}
 html[data-look="sarj"][data-big-text] .app.clear-light .hf-table:not(dialog *){display:block;overflow-x:auto;overscroll-behavior-x:contain}
-html[data-look="sarj"][data-big-text] .app.clear-light .one-line{white-space:normal}
+html[data-look="sarj"][data-big-text] .app.clear-light .one-line{display:inline-block;max-width:100%;font-size:calc(14px/var(--sj-cap))}
 html[data-look="sarj"][data-big-text] .app.clear-light .profile-icon{font-size:calc(38px/var(--text-zoom,1));line-height:1}
 html[data-look="sarj"][data-big-text][data-theme] .app.clear-light .action-chips{grid-template-columns:1fr}
 html[data-look="sarj"][data-big-text] .app.clear-light .action-chips .chip-label{overflow-wrap:normal}
@@ -939,6 +939,23 @@ html[data-look="sarj"][data-theme]:not(.wide-web) .app.clear-light .content[data
   html.wide-web[data-look="sarj"] .content.layer[data-page="directory"]{--sj-photo:url("/look/wide-directory.webp")}
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light > main:has(> .site-footer) > .content[data-page] > .section-heading:first-child{margin-top:-36px}
   html.wide-web[data-look="sarj"] .content:is([data-page="services"],[data-page="bookings"]) > .field{max-width:420px}
-  html.wide-web[data-look="sarj"] .app.clear-light .content.layer > section.card > .button{width:auto;min-width:240px}
+  html.wide-web[data-look="sarj"] .app.clear-light .content.layer[data-page="delete-account"] > section.card > .button{width:auto;min-width:240px}
+  html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content.layer > .section-heading + .empty-state{padding-inline:0;text-align:start}
+  html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content.layer > .section-heading + .empty-state > .button{width:auto;min-width:240px;display:flex;margin:18px 0 0}
   html.wide-web[data-look="sarj"] .kn-page > .kn-lead{margin-bottom:28px}
 }
+/* مراجعة أسترا للجزء المشترك */
+@media (max-height:480px){
+  html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel){overflow-y:auto}
+  html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-heading{min-height:0;padding-block:12px 32px}
+  html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body .sign-in-panel) > .modal-body{max-height:none;overflow:visible;flex:none}
+}
+@media (min-width:1024px){html.wide-web[data-look="sarj"] .content[data-page="services"][data-role="visitor"] > :not(.section-heading){max-width:760px}}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading h1{overflow-wrap:break-word}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="invite"] > .section-heading h1{min-width:0;overflow-wrap:anywhere}
+/* مزايا العضوية قبل الدخول: ألسنتها على القهوة كرأس النوافذ */
+html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar{--text-color:var(--sj-cream);--line:var(--sj-cream-line);background:var(--sj-nav);padding-bottom:10px}
+html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar > .icon-button{background:rgba(244,236,227,.1);border:1px solid var(--sj-cream-line);border-radius:12px}
+html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar .landing-tabs{background:rgba(244,236,227,.1)}
+html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar .landing-tabs button{--text-color:var(--sj-cream-2)}
+html[data-look="sarj"][data-theme] .app.clear-light .landing-sheet-bar .landing-tabs button[aria-selected="true"]{--text-color:#2A1A10;background:var(--sj-cream)}

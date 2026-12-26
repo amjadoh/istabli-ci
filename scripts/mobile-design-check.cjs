@@ -16,7 +16,10 @@ async function checkContrast(locator, accent, accentProperty = "color") {
   const sample = await locator.evaluate(el => {
     const style = getComputedStyle(el);
     let parent = el;
-    while (parent && getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") parent = parent.parentElement;
+    // إسطبلي (T-155): رأس الصفحة قهوة مرسومة بتدرّج (‎--sj-top-a‎)، فلا لون خلفية له يُقرأ.
+    const head = (e) => e.matches(".section-heading,.gate-top") && getComputedStyle(e).backgroundImage !== "none";
+    while (parent && !head(parent) && getComputedStyle(parent).backgroundColor === "rgba(0, 0, 0, 0)") parent = parent.parentElement;
+    if (head(parent)) { const c = document.createElement("i"); c.style.backgroundColor = "var(--sj-top-a)"; parent.append(c); const backgroundColor = getComputedStyle(c).backgroundColor; c.remove(); return { color: style.color, backgroundColor }; }
     return { color: style.color, backgroundColor: getComputedStyle(parent).backgroundColor };
   });
   const rgb = css => css.match(/\d+/g).map(Number);
@@ -378,7 +381,7 @@ module.exports = async function checkMobileDesign(browser, base) {
       assert.doesNotMatch(await notes.innerText(), /ذهبي/);
       assert.deepEqual(await notes.getByLabel(/^(إغلاق|رجوع)$/).evaluate(el => {
         const style = getComputedStyle(el); return [style.borderTopColor, style.outlineColor];
-      }), [rgbOf(edge), rgbOf(theme === "dark" ? "#D2A55A" : "#8A5A1E")] /* حلقة التركيز نحاسية (T-141) */);
+      }), ["rgba(244, 236, 227, 0.17)", rgbOf("#D2A55A")] /* الزر على رأس القهوة في المظهرين (T-155) */);
       await notes.getByLabel(/^(إغلاق|رجوع)$/).click();
       const nav = page.getByRole("navigation",{name:"التنقل الرئيسي"});
       await page.getByRole("region",{name:"يحتاج إجراء اليوم"}).getByRole("button",{name:/مستحقات الملاك المتأخرة/}).click();

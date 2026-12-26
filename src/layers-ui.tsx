@@ -412,11 +412,10 @@ function PublicStablePage({ id, session, requireLogin, onReport }: { onReport: (
   if (stable === undefined) return <p className="empty-state" role="status">{t("loading")}</p>;
   if (!stable)
     return (
-      <div className="empty-state">
-        <b>{error ? t("unableToOpenPage") : t("thisPageIsUnpublished")}</b>
+      <><div className="section-heading"><div><h1 className="is-long">{error ? t("unableToOpenPage") : t("thisPageIsUnpublished")}</h1></div></div><div className="empty-state">
         {error || t("theStableMayHaveWithdrawnItsPage")}
         <button type="button" className="button gold" onClick={() => navigate("/stables")}>{t("browseStables")}</button>
-      </div>
+      </div></>
     );
   const membership = session.stables.find((x) => x.id === id);
   const currentOwner = isCurrentOwnerStable(id,session.current,session.stables);
@@ -537,20 +536,20 @@ function InviteScreen({ token, session, onLogin }: { token: string; session: Lay
   }, [preview, session.signedIn]);
   if (failed)
     return (
-      <div className="empty-state">
-        <b>{t("unableToOpenInvitation")}</b>{t("checkYourInternetConnectionAndTryAgain")}
+      <><div className="section-heading"><div><h1 className="is-long">{t("unableToOpenInvitation")}</h1></div></div><div className="empty-state">
+        {t("checkYourInternetConnectionAndTryAgain")}
         <button type="button" className="button gold" onClick={() => setAttempt((n) => n + 1)}>{t("retry")}</button>
-      </div>
+      </div></>
     );
   if (!preview || reentry === "trying") return <p className="empty-state" role="status">{t("openingInvitation")}</p>;
   if (!preview.valid)
     return (
-      <div className="empty-state">
-        <b>{t("thisLinkIsNoLongerValid")}</b>{t("theInvitationWasUsedExpiredOrCancelled")}
+      <><div className="section-heading"><div><h1 className="is-long">{t("thisLinkIsNoLongerValid")}</h1></div></div><div className="empty-state">
+        {t("theInvitationWasUsedExpiredOrCancelled")}
         {session.signedIn && session.stables.length > 0
           ? <button type="button" className="button gold" onClick={() => navigate("/")}>{t("enterYourStable")}</button>
           : <button type="button" className="button gold" onClick={() => navigate("/")}>{t("homePage")}</button>}
-      </div>
+      </div></>
     );
   const role = INVITE_ROLE_LABELS[preview.role || ""] || t("member");
   // إسطبلي: مالك الخيل يوافق على شروط الإيواء قبل قبول الدعوة.
