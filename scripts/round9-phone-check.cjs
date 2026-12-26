@@ -60,7 +60,7 @@ async function phoneLayout(browser){
         // 88: «رجوع» سطر واحد مع اسم خيل طويل.
         for(const zoom of ZOOMS){
           await textZoom(page,zoom);
-          const lines=await card.evaluate(d=>{d.querySelector(".modal-heading h2").textContent="الشقراء بنت الريح العاصفة من مربط الخالدية";const b=d.querySelector(".modal-heading button"),r=document.createRange();r.selectNodeContents(b);return new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size;});
+          const lines=await card.evaluate(d=>{d.querySelector(".modal-heading h2").textContent="الشقراء بنت الريح العاصفة من مربط الخالدية";const b=d.querySelector(".modal-heading button"),r=document.createRange();r.selectNodeContents([...b.childNodes].find(n=>n.nodeType===3&&n.textContent.trim()));/* إسطبلي (T-155): أسطر الكلمة، لا أيقونة السهم بجانبها */return new Set([...r.getClientRects()].map(x=>Math.round(x.top))).size;});
           expect(lines===1,`88 · عرض ${width} · خط ${zoom}: «رجوع» في ${lines} أسطر`);await shot("back-"+zoom);
         }
         await textZoom(page,1);
