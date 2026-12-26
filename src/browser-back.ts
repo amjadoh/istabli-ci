@@ -3,7 +3,7 @@
  * التطبيق. كل صفحة تُفتح لها سطر في سجل المتصفح بالعنوان نفسه، وفوقه علامة واحدة ما دامت نافذة مفتوحة (open-windows).
  * لا يُستعمل في التطبيق الأصلي. منطق خالص بلا React.
  */
-export type BackEntry = { stablesPage?: string; stablesFor?: string; stablesStep?: number; stablesOverlay?: boolean; reportAt?: string; [key: string]: unknown };
+export type BackEntry = { stablesPage?: string; stablesFor?: string; stablesStep?: number; stablesOverlay?: boolean; stablesFrom?: string; reportAt?: string; [key: string]: unknown };
 export type BackHistory = { readonly state: any; pushState(state: unknown, unused: string): void; replaceState(state: unknown, unused: string): void; back(): void };
 export type BackApp = {
   /** الحساب والإسطبل ونوع العضوية: صفحة من إسطبل سابق لا تُفتح في غيره. فارغ: لا إسطبل مفتوح، أو صفحة عامة. */
@@ -26,13 +26,13 @@ export function browserBack(history: BackHistory, app: BackApp) {
   const note = () => {
     const scope = app.scope();
     if (!scope || (entry().stablesFor === scope && entry().stablesPage === app.page())) return;
-    history.replaceState({ ...entry(), stablesFor: scope, stablesPage: app.page(), stablesStep: steps(scope) }, "");
+    history.replaceState({ ...entry(), stablesFor: scope, stablesPage: app.page(), stablesStep: steps(scope), stablesFrom: entry().stablesFor === scope && entry().stablesPage === app.page() ? entry().stablesFrom : undefined }, "");
   };
   /** فُتحت صفحة: سطر جديد. نافذة أُغلقت بفتحها: علامتها تصير سطر الصفحة. `replace`: السطر الحالي أُضيف الآن لهذه الصفحة (رجوع من الدليل). */
   const open = (page: string, replace = false) => {
     const scope = app.scope(), over = marker && !!entry().stablesOverlay;
     if (!scope) return;
-    const next = { ...entry(), stablesOverlay: undefined, stablesFor: scope, stablesPage: page, stablesStep: replace ? 0 : steps(scope) + 1 };
+    const next = { ...entry(), stablesOverlay: undefined, stablesFrom: undefined, stablesFor: scope, stablesPage: page, stablesStep: replace ? 0 : steps(scope) + 1 };
     if (over) marker = false;
     if (replace || over) { history.replaceState(next, ""); return; }
     // سطر أُضيف للتو بلا اسم (رجوع من الدليل بتنبيه): يُكتب فيه اسم الصفحة المعروضة قبل أن يُترك. والمكتوب لا يُغيَّر (`kept`).
@@ -69,5 +69,8 @@ export function browserBack(history: BackHistory, app: BackApp) {
   };
   /** زر «رجوع» في رأس الصفحة: هو رجوع المتصفح إن كانت قبلها صفحة. `false`: لا صفحة قبلها. */
   const back = () => { const scope = app.scope(); if (!scope || !steps(scope)) return false; history.back(); return true; };
-  return { note, open, sync, pop, back };
+  /** صفحة فُتحت من رأس الدليل: يُكتب ذلك في سطرها نفسه، فيبقى معها حين يعود إليها المتصفح بعد صفحات أخرى. */
+  const markDirectory = (page: string) => { const scope = app.scope(); if (scope) history.replaceState({ ...entry(), stablesFor: scope, stablesPage: page, stablesStep: steps(scope), stablesFrom: "directory" }, ""); };
+  const fromDirectory = () => entry().stablesFrom === "directory" && entry().stablesFor === app.scope() && entry().stablesPage === app.page();
+  return { note, open, sync, pop, back, markDirectory, fromDirectory };
 }

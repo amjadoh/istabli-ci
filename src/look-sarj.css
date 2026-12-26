@@ -759,7 +759,7 @@ html[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .secti
   html.wide-web[data-look="sarj"][data-theme] .app.clear-light .content[data-page] > .section-heading > .round-add{margin-inline:14px auto;box-shadow:none}
 }
 /* التقارير: مسافة بين «حفظ تقرير الشهر» وبطاقته */
-html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="reports"] > .button + :is(details,section){margin-top:16px}
+html[data-look="sarj"][data-theme] .app.clear-light .content[data-page="reports"] > .button:has(+ :is(details,section)){margin-bottom:16px}
 /* خيار أطول من خانته ينتهي بنقاط، لا بنصف كلمة */
 html[data-look="sarj"][data-theme] .app.clear-light select{text-overflow:ellipsis}
 /* الخدمات: خيل بعيدة رأسها فوق سطر العنوان */
@@ -772,3 +772,5 @@ html[data-look="sarj"][data-theme] .app.clear-light dialog:has(> .modal-body > .
 /* اختيار يوم الزيارة: بطاقته أعرض كجدول الحجوزات، فتبلغ الخانة 44 على 360 مع سبعة أعمدة (عطل 109) */
 @media (max-width:430px){html[data-look="sarj"][data-theme] .app.clear-light .card:has(.field > .svc-days){margin-inline:-14px;padding-inline:6px}html[data-look="sarj"][data-theme] .app.clear-light .field > .svc-days{gap:3px}}
 @media (max-width:350px){html[data-look="sarj"][data-theme] .app.clear-light .card:has(.field > .svc-days){margin-inline:-10px}}
+/* الصفحات العامة على العريض: الشريط خلف الشعار يذوب في الصفحة، بلا حافة حادة تقطع الشعار */
+@media (min-width:1024px){html.wide-web[data-look="sarj"] .app > main:has(> .site-footer):is(:has(> .content.layer),:has(.kn-page)){background:linear-gradient(180deg,var(--surface-2) 0,var(--paper) 320px) local}}

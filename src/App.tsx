@@ -124,7 +124,7 @@ import { androidPush, clearTray, finishDetach, pendingPush, consumePush, openPus
 import { guardPublicLeave, useRoute, navigate, routeDepth, startIntent, afterEnter } from "./router";
 import { afterWindows, closeTopWindow, countsAsTyped, keepWindow, openWindowCount, pageTyped, watchWindows, windowsSaved } from "./open-windows";
 import { browserBack, type BackApp } from "./browser-back";
-import { backStep, pageBackStep } from "./back-step";
+import { backStep, pageBackStep, type UnderDirectory } from "./back-step";
 import { appLinkPath, openInvite } from "./app-link";
 import { parseRoute, shareOrigin } from "./layer-links";
 import { holdsScreen, savesTo } from "./session-hold";
@@ -808,9 +808,9 @@ function AppScreens() {
   const noHorses = !!ownerId && !!a?.dataReady && tab === "dashboard" && ownerWithoutHorses(s.horses, ownerId, [...statements, ...transferredDues]);
   const [pushTab,setPushTab] = useState("");
   const pageHistory = useRef<string[]>([]);
-  /** صفحة فرعية فُتحت من رأس الدليل: «رجوع» منها إليه. */
-  const fromDirectory = useRef("");
-  useEffect(()=>{pageHistory.current=[];fromDirectory.current="";},[stables.current,a?.uid,a?.role]);
+  /** صفحة فرعية فُتحت من رأس الدليل في التطبيق الأصلي: «رجوع» منها إليه، ثم إلى ما كان قبله. */
+  const underDirectory = useRef<UnderDirectory | null>(null);
+  useEffect(()=>{pageHistory.current=[];underDirectory.current=null;},[stables.current,a?.uid,a?.role]);
   /** `fresh`: عنوان الصفحة أُضيف الآن لها (رجوع من الدليل إلى شريط التطبيق)، فلا سطر ثان. والجولة تفتح صفحات كثيرة بنفسها، فلا سطر لكل واحدة. */
   const go = (page: string, fresh = false) => {
     if(page !== tab) { pageHistory.current.push(tab); if (!tourOpen) browserStep.current?.open(page, fresh); }
@@ -825,11 +825,13 @@ function AppScreens() {
   const showPage = (page: string) => { setTab(page); setStockItem(""); setUnpaidOnly(false); setSearch(""); mainRef.current?.scrollTo({ top: 0 }); };
   /** «رجوع» في رأس الصفحة وزر رجوع الجوال: الصفحة التي جاء منها، وإلا أول صفحة في شريطه. وفي المتصفح هو رجوع المتصفح نفسه. */
   const pageBack = () => {
-    if (!browserStep.current?.back()) {
-      const step = pageBackStep({ tab, fromDirectory: fromDirectory.current, browser: !!browserStep.current, history: pageHistory.current, home: homeTab(a?.role) });
-      if (step.to === "directory") { fromDirectory.current = ""; history.back(); }
-      else { pageHistory.current.pop(); showPage(step.page); }
-    }
+    if (browserStep.current?.back()) return;
+    if (browserStep.current?.fromDirectory()) { history.back(); return; }
+    const step = pageBackStep({ tab, under: underDirectory.current, history: pageHistory.current, home: homeTab(a?.role) });
+    if (step.to === "page") { pageHistory.current.pop(); showPage(step.page); return; }
+    // ما كان تحت الدليل يعود بعد أن يظهر، فلا تلمع صفحته قبله.
+    addEventListener("popstate", () => { pageHistory.current = step.restore.history; underDirectory.current = step.restore.under; showPage(step.restore.tab); }, { once: true });
+    history.back();
   };
   // إسطبلي (العطلان 58 و61): نموذج داخل الصفحة نفسها (خدمة جديدة، حجز، رسالة، دعوة) فيه كتابة لم تُحفظ: رجوع الجوال وضغط الإشعار يسألان قبل تركه.
   const pageField = (note: "touched" | "changed") => (event: { target: EventTarget }) => {
@@ -2030,13 +2032,15 @@ function AppScreens() {
   const openPage = (page: string) => {
     if (page === "stables" || page === "directory") { navigate("/stables"); return; }
     const fresh = route.name !== "home", fromStables = route.name === "stables" && !!a && !isMainTab(a.role, page);
+    const under = fromStables && !browserStep.current ? { page, tab, history: [...pageHistory.current], under: underDirectory.current } : null;
     if (fresh) navigate("/");
     // إسطبلي (الجولة ٣٣ الإصلاح، D-02): «تسجيل الدخول» يفتح وضع الدخول دائمًا وينسى نية «إسطبل» السابقة.
     if (page === "login") { startIntent.set(""); setLoginRegister(false); setLoginOpen(true); return; }
     if (page === "welcome") { closeLogin(); return; }
     go(page, fresh);
     pageHistory.current=[];
-    fromDirectory.current = fromStables ? page : "";
+    underDirectory.current = under;
+    if (fromStables) browserStep.current?.markDirectory(page);
   };
   const directoryPage = route.name === "stable" || route.name === "stables";
   /** زر البدء في الصفحة الرئيسية قبل الدخول: الزائر إلى الدليل، وغيره إلى تسجيل الدخول. */

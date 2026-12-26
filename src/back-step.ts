@@ -1,9 +1,10 @@
 import type { Route } from "./layer-links";
 
-/** زر «رجوع» في رأس الصفحة حين لا صفحة قبلها في سجل المتصفح. صفحة فُتحت من رأس الدليل (الجرس، قائمة الحساب) ترجع إليه، لا إلى الرئيسية.
- *  `browser`: المتصفح يعدّ الصفحات بنفسه (browser-back)، وهنا وصل إلى أولها. وفي التطبيق الأصلي: لا صفحة قبلها في `history`. */
-export function pageBackStep(at: { tab: string; fromDirectory: string; browser: boolean; history: string[]; home: string }): { to: "directory" } | { to: "page"; page: string } {
-  if (at.fromDirectory && at.fromDirectory === at.tab && (at.browser || !at.history.length)) return { to: "directory" };
+/** ما كان تحت الدليل حين فُتحت منه `page` (الجرس، قائمة الحساب): الصفحة وما قبلها، ويعود كما كان حين يرجع إلى الدليل. للتطبيق الأصلي؛ والمتصفح يحفظه في سجله (browser-back). */
+export type UnderDirectory = { page: string; tab: string; history: string[]; under: UnderDirectory | null };
+/** زر «رجوع» في رأس الصفحة وزر أندرويد حين لا صفحة قبلها في سجل المتصفح. صفحة فُتحت من رأس الدليل ترجع إليه، لا إلى الرئيسية. */
+export function pageBackStep(at: { tab: string; under: UnderDirectory | null; history: string[]; home: string }): { to: "directory"; restore: UnderDirectory } | { to: "page"; page: string } {
+  if (at.under && at.under.page === at.tab && !at.history.length) return { to: "directory", restore: at.under };
   return { to: "page", page: at.history[at.history.length - 1] || at.home };
 }
 /** إسطبلي (العطل 60، D-131): أين يذهب زر رجوع أندرويد بعد أن لا تبقى نافذة مفتوحة (open-windows). خطوة واحدة كل مرة، ولا خروج من التطبيق إلا من

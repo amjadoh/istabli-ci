@@ -40,6 +40,10 @@ function browser(first = "dashboard") {
     directory() { history.pushState({ path: "/stables" }); draw(); },
     /** الشريط السفلي من الدليل: عنوان التطبيق يُضاف أولًا، ثم صفحته فيه (openPage). */
     bar(page: string) { history.pushState({}); step.open(page, true); tab = page; draw(); },
+    /** الجرس أو قائمة الحساب في رأس الدليل (openPage). */
+    bell(page: string) { history.pushState({}); if (page !== tab) step.open(page, true); tab = page; step.markDirectory(page); draw(); },
+    /** زر «رجوع» في رأس الصفحة (pageBack): المتصفح، ثم الدليل، ثم الرئيسية. */
+    header() { if (step.back()) { draw(); return; } if (step.fromDirectory()) history.back(); else tab = "dashboard"; draw(); },
     stable(id: string) { scope = `u|${id}|admin`; tab = "dashboard"; draw(); },
     pageBack() { const moved = step.back(); draw(); return moved; },
     reload() { step = make(); noted = ""; windows.length = 0; tab = "dashboard"; draw(); },
@@ -143,7 +147,7 @@ test("E-34 وE-27: App في المتصفح وحده يستعمل browser-back، 
   const app = readFileSync("src/App.tsx", "utf8"), at = (text: string) => { const i = app.indexOf(text); assert.ok(i > 0, text); return i; };
   at("!browserStep.current && !Capacitor.isNativePlatform()");
   at("if (!tourOpen) browserStep.current?.open(page, fresh);");
-  at("if (!browserStep.current?.back())");
+  at("if (browserStep.current?.back()) return;");
   assert.ok(at("browserStep.current?.note();") < at("browserStep.current?.sync("), "الصفحة تُكتب في سطرها قبل علامة النافذة");
   assert.match(app, /NativeApp\.addListener\("backButton", \(\) => goBack\.current\(\)\)/);
   assert.match(readFileSync("src/router.ts", "utf8"), /replace \|\| history\.state\?\.stablesOverlay \? "replaceState" : "pushState"/);
@@ -179,4 +183,17 @@ test("المسار كاملًا: نموذج فيه كتابة، ونافذة ا�
   // عاد وكتب من جديد: يُسأل كأول مرة.
   history.pushState({}, "", "/"); guard.set({ typed: () => typed, ask: (go) => { back.note(); windows = 1; leave = go; } }); back.note(); typed = true;
   history.back(); settle(); assert.deepEqual([list[i].url, windows], ["/", 1]);
+});
+
+test("سرج: صفحة فُتحت من رأس الدليل ترجع إليه، ولو فُتحت بعدها صفحات أو كانت هي نفسها تحته", () => {
+  const b = browser(); b.go("horses"); b.directory(); b.bell("notifications");
+  assert.equal(b.now(), "notifications");
+  b.go("inventory"); b.press(); assert.equal(b.now(), "notifications");
+  b.header(); assert.equal(b.now(), "/stables");
+  b.press(); assert.equal(b.now(), "horses");
+  // «الإشعارات» كانت مفتوحة قبل الدليل: الجرس لا يفتح صفحة جديدة، والرجوع إلى الدليل كذلك.
+  const c = browser(); c.go("notifications"); c.directory(); c.bell("notifications"); c.header(); assert.equal(c.now(), "/stables");
+  c.press(); assert.equal(c.now(), "notifications"); c.header(); assert.equal(c.now(), "dashboard");
+  // إسطبل آخر: علامة الدليل لا تنتقل إليه.
+  const d = browser(); d.directory(); d.bell("notifications"); d.stable("s2"); d.header(); assert.equal(d.now(), "dashboard");
 });

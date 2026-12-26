@@ -1,7 +1,7 @@
 // إسطبلي (T-141، D-144): شكل «سرج»: تباينه، وقواعد الأرقام، وألسنة المالية، وكل تبويب بصورة وعنوان.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pageBackStep } from "../src/back-step";
+import { pageBackStep, type UnderDirectory } from "../src/back-step";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -78,12 +78,16 @@ test("سرج: أيقونة التقويم بلا قوس يشبه الحذوة (D
   assert.doesNotMatch(readFileSync("src/look-sarj.tsx", "utf8"), /17\.6c-1\.2-2\.2/);
 });
 test("سرج: «رجوع» من صفحة فُتحت من رأس الدليل يرجع إليه، وغيرها كما كان", () => {
-  const at = { tab: "notifications", fromDirectory: "notifications", browser: false, history: [] as string[], home: "dashboard" };
-  assert.deepEqual(pageBackStep(at), { to: "directory" });
-  assert.deepEqual(pageBackStep({ ...at, browser: true, history: ["notifications"] }), { to: "directory" });
+  const under: UnderDirectory = { page: "notifications", tab: "horses", history: ["dashboard"], under: null };
+  const at = { tab: "notifications", under, history: [] as string[], home: "dashboard" };
+  // ما يعود تحت الدليل هو الصفحة التي سبقته، لا «الإشعارات» نفسها: رجوع أندرويد مرتين لا يفتحها من جديد.
+  assert.deepEqual(pageBackStep(at), { to: "directory", restore: under });
+  assert.deepEqual(pageBackStep({ ...at, tab: under.tab, history: under.history, under: null }), { to: "page", page: "dashboard" });
   assert.deepEqual(pageBackStep({ ...at, history: ["owners"] }), { to: "page", page: "owners" });
   assert.deepEqual(pageBackStep({ ...at, tab: "owners", history: ["notifications"] }), { to: "page", page: "notifications" });
-  assert.deepEqual(pageBackStep({ ...at, fromDirectory: "", home: "services" }), { to: "page", page: "services" });
+  assert.deepEqual(pageBackStep({ ...at, under: null, home: "services" }), { to: "page", page: "services" });
+  // نسخة من السجل قبل go: لو حُفظ السجل نفسه لأضاف go إليه الصفحة الحالية، فتُعاد مكررة وتضيع ضغطة رجوع.
+  assert.match(app, /const under = [^\n]*history: \[\.\.\.pageHistory\.current\]/);
 });
 test("سرج: مراجعة ثانية: الوقت في كل صف حجز، والتخطي قبل زره، و«عجز» أحمر، وشعار إسطبلي بلا تغيير", () => {
   assert.doesNotMatch(readFileSync("src/services-ui.tsx", "utf8"), /underSlot/);
