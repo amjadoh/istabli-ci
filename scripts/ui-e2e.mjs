@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join, resolve } from "node:path";
 import { root } from "./env.mjs";
 import { startProxy } from "./serve.mjs";
+import { consoleGuard, RECONNECT_LIMIT } from "./console-errors.mjs";
 
 // إسطبلي: يقبل الفحص إعدادي المحاكي المحليين فقط.
 const CONFIG = process.env.EMULATOR_CONFIG === "../firebase.json" ? "firebase.json" : "firebase.ui.json";
@@ -24,8 +25,7 @@ const PORT = 24710;
 const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = resolve(root, process.env.UI_E2E_OUTPUT || ".qa-results/e2e");
 const BRAND = JSON.parse(readFileSync(join(root, "brand.json"), "utf8")).name;
-// أخطاء المتصفح التي تُفشل الخطوة دائماً (إضافة لأخطاء الصفحة pageerror). بقية أخطاء الطرفية تُطبع ملاحظات.
-const BAD_CONSOLE = /permission[-_ ]denied|insufficient permissions|FirebaseError/i;
+const consoleErrors = consoleGuard();
 
 // لا تحقق إلا على محاكي هذا الإعداد: firebase-admin بلا محاكي قد يصل لمشروع حقيقي.
 const emulators = JSON.parse(readFileSync(join(root, CONFIG), "utf8")).emulators;
@@ -323,7 +323,7 @@ async function session(role, label, body, { stable, watch = [] } = {}) {
   page.on("console", (m) => {
     if (m.type() !== "error") return;
     const text = m.text();
-    (BAD_CONSOLE.test(text) ? s.log.errors : s.log.other).push(`console: ${text}`);
+    (consoleErrors.bad(text) ? s.log.errors : s.log.other).push(`console: ${text}`);
   });
   page.on("response", (r) => {
     if (r.status() >= 400) s.log.other.push(`HTTP ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
@@ -2273,7 +2273,7 @@ if (ready) {
     page.on("pageerror", (e) => s.log.errors.push(`pageerror: ${e.message}`));
     page.on("console", (m) => {
       if (m.type() !== "error") return;
-      (BAD_CONSOLE.test(m.text()) ? s.log.errors : s.log.other).push(`console: ${m.text()}`);
+      (consoleErrors.bad(m.text()) ? s.log.errors : s.log.other).push(`console: ${m.text()}`);
     });
     try { await page.goto(BASE + path); await body(s); }
     catch (e) { await step(`${role}: unexpected error`, s, () => { throw e; }); }
@@ -2742,5 +2742,6 @@ await new Promise((done) => proxy.close(done));
 const failed = results.filter((r) => !r.ok);
 writeFileSync(join(OUT, "report.json"), JSON.stringify({ base: BASE, results, notes }, null, 2));
 console.log(`\n${results.length - failed.length} PASS, ${failed.length} FAIL · اللقطات في ${OUT}`);
+console.log(`إعادة اتصال القاعدة بنفسها: ${consoleErrors.reconnects()} (الحد ${RECONNECT_LIMIT})`);
 for (const r of failed) console.log(`  ✗ ${r.name}: ${r.detail}`);
 process.exit(failed.length ? 1 : 0);
