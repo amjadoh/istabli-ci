@@ -1,0 +1,53 @@
+/* Horse card finance (management view): three figures, one warning line, details on demand.
+   Colors come from theme tokens so the same markup serves the dark and light themes. */
+.horse-card-finance { display: grid; gap: 10px; }
+.hc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.hc-head h2 { font-size: var(--fs-md); margin: 0; }
+.hc-head span { font-size: var(--fs-xs); color: var(--muted); }
+/* إسطبلي (العطل 80، D-133): المربع لا يضيق عن مبلغه كاملًا؛ فإن لم تتسع المربعات نزل ما بعدها سطرًا بترتيبها. */
+.hc-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+/* إسطبلي (الجولة ٣٠): «رسوم الإيواء» و«الخدمات» مربعان، فإن زادت المربعات على ثلاثة نزل «صافي الخيل» سطرًا كاملًا. */
+.hc-tiles.split-4 .hc-tile { flex-basis: 40%; }
+.hc-tiles.split .hc-result { flex-basis: 100%; }
+.hc-tile { flex: 1 1 30%; min-width: min-content; background: var(--tile, var(--paper)); border-radius: var(--r-md); padding: 10px; }
+.hc-tile small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+.hc-tile b { font-size: var(--fs-md); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* إسطبلي (الجولة ٣٣): «ر.س» داخل مبلغ المربع في سطره، بحجم عملة بقية المربعات (.stat strong small: 11px بوزن عادي)؛ قاعدة
+   .hc-tile small (اسم المربع) كانت تنزله سطرًا وحده. */
+.hc-tile b small { display: inline; font-size: var(--fs-xs); font-weight: 400; }
+.hc-result { background: linear-gradient(140deg, var(--hero-a, #423123), var(--hero-b, #302116)); }
+.hc-result small { color: var(--ink); }
+/* «فائض 1,234,567.89 ر.س»: الكلمة وحدها تنفصل عن المبلغ عند الضيق، والمبلغ وعملته معًا (مسافة غير منكسرة). */
+.hc-result b { color: var(--gold); white-space: normal; overflow-wrap: normal; }
+.hc-result.negative b { color: var(--status-bad); }
+.hc-collect { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.hc-collect b { color: var(--ink); }
+/* إسطبلي (الجولة ٣٣، V-88): التحذير عمودي بعرض المربع: «التكلفة غير مكتملة» عنوانًا، ثم السبب، ثم زر «فتح الصنف في المخزون» بعرض
+   المربع داخل حدوده (كان النص في عمود ضيق والزر بلا التفاف يخرج عن البطاقة). */
+.hc-warn { display: flex; flex-direction: column; gap: 10px; align-items: stretch; background: var(--coral-soft); color: var(--coral); border-radius: var(--r-md); padding: 10px 12px; }
+.hc-warn b { display: block; font-size: var(--fs-xs); }
+.hc-warn span { display: block; font-size: var(--fs-xs); color: var(--ink); opacity: .85; overflow-wrap: break-word; }
+.hc-warn .button { width: 100%; margin-top: 0; white-space: normal; }
+.hc-more { width: 100%; border: 1px solid var(--line); background: none; color: var(--ink); border-radius: var(--r-md); padding: 9px; font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.hc-details h3 { font-size: var(--fs-xs); color: var(--muted); margin: 14px 0 4px; }
+.hc-details table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.hc-details td { padding: 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.hc-details td:last-child { text-align:end; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hc-details td small { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.hc-details tr.total td { border-bottom: 0; font-weight: 800; }
+.hc-how { background: none; border: 0; padding: 8px 0 0; color: var(--gold); text-decoration: underline; font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+@media (max-width: 360px) { .hc-tiles .hc-tile { flex-basis: 40%; } .hc-tiles .hc-result { flex-basis: 100%; } }
+/* إسطبلي (الجولة ٣٢، A-01 وA-02): آخر البطاقة «تسجيل دفعة» و«كشف الحساب والدفعات» جنبًا إلى جنب. */
+.horse-card-account { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.horse-card-account .button { flex: 1 1 140px; }
+.select-all-months { margin: 6px 0; }
+/* إسطبلي (الجولة ٣٢، A-01، الصف 101): الكشف ونموذج الدفعة بملء الشاشة على الجوال (تحت 768px). */
+@media (max-width: 767.98px) {
+  dialog:has(.horse-account) { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  /* إسطبلي (العطل 36): النافذة بملء الشاشة: عنوانها تحت شريط حالة الجوال. */
+  dialog:has(.horse-account) .modal-heading { padding-top: calc(13px + var(--inset-top)); }
+  dialog:has(.horse-account) .modal-body { max-height: calc(100dvh - 73px - var(--inset-top)); flex: 1; }
+}
+/* إسطبلي (D-137، D-144): خيل بلا صورة: أول حرف من اسمه، وتحته «لا توجد صورة». */
+.app.clear-light .no-photo { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-1); text-align: center; line-height: 1.35; --text-color: var(--muted-on-surface-2); font-size: var(--fs-sm); }
+.app.clear-light .no-photo b { font-size: var(--fs-xl); line-height: 1.2; }

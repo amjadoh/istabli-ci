@@ -1,0 +1,8 @@
+[
+  { "key": "platform", "sub": "demo-platform-admin", "name": "مشرف المنصة", "email": "platform@demo.example", "note": "أنت: لوحة إدارة المنصة (من حسابي ← إدارة المنصة)" },
+  { "key": "managerA", "sub": "demo-manager-a", "name": "سلمان الحربي", "email": "salman@demo.example", "note": "مدير إسطبل الواحة (أ)" },
+  { "key": "managerB", "sub": "demo-manager-b", "name": "نورة الشمري", "email": "noura@demo.example", "note": "مديرة مربط الصافنات (ب)، ومالكة خيل في الواحة" },
+  { "key": "staffA", "sub": "demo-staff-a", "name": "سعيد المطيري", "email": "saeed@demo.example", "note": "موظف في إسطبل الواحة" },
+  { "key": "ownerA", "sub": "demo-owner-a", "name": "فيصل الدوسري", "email": "faisal@demo.example", "note": "مالك خيل مدعو في إسطبل الواحة" },
+  { "key": "seeker", "sub": "demo-seeker", "name": "ريان العنزي", "email": "rayan@demo.example", "note": "مالك خيل بلا إسطبل: يتصفح ويطلب إيواء" }
+]
