@@ -23,7 +23,7 @@ import {
 import { businessDay, happenedOn, purchasePeriod } from "./dates";
 import { HIDDEN_CHARGE, hideSalaryNames, horseAccount, endOfMonth, planPayment, accountRevision, correctionAdvanceLimit, receiptAdvanceNow, cyclesOf, isReceipt, preserveAccountCharges, refreshAccountBalance, cycleDueDate, hasReceipts, ownerCopies, ALL_OWNERS, monthOwnership, ownerPeriodsOf, priorOwnerShares } from "./accounts";
 import { careLogHorses, refreshCareLogs } from "./care-log";
-import { ACCOUNTING_START_ACTIONS, bookingForNewOwner, ownerItemName, EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_CHOICE_NEEDED, recordHandover, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
+import { ACCOUNTING_START_ACTIONS, bookingForNewOwner, ownerItemName, EXPENSE_OWNER_CHOICES, EXPENSE_OWNER_INVALID, EXPENSE_OWNER_NO_PREVIOUS, EXPENSE_OWNER_TRANSFER_FIXED, expenseHasTransferShare, assignExpenseOwner, ownerOnDate, OWNER_CHOICE_NEEDED, recordHandover, OWNER_TRANSFER_ADMIN, OWNER_TRANSFER_CHOICES, OWNER_TRANSFER_INVALID, OWNER_TRANSFER_REQUIRED, PREVIOUS_OWNER_UNKNOWN, previousOwnerOverpaid, previousOwnerPaymentLimit, ownerTransferNeed, ownerTransferPeriod, periodsAfter, refreshTransferredAccounts, migrateOwnerPeriods, bookingsKeptByPrevious, type OwnerTransferChoice } from "./owner-transfer";
 import { needs as operateNeeds } from "./operate-needs";
 import { keepMonthEdits, monthState, reopenedState, savedMonth } from "./month-state";
 import {
@@ -955,9 +955,9 @@ export function applyCommand(
       // يختار: «move» المبلغ ينتقل للجديد، أو «keep» يبقى على القديم والجديد يبدأ من صفر من اليوم. الحجوزات الجاية تتبع نفس الاختيار.
       // فترة المالك القديم (حصته من كل بند) تنحسب من الكشف قبل أي تعديل وتنحفظ على الخيل بعد الحفظ.
       const ownerChanged = !!old && !noOwner && String(old.ownerId ?? "") !== String(owner.id);
-      let transferChoice: OwnerTransferChoice | undefined, transferPeriod: ReturnType<typeof ownerTransferPeriod> = null;
+      let transferChoice: OwnerTransferChoice | undefined, transferPeriod: ReturnType<typeof ownerTransferPeriod> = null, nextPeriods: Row[] = [];
       if (ownerChanged) {
-        const need = ownerTransferNeed(s, old!, today);
+        const need = ownerTransferNeed(s, old!, today, now);
         const asked = d.ownerTransfer;
         if (need.needed) {
           ensure(can(a, "horsesWithBalance"), why(a, "horsesWithBalance", OWNER_TRANSFER_ADMIN));
@@ -968,6 +968,7 @@ export function applyCommand(
         // موعد حلّ ولم يُسجَّل لاكتمال السجل: يُسجَّل بعد النقل على المالك الجديد وهو على القديم.
         ensure(!missedSession(old!, now), serviceHistoryFull(old!.name));
         transferPeriod = ownerTransferPeriod(s, old!, transferChoice!, today, now, a, c.requestId, !need.needed && !OWNER_TRANSFER_CHOICES.includes(asked));
+        nextPeriods = periodsAfter(s, old!, transferChoice!, transferPeriod as Row | null);
       }
       // إسطبلي (الجولة ٢٩، ح-15): تاريخ الدخول يُحفظ في سجل الخيل ولا يغيّر حساب شهر مقفل (r26-items.md:10)، فخيل جديد
       // دخل في شهر مقفل يُقبل. يبقى المنع على «بداية احتساب رسوم الإيواء» (أدناه)، والتغذية الآلية لا تعود لأيام سُجّلت
@@ -1206,10 +1207,11 @@ export function applyCommand(
         // بل في مجموعة ownerPeriods. على الخيل مجموع ما أُخذ من كل بند فقط (priorOwnerShares) ليحسب المالك الحالي كشفه.
         if (handedOver) recordHandover(s, saved, old!, today, now);
         if (ownerChanged) {
-          const row = s.ownerPeriods.find((x) => x.id === id)!, all = [...row.periods, ...(transferPeriod ? [transferPeriod] : [])] as Row[];
-          row.periods = all;
-          const prior = priorOwnerShares(all, String(saved.ownerId ?? ""));
+          s.ownerPeriods.find((x) => x.id === id)!.periods = nextPeriods;
+          const prior = priorOwnerShares(nextPeriods, String(saved.ownerId ?? ""));
           if (prior) saved.priorOwnerShares = prior; else delete saved.priorOwnerShares;
+          // إسطبلي (T-153، P-008): نسخة المصروفات على وثيقة الخيل بأسمائها كما يراها مالكه الجديد.
+          if (saved.accountExtras) saved.accountExtras = ownerCopies(s, saved);
         } else if (old?.priorOwnerShares) saved.priorOwnerShares = old.priorOwnerShares;
       }
       // إسطبلي (الجولة ٣٢، N-09، حكم المدير): الحجوزات المؤكدة لهذا الخيل تنتقل مع الخيل إلى مالكه الجديد (يراها في «حجوزاتي»، ورسومها
@@ -1225,7 +1227,7 @@ export function applyCommand(
         s.bookings = (s.bookings || []).map((b) =>
           // إسطبلي (T-153، D-021 «حكم محمد 26 ديس»): القادم وحده ينتقل، بلا بيانات صاحبه السابق. ما فات يبقى باسمه، ومبلغه يتبع الاختيار، وإلغاؤه بلا إشعار له
           // إن صار المبلغ على غيره (moneyMoved). كان (الجولة ٣٢، R-1/R-2) كل حجز أمواله على كشف الخيل ينتقل.
-          // إسطبلي (T-036): عدد التنبيه في النموذج يعدّ الحجوزات الجاية برسوم (upcomingFeeBookings في owner-transfer.ts).
+          // إسطبلي (T-036): عدد التنبيه في النموذج يعدّ الحجوزات الجاية برسوم (ownerTransferNeed في owner-transfer.ts).
           // إسطبلي (T-091، مراجعة): حجز بقي باسم مالك أسبق («keep» في نقل سابق) لا ينتقل: يبقى له ورسومه على كشفه.
           b.horseId === id && bookingMovesWithHorse(b, now) && !keptByPrevious.has(String(b.id)) ? bookingForNewOwner(s, find(s, "horses", id), b, now) : b);
       // إسطبلي (الجولة ٢٩، مراجعة ن-4): طلب تغيير الموعد المفتوح يُغلق إن تغيّر موعد الخيل أو حالته أو مالكه.

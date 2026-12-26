@@ -34,7 +34,9 @@ export function activityDetail(before: State, after: State, c: Command): Activit
     if (!b) return {};
     if (c.action === "booking.fee.waive" && row(before.bookings, id)?.status === "attended")
       return { ...detail(b.who === "owner" ? b.horseName : "", b.serviceName, Number(b.attendanceUndone?.amount) > 0 ? b.attendanceUndone.amount : undefined, b.who === "visitor" ? b.visitorName : ""), outcome: "cancelled" };
-    const amount = c.action === "booking.create" ? b.price : c.action === "booking.fee.waive" ? b.feeWaiver?.amount
+    // مبلغ الحضور من بند الجلسة نفسه (D-127)؛ كان سطر «حضر» بلا مبلغ وهو على صاحبه.
+    const session = b.who === "owner" ? ((row(after.horses, b.horseId)?.serviceCharges || []) as Row[]).find((x) => x.bookingId === b.id && !x.cancelled)?.amount : b.price;
+    const amount = c.action === "booking.create" ? b.price : c.action === "booking.attendance" && b.status === "attended" ? session : c.action === "booking.fee.waive" ? b.feeWaiver?.amount
       : ["booking.attendance", "booking.cancel"].includes(c.action) && Number(b.fee) > 0 ? b.fee : undefined;
     return { ...detail(b.who === "owner" ? b.horseName : "", b.serviceName, Number(amount) > 0 ? amount : undefined, b.who === "visitor" ? b.visitorName : ""), ...outcomeOf(c.action, b.status) };
   }

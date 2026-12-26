@@ -7,6 +7,7 @@ import { activeReceipt, receiptDay, receiptStands } from "./receipt-cash";
 import { monthlyServiceLines, recordedCharges, chargeLabel, isPrivateHorse } from "./services";
 import { OPENING_ITEM_ID } from "./stable-setup";
 import { cashCategory } from "./finance";
+import { expenseNameFor } from "./owner-transfer";
 
 export type AccountItem = {
   id: string;
@@ -36,6 +37,8 @@ export type AccountItem = {
   served?: { from: string; to: string }[];
   /** إسطبلي (D-108): وقت إنشاء البند، لترتيب بندين بنفس الموعد (الأقدم إنشاء أول). */
   createdAt?: string;
+  /** إسطبلي (D-121): مصروف منسي اختير تحميله على مالك يومه («previous»). */
+  billedOwner?: string;
 };
 export const endOfMonth = lastDayOf;
 const cents = (n: unknown) => Math.round(Number(n || 0) * 100);
@@ -234,8 +237,9 @@ export const chargeBookingId = (c: Row) => String(c?.bookingId || (c?.source ===
 export function ownerCharges(h: Row): Row[] {
   const prior = h.priorOwnerShares as PriorShares | undefined, kept = new Set(prior?.bookingIds), taken = new Map(prior?.items.map((x) => [x.id, cents(x.amount)]));
   return ((h.serviceCharges || []) as Row[]).flatMap((c) => {
-    const all = cents(c.amount), own = all - (taken.get("service_charge_" + c.id) || 0);
-    if (kept.has(chargeBookingId(c)) || (all > 0 && own <= 0)) return [];
+    const id = "service_charge_" + c.id, held = kept.has(chargeBookingId(c)), all = cents(c.amount);
+    const own = held ? (prior!.own || []).filter((x) => x.id === id).reduce((n, x) => n + cents(x.amount), 0) : all - (taken.get(id) || 0);
+    if ((held && own <= 0) || (all > 0 && own <= 0)) return [];
     if ((c.cancelled || (!all && !c.pending)) && String(c.originalDate || c.date) < String(h.ownerSince || "")) return [];
     return [own === all ? c : { ...c, amount: own / 100 }];
   });
@@ -264,16 +268,17 @@ export function hideSalaryNames(rows: Row[], expenses: Row[]): Row[] {
 function chargedExpenses(s: State, h: Row, receipts: Row[]): Row[] {
   const known = new Set(s.expenses.map((e) => String(e.id)));
   const rows = s.expenses.filter((e) => e.frequency === "once" && Number(e.allocations?.[h.id] || 0)).map((e): Row => ({
-    id: "expense_" + e.id, expenseId: e.id, name: chargeName(e), amount: money(Number(e.allocations[h.id])), incurredAt: businessDay(e.incurredAt || e.createdAt), ...(e.originalDate ? { originalDate: String(e.originalDate) } : {}), ...(e.createdAt ? { createdAt: String(e.createdAt) } : {}),
+    id: "expense_" + e.id, expenseId: e.id, name: chargeName(e), amount: money(Number(e.allocations[h.id])), incurredAt: businessDay(e.incurredAt || e.createdAt), ...(e.originalDate ? { originalDate: String(e.originalDate) } : {}), ...(e.createdAt ? { createdAt: String(e.createdAt) } : {}), ...(e.billedOwner ? { billedOwner: String(e.billedOwner) } : {}),
     settled: !h.accountVersion && !!e.collectedHorseIds?.includes(h.id) && !receipts.some((r) => !r.accountVersion && r.expenseShares?.some((x: Row) => x.expenseId === e.id)) }));
   const kept = ((h.accountExtras || []) as Row[]).filter((x) => !known.has(String(x.expenseId))).map((x): Row => ({ ...x, incurredAt: businessDay(x.incurredAt || x.dueDate) }));
   return [...rows, ...kept];
 }
 /** نسخة المالك من مصروفاته (`accountExtras` في ملف الخيل)، فهو لا يقرأ وثائق المصروفات. كلها أيًّا كان تاريخها. إسطبلي (الدفتر المستقل، ٢٤ ديسمبر): كانت كل دفعة تعيد بناءها من بنود
- *  الكشف حتى نهاية الشهر، فعلاج بتاريخ 1 فبراير سُجّل في يناير يسقط من شاشة المالك وحده بعد أول دفعة، والإدارة تراه عليه. */
+ *  الكشف حتى نهاية الشهر، فعلاج بتاريخ 1 فبراير سُجّل في يناير يسقط من شاشة المالك وحده بعد أول دفعة، والإدارة تراه عليه.
+ *  إسطبلي (T-153، P-008): الاسم كما يجوز لمالكه الحالي أن يراه (expenseNameFor): جهازه لا تصله فترات الملاك، فشاشته وملفه يعرضان الاسم المكتوب هنا كما هو. */
 export function ownerCopies(s: State, h: Row): Row[] {
   return chargedExpenses(s, h, s.income.filter((r) => r.horseId === h.id && activeReceipt(r))).filter((x) => !x.settled)
-    .map(({ settled: _settled, ...x }): Row => ({ ...x, dueDate: x.incurredAt }) as Row);
+    .map(({ settled: _settled, billedOwner, ...x }): Row => ({ ...x, name: expenseNameFor(s, h, { ...x, billedOwner } as unknown as Row, String(h.ownerId ?? "")), dueDate: x.incurredAt }) as Row);
 }
 /** An unpaid legacy dueDate is the opening boundary, never a guessed entry-date debt.
  *  إسطبلي (D-021): `owner` يحدد صاحب الكشف لخيل انتقلت ملكيته: بدونه المالك الحالي، ومعرّف مالك سابق يرجّع بنود فترته
@@ -535,7 +540,7 @@ export function horseAccount(
   };
 }
 /** إسطبلي (D-021): يقسم بنود الخيل بين ملاكه. حصة المالك السابق مبلغ ثابت لكل بند (`items` في فترته)، ورسوم حجز بقي باسمه
- *  (`bookingIds`) كاملة له. المالك الحالي له البند ناقص حصص الملاك السابقين. بند ما بقى لصاحب الكشف منه شي ما يطلع له.
+ *  (`bookingIds`) له بعد ما حُفظ منها لغيره (D-138، 6: ما سدده مالك أسبق لا يُطلب ممن بعده). المالك الحالي له البند ناقص حصص الملاك السابقين. بند ما بقى لصاحب الكشف منه شي ما يطلع له.
  *  إسطبلي (D-129): يعيد لكل بند باقٍ أجزاء صاحب الكشف منه بترتيب الأيام (الفترة الأقدم لها أول المبلغ، والحالي آخره) وأقرب موعد لكل جزء. */
 function ownerPieces(h: Row, periods: Row[], items: Map<string, AccountItem>, viewer: string, charges: Row[]) {
   const shared = periods.some((p) => p.ownerId === PRIOR_OWNERS) ? h.priorOwnerShares as PriorShares : undefined;
@@ -564,16 +569,17 @@ function ownedPieces(h: Row, periods: Row[], items: Map<string, AccountItem>, vi
     for (const x of shares?.items || []) taken.set(itemId(x.id), (taken.get(itemId(x.id)) || 0) + cents(x.amount));
     for (const [id, item] of items) {
       const other = chargeOwner.get(id), total = cents(item.amount), prior = taken.get(id) || 0;
-      if (other && other !== current) continue;
+      const own = (shares?.own || []).filter((x) => itemId(x.id) === id);
+      if (other && other !== current && !own.length) continue;
       if (prior && total <= prior) continue;
       const pieces: Piece[] = [];
-      let left = total - prior;
-      for (const x of (shares?.own || []).filter((x) => itemId(x.id) === id)) {
+      let left = other && other !== current ? Math.min(total - prior, own.reduce((n, x) => n + cents(x.amount), 0)) : total - prior;
+      for (const x of own) {
         const part = Math.min(left, cents(x.amount));
         if (part > 0) pieces.push({ start: Math.min(cents(x.start), total - part), cents: part, dueFrom: x.dueFrom || "" });
         left -= part;
       }
-      pieces.push({ start: total - left, cents: left, dueFrom: shares?.dueFrom || "" });
+      if (left || !pieces.length) pieces.push({ start: total - left, cents: left, dueFrom: shares?.dueFrom || "" });
       out.set(id, pieces);
     }
     return { pieces: out, itemId };
@@ -594,7 +600,11 @@ function ownedPieces(h: Row, periods: Row[], items: Map<string, AccountItem>, vi
       if (who === viewer && part > 0) out.set(id, [...(out.get(id) || []), { start: Math.min(before, total - part), cents: part, dueFrom: starts[i] }]);
     }
   });
-  for (const [id, item] of items) if (chargeOwner.get(id) === viewer) out.set(id, [{ start: 0, cents: cents(item.amount), dueFrom: "" }]);
+  for (const [id, item] of items) if (chargeOwner.get(id) === viewer) {
+    const total = cents(item.amount), others = Math.min(total, periods.filter((p) => String(p.ownerId) !== viewer)
+      .reduce((n, p) => n + ((p.items || []) as Row[]).filter((x) => itemId(x.id) === id).reduce((m, x) => m + cents(x.amount), 0), 0));
+    if (total > others) out.set(id, [{ start: others, cents: total - others, dueFrom: "" }]); else out.delete(id);
+  }
   return { pieces: out, itemId };
 }
 export function accountRevision(s: State, h: Row) {

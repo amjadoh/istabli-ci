@@ -372,18 +372,18 @@ export function horseOwnerOptions(state: Pick<State, "owners" | "users">, label:
 }
 /** إسطبلي (الجولة ٣٢، N-02، حكم المدير في الإصلاح التاسع للجولة ٣١): قبل حفظ تغيير مالك الخيل من مالك الإسطبل أو نائبه: ما ينتقل إلى المالك
  *  الجديد (المتبقي على هذا الخيل، وعدد الحجوزات المؤكدة)، ويُحذف الجزء الذي قيمته صفر. بلا بنود ولا حجوزات: "". */
-/** إسطبلي (D-021، T-091 وT-036): تغيير مالك خيل في النموذج: كم عليه (كل بند مسجل غير مسدد، حلّ موعده أو لا)، وكم حجز جاي برسوم،
+/** إسطبلي (D-021، T-091 وT-036): تغيير مالك خيل في النموذج: كم عليه (كل بند مسجل غير مسدد، حلّ موعده أو لا)، وكم حجز جاي برسوم، وكم حجز بدأ موعده وما انسجل حضوره،
  *  وهل لازم سؤال «ينتقل أو يبقى». نفس دالة الخادم (ownerTransferNeed)، فالسؤال يطلع بالضبط لما الخادم يطلبه. */
 export function ownerTransferInfo(state: State, values: Vals, today: string, role?: string) {
   if (role !== "admin" || !values.id) return null;
   const old = state.horses.find((h) => h.id === values.id);
   const next = String(values.ownerId || "");
   if (!old || !next || next === String(old.ownerId || "")) return null;
-  const need = ownerTransferNeed(state, old, today);
+  const need = ownerTransferNeed(state, old, today, instantOf(today));
   if (!need.needed) return null;
   const name = (id: string) => state.owners.find((o) => o.id === id)?.displayName || state.users.find((u) => u.id === id)?.displayName || "";
   return { ...need, params: { horse: old.name, newOwner: name(next), currentOwner: old.ownerName || name(String(old.ownerId || "")),
-    amount: formatAmount(need.amount), count: formatNumber(need.bookings), date: today } };
+    amount: formatAmount(need.amount), count: formatNumber(need.bookings), unsettled: formatNumber(need.unsettled), date: today } };
 }
 let lastTransfer: { state: State; key: string; effect: ReturnType<typeof transferOutcome> | null } | undefined;
 /** إسطبلي (D-132، مراجعة): أثر النقل من الحفظ نفسه (horse.save) على نسخة من الحالة، بكل ما في النموذج: رسوم رُفعت من هذا الشهر مع النقل تنتقل بمبلغها الجديد (1,500 لا 1,000).
@@ -415,12 +415,15 @@ export function ownerChangeWarning(state: State, values: Vals, today: string, ro
     covered: formatAmount(effect.covered), left: formatAmount(effect.moved - effect.covered) };
   // خيل رجع لمالك له دفعة مقدّمة عليه: تغطي ما ينتقل أو بعضه.
   const covered = choice === "move" && effect.covered > 0 ? " " + t("ownerTransferCovered", params) : "";
-  if (choice === "move" && amount && effect.prepaid > 0) return t(bookings ? "ownerTransferMovesPrepaidAll" : "ownerTransferMovesPrepaidAmount", params) + covered;
+  // إسطبلي (T-153، D-021): حجز بدأ موعده ولم يُسجَّل حضوره لا ينتقل، ورسومه إن سُجّلت على من اختير.
+  const unsettled = info.unsettled > 0 ? t(choice === "move" ? "ownerTransferUnsettledMove" : "ownerTransferUnsettledKeep", params) : "", ending = covered + (unsettled && " " + unsettled);
+  if (choice === "move" && amount && effect.prepaid > 0) return t(bookings ? "ownerTransferMovesPrepaidAll" : "ownerTransferMovesPrepaidAmount", params) + ending;
+  if (choice === "move" && !amount && !bookings && !info.prepaid && unsettled) return unsettled;
   const key = choice === "move" ? (amount && bookings ? "ownerTransferMovesAll" : amount ? "ownerTransferMovesAmount" : bookings ? "ownerTransferMovesBookings" : "ownerTransferMovesPrepaid")
     : (amount && bookings ? "ownerTransferKeepsAll" : amount ? "ownerTransferKeepsAmount" : bookings ? "ownerTransferKeepsBookings" : info.prepaid ? "ownerTransferKeepsPrepaid" : "ownerTransferNothingKept"); // العطل 35: لا «ما دفعه» لمن لم يدفع شيئًا.
   // إسطبلي (العطل 96): «يبقى» يقول ما يُحتسب على الجديد من يوم النقل. كان السؤال عن 7.63 من خدمة اليوم، وبعد الحفظ كانت الخدمة كلها على الجديد بلا نص يقولها.
   const starts = choice === "keep" && Math.round(effect.moved * 100) > 0 ? " " + t("ownerTransferStartsWith", { ...params, amount: formatAmount(effect.moved) }) : "";
-  return t(key, params) + covered + starts;
+  return t(key, params) + covered + starts + (unsettled && " " + unsettled);
 }
 /** إسطبلي (T-091، مراجعة): تغيير مالك خيل له طلبات حجز معلّقة باسم مالكه الحالي: تُلغى عند النقل بلا رسوم، فيُنبَّه بذلك قبل الحفظ.
  *  مستقل عن سؤال «ينتقل أو يبقى»: السؤال يعدّ الحجوزات المؤكدة برسوم فقط. بلا تغيير مالك أو بلا طلبات معلّقة: "". */
@@ -436,7 +439,7 @@ export function ownerTransferPendingNotice(state: State, values: Vals): string {
 /** إسطبلي (الجولة الخامسة، البند 23): السؤال يذكر ما على الخيل فقط: لا «0 من الحجوزات» ولا «0.00 ر.س». */
 export const ownerTransferQuestion = (info: NonNullable<ReturnType<typeof ownerTransferInfo>>) => t(info.amount > 0
   ? info.bookings > 0 ? "ownerTransferQuestion" : "ownerTransferQuestionAmount"
-  : info.bookings > 0 ? "ownerTransferQuestionBookings" : "ownerTransferQuestionPrepaid", info.params);
+  : info.bookings > 0 ? "ownerTransferQuestionBookings" : info.unsettled > 0 && !info.prepaid ? "ownerTransferQuestionUnsettled" : "ownerTransferQuestionPrepaid", info.params);
 /** إسطبلي (D-021): سؤال نقل الملكية في نموذج الخيل لمالك الإسطبل أو نائبه، والأثر تحته (T-036). */
 export function OwnerTransferQuestion({ state, values, update, today, role }: { state: State; values: Vals; update: (name: string, value: unknown) => void; today: string; role?: string }) {
   const info = ownerTransferInfo(state, values, today, role);

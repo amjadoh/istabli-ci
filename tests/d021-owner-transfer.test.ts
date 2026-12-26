@@ -48,7 +48,7 @@ const total = (s: State, day: string, owner?: string) => horseAccount(s, horse(s
 test("D-021: قبل النقل على الخيل 2,000 (أكتوبر 1,000 ونوفمبر 1,000)، والسؤال لازم", () => {
   const s = stable();
   assert.deepEqual(lines(s, DAY), [["إيواء 2026-10", 1000, 1000], ["إيواء 2026-11", 1000, 1000]]);
-  assert.deepEqual(ownerTransferNeed(s, horse(s), DAY), { amount: 2000, bookings: 0, items: 2, prepaid: false, needed: true });
+  assert.deepEqual(ownerTransferNeed(s, horse(s), DAY), { amount: 2000, bookings: 0, unsettled: 0, items: 2, prepaid: false, needed: true });
 });
 
 test("D-021: بدون اختيار يُرفض الحفظ، والاختيار لازم يكون move أو keep", () => {

@@ -1,8 +1,9 @@
 // إسطبلي (الجولة ٣٢، C-01 وC-13): خطوات التأكيد داخل بطاقة الحجز في جدول الحجوزات (services-ui.tsx StaffBookingRow): «لم يحضر» و«حضر»،
 // و«إلغاء رسوم عدم الحضور»، و«رفض» الطلب بسبب اختياري. ملف بلا CSS ليُختبر عرضه ومنطقه مباشرة.
-import { t as message } from "./i18n";
+import { language, t as message } from "./i18n";
 import type { Row, State } from "../functions/src/domain";
-import { attendanceUndoProblem, noShowFeeWaiveProblem } from "../functions/src/service-commands";
+import { attendanceUndoProblem, bookingChargeVersion, movedBookingShares, noShowFeeWaiveProblem } from "../functions/src/service-commands";
+import { waiverReason } from "../functions/src/owner-transfer";
 import { bookingFee } from "../functions/src/services";
 import { displayAmount as money } from "./format";
 /** أمر على الحجز يرسله التطبيق؛ true عند النجاح (كـ Act في services-ui.tsx). */
@@ -57,22 +58,39 @@ export function AttendanceBox({ b, attended, act, onClose }: { b: Row; attended:
  *  برسوم غير مسددة، بالدالة نفسها التي يرفض بها الخادم (noShowFeeWaiveProblem). */
 export const canWaiveFee = (state: State, role: string | undefined, b: Row, today: string) =>
   (role === "admin" || role === "employee") && b.status === "no_show" && noShowFeeWaiveProblem(state, b, today) === "";
+/** سبب الإلغاء: من الحجز، أو من السجل الخاص بالفريق إن انتقل المبلغ مع الخيل (P-031). */
+const cancelReason = (b: Row, record: Row, state?: State) => String(record.reason || (state ? waiverReason(state, b.horseId, b.id, record.at) : ""));
 /** سطر الإلغاء بعد تسجيله، في بطاقة الحجز («حجوزاتي» وجدول الحجوزات). */
-export const FeeWaiverLine = ({ b }: { b: Row }) =>
-  b.feeWaiver ? <p className="svc-line muted" role="note">{b.feeWaiver.reason ? message("waiveFeeLine", { reason: b.feeWaiver.reason }) : message("waiveFeeDone")}</p> : null;
+export function FeeWaiverLine({ b, state }: { b: Row; state?: State }) {
+  if (!b.feeWaiver) return null;
+  const reason = cancelReason(b, b.feeWaiver, state);
+  return <p className="svc-line muted" role="note">{reason ? message("waiveFeeLine", { reason }) : message("waiveFeeDone")}</p>;
+}
+/** إسطبلي (T-153): من يُحذف عنه المبلغ إن انتقل مع الخيل، بحصة كل واحد إن قُسم. "": المبلغ على صاحب الحجز، ويصله الإشعار. */
+function movedHolders(b: Row, state?: State, today?: string) {
+  const shares = state && today ? movedBookingShares(state, b, today) : [];
+  return new Intl.ListFormat(language).format(shares.map((x) => shares.length > 1 ? message("holderShare", { name: x.name, amount: money(x.amount) }) : x.name));
+}
+/** ما رآه من فتح التأكيد (bookingChargeVersion): يُرفض الطلب إن تغيّر الحجز أو صاحب مبلغه قبل وصوله. */
+const seen = (b: Row, state?: State, today?: string) => {
+  const expected = state && today ? bookingChargeVersion(state, b, today) : String(b.updatedAt || "");
+  return expected ? { expected } : {};
+};
+/** `state` و`today`: لمعرفة صاحب المبلغ الآن. */
+type CancelBoxProps = { b: Row; state?: State; today?: string; reason: string; onReason: (value: string) => void; act: Act; onClose: () => void };
 /** إسطبلي (الجولة ٣٢، C-01): «إلغاء رسوم عدم الحضور» بسبب إلزامي (حتى 200 حرف، كالخادم). */
-export function WaiveFeeBox({ b, reason, onReason, act, onClose }: { b: Row; reason: string; onReason: (value: string) => void; act: Act; onClose: () => void }) {
-  const title = message("waiveFeeTitle");
+export function WaiveFeeBox({ b, state, today, reason, onReason, act, onClose }: CancelBoxProps) {
+  const title = message("waiveFeeTitle"), holders = movedHolders(b, state, today);
   return (
     <div className="svc-confirm" role="group" aria-label={title}>
       <b>{title}</b>
-      <p>{message("waiveFeeBody", { amount: money(b.fee), name: (b.who === "owner" ? b.ownerName : b.visitorName) || "" })}</p>
+      <p>{holders ? message("waiveFeeBodyMoved", { amount: money(b.fee), holders }) : message("waiveFeeBody", { amount: money(b.fee), name: (b.who === "owner" ? b.ownerName : b.visitorName) || "" })}</p>
       <label className="field"><span>{message("reasonForCancellationRequired")}</span>
         <input value={reason} maxLength={200} required onChange={(e) => onReason(e.target.value)} /></label>
       <div className="svc-acts">
         <button type="button" className="button outline svc-small" onClick={onClose}>{message("goBack")}</button>
         <button type="button" className="button danger svc-small" disabled={!reason.trim()}
-          onClick={async () => { if (reason.trim() && await sendOnce(`waive:${b.id}`, () => act("booking.fee.waive", b.id, { reason: reason.trim() }))) onClose(); }}>{message("waiveFeeButton")}</button>
+          onClick={async () => { if (reason.trim() && await sendOnce(`waive:${b.id}`, () => act("booking.fee.waive", b.id, { reason: reason.trim(), ...seen(b, state, today) }))) onClose(); }}>{message("waiveFeeButton")}</button>
       </div>
     </div>
   );
@@ -81,21 +99,24 @@ export function WaiveFeeBox({ b, reason, onReason, act, onClose }: { b: Row; rea
 export const canUndoAttendance = (state: State, role: string | undefined, b: Row, today: string) =>
   (role === "admin" || role === "employee") && b.status === "attended" && attendanceUndoProblem(state, b, today) === "";
 /** سطر الإلغاء في بطاقة الحجز، ما دام الحجز لم يُسجَّل من جديد. */
-export const AttendanceUndoneLine = ({ b }: { b: Row }) =>
-  b.attendanceUndone && b.status === "confirmed" ? <p className="svc-line muted" role="note">{b.attendanceUndone.reason ? message("undoAttendanceLine", { reason: b.attendanceUndone.reason }) : message("undoAttendanceDone")}</p> : null;
-export function UndoAttendanceBox({ b, reason, onReason, act, onClose }: { b: Row; reason: string; onReason: (value: string) => void; act: Act; onClose: () => void }) {
-  const title = message("undoAttendanceTitle"), name = (b.who === "owner" ? b.ownerName : b.visitorName) || "", amount = Number(b.price || 0);
+export function AttendanceUndoneLine({ b, state }: { b: Row; state?: State }) {
+  if (!b.attendanceUndone || b.status !== "confirmed") return null;
+  const reason = cancelReason(b, b.attendanceUndone, state);
+  return <p className="svc-line muted" role="note">{reason ? message("undoAttendanceLine", { reason }) : message("undoAttendanceDone")}</p>;
+}
+export function UndoAttendanceBox({ b, state, today, reason, onReason, act, onClose }: CancelBoxProps) {
+  const title = message("undoAttendanceTitle"), holders = movedHolders(b, state, today), name = (b.who === "owner" ? b.ownerName : b.visitorName) || "", amount = Number(b.price || 0);
   return (
     <div className="svc-confirm" role="group" aria-label={title}>
       <b>{title}</b>
-      <p>{!(amount > 0) ? message("undoAttendanceFree", { name }) : b.who === "owner" ? message("undoAttendanceOwner", { name, amount: money(amount), horse: b.horseName || "" })
+      <p>{!(amount > 0) ? message("undoAttendanceFree", { name }) : holders ? message("undoAttendanceOwnerMoved", { name, amount: money(amount), holders }) : b.who === "owner" ? message("undoAttendanceOwner", { name, amount: money(amount), horse: b.horseName || "" })
         : message("undoAttendanceVisitor", { name, amount: money(amount) })}</p>
       <label className="field"><span>{message("reasonForCancellationRequired")}</span>
         <input value={reason} maxLength={200} required onChange={(e) => onReason(e.target.value)} /></label>
       <div className="svc-acts">
         <button type="button" className="button outline svc-small" onClick={onClose}>{message("goBack")}</button>
         <button type="button" className="button danger svc-small" disabled={!reason.trim()}
-          onClick={async () => { if (reason.trim() && await sendOnce(`undo:${b.id}`, () => act("booking.fee.waive", b.id, { reason: reason.trim(), undo: true, expected: String(b.updatedAt || "") }))) onClose(); }}>{message("undoAttendanceButton")}</button>
+          onClick={async () => { if (reason.trim() && await sendOnce(`undo:${b.id}`, () => act("booking.fee.waive", b.id, { reason: reason.trim(), undo: true, ...seen(b, state, today) }))) onClose(); }}>{message("undoAttendanceButton")}</button>
       </div>
     </div>
   );

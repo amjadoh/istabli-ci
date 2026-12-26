@@ -3,7 +3,7 @@ import type { Row, State } from "./domain";
 import { happenedOn } from "./dates";
 import { ownerExpense } from "./estimates";
 import { cashCategory } from "./finance";
-import { belongsToOwner } from "./owner-transfer";
+import { belongsToOwner, expenseNameFor } from "./owner-transfer";
 
 export type CareEntry = { id: string; date: string; name: string; by: "owner" | "direct" | "stable" };
 /** وثيقة الخيل يقرؤها مالكه كاملة وحجمها محدود، فيُحفظ عليها آخر السجل فقط. */
@@ -20,7 +20,7 @@ const visit = (e: Row) => e.frequency === "once" && !e.accountChargeOnly && (e.e
 export function careEntries(s: Source, horse: Row, forOwner: boolean): CareEntry[] {
   return ((s.expenses || []) as Row[])
     .filter((e) => onHorse(e, horse.id) && visit(e))
-    .map((e): CareEntry & { at: string } => ({ id: String(e.id), date: happenedOn(e), name: String(e.name || ""),
+    .map((e): CareEntry & { at: string } => ({ id: String(e.id), date: happenedOn(e), name: forOwner ? expenseNameFor(s, horse, e, String(horse.ownerId ?? "")) : String(e.name || ""),
       by: e.paidBy === "owner_direct" ? "direct" : ownerExpense(e) ? "owner" : "stable", at: String(e.createdAt || "") }))
     .filter((x) => !forOwner || (x.by !== "stable" && belongsToOwner(s, horse, x.date, x.at)))
     .sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at) || b.id.localeCompare(a.id))

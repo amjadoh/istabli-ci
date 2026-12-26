@@ -641,8 +641,8 @@ export function StaffBookingRow({ b, state, act, withDate, stableName, role: mem
       <span className="svc-nm">{b.who === "owner" ? b.ownerName : b.visitorName}<small>{withDate ? `${b.serviceName} · ${dayLabel(b.date)} · ` : ""}{who}</small></span>
       <Pill tone={shown ? "" : STATUS_TONE[b.status]}>{shown || BOOKING_STATUS[b.status as BookingStatus] || b.status}</Pill>
       {b.fee > 0 && <p className={`svc-line ${b.feeWaiver ? "muted svc-strike" : "svc-coral"}`}>{message("fees")} {money(b.fee)} {message("currency")}</p>}
-      <FeeWaiverLine b={b} />
-      <AttendanceUndoneLine b={b} />
+      <FeeWaiverLine b={b} state={state} />
+      <AttendanceUndoneLine b={b} state={state} />
       {(["confirmed","rejected","cancelled","reminder"] as const).filter(kind =>
         kind === "reminder" ? b.status === "confirmed" && !started : kind === b.status && (kind !== "cancelled" || b.cancelledByStaff)
       ).map(kind => <a key={kind} className="button outline svc-small" target="_blank" rel="noopener noreferrer"
@@ -668,9 +668,9 @@ export function StaffBookingRow({ b, state, act, withDate, stableName, role: mem
       </div>}
       {can("bookingsManage") && (ask === "attended" || ask === "no_show") && !shown && b.status === "confirmed" &&
         <AttendanceBox b={b} attended={ask === "attended"} act={actFor(b, BOOKING_STATUS[ask])} onClose={() => setAsk("")} />}
-      {ask === "undo" && undoable && <UndoAttendanceBox b={b} reason={reason} onReason={setReason} onClose={() => setAsk("")}
+      {ask === "undo" && undoable && <UndoAttendanceBox b={b} state={state} today={today} reason={reason} onReason={setReason} onClose={() => setAsk("")}
         act={async (action, id, data) => { const ok = await act(action, id, data); if (ok) setUndone(true); return ok; }} />}
-      {ask === "waive" && waivable && <WaiveFeeBox b={b} reason={reason} onReason={setReason} onClose={() => setAsk("")}
+      {ask === "waive" && waivable && <WaiveFeeBox b={b} state={state} today={today} reason={reason} onReason={setReason} onClose={() => setAsk("")}
         act={async (action, id, data) => { const ok = await act(action, id, data); if (ok) setWaived(true); return ok; }} />}
       {can("bookingsManage") && ask === "reject" && !shown && b.status === "pending" &&
         <RejectBox b={b} reason={reason} onReason={setReason} act={actFor(b, BOOKING_STATUS.rejected)} onClose={() => setAsk("")} />}
@@ -1025,7 +1025,7 @@ export function HorseServicesPanel({ state, horse, actor, act }: { state: State;
               <div className="spread"><span><Bidi text={chargeLabel(c)} /><small className="muted"> · {dayLabel(c.date)}{c.originalDate && <> · {originalDateText(c)}</>}</small></span>
                 {zeroChargeNote(c) ? <small className="muted">{zeroChargeNote(c)}</small> : <b className={c.cancelled ? "svc-strike" : ""}>{money(c.amount)} {message("currency")}</b>}</div>
               {/* إسطبلي (الجولة ٣٢، C-01): رسوم عدم حضور أُلغيت تظهر بسطر الإلغاء وسببه. */}
-              {c.cancelled && <small className="muted">{c.feeWaived ? message("waiveFeeLine", { reason: c.cancelReason || "" }) : c.horseLeft ? message("canceledHorseLeft") : <>{message("cancelled2")} {c.cancelReason || c.reason}</>}</small>}
+              {c.cancelled && <small className="muted">{c.feeWaived && !c.cancelReason ? message("waiveFeeDone") : c.feeWaived ? message("waiveFeeLine", { reason: c.cancelReason || "" }) : c.horseLeft ? message("canceledHorseLeft") : <>{message("cancelled2")} {c.cancelReason || c.reason}</>}</small>}
               {staffView && can("servicesRecord") && !c.cancelled && c.source === "record" && cancelId !== c.id && !cancelProblem(c) && (
                 <button type="button" className="svc-link" onClick={() => { setCancelId(c.id); setReason(""); }}>{message("cancelEntry")}</button>
               )}

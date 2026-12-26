@@ -289,21 +289,31 @@ function validateBookingService(d: Record<string, any>) {
     policy: { freeHours, noShow: p.noShow, percent, ...(late ? { late } : {}) },
   };
 }
-/** كل مالك على كشفه الآن مبلغ من بند خدمة: الحالي أولًا، ثم السابقون. */
-const lineHolders = (s: State, h: Row, chargeId: string, today: string) => ownerViews(s, h)
-  .filter((x) => horseAccount(s, h, today, statementHorizon(s, h, today), x.key).items.some((i) => wholeItemId(i.id) === `service_charge_${chargeId}` && i.amount > 0)).map((x) => String(x.id));
+/** كل مالك على كشفه الآن مبلغ من بند خدمة، ومبلغه: الحالي أولًا، ثم السابقون. */
+const lineShares = (s: State, h: Row, chargeId: string, today: string) => ownerViews(s, h).map((x) => ({ id: String(x.id), name: x.name,
+  amount: horseAccount(s, h, today, statementHorizon(s, h, today), x.key).items.filter((i) => wholeItemId(i.id) === `service_charge_${chargeId}`).reduce((n, i) => n + cents(i.amount), 0) / 100 })).filter((x) => x.amount > 0);
+const lineHolders = (s: State, h: Row, chargeId: string, today: string) => lineShares(s, h, chargeId, today).map((x) => x.id);
+/** إسطبلي (T-153): أصحاب مبلغ الحجز القائم (جلسة، أو رسوم عدم حضور) إن صار كله أو بعضه على غير صاحب الحجز بنقل الملكية، وإلا []. دالة واحدة للخادم ونص التأكيد. */
+export function movedBookingShares(s: State, b: Row, today: string) {
+  const h = b.who === "owner" ? (s.horses || []).find((x) => x.id === b.horseId) : undefined, line = standingLine(h?.serviceCharges, b, b.status === "attended" ? "session" : "no_show");
+  const shares = h && line ? lineShares(s, h, line.id, today) : [];
+  return shares.some((x) => x.id !== String(b.ownerId ?? "")) ? shares : [];
+}
+/** إسطبلي (T-153): ما رآه الموظف قبل تأكيد الإلغاء: نسخة الحجز، ومعها أصحاب مبلغه إن انتقل. نقل الخيل لا يغيّر وثيقة الحجز الفائت، فكان طلب فُتح قبله يحذف المبلغ من المالك الجديد. */
+export const bookingChargeVersion = (s: State, b: Row, today: string) =>
+  [String(b.updatedAt || ""), ...movedBookingShares(s, b, today).map((x) => `${x.id}:${cents(x.amount)}`)].join("|");
 /** إسطبلي (T-153): لمن يُكتب سطر «سجل العمليات» لتأكيد خدمة أو إلغائها: صاحب مبلغها قبل الأمر وبعده. `divided`: المبلغ على أكثر من مالك، فالسطر للحالي إن كان
  *  منهم (بلا مبلغ)، وإلا فللإدارة والموظف وحدهم. وبلا مبلغ: لمن كان الخيل باسمه وقتها. */
 export function chargeHolder(before: State, after: State, horseId: string, chargeId: string, today: string): { ownerId?: string; divided?: boolean } {
   const h = find(after, "horses", horseId), current = String(h.ownerId ?? ""), periods = ownerPeriodsOf(after, h);
   const charge = ((h.serviceCharges || []) as Row[]).find((x) => x.id === chargeId);
   if (!charge || (!periods.length && !ownershipKnown(after, h))) return { ownerId: current };
-  const kept = periods.filter((p) => (p.bookingIds || []).includes(chargeBookingId(charge) || chargeId)).at(-1);
-  if (kept) return { ownerId: String(kept.ownerId) };
   const was = (before.horses || []).find((x) => x.id === horseId);
   const holders = [...new Set([...(was ? lineHolders(before, was, chargeId, today) : []), ...lineHolders(after, h, chargeId, today)])];
   if (holders.length > 1) return { ownerId: holders.includes(current) ? current : undefined, divided: true };
   if (holders.length) return { ownerId: holders[0] };
+  const kept = periods.filter((p) => (p.bookingIds || []).includes(chargeBookingId(charge) || chargeId)).at(-1);
+  if (kept) return { ownerId: String(kept.ownerId) };
   // موعد يُحتسب بالمرة ولم يُحفظ لأحد انتقل مع الخيل («ينتقل»). وجلسة خدمة شهرية ليومها، وما سُجّل بيد لوقت تسجيله.
   if (charge.source === "scheduled") return { ownerId: charge.billing === "per_use" ? current : String(ownershipOn(after, h, String(charge.scheduledFor || charge.date))?.ownerId ?? current) };
   return { ownerId: holderAt(after, h, charge.createdAt) ?? undefined };
@@ -894,15 +904,14 @@ export function applyServiceCommand(s: State, a: Actor, c: Command, now: string,
       const b = find(s, "bookings", id), attended = b.status === "attended";
       // إسطبلي (D-139، P-085): الأمر نفسه يلغي «حضر» المسجّل بالغلط، ويرجع الحجز «مؤكدًا» ليُسجَّل من جديد.
       // طلب من بطاقة قديمة لا ينفّذ العملية الأخرى: «إلغاء الحضور» لا يلغي رسوم «لم يحضر» سجّلها غيره بعده، ولا حضورًا سُجّل من جديد.
-      ensure(attended === (d.undo === true) && (d.expected === undefined || d.expected === String(b.updatedAt || "")), ATTENDANCE_CHANGED);
+      ensure(attended === (d.undo === true) && (d.expected === undefined || d.expected === bookingChargeVersion(s, b, today)), ATTENDANCE_CHANGED);
       const problem = attended ? attendanceUndoProblem(s, b, today) : noShowFeeWaiveProblem(s, b, today);
       ensure(!problem, problem);
       const reason = required(d.reason, "سبب الإلغاء", 200);
       // إسطبلي (الجولة ٣٣، مراجعة ٧): وثيقة الحجز يقرؤها صاحبه، فلا يُحفظ فيها معرّف حساب من ألغى؛ الاسم يكفي.
       // إسطبلي (T-153، P-008): خيل انتقل: وثيقة الحجز يقرؤها صاحبه، وسجل الخيل يقرؤه مالكه الحالي. المبلغ على غير صاحب الحجز (كله أو بعضه): `moneyMoved` بلا اسم، فلا إشعار له
       // (push-events)، وسطر السجل لصاحب المبلغ (domain.ts). والسبب لا يُكتب إلا حيث لا يقرؤه مالك آخر، ويبقى كاملًا للإدارة في فترات الملاك.
-      const horse = b.who === "owner" ? find(s, "horses", b.horseId) : undefined, line = standingLine(horse?.serviceCharges, b, attended ? "session" : "no_show");
-      const moneyMoved = !!horse && !!line && lineHolders(s, horse, line.id, today).some((x) => x !== String(b.ownerId ?? "")), shared = !!horse && (moneyMoved || String(horse.ownerId ?? "") !== String(b.ownerId ?? ""));
+      const horse = b.who === "owner" ? find(s, "horses", b.horseId) : undefined, moneyMoved = movedBookingShares(s, b, today).length > 0, shared = !!horse && (moneyMoved || String(horse.ownerId ?? "") !== String(b.ownerId ?? ""));
       const record = { reason: moneyMoved ? "" : reason, byName: a.displayName, at: now, amount: money(Number((attended ? b.price : b.fee) || 0)), ...(moneyMoved ? { moneyMoved } : {}) };
       voidBookingLine(s, b, attended ? "session" : "no_show", shared ? "" : reason, a, today, now);
       if (shared) { const row = periodsRow(s, horse!); row.waivers = [...(row.waivers || []), { bookingId: b.id, reason, by: a.uid, byName: a.displayName, at: now }]; }

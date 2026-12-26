@@ -12,7 +12,7 @@ import { amountText } from "./amount-text";
 import { businessDay, happenedOn, daysIn as daysInMonth } from "./dates";
 import type { Row, State } from "./domain";
 import { money, statementHorizon } from "./domain";
-import { bookingOnHorseAccount, isPrivateHorse, monthlyServiceCharge, recordedCharges } from "./services";
+import { bookingMovesWithHorse, bookingOnHorseAccount, isPrivateHorse, monthlyServiceCharge, recordedCharges } from "./services";
 
 export type OwnerTransferChoice = "move" | "keep";
 export const OWNER_TRANSFER_CHOICES: OwnerTransferChoice[] = ["move", "keep"];
@@ -68,11 +68,13 @@ export function belongsToOwner(s: Pick<State, "ownerPeriods">, h: Row, day: stri
   if (recorder === null) return ofDay === who && !handovers(s, h).some((x) => x.day === day);
   return (businessDay(at) > day ? ofDay : recorder) === who;
 }
-/** إسطبلي (T-153، P-008): اسم مصروف سُجّل والخيل باسم غير `who` ثم صار مبلغه عليه: الاسم يكتبه الإسطبل وقد يذكر المالك السابق، فلا يُكتب في سند `who` ولا كشفه.
- *  المبلغ والتاريخ كما هما، والإدارة ترى الاسم الأصلي من وثيقة المصروف (`expenseId`). */
+/** إسطبلي (T-153، P-008): اسم مصروف سُجّل والخيل باسم غير `who` ثم صار مبلغه عليه: الاسم يكتبه الإسطبل وقد يذكر مالكًا آخر، فلا يُكتب في سند `who` ولا كشفه ولا نسخة خيله.
+ *  المبلغ والتاريخ كما هما، والإدارة ترى الاسم الأصلي من وثيقة المصروف (`expenseId`). والمنسي (سُجّل بعد يومه) لا يكفي أن يكون الخيل لـ`who` في ذلك اليوم: سُجّل والخيل له، أو
+ *  اختير تحميله على مالك يومه (`billedOwner`، D-121). كان مصروف حُمّل على المالك الأوسط يظهر باسمه للأول بعد رجوع الخيل. */
 export const EXPENSE_BEFORE_TRANSFER = "مصروف على الخيل قبل انتقاله إليك";
-export const ownerItemName = (s: Pick<State, "ownerPeriods">, h: Row, x: AccountItem, who: string) =>
-  x.kind === "expense" && !belongsToOwner(s, h, happenedOn(x), x.createdAt, who) ? EXPENSE_BEFORE_TRANSFER : x.name;
+export const expenseNameFor = (s: Pick<State, "ownerPeriods">, h: Row, x: Row, who: string): string =>
+  belongsToOwner(s, h, happenedOn(x), x.createdAt, who) && (x.billedOwner === "previous" || [who, null].includes(holderAt(s, h, x.createdAt))) ? String(x.name || "") : EXPENSE_BEFORE_TRANSFER;
+export const ownerItemName = (s: Pick<State, "ownerPeriods">, h: Row, x: AccountItem, who: string) => x.kind === "expense" ? expenseNameFor(s, h, x as Row, who) : x.name;
 /** المالك السابق الذي كان الخيل باسمه يوم `day`، أو null إن كان يومها باسم مالكه الحالي (أو ملك الإسطبل، أو بلا نقل ملكية بعده). */
 export function ownerOnDate(s: Pick<State, "ownerPeriods">, h: Row, day: string) {
   const p = ownershipOn(s, h, day);
@@ -178,9 +180,20 @@ export const transferBookings = (s: Pick<State, "bookings">, horseId: string) =>
  *  لاحقًا: تبقى باسم صاحبها ورسومها على كشفه، ولا تُعدّ في سؤال النقل. كان: النقل التالي يضمّها لفترة المالك الأوسط أو ينقلها للجديد. */
 export const bookingsKeptByPrevious = (s: Pick<State, "ownerPeriods">, old: Row) =>
   new Set(ownerPeriodsOf(s, old).filter((p) => String(p.ownerId) !== String(old.ownerId ?? "")).flatMap((p) => ((p.bookingIds || []) as unknown[]).map(String)));
-/** الحجوزات الجاية المؤكدة اللي عليها فلوس (ما انسجل حضورها). هي اللي تتبع الاختيار وتنعد في السؤال والتنبيه.
+/** إسطبلي (T-153): فترات الخيل بعد نقله من `old`. خيل رجع لمالك سابق ثم «ينتقل»: حجز بقي باسمه من نقله الأول ولم يُسجَّل حضوره، أو سُجّلت رسومه
+ *  بعد رجوع الخيل إليه، يتبع اختيار اليوم (D-118، وD-021 حكم 26 ديسمبر، 1 و2)، فلا تربطه الفترة القديمة برسومه. `movedBookingIds` أثره للإدارة. كان الحجز ينتقل إلى المالك الثالث ورسومه تقع على الأول. */
+export function periodsAfter(s: Pick<State, "bookings" | "ownerPeriods">, old: Row, choice: OwnerTransferChoice, period: Row | null): Row[] {
+  const mine = (p: Row) => String(p.ownerId) === String(old.ownerId ?? ""), periods = ownerPeriodsOf(s, old), others = bookingsKeptByPrevious(s, old);
+  const since = handovers(s, old).at(-1)?.at || 0, recent = new Set(((old.serviceCharges || []) as Row[]).filter((c) => !c.cancelled && Date.parse(String(c.createdAt)) >= since).map(chargeBookingId));
+  const moving = new Set(choice === "move" ? transferBookings(s, old.id).filter((b) => b.status === "confirmed" || recent.has(String(b.id))).map((b) => String(b.id)).filter((id) => !others.has(id)) : []);
+  return [...periods.map((p) => {
+    const ids = ((p.bookingIds || []) as unknown[]).map(String), gone = mine(p) ? ids.filter((id) => moving.has(id)) : [];
+    return gone.length ? { ...p, bookingIds: ids.filter((id) => !moving.has(id)), movedBookingIds: [...(p.movedBookingIds || []), ...gone] } : p;
+  }), ...(period ? [period] : [])];
+}
+/** الحجوزات المؤكدة اللي عليها فلوس (ما انسجل حضورها). الجاي منها (bookingMovesWithHorse) يتبع الاختيار وينعد في السؤال والتنبيه، واللي بدأ موعده يبقى باسم صاحبه ورسومه تتبع الاختيار (D-021).
  *  إسطبلي (T-091، مراجعة): المعلّق ما ينعد: ينلغى وقت النقل في الخيارين (pendingTransferRequests)، فما «ينتقل» ولا «يبقى». */
-export const upcomingFeeBookings = (s: Pick<State, "bookings">, horseId: string) =>
+const openFeeBookings = (s: Pick<State, "bookings">, horseId: string) =>
   ((s.bookings || []) as Row[]).filter((b) => b.horseId === horseId && b.who === "owner" && b.status === "confirmed" && cents(b.price) > 0);
 /** إسطبلي (T-153، D-021): حجز قادم انتقل مع الخيل: وثيقته للمالك الجديد بحقول محددة وسجل يبدأ من النقل، فلا يصله من حجز قبله ولا حسابه ولا مواعيده السابقة.
  *  الوثيقة كما كانت تُحفظ في فترات الملاك (للإدارة والموظف). */
@@ -190,6 +203,9 @@ export function bookingForNewOwner(s: State, h: Row, b: Row, now: string): Row {
   const kept = Object.fromEntries(["id", "serviceId", "serviceName", "who", "horseId", "horseName", "date", "time", "duration", "price", "policy", "status"].filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
   return { ...kept, ownerId: h.ownerId, ownerName: h.ownerName || "", charged: 0, createdByStaff: true, createdAt: now, updatedAt: now, ownerChangedAt: now, history: [{ status: b.status, at: now }] } as unknown as Row;
 }
+/** إسطبلي (T-153، P-031): سبب إلغاء مبلغ حجز على خيل انتقل، من فترات الملاك (للإدارة والموظف وحدهم؛ مالك الخيل لا تصله، فلا يراه). `at` وقت الإلغاء. */
+export const waiverReason = (s: Pick<State, "ownerPeriods">, horseId: unknown, bookingId: unknown, at: unknown) =>
+  String((((s.ownerPeriods || []).find((x) => x.id === horseId)?.waivers || []) as Row[]).find((x) => x.bookingId === bookingId && x.at === at)?.reason || "");
 /** طلبات الحجز المعلّقة باسم المالك المنقول منه: تُلغى عند النقل بلا رسوم ويُبلَّغ بها (cancelPendingOnTransfer). للتنبيه في نموذج الخيل. */
 export const pendingTransferRequests = (s: Pick<State, "bookings">, old: Row) =>
   ((s.bookings || []) as Row[]).filter((b) => b.horseId === old.id && b.who === "owner" && b.status === "pending" && String(b.ownerId ?? "") === String(old.ownerId ?? ""));
@@ -240,20 +256,22 @@ function keepShare(h: Row, item: AccountItem, day: string, chargeDates: Map<stri
 
 /** كم على الخيل للمالك الحالي (كل بند مسجل حتى آخر تاريخ، حلّ موعده أو لا) والحجوزات الجاية برسوم، وهل دفع شي قدّام بعد يوم النقل.
  *  الخادم (horse.save) ونموذج الخيل (السؤال والتنبيه T-036) يقرون نفس الدالة. */
-export function ownerTransferNeed(s: State, old: Row, day: string) {
-  if (isPrivateHorse(old)) return { amount: 0, bookings: 0, items: 0, prepaid: false, needed: false };
+export function ownerTransferNeed(s: State, old: Row, day: string, now = day + "T00:00:00+03:00") {
+  if (isPrivateHorse(old)) return { amount: 0, bookings: 0, unsettled: 0, items: 0, prepaid: false, needed: false };
   const account = horseAccount(s, old, day, statementHorizon(s, old, day));
   const items = wholeItems(account.items);
   const amount = money(items.reduce((n, x) => n + x.remaining, 0));
   const kept = bookingsKeptByPrevious(s, old);
-  const bookings = upcomingFeeBookings(s, old.id).filter((b) => !kept.has(String(b.id))).length;
+  // إسطبلي (T-153): القادم بوقت بداية موعده، كما ينتقل عند الحفظ. كان حجز فات موعده يُعدّ قادمًا ينتقل، وهو يبقى باسم صاحبه.
+  const open = openFeeBookings(s, old.id).filter((b) => !kept.has(String(b.id))), bookings = open.filter((b) => bookingMovesWithHorse(b, now)).length, unsettled = open.length - bookings;
   const keep = keepSharesOf(s, old, items, day, statementHorizon(s, old, day));
   const prepaid = account.credit > 0 || items.some((x) => x.paid > 0 && cents(x.amount) > 0 &&
     keep.get(x.id)! < cents(x.amount));
-  return { amount, bookings, items: items.length, prepaid, needed: cents(amount) > 0 || bookings > 0 || prepaid };
+  return { amount, bookings, unsettled, items: items.length, prepaid, needed: cents(amount) > 0 || open.length > 0 || prepaid };
 }
-function chargeDatesOf(h: Row, horizon: string) {
-  return new Map(recordedCharges(h, horizon).map((c) => [`service_charge_${c.id}`, businessDay(c.originalDate || c.date)]));
+/** إسطبلي (D-118، D-138 بند 6): رسوم الحجز تُسجَّل بعد موعده، فما وُجد منها وقت النقل سبقه ولو كان في يومه: ما سُدد منها يبقى مسددًا لصاحبه. كان يصير دفعة مقدّمة له وتُطلب كلها من الجديد. */
+function chargeDatesOf(h: Row, horizon: string, day: string) {
+  return new Map(recordedCharges(h, horizon).map((c) => [`service_charge_${c.id}`, c.source === "booking" ? dayBefore(day) : businessDay(c.originalDate || c.date)]));
 }
 /** حصة المالك الحالي في «keep» من بنده: حصة الخيل كله قبل يوم النقل ناقص اللي أخذه الملاك السابقين، وما تتجاوز بنده.
  *  كان: يحسب على بند المالك الحالي كأنه الخيل كله، فنقل ثاني بالأيام في نفس الشهر (أ←ب 15 نوفمبر ثم ب←ج 20 نوفمبر)
@@ -261,7 +279,7 @@ function chargeDatesOf(h: Row, horizon: string) {
 function keepSharesOf(s: State, h: Row, items: AccountItem[], day: string, horizon: string) {
   // إسطبلي (D-126، مراجعة): الإقامة كما يقرؤها الكشف (من بداية الحسابات)، وإلا عُدّت على القديم أيام قبلها ليست في البند.
   h = accountingView(s).horses.find((x) => x.id === h.id) || h;
-  const dates = chargeDatesOf(h, horizon), from = billingStartDay(h, s.income);
+  const dates = chargeDatesOf(h, horizon, day), from = billingStartDay(h, s.income);
   const whole = new Map(wholeItems(horseAccount(s, h, day, horizon, ALL_OWNERS).items).map((x) => [x.id, x]));
   return new Map(items.map((x) => {
     const all = whole.get(x.id) || x;
@@ -301,9 +319,7 @@ export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferCho
   // يُحفظ: يُحفظ معرّفه مع الحجوزات الباقية، فرسومه على المالك القديم لما يتأكد. كانت تقع على الجديد.
   const appointments = choice === "keep" || unasked ? ((old.serviceCharges || []) as Row[]).filter((c) => c.source === "scheduled" && c.billing === "per_use" &&
     (c.pending || c.cancelled || (c.coveredBy && !cents(c.amount))) && String(c.scheduledFor || c.date) < day).map((c) => String(c.id)).concat(heldSessionIds(old, day)) : [];
-  // حجز حُفظت رسومه (أو جزء منها) لمالك أسبق: حصته في بنود فترته، وما بقي منه على هذا في بنوده هو. كان يُحفظ له كاملًا، فيُطالب بما سدده الأول (D-138، 6).
-  const divided = new Set(ownerPeriodsOf(s, old).filter((p) => String(p.ownerId) !== String(old.ownerId ?? "")).flatMap((p) => ((p.items || []) as Row[]).map((x) => String(x.id))));
-  for (const c of (old.serviceCharges || []) as Row[]) if (chargeBookingId(c) && divided.has(`service_charge_${c.id}`)) kept.add(chargeBookingId(c));
+  // حجز سدد مالك أسبق جزءًا من رسومه يُحفظ هنا كذلك: الحصص المحفوظة قبل المعرّف في الكشف (ownedPieces)، فلا يُطالب هذا بما سدده الأول (D-138، 6)، ولو أُلغي وسُجّل من جديد فهو عليه.
   const bookingIds = [...(choice === "keep" ? transferBookings(s, old.id).map((b) => String(b.id)) : []), ...appointments].filter((x) => !kept.has(x));
   const paidBefore = account.receipts.length > 0;
   // إسطبلي (D-132، مراجعة): «يبقى» على خيل عليه بنود يحفظ يومه ولو لم يبق للقديم منها شيء (أيامه أخذها تصحيح بداية الاحتساب)، وإلا صارت حصة الجديد بموعد قبل يومه.
@@ -312,7 +328,7 @@ export function ownerTransferPeriod(s: State, old: Row, choice: OwnerTransferCho
     items, bookingIds, ...(prepaid ? { prepaid: prepaid / 100 } : {}), at: now, by: by.uid, byName: by.displayName || "", requestId };
   if (choice === "keep") return period;
   // إسطبلي (D-132): كل مبلغ ينتقل بالموعد الذي كان به على القديم. يُحفظ (`dues`) للبند الذي لا يطلع كذلك من حساب الحصص وحده: ما دُفع مقدّمًا، أو بند سُدّد جزؤه الأقدم.
-  const { state, next } = afterTransfer(s, old, NEXT_OWNER, period as unknown as Row), plain = new Map<string, DuePart[]>();
+  const { state, next } = afterTransfer(s, old, NEXT_OWNER, choice, period as unknown as Row), plain = new Map<string, DuePart[]>();
   for (const x of horseAccount(state, next, day, horizon).items) plain.set(wholeItemId(x.id), [...(plain.get(wholeItemId(x.id)) || []), { due: x.dueDate, amount: x.amount }]);
   const dues = [...moving].filter(([id, parts]) => parts.length && JSON.stringify(parts) !== JSON.stringify(plain.get(id))).map(([id, parts]) => ({ id, parts }));
   return { ...period, ...(dues.length ? { dues } : {}) };
@@ -335,10 +351,10 @@ function movingParts(items: AccountItem[], stays: number, day: string) {
 }
 const NEXT_OWNER = "\u0000next";
 /** الحالة بعد نقل الخيل إلى `nextOwnerId` وحفظ فترة القديم (`period`)، بلا أي تعديل آخر. */
-function afterTransfer(s: State, old: Row, nextOwnerId: string, period: Row | null) {
+function afterTransfer(s: State, old: Row, nextOwnerId: string, choice: OwnerTransferChoice, period: Row | null) {
   const next = { ...old, ownerId: nextOwnerId } as Row;
   return { next, state: { ...s, horses: s.horses.map((x) => (x.id === old.id ? next : x)),
-    ownerPeriods: [...(s.ownerPeriods || []).filter((x) => x.id !== old.id), { id: old.id, periods: [...ownerPeriodsOf(s, old), ...(period ? [period] : [])] }] } as State };
+    ownerPeriods: [...(s.ownerPeriods || []).filter((x) => x.id !== old.id), { id: old.id, periods: periodsAfter(s, old, choice, period) }] } as State };
 }
 
 /** أثر النقل من الحالتين قبل الحفظ وبعده (T-036): `kept` ما يبقى على المالك المنقول منه، و`moved` ما زاد على المالك الجديد من بنود الخيل المسجلة، ومنه `prepaid` ما كان القديم
@@ -355,7 +371,7 @@ export function transferOutcome(before: State, after: State, horseId: string, da
 }
 /** أثر الاختيار حين لا يُعاين الحفظ نفسه (نموذج لم يكتمل): تغيير المالك وحده. */
 export const transferEffect = (s: State, old: Row, choice: OwnerTransferChoice, day: string, nextOwnerId = NEXT_OWNER) =>
-  transferOutcome(s, afterTransfer(s, old, nextOwnerId, ownerTransferPeriod(s, old, choice, day, day, { uid: "" }, "") as unknown as Row | null).state, old.id, day);
+  transferOutcome(s, afterTransfer(s, old, nextOwnerId, choice, ownerTransferPeriod(s, old, choice, day, day, { uid: "" }, "") as unknown as Row | null).state, old.id, day);
 
 /** كشف المالك السابق لخيل منتقل (بنوده ودفعاته هو بس)، للحفظ في سجل نشاطه فيقراه من التطبيق بدون ما يشوف وثيقة الخيل. */
 export function transferredAccountRecord(s: State, h: Row, ownerId: string, day: string, now: string) {

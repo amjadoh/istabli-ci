@@ -9,6 +9,7 @@ import { playFeeding } from "./independent-ledger/feeding";
 import { playSessions } from "./independent-ledger/sessions";
 import { playDue } from "./independent-ledger/due";
 import { playKept, reached } from "./independent-ledger/kept";
+import { playOwners } from "./independent-ledger/owners";
 
 const FROM = Number(process.env.LEDGER_FROM || 1);
 async function run(few: number, play: (seed: number) => Outcome | Promise<Outcome>, least: number) {
@@ -38,3 +39,9 @@ test("الخدمات المجدولة وعدد المرات (D-142): خروج و
   t.diagnostic(JSON.stringify(reached)); assert.ok(Math.min(...Object.values(reached)) > 0 || Number(process.env.LEDGER_SEEDS || 60) < 60, JSON.stringify(reached));
 });
 test("المتأخر والمستحق والقادم والمقدّمة بمواعيدها", async (t) => { t.diagnostic(await run(12, (seed) => playDue(seed), 300)); });
+test("على من كل مبلغ ومن يراه (T-153): رجوع الخيل وبيعه لثالث، وحجز مقسوم يُلغى ويُسجَّل من جديد، وسداد جزئي يوم البيع، وطلب إلغاء فُتح قبل النقل", async (t) => {
+  const reached: Record<string, number> = {}, play = async (seed: number) => { const x = await playOwners(seed); for (const [k, n] of Object.entries(x.reached)) reached[k] = (reached[k] || 0) + n; return x; };
+  // ثابتة، وكانت تختلف قبل إصلاح مراجعة الدفعة 2: 58 (رسوم حجز المالك الثالث على الأول)، 92 و100 (إعادة التسجيل)، 85 (سداد يوم البيع)، 2 (طلب قديم واسم مصروف).
+  for (const seed of [58, 92, 100, 85, 2]) await play(seed);
+  t.diagnostic(await run(20, play, 300)); t.diagnostic(JSON.stringify(reached)); assert.ok(Math.min(...Object.values(reached)) > 0, JSON.stringify(reached));
+});

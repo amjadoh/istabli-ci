@@ -143,7 +143,7 @@ test("R-4: تنبيه تغيير المالك يظهر لأي بند مسجل غ
   // إسطبلي (D-021، T-036): النص صار أثر اختيار مالك الإسطبل («move» هنا)، والحجز ينعد لو عليه رسوم.
   assert.match(ownerChangeWarning(s, { ...h, ownerId: "o2", ownerTransfer: "move" }, today, "admin"),
     /ينتقل إلى سعد: المتبقي على هذا الخيل 1,000\.00 ر\.س\. ويبقى لدى فهد ما دفعه فقط\./);
-  s.bookings = [{ id: "b1", horseId: "a", who: "owner", status: "confirmed", price: 100 }];
+  s.bookings = [{ id: "b1", horseId: "a", who: "owner", status: "confirmed", date: "2199-01-01", time: "17:00", price: 100 }];
   assert.match(ownerChangeWarning(s, { ...h, ownerId: "o2", ownerTransfer: "move" }, today, "admin"), /المتبقي على هذا الخيل 1,000\.00 ر\.س، و1 من الحجوزات القادمة برسوم/);
 });
 

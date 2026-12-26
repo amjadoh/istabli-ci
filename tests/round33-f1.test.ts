@@ -253,7 +253,7 @@ test("D-09: رسائل الخطأ role=\"alert\" في ملفات المسار ب
 // إسطبلي (D-021، T-036، ٢١ ديسمبر): حكم قائد الجولة ٣٣ (عدّ كل مؤكد) انلغى: التنبيه يعدّ الحجوزات الجاية برسوم بدالة الخادم نفسها.
 test("مراجعة ٨ (انلغت بـT-036): التنبيه يعدّ الحجوزات بدالة الخادم (ownerTransferNeed)، لا عدّ المؤكد في الواجهة", () => {
   const ui = read("src/billing-start.tsx");
-  assert.match(ui, /const need = ownerTransferNeed\(state, old, today\);/);
+  assert.match(ui, /const need = ownerTransferNeed\(state, old, today, instantOf\(today\)\);/);
   assert.doesNotMatch(ui, /b\.status === "confirmed"\)\.length/);
 });
 
